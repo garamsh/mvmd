@@ -55,7 +55,7 @@ func TestOrchPassesOnAHostsRenewalAndRetireOnlyWhenTheCertificateItConnectsWithS
 	} {
 		_, err := hostA.RenewHost(t.Context(), signed)
 		require.Equal(t, http.StatusForbidden, status(err), "%s: %v", name, err)
-		assert.Contains(t, body(t, err), "a host passes on only a request of its own", "%s: orch refuses it, not the signer", name)
+		assert.Contains(t, body(t, err), "orch passes on only a request of the client's own", "%s: orch refuses it, not the signer", name)
 	}
 	_, err = hostA.RenewHost(t.Context(), []byte(`{"action":"renew-host"}`))
 	assert.Equal(t, http.StatusBadRequest, status(err), "a body that is not a signed request")

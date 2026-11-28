@@ -107,15 +107,15 @@ func (s *Signer) PushCRL(data []byte) ([]byte, error) {
 	nonces, inNonces := liveNonces(cur.crl.Nonces, now), liveNonces(in.Nonces, now)
 	ownNonces := len(nonces)
 	maps.Copy(nonces, inNonces)
-	callers := mergeCallers(cur.crl.Callers, in.Callers)
-	if len(serials) == ownSerials && len(nonces) == ownNonces && maps.EqualFunc(callers, cur.crl.Callers, time.Time.Equal) {
+	callers, people := mergeNames(cur.crl.Callers, in.Callers), mergeNames(cur.crl.People, in.People)
+	if len(serials) == ownSerials && len(nonces) == ownNonces && maps.EqualFunc(callers, cur.crl.Callers, time.Time.Equal) && maps.EqualFunc(people, cur.crl.People, time.Time.Equal) {
 		return cur.crlSigned, nil
 	}
 	next := *cur
-	if len(serials) == len(inSerials) && len(nonces) == len(inNonces) && maps.EqualFunc(callers, in.Callers, time.Time.Equal) && in.Seq > cur.crl.Seq {
+	if len(serials) == len(inSerials) && len(nonces) == len(inNonces) && maps.EqualFunc(callers, in.Callers, time.Time.Equal) && maps.EqualFunc(people, in.People, time.Time.Equal) && in.Seq > cur.crl.Seq {
 		next.crl, next.crlSigned = *in, data
 	} else {
-		crl := identity.CRL{Seq: max(cur.crl.Seq, in.Seq) + 1, IssuedAt: now, Serials: slices.Sorted(maps.Keys(serials)), Nonces: nonces, Callers: callers}
+		crl := identity.CRL{Seq: max(cur.crl.Seq, in.Seq) + 1, IssuedAt: now, Serials: slices.Sorted(maps.Keys(serials)), Nonces: nonces, Callers: callers, People: people}
 		if err := next.signCRL(crl); err != nil {
 			return nil, err
 		}
@@ -124,6 +124,14 @@ func (s *Signer) PushCRL(data []byte) ([]byte, error) {
 		return nil, err
 	}
 	s.auth = &next
+	known := cur.crl.PersonRenewalConflicts(now)
+	for serial, keys := range next.crl.PersonRenewalConflicts(now) {
+		if slices.Equal(known[serial], keys) {
+			continue
+		}
+		s.log.Error("a person certificate was renewed for two keys at two signers, which a copy of its file explains: revoke the person by name",
+			"previous_serial", serial, "key_thumbprints", keys)
+	}
 	s.log.Info("took a revocation list from a peer", "seq", next.crl.Seq, "serials", len(next.crl.Serials), "nonces", len(next.crl.Nonces), "pushed_seq", in.Seq)
 	return next.crlSigned, nil
 }
@@ -131,12 +139,13 @@ func (s *Signer) PushCRL(data []byte) ([]byte, error) {
 // successor returns the list that follows a's: the next sequence, the same serials, and the
 // nonces whose requests have not expired at now, for the caller to add to before it signs.
 func (a *authorities) successor(now time.Time) identity.CRL {
-	return identity.CRL{Seq: a.crl.Seq + 1, IssuedAt: now, Serials: slices.Clone(a.crl.Serials), Nonces: liveNonces(a.crl.Nonces, now), Callers: maps.Clone(a.crl.Callers)}
+	return identity.CRL{Seq: a.crl.Seq + 1, IssuedAt: now, Serials: slices.Clone(a.crl.Serials), Nonces: liveNonces(a.crl.Nonces, now), Callers: maps.Clone(a.crl.Callers), People: maps.Clone(a.crl.People)}
 }
 
-// mergeCallers returns the callers revoked by either list, each at the later of its two times, so
-// a merge never moves a revocation back. A caller revoked by neither list gives nil.
-func mergeCallers(own, in map[string]time.Time) map[string]time.Time {
+// mergeNames returns the names, callers' or people's, revoked by either list, each at the later
+// of its two times, so a merge never moves a revocation back. A name revoked by neither list gives
+// nil.
+func mergeNames(own, in map[string]time.Time) map[string]time.Time {
 	if len(own) == 0 && len(in) == 0 {
 		return own
 	}

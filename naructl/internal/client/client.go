@@ -4,15 +4,16 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
-	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
 
+	"github.com/garamsh/naru/lib/identity"
 	"github.com/garamsh/naru/lib/wire"
 )
 
@@ -42,7 +43,9 @@ func DialPort(f File, node, port, serverName string) (*Client, error) {
 // mtls returns the HTTP client that speaks TLS 1.3 only, trusts the file's authority and presents
 // its pair, and the address it dials: node, or the file's first endpoint when node is empty, with
 // port when it names none. A serverName is the name the server's certificate is verified against in
-// place of the address; empty verifies the address.
+// place of the address; empty verifies the address. The authority is trusted by its subject and
+// key, so a re-signing of it the server presents is a root once the file's certificate has ended
+// (ADR 0124).
 func mtls(f File, node, port, serverName string) (*http.Client, string, error) {
 	if node == "" {
 		node = f.Endpoints[0]
@@ -51,16 +54,24 @@ func mtls(f File, node, port, serverName string) (*http.Client, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	roots := x509.NewCertPool()
-	if !roots.AppendCertsFromPEM([]byte(f.CA)) {
+	anchors := identity.Certificates([]byte(f.CA))
+	if len(anchors) == 0 {
 		return nil, "", errors.New("the client file's ca is not a PEM certificate")
 	}
 	pair, err := tls.X509KeyPair([]byte(f.Certificate), []byte(f.Key))
 	if err != nil {
 		return nil, "", fmt.Errorf("the client file's certificate and key: %w", err)
 	}
-	tr := &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13, RootCAs: roots, ServerName: serverName, Certificates: []tls.Certificate{pair}}}
-	return &http.Client{Transport: tr}, addr, nil
+	name := serverName
+	if name == "" {
+		name, _, _ = net.SplitHostPort(addr)
+	}
+	conf, err := identity.KeyPinnedTLS(anchors, name, &pair)
+	if err != nil {
+		return nil, "", err
+	}
+	conf.ServerName = serverName
+	return &http.Client{Transport: &http.Transport{TLSClientConfig: conf}}, addr, nil
 }
 
 // StatusError is a refusal or a failure the Node answered with, which is any status but 2xx.

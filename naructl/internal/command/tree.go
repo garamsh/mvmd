@@ -13,6 +13,8 @@ func Run(args []string, stdout, stderr io.Writer) error {
 	root.SetArgs(append([]string{}, args...))
 	root.SetOut(stdout)
 	root.SetErr(stderr)
+	personNotice = stderr
+	defer func() { personNotice = io.Discard }()
 	return root.Execute()
 }
 
@@ -44,7 +46,17 @@ itself, so the client file alone does not authorise anything.`
 
 const operatorLong = `The admin file is root's (to add) or an operator's (to revoke) encrypted person file. A command that calls the
 signer takes exactly one of --socket, the one naru-signer serves on this host, and --config, an admin's client
-file for a Node's API, which forwards to the signer of --endpoint. The CSR is a DER or PEM PKCS #10 request the person made.`
+file for a Node's API, which forwards to the signer of --endpoint. The CSR is a DER or PEM PKCS #10 request the person made.
+
+renew renews the certificate of your own person file, --identity, in its last 90 days, through orch (--orch-url
+with --orch-ca) or straight to the signer (--socket or --config). It makes a new key here, and replaces the file
+with the new key and certificate under the same passphrase; the previous certificate is revoked. Until the file is
+replaced the new key is kept, encrypted, in <file>.renewing, so a run whose answer was lost asks again for the same
+key. Through orch that works only until orch has the list that revokes the previous certificate; after that, ask the
+signer. Every command that opens a person file in its last 90 days warns that it is due.
+
+revoke --name revokes every certificate of a person's name issued until now, by any signer: a person whose file is
+lost, or whose renewals are not all known. A certificate issued after it is valid. Only root revokes root by name.`
 
 // newRoot is the tree of naructl's commands. Every command is built afresh, so the values its flags
 // hold are those of one run.
@@ -140,9 +152,10 @@ func newRoot() *cobra.Command {
 			leaf("get <id>", "print one proxy exposure", proxyExposureGet),
 			leaf("list", "list the proxy exposures", proxyExposureList),
 			leaf("delete <id>", "start the release of one proxy exposure's address", proxyExposureDelete)),
-		described(parent("operator", "issue and revoke operators through naru-signer, and make an identity's key",
+		described(parent("operator", "issue, renew and revoke operators through naru-signer, and make an identity's key",
 			leaf("add", "issue an operator's certificate", operatorAdd),
-			leaf("revoke", "revoke an operator's certificate", operatorRevoke),
+			leaf("renew", "renew your person file's certificate for a new key", operatorRenew),
+			leaf("revoke", "revoke an operator's certificate, or every certificate of a person's name", operatorRevoke),
 			leaf("request", "make an identity's key and certificate request", operatorRequest),
 			leaf("person", "write an identity's encrypted person file", operatorPerson)), operatorLong, ""),
 		described(parent("signer", "use naru-signer: its authorities, bundle, replicas and root",

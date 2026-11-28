@@ -16,9 +16,10 @@ import (
 type FilePool struct {
 	files []string
 
-	mu   sync.Mutex
-	seen []byte
-	pool *x509.CertPool
+	mu    sync.Mutex
+	seen  []byte
+	pool  *x509.CertPool
+	certs []*x509.Certificate
 	// stat is what every file was when seen was read: while they stand, a handshake reads none of
 	// them.
 	stat []fileStat
@@ -112,7 +113,7 @@ func (p *FilePool) Pool() (*x509.CertPool, error) {
 	if err == nil {
 		pool := x509.NewCertPool()
 		if pool.AppendCertsFromPEM(b) {
-			p.seen, p.pool, p.stat = b, pool, stat
+			p.seen, p.pool, p.stat, p.certs = b, pool, stat, Certificates(b)
 			return pool, nil
 		}
 		err = fmt.Errorf("%s holds no certificate", p.files[0])
@@ -130,6 +131,14 @@ func equalStats(a, b []fileStat) bool {
 		}
 	}
 	return true
+}
+
+// Certificates returns the certificates of the pool Current returns, base's first.
+func (p *FilePool) Certificates() []*x509.Certificate {
+	_, _ = p.Pool()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.certs
 }
 
 // Current is Pool for a handshake, which needs a pool whatever went wrong since the last read.

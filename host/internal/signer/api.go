@@ -60,6 +60,8 @@ func (s *Signer) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/lookup-host", handleSigned(s, s.LookupHost))
 	mux.HandleFunc("POST /v1/revoke-host", handleSigned(s, s.RevokeHost))
 	mux.HandleFunc("POST /v1/revoke-orch", handleSigned(s, s.RevokeOrch))
+	mux.HandleFunc("POST /v1/person-renew", handleSigned(s, s.RenewPerson))
+	mux.HandleFunc("POST /v1/revoke-person", handleSigned(s, s.RevokePerson))
 	mux.HandleFunc("POST /v1/register-host", handleSigned(s, func(signed []byte) (struct{}, error) { return struct{}{}, s.RegisterHost(signed) }))
 	mux.HandleFunc("POST /v1/reissue-root", handleSigned(s, s.ReissueRoot))
 	mux.HandleFunc("POST /v1/crl", handleSigned(s, s.PushCRL))
@@ -142,7 +144,7 @@ func statusOf(err error) int {
 	switch {
 	case errors.Is(err, ErrMovedRoute):
 		return http.StatusGone
-	case errors.Is(err, ErrInitialised), errors.Is(err, ErrNotInitialised), errors.Is(err, ErrNotSynced), errors.Is(err, ErrUnknownHost), errors.Is(err, ErrUnknownOrch), errors.Is(err, ErrSuperseded), errors.Is(err, identity.ErrCallerNotDue), errors.Is(err, identity.ErrHostNotDue), errors.Is(err, identity.ErrOrchNotDue):
+	case errors.Is(err, ErrInitialised), errors.Is(err, ErrNotInitialised), errors.Is(err, ErrNotSynced), errors.Is(err, ErrUnknownHost), errors.Is(err, ErrUnknownOrch), errors.Is(err, ErrSuperseded), errors.Is(err, ErrRootRevokedAhead), errors.Is(err, identity.ErrCallerNotDue), errors.Is(err, identity.ErrHostNotDue), errors.Is(err, identity.ErrOrchNotDue), errors.Is(err, identity.ErrPersonNotDue):
 		return http.StatusConflict
 	case errors.Is(err, ErrBadRequest), errors.Is(err, identity.ErrFormat):
 		return http.StatusBadRequest

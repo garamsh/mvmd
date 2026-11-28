@@ -44,6 +44,9 @@ type fakeSigner struct {
 	orchSerials identity.OrchSerials
 	// refusal, when set, is the message of an answer that is not 200.
 	refusal string
+	// otherKey makes a person's renewal answer a certificate for another key than the one asked for,
+	// and otherName one under another name.
+	otherKey, otherName bool
 }
 
 func startFakeSigner(t *testing.T, roots *x509.CertPool) *fakeSigner {
@@ -54,7 +57,7 @@ func startFakeSigner(t *testing.T, roots *x509.CertPool) *fakeSigner {
 	actions := map[string]string{"/v1/operator": identity.ActionIssueOperator, "/v1/caller-issue": identity.ActionIssueCaller, "/v1/caller-token": identity.ActionIssueCallerToken, "/v1/revoke": identity.ActionRevoke,
 		"/v1/reissue-host": identity.ActionReissueHost, "/v1/register-host": identity.ActionRegisterHost, "/v1/retire-host": identity.ActionRetireHost,
 		"/v1/lookup-host": identity.ActionLookupHost, "/v1/revoke-host": identity.ActionRevokeHost, "/v1/revoke-caller": identity.ActionRevokeCaller,
-		"/v1/revoke-orch": identity.ActionRevokeOrch}
+		"/v1/revoke-orch": identity.ActionRevokeOrch, "/v1/person-renew": identity.ActionRenewPerson, "/v1/revoke-person": identity.ActionRevokePerson}
 	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet && r.URL.Path == "/v1/ca" {
 			_ = json.NewEncoder(w).Encode(f.authorities)
@@ -80,6 +83,29 @@ func startFakeSigner(t *testing.T, roots *x509.CertPool) *fakeSigner {
 		}
 		if r.URL.Path == "/v1/revoke" || r.URL.Path == "/v1/register-host" || r.URL.Path == "/v1/retire-host" {
 			_, _ = w.Write([]byte("crl"))
+			return
+		}
+		if r.URL.Path == "/v1/person-renew" {
+			var req identity.PersonRenewal
+			_ = json.Unmarshal(body, &req)
+			csr, _ := x509.ParseCertificateRequest(req.CSR)
+			pub := csr.PublicKey
+			if f.otherKey {
+				other, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+				pub = &other.PublicKey
+			}
+			name := who.Subject
+			if f.otherName {
+				name = "mallory"
+			}
+			cert := issueFrom(t, caOf(t), name, who.Role, pub)
+			_ = json.NewEncoder(w).Encode(identity.Issued{Certificate: cert.Raw, Serial: cert.SerialNumber.Text(16), NotAfter: cert.NotAfter})
+			return
+		}
+		if r.URL.Path == "/v1/revoke-person" {
+			var req identity.PersonRevokeRequest
+			_ = json.Unmarshal(body, &req)
+			_ = json.NewEncoder(w).Encode(identity.PersonRevocation{Name: req.Name, RevokedAt: time.Date(2026, 11, 28, 3, 0, 0, 0, time.UTC)})
 			return
 		}
 		if r.URL.Path == "/v1/revoke-orch" {

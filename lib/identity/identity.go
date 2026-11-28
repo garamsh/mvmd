@@ -6,7 +6,9 @@ package identity
 
 import (
 	"crypto"
+	"crypto/sha256"
 	"crypto/x509"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"net"
@@ -105,6 +107,11 @@ func Authenticate(chains [][]*x509.Certificate, crl *CRL) (Identity, error) {
 			return Identity{}, err
 		}
 	}
+	if IsPersonRole(role) {
+		if err := crl.CheckPerson(leaf); err != nil {
+			return Identity{}, err
+		}
+	}
 	return Identity{Subject: leaf.Subject.CommonName, Role: role, Serial: SerialOf(leaf), NotAfter: leaf.NotAfter, PublicKey: leaf.PublicKey, IPAddresses: leaf.IPAddresses, DNSNames: leaf.DNSNames}, nil
 }
 
@@ -123,4 +130,24 @@ func CallerName(who Identity) (name string, ok bool) {
 		return "", false
 	}
 	return who.Subject, true
+}
+
+// IsPersonRole reports whether role is a person's, which the person renews from its own device and
+// root or an operator revokes by name (ADR 0124): root, operator, reader and automation.
+func IsPersonRole(role Role) bool {
+	switch role {
+	case RoleRoot, RoleOperator, RoleReader, RoleAutomation:
+		return true
+	}
+	return false
+}
+
+// KeyThumbprint is the unpadded base64url SHA-256 of pub's SubjectPublicKeyInfo, DER.
+func KeyThumbprint(pub crypto.PublicKey) (string, error) {
+	der, err := x509.MarshalPKIXPublicKey(pub)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(der)
+	return base64.RawURLEncoding.EncodeToString(sum[:]), nil
 }

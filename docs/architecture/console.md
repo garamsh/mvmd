@@ -5,7 +5,7 @@ What `naructl console` is: the operator's local web console, what it shows of or
 ## Current decisions
 
 - **It runs on the operator's workstation**, as `naructl console` in the module `naructl/` (package `naructl/internal/console`). It is not a daemon on the hosts ([ADR 0044](./adr/0044-the-console-is-a-local-web-server-of-naructl-on-the-operators-workstation-that-binds-loopback-guards-its-admit-form-with-a-per-process-token-and-signs-admissions-in-process.md)).
-- **Flags.** The ones every naructl command that calls orch takes (`--orch-url`, `--orch-ca`, `--identity`, `--passphrase-file`), and `--listen` (default `127.0.0.1:8484`), and `--admission-ttl` (default 1 h). There is no flag to serve beyond loopback.
+- **Flags.** The ones every naructl command that calls orch takes (`--orch-url`, `--orch-ca`, which trusts orch's authority by its subject and key as [ADR 0124](./adr/0124-a-person-renews-its-certificate-for-a-new-key-in-its-last-90-days-the-renewal-revokes-the-old-one-a-person-is-revoked-by-name-and-a-persons-authority-files-trust-the-authority-by-its-key-superseding-adr-0121-in-part.md) item 6 has it, `--identity`, `--passphrase-file`), and `--listen` (default `127.0.0.1:8484`), and `--admission-ttl` (default 1 h). There is no flag to serve beyond loopback.
 - **Pages.** Every page is rendered by the server from orch's answers; nothing is cached.
 
   | Page | Shows |

@@ -2,6 +2,7 @@ package crlsync_test
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"sync"
@@ -12,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/naru/lib/identity"
+	"github.com/garamsh/naru/lib/orchapi"
 	"github.com/garamsh/naru/orch/internal/crlsync"
 	"github.com/garamsh/naru/orch/internal/orchtest"
 )
@@ -248,4 +250,43 @@ func TestANonceTakenOnOneSignerReachesTheOthersThroughTheStore(t *testing.T) {
 
 	require.NoError(t, syncer(ca, st, b).Once(t.Context()))
 	assert.True(t, b.refuses(nonce), "B refuses the nonce A took")
+}
+
+// events records the events appended, and fails each append while fail is set.
+type events struct {
+	mu   sync.Mutex
+	got  []orchapi.Event
+	fail bool
+}
+
+func (e *events) AppendEvent(_ context.Context, ev orchapi.Event) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.fail {
+		return errors.New("etcd is away")
+	}
+	e.got = append(e.got, ev)
+	return nil
+}
+
+func TestAPersonCertificateRenewedForTwoKeysIsReportedOnceAndAFailedAppendIsTriedAgain(t *testing.T) {
+	ca := orchtest.NewCA(t)
+	a := orchtest.NewCRLReplica(t, ca)
+	require.NoError(t, a.UseNonce(identity.PersonRenewalNonce("ab", "k1"), time.Now().Add(time.Hour)))
+	ev := &events{}
+	s := syncer(ca, &memStore{}, a)
+	s.Events = ev
+	require.NoError(t, s.Once(t.Context()))
+	assert.Empty(t, ev.got, "control: one renewal is no conflict")
+
+	require.NoError(t, a.UseNonce(identity.PersonRenewalNonce("ab", "k2"), time.Now().Add(time.Hour)))
+	ev.fail = true
+	require.NoError(t, s.Once(t.Context()))
+	ev.fail = false
+	require.NoError(t, s.Once(t.Context()))
+	require.NoError(t, s.Once(t.Context()))
+	require.Len(t, ev.got, 1, "reported once, after the failed append")
+	assert.Equal(t, crlsync.EventRenewedTwice, ev.got[0].Type)
+	assert.Equal(t, "serial/ab", ev.got[0].Subject)
+	assert.Equal(t, "k1,k2", ev.got[0].Detail["keyThumbprints"])
 }

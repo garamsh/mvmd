@@ -1,7 +1,7 @@
 // Package signer is orch's client of naru-signer, which listens on a unix socket of the control
 // host and answers HTTP: POST /v1/host, a caller's POST /v1/caller and POST /v1/caller-renew, a
 // host's POST /v1/host-renew and POST /v1/host-retire, an orch member's POST /v1/orch-renew and
-// POST /v1/orch-retire, GET /v1/ca, and GET /v1/crl.
+// POST /v1/orch-retire, a person's POST /v1/person-renew, GET /v1/ca, and GET /v1/crl.
 package signer
 
 import (
@@ -111,6 +111,8 @@ func (c *Client) do(ctx context.Context, method, path string, in []byte) ([]byte
 		return nil, fmt.Errorf("%w: %s", identity.ErrHostNotDue, msg)
 	case resp.StatusCode == http.StatusConflict && bytes.Contains(msg, []byte(identity.ErrOrchNotDue.Error())):
 		return nil, fmt.Errorf("%w: %s", identity.ErrOrchNotDue, msg)
+	case resp.StatusCode == http.StatusConflict && bytes.Contains(msg, []byte(identity.ErrPersonNotDue.Error())):
+		return nil, fmt.Errorf("%w: %s", identity.ErrPersonNotDue, msg)
 	case resp.StatusCode == http.StatusConflict && bytes.Contains(msg, []byte(signerUnknownHost)):
 		return nil, fmt.Errorf("%w: %s", ErrUnknownHost, msg)
 	case resp.StatusCode == http.StatusConflict && bytes.Contains(msg, []byte(signerUnknownOrch)):
@@ -210,6 +212,17 @@ func (c *Client) RenewOrch(ctx context.Context, signed []byte) (identity.Issued,
 func (c *Client) RetireOrch(ctx context.Context, signed []byte) error {
 	_, err := c.do(ctx, http.MethodPost, "/v1/orch-retire", signed)
 	return err
+}
+
+// RenewPerson passes a renewal a person signed with its current certificate, for a new key (ADR
+// 0124). One before the certificate's last 90 days is identity.ErrPersonNotDue; a revoked or
+// expired certificate, or a renewal of it for another key, is inventory.ErrSignerRefused.
+func (c *Client) RenewPerson(ctx context.Context, signed []byte) (identity.Issued, error) {
+	raw, err := c.do(ctx, http.MethodPost, "/v1/person-renew", signed)
+	if err != nil {
+		return identity.Issued{}, err
+	}
+	return decodeIssued(raw)
 }
 
 // Authorities returns the signer's GET /v1/ca: the authorities' certificates and the revocation

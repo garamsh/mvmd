@@ -73,6 +73,8 @@ type fakeOrch struct {
 	restoredSHA   string
 	restoreStatus int
 	latest        []byte
+	// renewals are the bodies of the people renewals passed on, as sent.
+	renewals [][]byte
 }
 
 // sentMove is a move as naructl sent it.
@@ -113,6 +115,28 @@ func newFakeOrch(t *testing.T, pending ...orchapi.Pending) *fakeOrch {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/hosts", func(w http.ResponseWriter, _ *http.Request) { _ = json.NewEncoder(w).Encode(f.hosts) })
 	mux.HandleFunc("GET /v1/pending", func(w http.ResponseWriter, _ *http.Request) { _ = json.NewEncoder(w).Encode(f.pending) })
+	mux.HandleFunc("POST /v1/people/renew", func(w http.ResponseWriter, r *http.Request) {
+		signed, _ := io.ReadAll(r.Body)
+		_, body, err := identity.ReadRequest(signed)
+		cert, certErr := identity.RequestCertificate(signed)
+		if err != nil || certErr != nil {
+			http.Error(w, "not a signed request", http.StatusBadRequest)
+			return
+		}
+		var req identity.PersonRenewal
+		_ = json.Unmarshal(body, &req)
+		csr, err := x509.ParseCertificateRequest(req.CSR)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		f.mu.Lock()
+		f.renewals = append(f.renewals, signed)
+		f.mu.Unlock()
+		role, _ := identity.RoleOf(cert)
+		issued := issueFrom(t, caOf(t), cert.Subject.CommonName, role, csr.PublicKey)
+		_ = json.NewEncoder(w).Encode(identity.Issued{Certificate: issued.Raw, Serial: identity.SerialOf(issued), NotAfter: issued.NotAfter})
+	})
 	mux.HandleFunc("POST /v1/admit", func(w http.ResponseWriter, r *http.Request) {
 		var req orchapi.AdmitRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -427,7 +451,8 @@ func newOperator(t *testing.T, f *fakeOrch, role string) operator {
 	require.NoError(t, err)
 	tmpl := &x509.Certificate{
 		SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: "alice", OrganizationalUnit: []string{role}},
-		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
+		// A year, as the signer issues, so a command prints no warning that it is due to renew.
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().AddDate(1, 0, 0),
 		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
 	}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, ca, &key.PublicKey, caKey)

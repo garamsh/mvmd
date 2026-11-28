@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/spf13/pflag"
 
@@ -134,6 +135,7 @@ func (c caller) file() (client.File, error) {
 	if err != nil {
 		return client.File{}, err
 	}
+	warnRenewal(personNotice, *c.identity, p.Cert, time.Now())
 	ca, err := os.ReadFile(*c.hostCA)
 	if err != nil {
 		return client.File{}, fmt.Errorf("read the host authority: %w", err)

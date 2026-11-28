@@ -182,7 +182,7 @@ func run(log *slog.Logger, f runFlags) error {
 		Listen: f.listen, MachineAPIListen: f.machineAddr, MachineZone: f.machineZone, ClientCA: f.ca, CAStore: f.caStore, TrustPools: trustPools(f.ca, f.hostCA, f.caStore, renew.EtcdCA), SnapshotDir: f.snapDir, SnapshotInterval: f.snapEvery, SnapshotKeep: f.snapKeep, CRLSyncInterval: f.crlEvery,
 		GroupInterval: f.groupEach, NetworkInterval: f.netEach, MachineInterval: f.machineEach, HostReserve: f.reserve, Restore: f.restore,
 	}, orchd.Deps{
-		Signer: sg, Credentials: sg, HostCredentials: sg, Auth: authn, Sealer: sealer, Clock: realClock{}, Log: log, CRLPeer: sg, RevocationKey: revokeKey, Metrics: registerer,
+		Signer: sg, Credentials: sg, HostCredentials: sg, PersonCredentials: sg, Auth: authn, Sealer: sealer, Clock: realClock{}, Log: log, CRLPeer: sg, RevocationKey: revokeKey, Metrics: registerer,
 		Renewal:        renewal.New(renew),
 		NewHosts:       func(inv inventory.Service) groups.Hosts { return hostclient.New(inv, hostHTTP, revocations) },
 		NewPrefixHosts: func(inv inventory.Service) inventory.PrefixHosts { return hostclient.New(inv, hostHTTP, revocations) },

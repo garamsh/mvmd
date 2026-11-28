@@ -165,6 +165,29 @@ func TestAHostsRenewalAndRetireReachTheirRoutesAsSignedAndANotDueIsKept(t *testi
 	require.ErrorIs(t, c.RetireHost(t.Context(), []byte(`{}`)), signer.ErrUnknownHost, "a serial the signer does not hold")
 }
 
+func TestAPersonsRenewalReachesItsRouteAsSignedAndANotDueIsKept(t *testing.T) {
+	var paths, bodies []string
+	status, body := http.StatusOK, `{"certificate":"Qw==","serial":"0c"}`
+	c := serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		paths, bodies = append(paths, r.Method+" "+r.URL.Path), append(bodies, string(b))
+		w.WriteHeader(status)
+		_, _ = io.WriteString(w, body)
+	}))
+	issued, err := c.RenewPerson(t.Context(), []byte(`{"signed":3}`))
+	require.NoError(t, err)
+	require.Equal(t, "0c", issued.Serial)
+	require.Equal(t, []string{"POST /v1/person-renew"}, paths)
+	require.Equal(t, []string{`{"signed":3}`}, bodies, "the signed bytes pass unchanged")
+
+	status, body = http.StatusConflict, identity.ErrPersonNotDue.Error()+": renew from then"
+	_, err = c.RenewPerson(t.Context(), []byte(`{}`))
+	require.ErrorIs(t, err, identity.ErrPersonNotDue)
+	body = "another conflict"
+	_, err = c.RenewPerson(t.Context(), []byte(`{}`))
+	require.NotErrorIs(t, err, identity.ErrPersonNotDue, "another conflict is not a renewal before its time")
+}
+
 func TestAnOrchMembersRenewalAndRetireReachTheirRoutesAsSignedAndANotDueIsKept(t *testing.T) {
 	var paths, bodies []string
 	status, body := http.StatusOK, `{"certificate":"Qw==","serial":"0b"}`

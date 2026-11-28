@@ -8,11 +8,14 @@ import (
 	"crypto/ed25519"
 	"fmt"
 	"log/slog"
+	"strings"
+	"sync"
 	"time"
 
 	clientv3 "go.etcd.io/etcd/client/v3"
 
 	"github.com/garamsh/naru/lib/identity"
+	"github.com/garamsh/naru/lib/orchapi"
 )
 
 // Key is where the list is kept in etcd.
@@ -37,6 +40,17 @@ type Store interface {
 	Put(ctx context.Context, data []byte, rev int64) (bool, error)
 }
 
+// EventRenewedTwice is the event a member appends when the list its signer holds shows one person
+// certificate renewed for two keys, at two signers within the sync interval (ADR 0124): a copy of the
+// person's file is in another hand, and the operator revokes the person by name. Its subject is
+// `serial/<the renewed serial>`, and its detail the two keys' thumbprints.
+const EventRenewedTwice = "person.renewed-twice"
+
+// Events is where a Syncer appends its events.
+type Events interface {
+	AppendEvent(ctx context.Context, ev orchapi.Event) error
+}
+
 // Syncer is one member's loop.
 type Syncer struct {
 	Store    Store
@@ -44,6 +58,13 @@ type Syncer struct {
 	Key      ed25519.PublicKey
 	Interval time.Duration
 	Log      *slog.Logger
+	// Events, when set, takes EventRenewedTwice, with the time Now gives (time.Now when nil).
+	Events Events
+	Now    func() time.Time
+
+	mu sync.Mutex
+	// reported are the renewals already reported by this Syncer, by serial and thumbprints.
+	reported map[string]bool
 }
 
 // Once syncs one time. A lost compare-and-swap is not an error: another member stored a list and
@@ -73,6 +94,7 @@ func (s *Syncer) Once(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("the signer's list: %w", err)
 	}
+	s.reportRenewedTwice(ctx, crl)
 	if stored != nil && crl.Seq <= stored.Seq {
 		return nil
 	}
@@ -84,6 +106,41 @@ func (s *Syncer) Once(ctx context.Context) error {
 		s.Log.Debug("another member stored a list first, reading it next time")
 	}
 	return nil
+}
+
+// reportRenewedTwice logs, and appends as EventRenewedTwice, each person certificate crl holds live
+// renewals of for more than one key, once per set of keys in this Syncer's life. A failed append is
+// tried at the next sync.
+func (s *Syncer) reportRenewedTwice(ctx context.Context, crl *identity.CRL) {
+	now := time.Now
+	if s.Now != nil {
+		now = s.Now
+	}
+	for serial, keys := range crl.PersonRenewalConflicts(now()) {
+		key := serial + "\x00" + strings.Join(keys, ",")
+		s.mu.Lock()
+		if s.reported == nil {
+			s.reported = map[string]bool{}
+		}
+		seen := s.reported[key]
+		s.reported[key] = true
+		s.mu.Unlock()
+		if seen {
+			continue
+		}
+		s.Log.Error("a person certificate was renewed for two keys at two signers, which a copy of its file explains: revoke the person by name",
+			"previous_serial", serial, "key_thumbprints", keys)
+		if s.Events == nil {
+			continue
+		}
+		ev := orchapi.Event{Time: now().UTC(), Type: EventRenewedTwice, Subject: "serial/" + serial, Detail: map[string]string{"keyThumbprints": strings.Join(keys, ",")}}
+		if err := s.Events.AppendEvent(ctx, ev); err != nil {
+			s.Log.Error("cannot append the event", "type", EventRenewedTwice, "previous_serial", serial, "err", err.Error())
+			s.mu.Lock()
+			delete(s.reported, key)
+			s.mu.Unlock()
+		}
+	}
 }
 
 // Run syncs every Interval until ctx ends. A failure is logged and tried again next time.

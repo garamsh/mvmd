@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -269,13 +270,20 @@ func roleAllowed(role identity.Role, allowed []identity.Role) bool {
 var serverAndClient = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth}
 
 // issueLeaf signs a certificate of role for pub under ca, valid for certificateYears. A non-nil
-// names gives the certificate its DNS names and IP addresses.
+// names gives the certificate its DNS names and IP addresses. A person's certificate begins a
+// lineage at its NotBefore (identity.PersonSinceURI).
 func issueLeaf(ca authority, now time.Time, cn string, role identity.Role, pub any, usages []x509.ExtKeyUsage, names *x509.CertificateRequest) (identity.Issued, error) {
-	return issueLeafUntil(ca, now, now.AddDate(certificateYears, 0, 0), cn, role, pub, usages, names)
+	return issueLeafSince(ca, now, now.AddDate(certificateYears, 0, 0), time.Time{}, cn, role, pub, usages, names)
 }
 
 // issueLeafUntil is issueLeaf with the certificate valid until notAfter.
 func issueLeafUntil(ca authority, now, notAfter time.Time, cn string, role identity.Role, pub any, usages []x509.ExtKeyUsage, names *x509.CertificateRequest) (identity.Issued, error) {
+	return issueLeafSince(ca, now, notAfter, time.Time{}, cn, role, pub, usages, names)
+}
+
+// issueLeafSince is issueLeafUntil with a person's certificate carrying the lineage that began at
+// since, a renewal's; zero begins one at the certificate's NotBefore.
+func issueLeafSince(ca authority, now, notAfter, since time.Time, cn string, role identity.Role, pub any, usages []x509.ExtKeyUsage, names *x509.CertificateRequest) (identity.Issued, error) {
 	serial, err := randomSerial()
 	if err != nil {
 		return identity.Issued{}, err
@@ -290,6 +298,12 @@ func issueLeafUntil(ca authority, now, notAfter time.Time, cn string, role ident
 	}
 	if names != nil {
 		tmpl.DNSNames, tmpl.IPAddresses = names.DNSNames, names.IPAddresses
+	}
+	if identity.IsPersonRole(role) {
+		if since.IsZero() {
+			since = tmpl.NotBefore.Truncate(time.Second)
+		}
+		tmpl.URIs = []*url.URL{identity.PersonSinceURI(since)}
 	}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, ca.cert, pub, ca.signer())
 	if err != nil {

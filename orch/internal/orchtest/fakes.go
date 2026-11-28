@@ -39,8 +39,8 @@ type Signer struct {
 	// instead while it is set.
 	revokedHosts []string
 	failRevoke   error
-	// retired are the serials that signed a RetireHost, in order, and failRenew what RenewHost
-	// answers instead while it is set.
+	// retired are the serials that signed a RetireHost, in order, and failRenew what RenewHost and
+	// RenewPerson answer instead while it is set.
 	retired    []string
 	failRenew  error
 	failRetire error
@@ -53,7 +53,7 @@ func (s *Signer) FailRetire(err error) {
 	s.failRetire = err
 }
 
-// FailRenew makes RenewHost answer err from now on; nil makes it issue again.
+// FailRenew makes RenewHost and RenewPerson answer err from now on; nil makes them issue again.
 func (s *Signer) FailRenew(err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -102,6 +102,45 @@ func (s *Signer) RenewHost(_ context.Context, signed []byte) (identity.Issued, e
 		return identity.Issued{}, fmt.Errorf("%w: a host renews under its own key", signer.ErrInvalid)
 	}
 	cert, der, err := s.CA.sign(who.Subject, string(identity.RoleHost), csr.PublicKey, who.IPAddresses)
+	if err != nil {
+		return identity.Issued{}, err
+	}
+	return identity.Issued{Certificate: der, Serial: identity.SerialOf(cert), NotAfter: cert.NotAfter}, nil
+}
+
+// RenewPerson issues a person a certificate for a renewal it signed, for a new key, as naru-signer's
+// POST /v1/person-renew does. A test's certificates live hours, so every one is due.
+func (s *Signer) RenewPerson(_ context.Context, signed []byte) (identity.Issued, error) {
+	s.mu.Lock()
+	fail := s.failRenew
+	s.mu.Unlock()
+	if fail != nil {
+		return identity.Issued{}, fail
+	}
+	data, err := s.CA.CRL()
+	if err != nil {
+		return identity.Issued{}, err
+	}
+	crl, err := identity.VerifyCRL(s.CA.RevocationKey(), data)
+	if err != nil {
+		return identity.Issued{}, err
+	}
+	who, raw, err := identity.VerifyRequest(signed, identity.ActionRenewPerson, s.CA.Pool(), crl, time.Now())
+	if err != nil || !identity.IsPersonRole(who.Role) {
+		return identity.Issued{}, fmt.Errorf("%w: not a person's renewal: %v", inventory.ErrSignerRefused, err)
+	}
+	var req identity.PersonRenewal
+	if err := json.Unmarshal(raw, &req); err != nil {
+		return identity.Issued{}, err
+	}
+	csr, err := x509.ParseCertificateRequest(req.CSR)
+	if err != nil {
+		return identity.Issued{}, fmt.Errorf("%w: %v", signer.ErrInvalid, err)
+	}
+	if k, ok := csr.PublicKey.(interface{ Equal(crypto.PublicKey) bool }); !ok || k.Equal(who.PublicKey) {
+		return identity.Issued{}, fmt.Errorf("%w: a person renews for a new key", signer.ErrInvalid)
+	}
+	cert, der, err := s.CA.sign(who.Subject, string(who.Role), csr.PublicKey, nil)
 	if err != nil {
 		return identity.Issued{}, err
 	}

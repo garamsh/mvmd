@@ -436,7 +436,7 @@ func TestHost_ServerNameVerifiesTheCertificateAgainstTheHostIDInsteadOfTheAddres
 
 	out, err := run(t, "host", "--config", cfg)
 	require.Error(t, err, "the certificate names no address, so verifying the address fails: %s", out)
-	assert.Contains(t, err.Error(), "IP SANs")
+	assert.Contains(t, err.Error(), "names none of [127.0.0.1]")
 
 	out, err = run(t, "host", "--config", cfg, "--server-name", id)
 	require.NoError(t, err, out)
@@ -464,7 +464,7 @@ func TestVersion_ServerNameReachesANodeAPIWhoseCertificateNamesOnlyTheHostID(t *
 
 	out, err := run(t, "version", "--config", cfg)
 	require.Error(t, err, "the certificate names no address: %s", out)
-	assert.Contains(t, err.Error(), "IP SANs")
+	assert.Contains(t, err.Error(), "names none of [127.0.0.1]")
 
 	out, err = run(t, "version", "--config", cfg, "--server-name", id)
 	require.NoError(t, err, out)

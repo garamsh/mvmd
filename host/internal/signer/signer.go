@@ -28,7 +28,10 @@ var (
 	// ErrUnknownOrch is returned when a request names an orch member, or a member's serial, of
 	// which the signer holds no record: a member's renewals are recorded only at the signer that
 	// issued them (ADR 0123).
-	ErrUnknownOrch = errors.New("the signer holds no certificate for this orch member")
+	// ErrRootRevokedAhead is a reissue of root while the list revokes root by name until after the
+	// root it would issue, which would be refused at once (ADR 0124 item 5).
+	ErrRootRevokedAhead = errors.New("the list revokes root by name until after now")
+	ErrUnknownOrch      = errors.New("the signer holds no certificate for this orch member")
 	// ErrSuperseded is returned for a retire an orch member's certificate signed when the member
 	// holds a later certificate the list does not revoke: only the latest retires the others.
 	ErrSuperseded = errors.New("a later certificate of this orch member supersedes the one that signed")

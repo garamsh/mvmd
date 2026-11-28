@@ -104,8 +104,10 @@ type Deps struct {
 	Credentials machineserver.Credentials
 	// HostCredentials is the signer a host renews its certificate through (ADR 0122).
 	HostCredentials api.HostCredentials
-	Auth            auth.Authenticator
-	Sealer          snapshot.Sealer
+	// PersonCredentials is the signer a person renews its certificate through (ADR 0124).
+	PersonCredentials api.PersonCredentials
+	Auth              auth.Authenticator
+	Sealer            snapshot.Sealer
 	// NewHosts returns the engine's view of the hosts, given the inventory it reads them from. With
 	// it the leader runs the groups engine; without it, and without a Reconciler, no group is
 	// reconciled.
@@ -411,7 +413,7 @@ func (o *Orchd) assemble(m *member.Member) bool {
 			}
 		}()
 	}
-	o.handler.Store(&handlerBox{api.New(api.Deps{Inventory: svc, Machines: machineSvc, Exposures: exposureSvc, Groups: groupsvc.New(groupStore, hosts, invStore, d.Clock), Networks: networks.New(networkStore, groupStore, exposuresetcd.New(m.Client()), invStore, invStore, d.Clock), Signer: d.Signer, HostCredentials: d.HostCredentials, Auth: d.Auth, Snapshots: taker, Metrics: o.metrics, Log: d.Log})})
+	o.handler.Store(&handlerBox{api.New(api.Deps{Inventory: svc, Machines: machineSvc, Exposures: exposureSvc, Groups: groupsvc.New(groupStore, hosts, invStore, d.Clock), Networks: networks.New(networkStore, groupStore, exposuresetcd.New(m.Client()), invStore, invStore, d.Clock), Signer: d.Signer, HostCredentials: d.HostCredentials, PersonCredentials: d.PersonCredentials, Auth: d.Auth, Snapshots: taker, Metrics: o.metrics, Log: d.Log})})
 
 	o.wg.Add(4)
 	go func() {
@@ -435,7 +437,7 @@ func (o *Orchd) assemble(m *member.Member) bool {
 			d.Log.Warn("no revocation list peer: the signers' lists are not synced")
 			return
 		}
-		(&crlsync.Syncer{Store: crlsync.EtcdStore{Client: m.Client()}, Peer: d.CRLPeer, Key: d.RevocationKey, Interval: c.CRLSyncInterval, Log: d.Log}).Run(o.runCtx)
+		(&crlsync.Syncer{Store: crlsync.EtcdStore{Client: m.Client()}, Peer: d.CRLPeer, Key: d.RevocationKey, Interval: c.CRLSyncInterval, Log: d.Log, Events: invStore, Now: d.Clock.Now}).Run(o.runCtx)
 	}()
 	go func() {
 		defer o.wg.Done()

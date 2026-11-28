@@ -336,6 +336,14 @@ func (c *Client) RenewHost(ctx context.Context, signed []byte) (identity.Issued,
 	return out, c.do(ctx, http.MethodPost, "/v1/hosts/renew", nil, json.RawMessage(signed), &out)
 }
 
+// RenewPerson passes orch a renewal the calling person signed with the certificate it connects
+// with, for a new key, and returns the certificate the signer issued for that key (ADR 0124). A
+// renewal before the certificate's last 90 days is an *Error of status 409.
+func (c *Client) RenewPerson(ctx context.Context, signed []byte) (identity.Issued, error) {
+	var out identity.Issued
+	return out, c.do(ctx, http.MethodPost, "/v1/people/renew", nil, json.RawMessage(signed), &out)
+}
+
 // RetireHost passes orch a retire the calling host signed with the certificate it connects with,
 // which revokes the host's other certificates (ADR 0122).
 func (c *Client) RetireHost(ctx context.Context, signed []byte) error {

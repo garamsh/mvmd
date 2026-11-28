@@ -109,6 +109,15 @@ type HostCredentials interface {
 	Authorities(ctx context.Context) (identity.Authorities, error)
 }
 
+// PersonCredentials is the signer a person renews its certificate through (ADR 0124). Orch passes
+// the person's signed request on unread but for the certificate that signed it; the signer
+// verifies it.
+type PersonCredentials interface {
+	// RenewPerson returns the certificate the signer issued for a renewal the person signed, for a
+	// new key. A renewal before the certificate's last 90 days is identity.ErrPersonNotDue.
+	RenewPerson(ctx context.Context, signed []byte) (identity.Issued, error)
+}
+
 // Deps is what the handlers call.
 type Deps struct {
 	Inventory inventory.Service
@@ -120,8 +129,10 @@ type Deps struct {
 	Signer    inventory.Signer
 	// HostCredentials is the signer a host renews through.
 	HostCredentials HostCredentials
-	Auth            auth.Authenticator
-	Snapshots       Snapshots
+	// PersonCredentials is the signer a person renews through.
+	PersonCredentials PersonCredentials
+	Auth              auth.Authenticator
+	Snapshots         Snapshots
 	// Metrics counts the requests; nil counts none.
 	Metrics *Metrics
 	Log     *slog.Logger
@@ -196,6 +207,7 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("POST /v1/hosts/renew", h.guard(auth.Report, h.renewHost))
 	mux.HandleFunc("POST /v1/hosts/retire", h.guard(auth.Report, h.retireHost))
 	mux.HandleFunc("GET /v1/ca", h.guard(auth.Report, h.authorities))
+	mux.HandleFunc("POST /v1/people/renew", h.guard(auth.Read, h.renewPerson))
 	// Enrollment is the one path without a client certificate: a key, or a proof of one, authenticates.
 	mux.HandleFunc("POST /v1/enroll", h.enroll)
 	mux.HandleFunc("GET /v1/enroll/{hostID}", h.poll)
@@ -357,6 +369,8 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 		status, msg = http.StatusNotFound, err.Error()
 	case errors.Is(err, identity.ErrHostNotDue):
 		status, msg = http.StatusConflict, identity.ErrHostNotDue.Error()
+	case errors.Is(err, identity.ErrPersonNotDue):
+		status, msg = http.StatusConflict, identity.ErrPersonNotDue.Error()
 	case errors.Is(err, signer.ErrUnknownHost):
 		status, msg = http.StatusConflict, signer.ErrUnknownHost.Error()
 	case errors.Is(err, ErrRestored):
@@ -878,11 +892,12 @@ func (h *handler) heartbeat(w http.ResponseWriter, r *http.Request, who identity
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// errNotOwnRequest is a host's renew or retire that is not its own, or not that action.
-var errNotOwnRequest = errors.New("a host passes on only a request of its own, signed by the certificate it connects with")
+// errNotOwnRequest is a host's renew or retire, or a person's renew, that is not its own, or not
+// that action.
+var errNotOwnRequest = errors.New("orch passes on only a request of the client's own, signed by the certificate it connects with")
 
 // ownRequest reads the signed request in the body and returns it when it is the action, signed by
-// the certificate the host connects with, byte for byte. Orch reads no more of it: the signer
+// the certificate the client, a host or a person, connects with, byte for byte. Orch reads no more of it: the signer
 // verifies it.
 func ownRequest(w http.ResponseWriter, r *http.Request, who identity.Identity, action string) ([]byte, bool) {
 	signed, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
@@ -905,7 +920,7 @@ func ownRequest(w http.ResponseWriter, r *http.Request, who identity.Identity, a
 		return nil, false
 	}
 	if got != action || !bytes.Equal(cert.Raw, r.TLS.VerifiedChains[0][0].Raw) {
-		logger(r).Warn("refused: a host passed on a request not its own", "subject", who.Subject, "action", got, "signed_by", cert.Subject.CommonName)
+		logger(r).Warn("refused: a client passed on a request not its own", "subject", who.Subject, "action", got, "signed_by", cert.Subject.CommonName)
 		writeJSON(w, http.StatusForbidden, orchapi.Error{Message: errNotOwnRequest.Error()})
 		return nil, false
 	}
@@ -937,6 +952,26 @@ func (h *handler) retireHost(w http.ResponseWriter, r *http.Request, who identit
 	}
 	logger(r).Info("host retired its other certificates", "host", who.Subject, "kept", who.Serial)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// renewPerson passes on a renewal the person signed with the certificate it connects with (ADR
+// 0124). A retry for an answer the person lost is signed by the certificate the renewal revoked,
+// so it reaches the signer through orch only until orch's list has the revocation; after that the
+// person asks the signer itself.
+func (h *handler) renewPerson(w http.ResponseWriter, r *http.Request, who identity.Identity) {
+	signed, ok := ownRequest(w, r, who, identity.ActionRenewPerson)
+	if !ok {
+		return
+	}
+	if h.PersonCredentials == nil {
+		writeJSON(w, http.StatusNotImplemented, orchapi.Error{Message: "this member renews no person's certificate"})
+		return
+	}
+	out, err := h.PersonCredentials.RenewPerson(r.Context(), signed)
+	if err == nil {
+		logger(r).Info("person renewed its certificate", "subject", who.Subject, "role", string(who.Role), "serial", out.Serial, "not_after", out.NotAfter)
+	}
+	reply(w, r, out, err)
 }
 
 // authorities answers the signer's authorities to a host, which adds to its pool only a re-signing

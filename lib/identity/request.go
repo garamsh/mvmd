@@ -51,6 +51,11 @@ const (
 	// and ActionRetireOwnOrch by the renewed one to revoke the member's others (ADR 0123).
 	ActionRenewOrch     = "renew-orch"
 	ActionRetireOwnOrch = "retire-own-orch"
+	// ActionRenewPerson is signed by a person's current certificate, root's, an operator's, a
+	// reader's or an automation's, to renew it for a new key (ADR 0124), and ActionRevokePerson by
+	// root or an operator to revoke every certificate of a person's name issued until then.
+	ActionRenewPerson  = "renew-person"
+	ActionRevokePerson = "revoke-person"
 	// ActionRevokeOrch is signed by root or an operator to revoke every serial a signer holds for
 	// an orch member (ADR 0123).
 	ActionRevokeOrch = "revoke-orch"
@@ -235,6 +240,33 @@ type HostSerial struct {
 type HostSerials struct {
 	HostID  string       `json:"hostID"`
 	Serials []HostSerial `json:"serials"`
+}
+
+// PersonRenewWindow is the end of a person's certificate's life in which the person may renew it.
+// A person runs naructl now and then, not daily, so the window is wide, and every command that
+// opens the person's file warns within it (ADR 0124).
+const PersonRenewWindow = 90 * 24 * time.Hour
+
+// ErrPersonNotDue is a person's renewal before the last PersonRenewWindow of its certificate's
+// life. The signer answers it 409 with this text, which orch and naructl read back.
+var ErrPersonNotDue = errors.New("the person's certificate is not due to renew")
+
+// PersonRenewal is the body of ActionRenewPerson: a PKCS #10 request, DER, for the new key the
+// person made on its device.
+type PersonRenewal struct {
+	CSR []byte `json:"csr"`
+}
+
+// PersonRevokeRequest is the body of ActionRevokePerson: the person's name, its certificates' CN.
+type PersonRevokeRequest struct {
+	Name string `json:"name"`
+}
+
+// PersonRevocation is the answer to ActionRevokePerson: the name, and the NotBefore at or before
+// which every certificate of a person of that name is revoked.
+type PersonRevocation struct {
+	Name      string    `json:"name"`
+	RevokedAt time.Time `json:"revokedAt"`
 }
 
 // OrchSerialsRequest is the body of ActionRevokeOrch: the orch member whose serials the signer

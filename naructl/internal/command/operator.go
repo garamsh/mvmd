@@ -4,6 +4,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -67,13 +68,36 @@ func operatorRevoke(fs *pflag.FlagSet) runner {
 	admin := fs.String("admin", "", "root's or an operator's encrypted person file")
 	pass := fs.String("passphrase-file", "", "file holding the person file's passphrase")
 	serial := fs.String("serial", "", "the certificate's serial, hexadecimal")
+	name := fs.String("name", "", "instead of --serial, the person's name: every certificate of it issued until now, by any signer (ADR 0124)")
 	sg := addSignerFlags(fs)
 	return func(args []string, stdout, stderr io.Writer) error {
 		if err := sg.check(fs); err != nil {
 			return err
 		}
-		if err := require(fs, "admin", "passphrase-file", "serial"); err != nil {
+		if err := require(fs, "admin", "passphrase-file"); err != nil {
 			return err
+		}
+		set := setFlags(fs)
+		switch {
+		case set["serial"] && set["name"]:
+			return errors.New("--serial and --name are alternatives: give one")
+		case set["name"]:
+			signed, err := signAs(*admin, *pass, identity.ActionRevokePerson, identity.PersonRevokeRequest{Name: *name})
+			if err != nil {
+				return err
+			}
+			body, err := signerCall(sg, http.MethodPost, "/v1/revoke-person", signed)
+			if err != nil {
+				return err
+			}
+			var got identity.PersonRevocation
+			if err := json.Unmarshal(body, &got); err != nil {
+				return fmt.Errorf("the signer's answer: %w", err)
+			}
+			_, _ = fmt.Fprintf(stdout, "naructl: revoked every certificate of %s issued until %s\n", got.Name, got.RevokedAt.Format(time.RFC3339))
+			return nil
+		case !set["serial"]:
+			return errors.New("--serial or --name is required")
 		}
 		signed, err := signAs(*admin, *pass, identity.ActionRevoke, identity.RevokeRequest{Serial: strings.ToLower(*serial)})
 		if err != nil {
@@ -101,6 +125,7 @@ func signAs(adminFile, passphraseFile, action string, body any) ([]byte, error) 
 	if err != nil {
 		return nil, fmt.Errorf("open %s: %w", adminFile, err)
 	}
+	warnRenewal(personNotice, adminFile, person.Cert, time.Now())
 	return identity.SignRequest(action, body, time.Now().Add(operatorRequestTTL), person.Key, person.Cert)
 }
 

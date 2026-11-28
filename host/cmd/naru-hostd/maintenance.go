@@ -41,6 +41,10 @@ type maintenanceOptions struct {
 	resetMarker string
 	reboot      func() error
 	revocation  revocationConfig
+	// clientCA and clientCAStore are the host API's --client-ca and --client-ca-store, whose
+	// certificate that signed the serving pair maintenance presents after it, as the host API does
+	// (ADR 0124 item 6).
+	clientCA, clientCAStore string
 }
 
 // authorityRetry is how long maintenance waits between attempts to reach orch for its authority.
@@ -166,6 +170,27 @@ func servingPair(ctx context.Context, list *identity.RevocationList, hostKey str
 	return func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return pair, nil }, nil
 }
 
+// withAuthority is get with the leaf followed by the latest certificate of the authority that
+// signed it in clientCA and its store, which the host API presents too. Files that cannot be read
+// leave the leaf alone, as it was before ADR 0124.
+func withAuthority(get func(*tls.ClientHelloInfo) (*tls.Certificate, error), clientCA, store string, log *slog.Logger) func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+	if clientCA == "" {
+		return get
+	}
+	pool, err := api.NewClientPool(clientCA, store)
+	if err != nil {
+		log.Warn("maintenance presents its certificate without its authority's", "err", err.Error())
+		return get
+	}
+	return func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+		pair, err := get(hello)
+		if err != nil {
+			return nil, err
+		}
+		return api.WithIssuer(pair, pool.Certificates()), nil
+	}
+}
+
 // runMaintenance serves the maintenance report and the reset until ctx ends. Its clients are the
 // holders of a certificate that chains to the authority orch's chain holds under the fingerprint,
 // and that is not on the revocation list; the list is required, so a host that cannot get one
@@ -186,6 +211,7 @@ func runMaintenance(ctx context.Context, o maintenanceOptions, log *slog.Logger)
 	if err != nil {
 		return err
 	}
+	pair = withAuthority(pair, o.clientCA, o.clientCAStore, log)
 	var pool *x509.CertPool
 	for {
 		if pool, err = fetchAuthority(ctx, o.orchURL, o.orchCA); err == nil {

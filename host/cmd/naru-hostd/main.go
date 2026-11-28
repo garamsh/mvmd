@@ -87,6 +87,7 @@ func main() {
 		err := runMaintenance(ctx, maintenanceOptions{
 			listen: *listen, orchURL: *orchURL, orchCA: *orchCA, hostKey: *hostKey, hostID: *hostID, reason: *maintReason, resetMarker: *resetMarker, reboot: rebootInit,
 			revocation: revocationConfig{keyFile: *revKey, maxAge: *revMaxAge, orchURL: *orchURL, orchCA: *orchCA, file: *revFile},
+			clientCA:   *clients, clientCAStore: *trusted,
 		}, log)
 		if err != nil && ctx.Err() == nil {
 			log.Error("maintenance mode stopped", "err", err.Error())

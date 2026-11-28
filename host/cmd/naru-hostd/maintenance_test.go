@@ -135,8 +135,9 @@ type maintenance struct {
 	rebooted chan struct{}
 }
 
-// startMaintenance runs runMaintenance over a host key dir that holds an enrolled pair named hostID.
-func startMaintenance(t *testing.T, o *fakeOrch, hostID string) *maintenance {
+// startMaintenance runs runMaintenance over a host key dir that holds an enrolled pair named hostID,
+// with clientCA as --client-ca when one is given.
+func startMaintenance(t *testing.T, o *fakeOrch, hostID string, clientCA ...string) *maintenance {
 	t.Helper()
 	dir := t.TempDir()
 	certPEM, keyPEM, _, _ := o.ca.issue(t, pkix.Name{CommonName: hostID}, true)
@@ -159,6 +160,7 @@ func startMaintenance(t *testing.T, o *fakeOrch, hostID string) *maintenance {
 			revocation: revocationConfig{
 				keyFile: pubFile, maxAge: time.Hour, orchURL: o.srv.URL, orchCA: o.ca.fingerprint(), file: filepath.Join(dir, "crl.json"),
 			},
+			clientCA: append(clientCA, "")[0], clientCAStore: filepath.Join(dir, "client-ca.pem"),
 		}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	}()
 	t.Cleanup(func() { stop(); <-done })
@@ -317,4 +319,24 @@ func TestServingPair_UsesTheRuleOfTheHostAPI(t *testing.T) {
 	require.NoError(t, err, "the control: the enrolled pair serves")
 	_, err = servingPair(t.Context(), listRevoking(t, "2a"), hostKey, log)
 	assert.ErrorIs(t, err, identity.ErrRevoked, "a revoked enrolled pair is not served, whatever a self-signed one would allow")
+}
+
+func TestMaintenance_PresentsItsLeafWithTheLatestCertificateOfTheAuthorityThatSignedIt(t *testing.T) {
+	o := newFakeOrch(t)
+	tpl := *o.ca.cert
+	tpl.SerialNumber, tpl.NotAfter = big.NewInt(2), time.Now().Add(48*time.Hour)
+	der, err := x509.CreateCertificate(rand.Reader, &tpl, &tpl, &o.ca.key.PublicKey, o.ca.key)
+	require.NoError(t, err)
+	clientCA := filepath.Join(t.TempDir(), "client-ca.crt")
+	require.NoError(t, os.WriteFile(clientCA, append(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: o.ca.cert.Raw}), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})...), 0o644))
+	presented := func(m *maintenance) []*x509.Certificate {
+		c, err := tls.Dial("tcp", m.addr, &tls.Config{InsecureSkipVerify: true}) //nolint:gosec // the test reads the chain maintenance presents
+		require.NoError(t, err)
+		defer func() { _ = c.Close() }()
+		return c.ConnectionState().PeerCertificates
+	}
+	assert.Len(t, presented(startMaintenance(t, o, "h-1")), 1, "control: with no --client-ca, the leaf alone")
+	chain := presented(startMaintenance(t, o, "h-2", clientCA))
+	require.Len(t, chain, 2)
+	assert.Equal(t, der, chain[1].Raw, "the re-signing, which ends last")
 }
