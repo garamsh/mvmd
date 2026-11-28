@@ -41,3 +41,12 @@ A host whose boot sequence was refused serves maintenance mode: only `GET /v1/ma
 2. Reset it with the scope the reason points to (part 3), usually `store`, and wait for the next boot.
 
 Maintenance mode fails closed. A host that never enrolled, and one whose refusal came before the network with no orch fingerprint on its seed, has none: such a host is reached on its console and re-installed as in first-hosts.md.
+
+## 5. A control member whose key is lost or stolen
+
+A member renews its own certificate under its key ([ADR 0123](../architecture/adr/0123-an-orch-member-renews-its-certificate-under-its-key-in-its-last-90-days-keeps-it-on-the-data-disk-presents-it-from-the-next-handshake-and-trusts-a-re-signing-of-an-authority-it-holds-superseding-adr-0121-in-part.md)), so revoking the one serial you know (`naructl operator revoke --serial`) leaves the renewals issued from it valid. Revoke the member by name instead, on every signer, since its renewals are recorded only at the signer of its own control host:
+
+1. Revoke it: `naructl signer revoke-orch --admin <admin> --passphrase-file <passphrase file> --name <member> --config <admin client file> --endpoint <control host> --endpoint <control host> ...`, once `--endpoint` for each control host that runs a signer (or `--socket` once for each signer on this host). It prints, for each, `naructl: the signer at <where> revoked every serial it holds for <member>` and the serials, or `naructl: the signer at <where> holds no serial for <member>`; it fails when one refused, or none held one.
+2. Give the member a new key: `naructl orch csr` and `naructl orch issue`, as in [first-hosts.md](./first-hosts.md) step 4, then put the certificate in `spec.orch.certificate` and the key in its `spec.files` entry, and boot the Node again.
+
+A member whose data disk was reset after it renewed starts with its first certificate, which its first renewal's retire revoked: its console logs `the member's first certificate will be refused` at error level. Give it a new certificate the same way, step 2.

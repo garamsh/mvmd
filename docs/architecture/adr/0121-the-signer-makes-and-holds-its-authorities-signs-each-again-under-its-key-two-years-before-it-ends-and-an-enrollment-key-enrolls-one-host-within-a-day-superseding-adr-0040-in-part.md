@@ -1,6 +1,6 @@
 # ADR 0121: the signer makes and holds its authorities, signs each again under its key two years before it ends, and an enrollment key enrolls one host within a day, superseding ADR 0040 in part
 
-> Status: accepted
+> Status: accepted; items 4 (for etcd's pool, which refreshes when the member starts) and 5 (orch's pools, each read with its store, and etcd's apart) superseded in part by [ADR 0123](./0123-an-orch-member-renews-its-certificate-under-its-key-in-its-last-90-days-keeps-it-on-the-data-disk-presents-it-from-the-next-handshake-and-trusts-a-re-signing-of-an-authority-it-holds-superseding-adr-0121-in-part.md)
 > Date: 2026-11-28
 
 Append-only: once merged, the body below is not rewritten. A fact later found wrong is corrected in an appended note, not edited out; a revised decision is a new ADR that supersedes this one.

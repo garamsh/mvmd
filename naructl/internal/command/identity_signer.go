@@ -2,6 +2,7 @@ package command
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -535,4 +536,84 @@ func (h hostPair) addressIPs() []net.IP {
 		return []net.IP{ip}
 	}
 	return nil
+}
+
+// signerUnknownOrch is the message naru-signer refuses a member it holds no serial for with.
+const signerUnknownOrch = "the signer holds no certificate for this orch member"
+
+// signerRevokeOrch has every signer named revoke every serial it holds for an orch member. A
+// member's renewals are recorded only at the signer that issued them, its own (ADR 0123), so
+// the command asks each signer in turn: every --socket, or the signer of every --endpoint through
+// --config. A signer that holds no serial for the member is reported and passed; the command fails
+// when one refused otherwise, or none held one.
+func signerRevokeOrch(fs *pflag.FlagSet) runner {
+	admin := fs.String("admin", "", "root's or an operator's encrypted person file")
+	pass := fs.String("passphrase-file", "", "file holding the person file's passphrase")
+	name := fs.String("name", "", "the orch member whose serials every signer revokes")
+	sockets := fs.StringArray("socket", nil, "a naru-signer's unix socket on this host; repeat it for each signer")
+	config := fs.String("config", "", "the Node API client file gen api-client wrote, an admin's, to reach each signer through its Node's API")
+	endpoints := fs.StringArray("endpoint", nil, "with --config, a Node that runs a signer: an IP address with or without a port; repeat it for each signer (default the client file's first endpoint)")
+	serverName := serverNameFlag(fs)
+	return func(_ []string, stdout, _ io.Writer) error {
+		set := setFlags(fs)
+		switch {
+		case set["socket"] && set["config"]:
+			return errors.New("--socket and --config are alternatives: give one")
+		case !set["socket"] && !set["config"]:
+			return errors.New("--socket or --config is required")
+		}
+		if err := needs(fs, "config", "endpoint", "server-name"); err != nil {
+			return err
+		}
+		if err := require(fs, "admin", "passphrase-file", "name"); err != nil {
+			return err
+		}
+		empty := ""
+		var targets []signerFlags
+		for _, s := range *sockets {
+			targets = append(targets, signerFlags{socket: &s, config: &empty, endpoint: &empty, serverName: serverName})
+		}
+		if *config != "" {
+			eps := *endpoints
+			if len(eps) == 0 {
+				eps = []string{""}
+			}
+			for _, ep := range eps {
+				targets = append(targets, signerFlags{socket: &empty, config: config, endpoint: &ep, serverName: serverName})
+			}
+		}
+		var errs []error
+		held := 0
+		for _, to := range targets {
+			signed, err := signAs(*admin, *pass, identity.ActionRevokeOrch, identity.OrchSerialsRequest{Name: *name})
+			if err != nil {
+				return err
+			}
+			where := *to.socket
+			if *to.config != "" {
+				where = cmp.Or(*to.endpoint, "the client file's first endpoint")
+			}
+			body, err := signerCall(to, http.MethodPost, "/v1/revoke-orch", signed)
+			if err != nil && strings.Contains(err.Error(), signerUnknownOrch) {
+				_, _ = fmt.Fprintf(stdout, "naructl: the signer at %s holds no serial for %s\n", where, *name)
+				continue
+			}
+			if err != nil {
+				errs = append(errs, err)
+				continue
+			}
+			var got identity.OrchSerials
+			if err := json.Unmarshal(body, &got); err != nil {
+				errs = append(errs, fmt.Errorf("the signer at %s answered: %w", where, err))
+				continue
+			}
+			held++
+			_, _ = fmt.Fprintf(stdout, "naructl: the signer at %s revoked every serial it holds for %s\n", where, got.Name)
+			printHostSerials(stdout, identity.HostSerials{HostID: got.Name, Serials: got.Serials})
+		}
+		if len(errs) == 0 && held == 0 {
+			errs = append(errs, fmt.Errorf("no signer asked holds a serial for %s", *name))
+		}
+		return errors.Join(errs...)
+	}
 }

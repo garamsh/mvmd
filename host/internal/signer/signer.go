@@ -25,6 +25,13 @@ var (
 	ErrForbidden = errors.New("the caller's role does not allow this")
 	// ErrUnknownHost is returned when a rotation names a host for which the signer holds no certificate serial.
 	ErrUnknownHost = errors.New("the signer holds no certificate for this host")
+	// ErrUnknownOrch is returned when a request names an orch member, or a member's serial, of
+	// which the signer holds no record: a member's renewals are recorded only at the signer that
+	// issued them (ADR 0123).
+	ErrUnknownOrch = errors.New("the signer holds no certificate for this orch member")
+	// ErrSuperseded is returned for a retire an orch member's certificate signed when the member
+	// holds a later certificate the list does not revoke: only the latest retires the others.
+	ErrSuperseded = errors.New("a later certificate of this orch member supersedes the one that signed")
 	// ErrBadRequest is returned when a request is well signed but names something the signer cannot do.
 	ErrBadRequest = errors.New("bad request")
 )

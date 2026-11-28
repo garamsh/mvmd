@@ -38,8 +38,12 @@ type fakeSigner struct {
 	onCall func(path string)
 	// authorities is what GET /v1/ca answers, which needs no signature.
 	authorities identity.Authorities
-	// hostSerials is what the lookup and the revocation of a host answer.
+	// hostSerials is what the lookup and the revocation of a host answer, and orchSerials what the
+	// revocation of an orch member does.
 	hostSerials identity.HostSerials
+	orchSerials identity.OrchSerials
+	// refusal, when set, is the message of an answer that is not 200.
+	refusal string
 }
 
 func startFakeSigner(t *testing.T, roots *x509.CertPool) *fakeSigner {
@@ -49,7 +53,8 @@ func startFakeSigner(t *testing.T, roots *x509.CertPool) *fakeSigner {
 	require.NoError(t, err)
 	actions := map[string]string{"/v1/operator": identity.ActionIssueOperator, "/v1/caller-issue": identity.ActionIssueCaller, "/v1/caller-token": identity.ActionIssueCallerToken, "/v1/revoke": identity.ActionRevoke,
 		"/v1/reissue-host": identity.ActionReissueHost, "/v1/register-host": identity.ActionRegisterHost, "/v1/retire-host": identity.ActionRetireHost,
-		"/v1/lookup-host": identity.ActionLookupHost, "/v1/revoke-host": identity.ActionRevokeHost, "/v1/revoke-caller": identity.ActionRevokeCaller}
+		"/v1/lookup-host": identity.ActionLookupHost, "/v1/revoke-host": identity.ActionRevokeHost, "/v1/revoke-caller": identity.ActionRevokeCaller,
+		"/v1/revoke-orch": identity.ActionRevokeOrch}
 	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet && r.URL.Path == "/v1/ca" {
 			_ = json.NewEncoder(w).Encode(f.authorities)
@@ -66,11 +71,19 @@ func startFakeSigner(t *testing.T, roots *x509.CertPool) *fakeSigner {
 			f.onCall(r.URL.Path)
 		}
 		if f.status != http.StatusOK {
-			http.Error(w, "refused by the fake", f.status)
+			refusal := f.refusal
+			if refusal == "" {
+				refusal = "refused by the fake"
+			}
+			http.Error(w, refusal, f.status)
 			return
 		}
 		if r.URL.Path == "/v1/revoke" || r.URL.Path == "/v1/register-host" || r.URL.Path == "/v1/retire-host" {
 			_, _ = w.Write([]byte("crl"))
+			return
+		}
+		if r.URL.Path == "/v1/revoke-orch" {
+			_ = json.NewEncoder(w).Encode(f.orchSerials)
 			return
 		}
 		if r.URL.Path == "/v1/lookup-host" || r.URL.Path == "/v1/revoke-host" {
@@ -447,4 +460,35 @@ func TestSignerRevokeHost_NeedsAHostIDAndReportsTheSignersRefusal(t *testing.T) 
 	_, err = run(t, "signer", "revoke-host", "--admin", admin, "--passphrase-file", pass, "--host-id", "h-9", "--socket", f.socket)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "409", "control: the same call is sent, the signer refuses it")
+}
+
+func TestSignerRevokeOrch_AsksEverySignerAndPassesOneThatHoldsNoSerialForTheMember(t *testing.T) {
+	pool := x509.NewCertPool()
+	pool.AddCert(caOf(t).cert)
+	own, other := startFakeSigner(t, pool), startFakeSigner(t, pool)
+	own.orchSerials = identity.OrchSerials{Name: "orch-2", Serials: []identity.HostSerial{{Serial: "abc", Revoked: true}, {Serial: "def", Revoked: true}}}
+	other.status, other.refusal = http.StatusConflict, "the signer holds no certificate for this orch member: orch-2"
+	admin, pass := adminFile(t, identity.RoleOperator, "pw")
+
+	text, err := run(t, "signer", "revoke-orch", "--admin", admin, "--passphrase-file", pass, "--name", "orch-2", "--socket", other.socket, "--socket", own.socket)
+	require.NoError(t, err, text)
+	for _, f := range []*fakeSigner{own, other} {
+		var req identity.OrchSerialsRequest
+		require.NoError(t, json.Unmarshal(f.got["/v1/revoke-orch"], &req), "every signer is asked")
+		assert.Equal(t, identity.OrchSerialsRequest{Name: "orch-2"}, req)
+	}
+	assert.Contains(t, text, "the signer at "+other.socket+" holds no serial for orch-2")
+	assert.Contains(t, text, "the signer at "+own.socket+" revoked every serial it holds for orch-2")
+	assert.Contains(t, text, "def revoked")
+
+	_, err = run(t, "signer", "revoke-orch", "--admin", admin, "--passphrase-file", pass, "--name", "orch-2", "--socket", other.socket)
+	require.Error(t, err, "no signer asked holds a serial for the member")
+
+	own.status, own.refusal = http.StatusForbidden, "the caller's role does not allow this"
+	_, err = run(t, "signer", "revoke-orch", "--admin", admin, "--passphrase-file", pass, "--name", "orch-2", "--socket", own.socket, "--socket", other.socket)
+	require.Error(t, err, "another refusal fails the command")
+	assert.Contains(t, err.Error(), "403")
+
+	_, err = run(t, "signer", "revoke-orch", "--admin", admin, "--passphrase-file", pass, "--socket", own.socket)
+	require.Error(t, err, "nothing is sent without a name")
 }

@@ -33,7 +33,10 @@ has the signer revoke every older serial it holds for the host. A failure before
 and in use; the new key is sent to the host and written nowhere else. register-host records the serial of the certificate --cert, one gen node wrote offline, for a host
 the signer did not admit, so that rotate-host can revoke it. lookup-host lists every serial the signer holds for --host-id and whether each is
 revoked, and revoke-host revokes all of them in one signed list, for a host that is lost; a host the signer holds no serial for is refused, and
-register-host is what records one. All of them are root's or an operator's.
+register-host is what records one. revoke-orch revokes every serial a signer holds for the orch member --name,
+the renewals the member made among them. A member's renewals are recorded only at the signer that issued them,
+its own, so revoke-orch asks every signer given, each --socket or each --endpoint, and reports one that holds
+none; give it every signer. All of them are root's or an operator's.
 
 Each takes exactly one of --socket, the one naru-signer serves on this host, and --config, an admin's client
 file for a Node's API, which forwards to the signer of --endpoint. The signer checks every request's signature
@@ -150,6 +153,7 @@ func newRoot() *cobra.Command {
 			leaf("register-host", "record the serial of a host's offline certificate so rotate-host can revoke it", signerRegisterHost),
 			leaf("lookup-host", "list every serial the signer holds for a host ID", signerLookupHost),
 			leaf("revoke-host", "revoke every serial the signer holds for a host ID, for a host that is lost", signerRevokeHost),
+			leaf("revoke-orch", "revoke every serial each signer holds for an orch member, its renewals among them", signerRevokeOrch),
 			leaf("reissue-root", "sign a request for a new root certificate with the recovery key", signerReissueRoot),
 			leaf("restore", "fill a blank signer from a bundle", signerRestore)), signerLong, ""),
 		parent("extension", "store, list and remove system extension images on a Node",
