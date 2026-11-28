@@ -71,3 +71,29 @@ func TestServer_ANodeThatNamesAPairServesItThoughItsSignerIssuesItsNodeOne(t *te
 	status, _ := r.do(t, r.admin(t), http.MethodGet, "/v1/version", "")
 	assert.Equal(t, http.StatusOK, status, "the pair spec.api names is served, with no signer's files")
 }
+
+func TestServer_ANodeAPIOnAHostEnrolledWithOrchTrustsAReSigningHostdStored(t *testing.T) {
+	ended := pkitest.NewCA(t, time.Now().Add(-2*time.Hour), time.Now().Add(-time.Hour))
+	stranger := pkitest.NewCA(t, time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
+	store := filepath.Join(t.TempDir(), "client-ca.pem")
+	serve := func(t *testing.T, storePath string) *rig {
+		r := newRig(t)
+		r.chosen.Config.Spec.API.ClientCA = ended.Cert
+		r.chosen.Config.Spec.API.ClientCAStore = storePath
+		r.start(t)
+		return r
+	}
+	r := serve(t, store)
+	_, err := r.client(t, ended, "naru:admin").Get(r.url("/v1/version"))
+	assert.Error(t, err, "until hostd stores a re-signing, a client of an authority whose certificate ended is refused")
+
+	replace(t, filepath.Dir(store), filepath.Base(store), pkitest.Resign(t, ended, time.Now().Add(-time.Hour), time.Now().Add(time.Hour)).Cert)
+	status, _ := r.do(t, r.client(t, ended, "naru:admin"), http.MethodGet, "/v1/version", "")
+	assert.Equal(t, http.StatusOK, status, "the next handshake trusts the re-signing hostd stored")
+	_, err = r.client(t, stranger, "naru:admin").Get(r.url("/v1/version"))
+	assert.Error(t, err, "a client of an authority neither holds")
+
+	unenrolled := serve(t, "")
+	_, err = unenrolled.client(t, ended, "naru:admin").Get(unenrolled.url("/v1/version"))
+	assert.Error(t, err, "control: a Node API given no store trusts spec.api.clientCA alone, though the file holds the re-signing")
+}

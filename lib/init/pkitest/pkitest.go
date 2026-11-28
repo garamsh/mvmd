@@ -53,6 +53,38 @@ func NewCA(t testing.TB, notBefore, notAfter time.Time) CA {
 	}
 }
 
+// Resign returns ca's authority signed again under its key and subject, valid from notBefore to
+// notAfter, with a new serial: a certificate ca's leaves verify against, as the signer's
+// re-signing of an authority is.
+func Resign(t testing.TB, ca CA, notBefore, notAfter time.Time) CA {
+	t.Helper()
+	block, _ := pem.Decode([]byte(ca.Cert))
+	old, err := x509.ParseCertificate(block.Bytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyBlock, _ := pem.Decode([]byte(ca.Key))
+	key, err := x509.ParseECPrivateKey(keyBlock.Bytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber:          new(big.Int).Add(old.SerialNumber, big.NewInt(1)),
+		Subject:               old.Subject,
+		NotBefore:             notBefore,
+		NotAfter:              notAfter,
+		KeyUsage:              old.KeyUsage,
+		BasicConstraintsValid: true,
+		IsCA:                  true,
+		SubjectKeyId:          old.SubjectKeyId,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return CA{Cert: string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})), Key: ca.Key}
+}
+
 // NewLeaf returns the PEM of a self-signed certificate that is not a
 // certificate authority.
 func NewLeaf(t testing.TB) string {

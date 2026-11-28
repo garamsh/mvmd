@@ -63,7 +63,12 @@ func loadHost(caDir, region string, labels list) (*layout.Host, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the host authority (run gen host-ca first): %w", err)
 	}
-	h := &layout.Host{CA: ca, Region: region, Labels: map[string]string{}}
+	return hostOf(&layout.Host{CA: ca}, region, labels)
+}
+
+// hostOf is h with the region and the labels as key=value pairs.
+func hostOf(h *layout.Host, region string, labels list) (*layout.Host, error) {
+	h.Region, h.Labels = region, map[string]string{}
 	for _, l := range labels {
 		k, v, ok := strings.Cut(l, "=")
 		if !ok || k == "" {
@@ -123,11 +128,17 @@ func (c caller) file() (client.File, error) {
 	if *c.identity == "" {
 		return client.LoadFile(*c.config)
 	}
-	pass, err := passphrase(*c.passfn)
+	return personClientFile(*c.identity, *c.passfn, *c.hostCA, *c.endpoint)
+}
+
+// personClientFile is the client file of the person file at personPath, opened with the passphrase
+// in passPath, that dials endpoint and trusts the host authority in hostCAPath.
+func personClientFile(personPath, passPath, hostCAPath, endpoint string) (client.File, error) {
+	pass, err := passphrase(passPath)
 	if err != nil {
 		return client.File{}, err
 	}
-	data, err := os.ReadFile(*c.identity)
+	data, err := os.ReadFile(personPath)
 	if err != nil {
 		return client.File{}, fmt.Errorf("read the person file: %w", err)
 	}
@@ -135,12 +146,12 @@ func (c caller) file() (client.File, error) {
 	if err != nil {
 		return client.File{}, err
 	}
-	warnRenewal(personNotice, *c.identity, p.Cert, time.Now())
-	ca, err := os.ReadFile(*c.hostCA)
+	warnRenewal(personNotice, personPath, p.Cert, time.Now())
+	ca, err := os.ReadFile(hostCAPath)
 	if err != nil {
 		return client.File{}, fmt.Errorf("read the host authority: %w", err)
 	}
-	return client.PersonFile(p, string(ca), []string{*c.endpoint})
+	return client.PersonFile(p, string(ca), []string{endpoint})
 }
 
 // hostCall is a host API command: the flags every one takes, then dial and run.

@@ -156,6 +156,10 @@ type API struct {
 	// signer's pool, in SignerNodeDir: spec.signer.nodeNames is set and Certificate is empty
 	// (ADR 0125). ClientCA, when set, is trusted beside the pool.
 	SignerPair bool `yaml:"-" json:"-"`
+	// ClientCAStore is set by Parse, on a host enrolled with orch (spec.host.orch), to the file of
+	// re-signings hostd keeps of its clients' authorities, which the API trusts beside ClientCA and
+	// reads again when it changes, so a re-signing reaches the Node API as it reaches hostd (ADR 0126).
+	ClientCAStore string `yaml:"-" json:"-"`
 }
 
 // ListenAddr returns the address the API listens on.

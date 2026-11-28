@@ -86,6 +86,7 @@ type daemonsData struct {
 		Signer *struct {
 			PeerListen string   `yaml:"peerListen"`
 			PeerNames  []string `yaml:"peerNames"`
+			NodeNames  []string `yaml:"nodeNames"`
 			Bootstrap  *struct {
 				RecoveryPublicKey string `yaml:"recoveryPublicKey"`
 				RootCSR           string `yaml:"rootCSR"`
@@ -164,7 +165,7 @@ func TestGenNode_WritesTheDaemonSectionsAndInitAcceptsThem(t *testing.T) {
 		"--orch-san", "192.168.0.10", "--orch-san", "127.0.0.1", "--orch-state", "new", "--orch-listen", "0.0.0.0:7500",
 		"--orch-machine-api-listen", "192.168.0.10:7600", "--orch-machine-zone", "m.example.test",
 		"--orch-certificate", in.cert, "--orch-ca", in.cert, "--orch-revocation-public-key", in.pub, "--orch-recovery-public", in.recovery, "--orch-key", in.key, "--orch-restore",
-		"--orch-host-ca", bothAuthorities, "--host-client-ca", in.cert,
+		"--orch-host-ca", bothAuthorities,
 		"--metrics-listen", "192.168.0.10",
 	)
 
@@ -186,6 +187,7 @@ func TestGenNode_WritesTheDaemonSectionsAndInitAcceptsThem(t *testing.T) {
 	require.NotNil(t, got.Spec.Signer)
 	assert.Equal(t, "192.168.0.10:7601", got.Spec.Signer.PeerListen)
 	assert.Equal(t, []string{"192.168.0.10"}, got.Spec.Signer.PeerNames)
+	assert.Equal(t, []string{"192.168.0.10"}, got.Spec.Signer.NodeNames, "the signer issues its own Node the certificate its APIs serve, for --address")
 	require.NotNil(t, got.Spec.Signer.Bootstrap)
 	assert.Equal(t, in.recoveryText, got.Spec.Signer.Bootstrap.RecoveryPublicKey)
 	assert.Equal(t, in.csrText, got.Spec.Signer.Bootstrap.RootCSR)
@@ -203,14 +205,13 @@ func TestGenNode_WritesTheDaemonSectionsAndInitAcceptsThem(t *testing.T) {
 	require.NotNil(t, got.Spec.Metrics)
 	assert.Equal(t, "192.168.0.10", got.Spec.Metrics.Listen)
 
-	var clientCA string
 	for _, f := range got.Spec.Files {
-		if f.Path == "/run/naru-hostd/client-ca.crt" {
-			clientCA = f.Content
-		}
+		assert.NotContains(t, f.Path, "/run/naru-hostd/tls.", "hostd serves the signer's pair, which init names")
+		assert.NotEqual(t, "/run/naru-hostd/client-ca.crt", f.Path, "and trusts the signer's pool")
 	}
-	assert.Contains(t, clientCA, string(hostAuthority), "hostd still trusts the host authority")
-	assert.Contains(t, clientCA, in.certPEM, "hostd trusts the authority orch's certificate chains to")
+	_, err = run(t, append([]string{"gen", "node", "--ca-dir", dep.ca, "--name", "node-1", "--address", "192.168.0.10/24", "--machine-prefix", "10.200.1.0/24",
+		"--firecracker-sha256", d("7"), "--out", filepath.Join(t.TempDir(), "x.yaml"), "--host-client-ca", in.cert}, flags...)...)
+	assert.ErrorContains(t, err, "takes no client authority", "the signer's pool holds the orch authority")
 
 	var found bool
 	for _, f := range got.Spec.Files {
@@ -225,6 +226,36 @@ func TestGenNode_WritesTheDaemonSectionsAndInitAcceptsThem(t *testing.T) {
 		assert.Equal(t, uint32(6002), f.Owner.GID)
 	}
 	assert.True(t, found, "orch's key is a spec.files entry, which GET /v1/config redacts")
+}
+
+func TestGenNode_AHostTrustsTheHostAuthorityAndTheOneOrchsCertificateChainsTo(t *testing.T) {
+	dep := newDeployment(t)
+	in := newDaemonInputs(t)
+	path := dep.node(t, "node-1", append(dep.hostFlags(t), "--host-client-ca", in.cert)...)
+	validate(t, path)
+	hostAuthority, err := os.ReadFile(filepath.Join(dep.ca, "host", "ca.pem"))
+	require.NoError(t, err)
+	var clientCA string
+	for _, f := range parseDaemons(t, path).Spec.Files {
+		if f.Path == "/run/naru-hostd/client-ca.crt" {
+			clientCA = f.Content
+		}
+	}
+	assert.Contains(t, clientCA, string(hostAuthority), "hostd trusts the host authority")
+	assert.Contains(t, clientCA, in.certPEM, "and the authority orch's certificate chains to")
+}
+
+func TestGenNode_ASignersNodeNamesAreItsAddressAndServingAddressesEachOneTheConfigurationGives(t *testing.T) {
+	dep := newDeployment(t)
+	base := []string{"--signer", "--extension", orchExtension, "--signer-peer-listen", "192.168.0.10:7601", "--signer-peer-name", "192.168.0.10"}
+	got := parseDaemons(t, dep.node(t, "node-1", append(base, "--serving-address", "10.0.0.5", "--signer-peer-name", "10.0.0.5")...))
+	assert.Equal(t, []string{"192.168.0.10", "10.0.0.5"}, got.Spec.Signer.NodeNames)
+
+	_, err := run(t, "gen", "node", "--ca-dir", dep.ca, "--name", "node-1", "--address", "192.168.0.10/24", "--machine-prefix", "10.200.1.0/24",
+		"--firecracker-sha256", d("7"), "--out", filepath.Join(t.TempDir(), "x.yaml"), "--serving-address", "10.0.0.5", "--signer", "--extension", orchExtension,
+		"--signer-peer-listen", "192.168.0.10:7601", "--signer-peer-name", "192.168.0.10")
+	assert.ErrorContains(t, err, `"10.0.0.5"`, "a serving address the configuration does not give is refused at generation")
+	assert.ErrorContains(t, err, "--signer-peer-name or --orch-san")
 }
 
 func TestGenNode_ASignerReplicaMakesItsJoinKeyFirstAndJoinsOnceAuthorised(t *testing.T) {

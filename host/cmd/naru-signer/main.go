@@ -131,9 +131,11 @@ func runInit(log *slog.Logger, args []string) error {
 		return err
 	}
 	// Init runs the first boot as a service whose output is on the console, which is where the
-	// operator reads what spec.orch needs: neither holds a secret.
+	// operator reads what spec.orch needs, and the host authority that the Node's APIs are reached
+	// through (ADR 0126): none holds a secret.
 	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: rootCert})
-	fmt.Printf("root certificate:\n%s\nrevocation public key:\n%s", certPEM, revPEM)
+	hostPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: auth.Host})
+	fmt.Printf("root certificate:\n%s\nrevocation public key:\n%s\nhost authority:\n%s", certPEM, revPEM, hostPEM)
 	return nil
 }
 

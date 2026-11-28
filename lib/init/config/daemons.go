@@ -67,6 +67,10 @@ const (
 
 	// HostdEnrollKeyFile is where init writes spec.host.orch.enrollKey, 0600 and root's, which is hostd's.
 	HostdEnrollKeyFile = "/run/naru-hostd/enroll.key"
+	// HostdClientCAStore is where hostd keeps the re-signings orch offers of its clients'
+	// authorities (ADR 0122), on the data disk, and what the Node API trusts beside spec.api.clientCA
+	// on a host enrolled with orch (ADR 0126).
+	HostdClientCAStore = "/var/lib/naru/hostd/client-ca.pem"
 
 	// ProxyCertFile is the zone's certificate from spec.proxy.certificate, and ProxyKeyFile its
 	// private key: the one file of the proxy's directory that spec.files carries, so GET /v1/config
@@ -655,7 +659,7 @@ var (
 // which hostd serves, and the Node API too when spec.api names none (ADR 0125).
 func (s Spec) ServesSignerPair() bool { return s.Signer != nil && len(s.Signer.NodeNames) > 0 }
 
-var hostdOwned = []string{"management-prefix", "egress-interface", "tunnel-port", "metrics-addr", "orch-url", "orch-ca-sha256", "enroll-key-file", "revocation-public-key", "revocation-max-age", "revocation-signer-socket", "revocation-seed", "proxy-health-addr", "proxy-tls-port", "proxy-route-max-age"}
+var hostdOwned = []string{"management-prefix", "egress-interface", "tunnel-port", "metrics-addr", "orch-url", "orch-ca-sha256", "enroll-key-file", "client-ca-store", "revocation-public-key", "revocation-max-age", "revocation-signer-socket", "revocation-seed", "proxy-health-addr", "proxy-tls-port", "proxy-route-max-age"}
 
 func (v *validation) hostdArgs(services []Service) {
 	for i, s := range services {
@@ -704,7 +708,7 @@ func derive(cfg NodeConfig) NodeConfig {
 				}
 			}
 			if h := spec.Host; h != nil && h.Orch != nil {
-				s.Args = append(s.Args, "--orch-url="+h.Orch.URL, "--orch-ca-sha256="+h.Orch.CASHA256, "--enroll-key-file="+HostdEnrollKeyFile)
+				s.Args = append(s.Args, "--orch-url="+h.Orch.URL, "--orch-ca-sha256="+h.Orch.CASHA256, "--enroll-key-file="+HostdEnrollKeyFile, "--client-ca-store="+HostdClientCAStore)
 				spec.Files = append(spec.Files, File{Path: HostdEnrollKeyFile, Mode: "0600", Content: h.Orch.EnrollKey, Restart: []string{HostdService}})
 			}
 			if h := spec.Host; h != nil && h.RevocationPublicKey != "" {
@@ -727,6 +731,9 @@ func derive(cfg NodeConfig) NodeConfig {
 	if a := spec.API; a != nil {
 		api := *a
 		api.SignerPair = spec.ServesSignerPair() && api.Certificate == ""
+		if h := spec.Host; h != nil && h.Orch != nil && !api.SignerPair {
+			api.ClientCAStore = HostdClientCAStore
+		}
 		spec.API = &api
 	}
 	if sg := spec.Signer; sg != nil {

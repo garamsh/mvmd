@@ -131,7 +131,7 @@ func TestParse_SectionsBecomeServicesAndFlags(t *testing.T) {
 		"--listen=0.0.0.0:7443", "--management-prefix=192.168.0.0/24",
 		"--tunnel-port=51821", "--egress-interface=eth0",
 		"--orch-url=https://192.168.0.40:7500", "--orch-ca-sha256=abababababababababababababababababababababababababababababababab", "--enroll-key-file=/run/naru-hostd/enroll.key",
-		"--metrics-addr=192.168.0.40:9101",
+		"--client-ca-store=/var/lib/naru/hostd/client-ca.pem", "--metrics-addr=192.168.0.40:9101",
 	}, hostd.Args)
 	enroll := file(t, cfg, "/run/naru-hostd/enroll.key")
 	assert.Equal(t, "enroll-secret", enroll.Content)

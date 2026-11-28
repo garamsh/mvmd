@@ -69,7 +69,7 @@ func TestSignerCA_PrintsEachAuthorityAsPEMWithTheHashOfItsKey(t *testing.T) {
 
 	text, err = run(t, "signer", "ca")
 	require.Error(t, err)
-	assert.Contains(t, text, "--socket or --config is required")
+	assert.Contains(t, text, "--socket, --config or --host-ca is required")
 }
 
 func TestOrchCA_PrintsTheOrchAuthorityAlone(t *testing.T) {

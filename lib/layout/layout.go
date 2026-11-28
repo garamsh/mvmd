@@ -287,7 +287,7 @@ func (n Node) Check() error {
 		return err
 	}
 	if n.Host != nil {
-		if err := n.Host.check(); err != nil {
+		if err := n.Host.check(n.signerPair()); err != nil {
 			return err
 		}
 	}

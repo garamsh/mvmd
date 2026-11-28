@@ -2,7 +2,7 @@
 
 Bring the signer and orch back on blank control hosts from the signer's bundle and orch's sealed snapshot, after every control host lost its disk. It does not replace one member of a running cluster (a member that stays out rejoins by itself, [ADR 0088](../architecture/adr/0088-orch-compacts-defragments-and-bounds-its-etcd-by-a-share-of-the-data-disk-drops-events-by-age-removes-a-member-that-stays-out-for-it-to-rejoin-empty-and-init-grows-the-data-file-system-to-its-disk.md)). The designs are [signer.md](../architecture/signer.md) (bundle and restore) and [orch.md](../architecture/orch.md) (snapshots and restore, [ADR 0053](../architecture/adr/0053-a-member-started-with-restore-serves-only-a-snapshot-upload-and-the-operator-sends-it-the-plain-snapshot-and-the-other-members-join-it-as-new-members.md)).
 
-`<admin>` is root's encrypted person file, `<passphrase file>` holds its passphrase, and `<recovery key>` is the file `naructl orch init` wrote ([first-hosts.md](./first-hosts.md), step 2) with `<recovery passphrase file>` for it. The orch commands take `--orch-url` and `--orch-ca` and the signer commands `--socket` or `--config`, as in first-hosts.md. `TestFleet_RestoresTheControlHostsFromTheSignersBundleAndOrchsSealedSnapshot` (`tooling/qemu/tests/orch_fleet_test.go`) runs steps 2 to 5 on three QEMU control hosts that all lost their disks.
+`<admin>` is root's encrypted person file, `<passphrase file>` holds its passphrase, and `<recovery key>` is the file `naructl orch init` wrote ([first-hosts.md](./first-hosts.md), step 1) with `<recovery passphrase file>` for it. The orch commands take `--orch-url` and `--orch-ca` and the signer commands `--socket` or `--config`, as in first-hosts.md. `TestFleet_RestoresTheControlHostsFromTheSignersBundleAndOrchsSealedSnapshot` (`tooling/qemu/tests/orch_fleet_test.go`) runs steps 2 to 5 on three QEMU control hosts that all lost their disks.
 
 ## 1. Keep the two things the recovery needs
 
@@ -32,7 +32,7 @@ The paths are the two files of step 2, read on the host. The certificates issued
 
 ## 4. Restore orch on host 1
 
-1. Issue host 1's orch certificate from the restored signer and place it as in first-hosts.md step 4, and boot host 1 with `spec.orch` set as before plus `restore: true` (`naructl gen node --orch-restore`), with itself alone as the cluster. The member starts no etcd and serves only `PUT /v1/restore`.
+1. Issue host 1's orch certificate from the restored signer and place it as in first-hosts.md step 3, and boot host 1 with `spec.orch` set as before plus `restore: true` (`naructl gen node --orch-restore`), with itself alone as the cluster. The member starts no etcd and serves only `PUT /v1/restore`.
 2. Open the sealed snapshot on the workstation and send it:
 
 ```
@@ -44,7 +44,7 @@ The member refuses a snapshot whose hash or etcd's own check fails, restores int
 
 ## 5. Join hosts 2 and 3
 
-For each: authorise its signer replica as in first-hosts.md step 5 (`naructl signer authorise-replica`), issue its orch certificate, and boot it with `spec.orch.join` set to host 1's client URL (`naructl gen node --orch-join <URL>`) and the initial cluster state `existing`, and no `initialCluster`. Each member adds itself to the cluster and syncs from host 1.
+For each: authorise its signer replica as in first-hosts.md step 4 (`naructl signer authorise-replica`), issue its orch certificate, and boot it with `spec.orch.join` set to host 1's client URL (`naructl gen node --orch-join <URL>`) and the initial cluster state `existing`, and no `initialCluster`. Each member adds itself to the cluster and syncs from host 1.
 
 ## 6. Check it
 

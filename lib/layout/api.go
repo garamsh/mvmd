@@ -3,8 +3,8 @@ package layout
 // apiSpec is spec.api as docs/architecture/config.md names it. listen is left out: init serves on
 // its default.
 type apiSpec struct {
-	ClientCA    string `yaml:"clientCA"`
-	Certificate string `yaml:"certificate"`
+	ClientCA    string `yaml:"clientCA,omitempty"`
+	Certificate string `yaml:"certificate,omitempty"`
 	// Key is the PEM of the serving key; KeyFile is the path of a key on the Node instead, exactly one
 	// of the two.
 	Key     string `yaml:"key,omitempty"`
@@ -32,6 +32,11 @@ func (n Node) apiAuthority() (*apiSpec, error) {
 		return &apiSpec{ClientCA: h.APIClientCA, Certificate: h.Certificate, KeyFile: h.KeyFile}, nil
 	}
 	if n.API == nil {
+		if n.signerPair() {
+			// The Node API serves the pair the Node's signer issues it and trusts the signer's pool
+			// (ADR 0125): spec.api names neither.
+			return &apiSpec{}, nil
+		}
 		return nil, nil
 	}
 	pair, err := n.API.Server(n.Name, n.servingIPs()...)

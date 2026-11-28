@@ -47,7 +47,9 @@ func signerCA(offered ...string) binder {
 
 func signerCARunner(fs *pflag.FlagSet, offered []string) runner {
 	authority := fs.String("authority", "", "print only this authority: "+strings.Join(offered, ", "))
-	sg := addSignerFlags(fs)
+	person := fs.String("identity", "", "with --host-ca, the person file to reach the signer through a Node's API as, root's or an operator's")
+	pass := fs.String("passphrase-file", "", "with --identity, the file holding the person file's passphrase")
+	sg := addSignerFlags(fs, "identity", person, pass)
 	return func(_ []string, stdout, _ io.Writer) error {
 		if err := sg.check(fs); err != nil {
 			return err
@@ -128,7 +130,7 @@ func readJoinKey(path string) ([]byte, error) {
 func signerBundle(fs *pflag.FlagSet) runner {
 	admin := fs.String("admin", "", "root's encrypted person file")
 	pass := fs.String("passphrase-file", "", "file holding the person file's passphrase")
-	sg := addSignerFlags(fs)
+	sg := addSignerFlags(fs, "admin", admin, pass)
 	out := fs.String("out", "", "the file the sealed bundle is written to (0600)")
 	return func(args []string, stdout, stderr io.Writer) error {
 		if err := sg.check(fs); err != nil {
@@ -159,7 +161,7 @@ func signerRestore(fs *pflag.FlagSet) runner {
 	bundleFile := fs.String("bundle", "", "the sealed bundle signer bundle wrote")
 	recKey := fs.String("recovery-key", "", "the recovery key file, as a path on the signer's host")
 	recPass := fs.String("recovery-passphrase-file", "", "the file holding its passphrase, as a path on the signer's host")
-	sg := addSignerFlags(fs)
+	sg := addSignerFlags(fs, "admin", admin, pass)
 	return func(args []string, stdout, stderr io.Writer) error {
 		if err := sg.check(fs); err != nil {
 			return err
@@ -194,7 +196,8 @@ func signerReissueRoot(fs *pflag.FlagSet) runner {
 	recKey := fs.String("recovery-key", "", "the encrypted recovery key file")
 	pass := fs.String("passphrase-file", "", "file holding the recovery key's passphrase")
 	csrFile := fs.String("csr", "", "the certificate request for the new root key, DER or PEM")
-	sg := addSignerFlags(fs)
+	// Root's certificate is what this replaces, so the command reaches the signer as no person.
+	sg := addSignerFlags(fs, "", nil, nil)
 	out := fs.String("out", "", "the file the new root certificate is written to, PEM")
 	return func(args []string, stdout, stderr io.Writer) error {
 		if err := sg.check(fs); err != nil {
@@ -261,7 +264,7 @@ func signerRotateHost(fs *pflag.FlagSet) runner {
 	hostClient := fs.String("host-client", "", "the host API client file written by gen host-client, of the provisioner role")
 	endpoint := fs.String("host", "", "the host's address, an IP address with or without a port (default the client file's first endpoint)")
 	serverName := fs.String("host-server-name", "", "the name to verify the host's certificate against instead of its address: the host ID h-<id> of a host that joined from the install seed")
-	sg := addSignerFlags(fs)
+	sg := addSignerFlags(fs, "admin", admin, pass)
 	return func(_ []string, stdout, _ io.Writer) error {
 		if err := sg.check(fs); err != nil {
 			return err
@@ -435,7 +438,7 @@ func signerRegisterHost(fs *pflag.FlagSet) runner {
 	pass := fs.String("passphrase-file", "", "file holding the person file's passphrase")
 	hostID := fs.String("host-id", "", "the host the certificate was issued to")
 	certFile := fs.String("cert", "", "the host's certificate, PEM or DER, whose serial is registered")
-	sg := addSignerFlags(fs)
+	sg := addSignerFlags(fs, "admin", admin, pass)
 	return func(_ []string, stdout, _ io.Writer) error {
 		if err := sg.check(fs); err != nil {
 			return err
@@ -483,7 +486,7 @@ func signerRevokeHost(fs *pflag.FlagSet) runner {
 	admin := fs.String("admin", "", "root's or an operator's encrypted person file")
 	pass := fs.String("passphrase-file", "", "file holding the person file's passphrase")
 	hostID := fs.String("host-id", "", "the host whose serials every signer revokes")
-	each := addEachSignerFlags(fs)
+	each := addEachSignerFlags(fs, admin, pass)
 	return func(_ []string, stdout, _ io.Writer) error {
 		targets, err := each.targets(fs)
 		if err != nil {
@@ -508,7 +511,7 @@ func signerHostSerials(fs *pflag.FlagSet, action, path string, report func(io.Wr
 	admin := fs.String("admin", "", "root's or an operator's encrypted person file")
 	pass := fs.String("passphrase-file", "", "file holding the person file's passphrase")
 	hostID := fs.String("host-id", "", "the host whose serials the signer holds")
-	sg := addSignerFlags(fs)
+	sg := addSignerFlags(fs, "admin", admin, pass)
 	return func(_ []string, stdout, _ io.Writer) error {
 		if err := sg.check(fs); err != nil {
 			return err
@@ -564,45 +567,42 @@ const (
 )
 
 // eachSigner is the flags of a command that asks every signer it names in turn: every --socket,
-// or the signer of every --endpoint through --config.
+// or the signer of every --endpoint through --config or as the command's --admin with --host-ca.
 type eachSigner struct {
-	sockets, endpoints *[]string
-	config, serverName *string
+	sockets, endpoints         *[]string
+	config, serverName, hostCA *string
+	admin, pass                *string
 }
 
-func addEachSignerFlags(fs *pflag.FlagSet) eachSigner {
+func addEachSignerFlags(fs *pflag.FlagSet, admin, pass *string) eachSigner {
 	return eachSigner{
 		sockets:    fs.StringArray("socket", nil, "a naru-signer's unix socket on this host; repeat it for each signer"),
 		config:     fs.String("config", "", "the Node API client file gen api-client wrote, an admin's, to reach each signer through its Node's API"),
-		endpoints:  fs.StringArray("endpoint", nil, "with --config, a Node that runs a signer: an IP address with or without a port; repeat it for each signer (default the client file's first endpoint)"),
+		endpoints:  fs.StringArray("endpoint", nil, "with --config or --host-ca, a Node that runs a signer: an IP address with or without a port; repeat it for each signer (default the client file's first endpoint)"),
 		serverName: serverNameFlag(fs),
+		hostCA:     fs.String("host-ca", "", "in place of --config, reach each signer through the Node API of each --endpoint as --admin: the authority the Nodes' certificates chain to, PEM (naructl signer ca --authority host)"),
+		admin:      admin, pass: pass,
 	}
 }
 
 // targets checks the flags and returns each signer they name.
 func (e eachSigner) targets(fs *pflag.FlagSet) ([]signerFlags, error) {
-	set := setFlags(fs)
-	switch {
-	case set["socket"] && set["config"]:
-		return nil, errors.New("--socket and --config are alternatives: give one")
-	case !set["socket"] && !set["config"]:
-		return nil, errors.New("--socket or --config is required")
-	}
-	if err := needs(fs, "config", "endpoint", "server-name"); err != nil {
+	if err := checkSignerRoute(fs, "admin"); err != nil {
 		return nil, err
 	}
 	empty := ""
 	var targets []signerFlags
 	for _, s := range *e.sockets {
-		targets = append(targets, signerFlags{socket: &s, config: &empty, endpoint: &empty, serverName: e.serverName})
+		targets = append(targets, signerFlags{socket: &s, config: &empty, endpoint: &empty, serverName: e.serverName, hostCA: &empty})
 	}
-	if *e.config != "" {
+	if *e.config != "" || *e.hostCA != "" {
 		eps := *e.endpoints
 		if len(eps) == 0 {
 			eps = []string{""}
 		}
 		for _, ep := range eps {
-			targets = append(targets, signerFlags{socket: &empty, config: e.config, endpoint: &ep, serverName: e.serverName})
+			targets = append(targets, signerFlags{socket: &empty, config: e.config, endpoint: &ep, serverName: e.serverName,
+				hostCA: e.hostCA, person: e.admin, pass: e.pass, personFlag: "admin"})
 		}
 	}
 	return targets, nil
@@ -654,7 +654,7 @@ func signerRevokeOrch(fs *pflag.FlagSet) runner {
 	admin := fs.String("admin", "", "root's or an operator's encrypted person file")
 	pass := fs.String("passphrase-file", "", "file holding the person file's passphrase")
 	name := fs.String("name", "", "the orch member whose serials every signer revokes")
-	each := addEachSignerFlags(fs)
+	each := addEachSignerFlags(fs, admin, pass)
 	return func(_ []string, stdout, _ io.Writer) error {
 		targets, err := each.targets(fs)
 		if err != nil {

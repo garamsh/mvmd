@@ -193,7 +193,7 @@ func orchIssue(fs *pflag.FlagSet) runner {
 	pass := fs.String("passphrase-file", "", "file holding the person file's passphrase")
 	csrFile := fs.String("csr", "", "the certificate request orch csr wrote, DER or PEM")
 	name := fs.String("name", "", "the certificate's CN")
-	sg := addSignerFlags(fs)
+	sg := addSignerFlags(fs, "admin", admin, pass)
 	out := fs.String("out", "", "the file the issued certificate is written to, PEM")
 	return func(args []string, stdout, stderr io.Writer) error {
 		if err := sg.check(fs); err != nil {

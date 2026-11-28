@@ -118,3 +118,32 @@ func TestParse_TheNodesCertificateNamesOnlyWhatTheConfigurationGivesTheNode(t *t
 	require.Error(t, err, "a wildcard orch's certificate may name is no name of the Node's")
 	assert.Contains(t, fields(t, err), "spec.signer.nodeNames[0]")
 }
+
+func TestParse_ANodeAPIOnAHostEnrolledWithOrchTrustsTheStoreOfReSigningsHostdKeeps(t *testing.T) {
+	ca, server := newCA(t), newCA(t)
+	api := "  api:\n    clientCA: |\n" + pkitest.Indent(ca.Cert+"\n", 6) + "    certificate: |\n" + pkitest.Indent(server.Cert+"\n", 6) + "    key: |\n" + pkitest.Indent(server.Key+"\n", 6)
+	doc := strings.Replace(daemonsDoc(t), "  metrics:\n", api+"  metrics:\n", 1)
+	require.NotEqual(t, daemonsDoc(t), doc)
+	cfg, err := config.Parse([]byte(doc))
+	require.NoError(t, err)
+	assert.Equal(t, config.HostdClientCAStore, cfg.Spec.API.ClientCAStore, "spec.host.orch: the agent keeps the store")
+	assert.Contains(t, service(t, cfg, "naru-hostd").Args, "--client-ca-store="+config.HostdClientCAStore, "hostd keeps it where the Node API reads it")
+
+	dumped, err := yaml.Dump(cfg)
+	require.NoError(t, err)
+	again, err := config.Parse(dumped)
+	require.NoError(t, err)
+	assert.Equal(t, config.HostdClientCAStore, again.Spec.API.ClientCAStore, "a stored configuration derives it again")
+	assert.Equal(t, 1, strings.Count(strings.Join(service(t, again, "naru-hostd").Args, " "), "--client-ca-store="), "and gives hostd the flag once")
+
+	unenrolled := removeBlock(t, doc, "    orch:\n      url:", "  signer:\n")
+	plain, err := config.Parse([]byte(unenrolled))
+	require.NoError(t, err)
+	assert.Empty(t, plain.Spec.API.ClientCAStore, "control: a host that does not enroll keeps no store")
+	assert.NotContains(t, strings.Join(service(t, plain, "naru-hostd").Args, " "), "--client-ca-store")
+
+	signerNode, err := config.Parse([]byte(signerNodeDoc(t))) // spec.host.orch too
+	require.NoError(t, err)
+	require.True(t, signerNode.Spec.API.SignerPair)
+	assert.Empty(t, signerNode.Spec.API.ClientCAStore, "a Node API that serves the signer's pair trusts the signer's pool")
+}

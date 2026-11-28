@@ -26,7 +26,7 @@ func operatorAdd(fs *pflag.FlagSet) runner {
 	csrFile := fs.String("csr", "", "the new identity's certificate request, DER or PEM")
 	name := fs.String("name", "", "the certificate's CN")
 	role := fs.String("role", "operator", "operator, reader or automation")
-	sg := addSignerFlags(fs)
+	sg := addSignerFlags(fs, "admin", admin, pass)
 	out := fs.String("out", "", "the file the issued certificate is written to, PEM")
 	return func(args []string, stdout, stderr io.Writer) error {
 		if err := sg.check(fs); err != nil {
@@ -69,7 +69,7 @@ func operatorRevoke(fs *pflag.FlagSet) runner {
 	pass := fs.String("passphrase-file", "", "file holding the person file's passphrase")
 	serial := fs.String("serial", "", "the certificate's serial, hexadecimal")
 	name := fs.String("name", "", "instead of --serial, the person's name: every certificate of it issued until now, by any signer (ADR 0124)")
-	sg := addSignerFlags(fs)
+	sg := addSignerFlags(fs, "admin", admin, pass)
 	return func(args []string, stdout, stderr io.Writer) error {
 		if err := sg.check(fs); err != nil {
 			return err

@@ -72,8 +72,17 @@ var (
 )
 
 // check reports the first thing init would refuse in spec.host, which would stop the Node booting.
-func (h Host) check() error {
-	if issued := h.Certificate != "" || h.KeyFile != ""; issued {
+// signerPair is whether the Node's signer issues the pair naru-hostd serves, with the pool it
+// trusts, so the host has neither an authority nor a client CA of its own.
+func (h Host) check(signerPair bool) error {
+	if signerPair {
+		switch {
+		case h.CA != nil || h.Certificate != "" || h.KeyFile != "":
+			return fmt.Errorf("naru-hostd serves the certificate the Node's signer issues it: it has no host authority or certificate of its own")
+		case h.ClientCA != "":
+			return fmt.Errorf("naru-hostd trusts the pool the Node's signer writes, which holds the orch authority: it takes no client authority")
+		}
+	} else if issued := h.Certificate != "" || h.KeyFile != ""; issued {
 		switch {
 		case h.CA != nil:
 			return fmt.Errorf("a host with an issued certificate has no host authority to issue from")
@@ -149,8 +158,12 @@ func (n Node) servingIPs() []net.IP {
 }
 
 // hostFiles are naru-hostd's serving pair, issued by the host authority, and the authority's
-// certificate that its clients' certificates are checked against.
+// certificate that its clients' certificates are checked against. A Node whose signer issues
+// hostd's pair has none: init gives hostd the signer's files.
 func (n Node) hostFiles() ([]file, error) {
+	if n.signerPair() {
+		return nil, nil
+	}
 	if n.Host.Certificate != "" {
 		return []file{
 			{Path: path.Join(HostDir, "tls.crt"), Mode: "0644", Content: n.Host.Certificate},
@@ -177,6 +190,9 @@ func (n Node) hostFiles() ([]file, error) {
 // hostPair is the certificate and key naru-hostd serves with: the pair hostFiles writes, or the
 // certificate a joined host was issued and the key it made, which stays in its file.
 func (n Node) hostPair() (cert, key string) {
+	if n.signerPair() {
+		return SignerNodeCertFile, SignerNodeKeyFile
+	}
 	cert, key = path.Join(HostDir, "tls.crt"), path.Join(HostDir, "tls.key")
 	if n.Host.KeyFile != "" {
 		key = n.Host.KeyFile
@@ -186,20 +202,22 @@ func (n Node) hostPair() (cert, key string) {
 
 // hostService is naru-hostd, which dials mvmd's socket and runs nft from the image's /bin.
 func (n Node) hostService() service {
-	cert, keyFile := n.hostPair()
-	return service{
-		Name: HostService, Binary: HostBinary, Env: map[string]string{"PATH": "/bin"},
-		Args: []string{
-			"--listen", "0.0.0.0:" + wire.HostAPIPort,
-			// A Node's kernel hostname is "(none)", so the host enrolls under the Node's name.
-			"--host-id", n.Name,
-			// Orch calls the host at the address its enrollment recorded, which is the Node's, not --listen's.
-			"--advertise", net.JoinHostPort(n.Address.Addr().String(), wire.HostAPIPort),
-			"--cert", cert, "--key", keyFile,
-			"--client-ca", path.Join(HostDir, "client-ca.crt"),
-			"--host-file", path.Join(HostDir, "host.json"), "--mvmd-socket", MvmdSocket,
-			// The first address of the Machines' prefix, which mvmd gives its Machines as gateway.
-			"--machine-gateway", n.MachinePrefix.Masked().Addr().Next().String(),
-		},
+	args := []string{
+		"--listen", "0.0.0.0:" + wire.HostAPIPort,
+		// A Node's kernel hostname is "(none)", so the host enrolls under the Node's name.
+		"--host-id", n.Name,
+		// Orch calls the host at the address its enrollment recorded, which is the Node's, not --listen's.
+		"--advertise", net.JoinHostPort(n.Address.Addr().String(), wire.HostAPIPort),
 	}
+	// On a Node whose signer issues hostd's pair, init gives hostd the signer's files.
+	if !n.signerPair() {
+		cert, keyFile := n.hostPair()
+		args = append(args, "--cert", cert, "--key", keyFile, "--client-ca", path.Join(HostDir, "client-ca.crt"))
+	}
+	args = append(args,
+		"--host-file", path.Join(HostDir, "host.json"), "--mvmd-socket", MvmdSocket,
+		// The first address of the Machines' prefix, which mvmd gives its Machines as gateway.
+		"--machine-gateway", n.MachinePrefix.Masked().Addr().Next().String(),
+	)
+	return service{Name: HostService, Binary: HostBinary, Env: map[string]string{"PATH": "/bin"}, Args: args}
 }

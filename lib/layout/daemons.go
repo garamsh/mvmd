@@ -5,8 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"net/url"
 	"regexp"
+	"slices"
 
+	"github.com/garamsh/naru/lib/identity"
 	"github.com/garamsh/naru/lib/wire"
 )
 
@@ -22,6 +25,11 @@ const (
 	// ProxyKeyFile is the zone certificate's private key, the one file of the proxy's directory
 	// that spec.files carries, for the proxy's user alone.
 	ProxyKeyFile = wire.ProxyRunDir + "/zone.key"
+	// SignerNodeCertFile and SignerNodeKeyFile are the pair a signer issues its own Node, which
+	// hostd and the AWS credential helper serve from on a Node whose spec.signer.nodeNames is set
+	// (ADR 0125).
+	SignerNodeCertFile = "/var/lib/naru/signer/node/tls.crt"
+	SignerNodeKeyFile  = "/var/lib/naru/signer/node/tls.key"
 )
 
 // HostNetwork is spec.host.network: what naru-hostd's virtual networks are kept from.
@@ -43,8 +51,12 @@ type HostOrch struct {
 // A Replica signer is made a replica of another instead: it makes its join key at its first start,
 // and Join, once root has authorised that key, says whom to join.
 type Signer struct {
-	PeerListen        string
-	PeerNames         []string
+	PeerListen string
+	PeerNames  []string
+	// NodeNames are the addresses and DNS names the certificate the signer issues its own Node
+	// names beside the host ID (spec.signer.nodeNames): each one the configuration already gives the
+	// Node, as a peer name, an orch SAN or the host of an orch URL.
+	NodeNames         []string
 	RecoveryPublicKey string
 	RootCSR           string
 	Replica           bool
@@ -128,6 +140,7 @@ type hostNetworkSpec struct {
 type signerSpec struct {
 	PeerListen string           `yaml:"peerListen,omitempty"`
 	PeerNames  []string         `yaml:"peerNames,omitempty"`
+	NodeNames  []string         `yaml:"nodeNames,omitempty"`
 	Bootstrap  *signerBootstrap `yaml:"bootstrap,omitempty"`
 	Replica    *signerReplica   `yaml:"replica,omitempty"`
 }
@@ -233,6 +246,9 @@ func (n Node) checkDaemons() error {
 		if (s.PeerListen == "") != (len(s.PeerNames) == 0) {
 			return errors.New("the signer's peer listener needs both an address and the names of its certificate, or neither")
 		}
+		if err := n.checkNodeNames(); err != nil {
+			return err
+		}
 	}
 	if o := n.Orch; o != nil {
 		if n.Signer == nil {
@@ -296,7 +312,7 @@ func (n Node) daemonSpecs(c *nodeConfig) {
 		c.Spec.Host.Orch = &hostOrchSpec{URL: h.URL, CASHA256: h.CASHA256, EnrollKey: h.EnrollKey}
 	}
 	if s := n.Signer; s != nil {
-		c.Spec.Signer = &signerSpec{PeerListen: s.PeerListen, PeerNames: s.PeerNames}
+		c.Spec.Signer = &signerSpec{PeerListen: s.PeerListen, PeerNames: s.PeerNames, NodeNames: s.NodeNames}
 		if s.Replica {
 			c.Spec.Signer.Replica = &signerReplica{}
 			if j := s.Join; j != nil {
@@ -322,4 +338,31 @@ func (n Node) daemonSpecs(c *nodeConfig) {
 	if n.MetricsListen != "" {
 		c.Spec.Metrics = &metricsSpec{Listen: n.MetricsListen}
 	}
+}
+
+// signerPair reports whether the Node's signer issues the Node its own certificate, which hostd
+// serves, and the Node API too when the Node has no API authority (ADR 0125).
+func (n Node) signerPair() bool { return n.Signer != nil && len(n.Signer.NodeNames) > 0 }
+
+// checkNodeNames refuses a name of the Node's own certificate that init refuses: one that is no
+// address or DNS name, a wildcard, or none of the names the configuration gives the Node.
+func (n Node) checkNodeNames() error {
+	given := slices.Clone(n.Signer.PeerNames)
+	if o := n.Orch; o != nil {
+		given = append(given, o.SANs...)
+		for _, raw := range []string{o.PeerURL, o.ClientURL} {
+			if u, err := url.Parse(raw); err == nil && u.Hostname() != "" {
+				given = append(given, u.Hostname())
+			}
+		}
+	}
+	for _, name := range n.Signer.NodeNames {
+		switch {
+		case !identity.IsNodeName(name):
+			return fmt.Errorf("the Node's certificate cannot name %q: it is no IP address or DNS name, or is a wildcard", name)
+		case !slices.Contains(given, name):
+			return fmt.Errorf("the Node's certificate names %q, which init takes only as a name the configuration gives the Node: give it as --signer-peer-name or --orch-san", name)
+		}
+	}
+	return nil
 }

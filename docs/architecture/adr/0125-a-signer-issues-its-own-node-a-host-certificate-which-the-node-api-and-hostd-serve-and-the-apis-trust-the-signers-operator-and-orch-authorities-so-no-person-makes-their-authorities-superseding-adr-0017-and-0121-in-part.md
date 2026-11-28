@@ -81,3 +81,7 @@ Drafted for garamsh/naru#412, as part (f) of the six pull requests in the PM's d
 - Clients often refuse hostd in the seconds after a renewal: then the old serial should be revoked at the next check.
 - A control host is revoked by mistake and its operators need it back sooner than a new join: then the end should be lifted by a signed request of root, not only by a blank directory.
 - A Node needs its Node API before its signer has initialised, to debug a failed `init`: then the console is not enough, and a bootstrap pair is needed.
+
+## Errata
+
+- 2026-11-29: item 7 names the flag of the signer's host authority `--ca`. The host commands and the Node API commands it follows spell it `--host-ca` ([ADR 0080](./0080-a-seed-joined-host-accepts-an-operator-certificate-the-signer-issued-and-takes-its-role-from-the-certificates-organizational-unit.md)), and naructl takes `--host-ca` ([ADR 0126](./0126-naru-signer-init-prints-the-host-authority-a-joined-hosts-node-api-trusts-the-re-signings-hostd-keeps-and-the-signer-commands-reach-a-nodes-api-as-their-person.md) item 3). The decision, that each command reaches the Node API as the host commands do, stands.

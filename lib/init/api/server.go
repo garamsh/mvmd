@@ -225,26 +225,34 @@ func (s *Server) Close() error {
 	return err
 }
 
-// serving is what a handshake uses: conf, and with signer the pair and the pool the Node's signer
-// writes, read as they stand at each handshake.
+// serving is what a handshake uses: conf; with signer, the pair and the pool the Node's signer
+// writes; with store, the re-signings hostd keeps, trusted beside conf's client CAs. Each is read
+// as it stands at each handshake.
 type serving struct {
 	conf   *tls.Config
 	signer *signerFiles
+	store  *storeFile
 }
 
 // config returns the configuration of a handshake.
 func (s *serving) config() (*tls.Config, error) {
-	if s.signer == nil {
-		return s.conf, nil
+	switch {
+	case s.signer != nil:
+		return s.signer.config(s.conf)
+	case s.store != nil:
+		return s.store.config(s.conf), nil
 	}
-	return s.signer.config(s.conf)
+	return s.conf, nil
 }
 
 // serving returns what the handshakes of a use.
 func (s *Server) serving(a config.API, revocations *identity.RevocationList) (*serving, error) {
 	if !a.SignerPair {
 		conf, err := tlsConfig(a, revocations)
-		return &serving{conf: conf}, err
+		if err != nil || a.ClientCAStore == "" {
+			return &serving{conf: conf}, err
+		}
+		return &serving{conf: conf, store: &storeFile{path: a.ClientCAStore}}, nil
 	}
 	files := &signerFiles{dir: s.deps.SignerNodeDir, extra: []byte(a.ClientCA)}
 	if files.dir == "" {
@@ -297,6 +305,35 @@ func (f *signerFiles) config(base *tls.Config) (*tls.Config, error) {
 	conf.ClientCAs = pool.Current().Clone()
 	conf.ClientCAs.AppendCertsFromPEM(f.extra)
 	return conf, nil
+}
+
+// storeFile is the file of re-signings hostd keeps of its clients' authorities on a host enrolled
+// with orch (ADR 0126), read again whenever it changes. Until hostd has stored one there is none,
+// and the client CA alone is trusted.
+type storeFile struct {
+	path string
+
+	mu   sync.Mutex
+	pool *identity.FilePool
+}
+
+// config is base with the store's certificates trusted beside its client CAs.
+func (f *storeFile) config(base *tls.Config) *tls.Config {
+	f.mu.Lock()
+	if f.pool == nil {
+		f.pool, _ = identity.NewFilePool(f.path)
+	}
+	pool := f.pool
+	f.mu.Unlock()
+	if pool == nil {
+		return base
+	}
+	conf := base.Clone()
+	conf.ClientCAs = base.ClientCAs.Clone()
+	for _, c := range pool.Certificates() {
+		conf.ClientCAs.AddCert(c)
+	}
+	return conf
 }
 
 // baseConfig is what every handshake has: TLS 1.3 only, and a client certificate required and

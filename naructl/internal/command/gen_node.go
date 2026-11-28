@@ -59,12 +59,12 @@ func (f *nodeFlags) declare(fs *pflag.FlagSet) {
 	fs.StringVar(&f.awsTrustAnchor, "aws-trust-anchor", "", "the ARN of the IAM Roles Anywhere trust anchor")
 	fs.StringVar(&f.awsProfile, "aws-profile", "", "the ARN of the IAM Roles Anywhere profile")
 	fs.StringVar(&f.awsRole, "aws-role", "", "the ARN of the IAM role; the certificate and key are naru-hostd's, so the --aws flags need --host-region")
-	fs.StringVar(&f.hostRegion, "host-region", "", "the Node serves the host API (naru-hostd) and reports this region, a DNS label; needs the host authority, gen host-ca")
+	fs.StringVar(&f.hostRegion, "host-region", "", "the Node serves the host API (naru-hostd) and reports this region, a DNS label; without --signer it needs the host authority, gen host-ca")
 	fs.Var(&f.hostLabels, "host-label", "a label of the host, <key>=<value>, repeatable (with --host-region)")
 	fs.StringVar(&f.hostMgmt, "host-management-prefix", "", "spec.host.network: the prefix of the management plane, which no virtual network may reach, such as 192.168.0.0/24 (with --host-region)")
 	fs.StringVar(&f.hostEgress, "host-egress-interface", "", "spec.host.network: the interface the virtual networks' egress leaves by (with --host-management-prefix)")
 	fs.IntVar(&f.hostTunnelPort, "host-tunnel-port", 0, "spec.host.network: the UDP port of the WireGuard tunnel (with --host-management-prefix; default 51820)")
-	fs.BoolVar(&f.runSigner, "signer", false, "the Node runs naru-signer (spec.signer)")
+	fs.BoolVar(&f.runSigner, "signer", false, "the Node runs naru-signer (spec.signer), which issues the Node the certificate its Node API and host API serve, for --address and every --serving-address, each of which must be a --signer-peer-name or an --orch-san (spec.signer.nodeNames); the Node API serves it when --ca-dir holds no api/")
 	fs.StringVar(&f.signerPeer, "signer-peer-listen", "", "spec.signer: the address of the peer listener other signers replicate from (with --signer-peer-name)")
 	fs.Var(&f.signerPeerNames, "signer-peer-name", "spec.signer: a name or address of the peer listener's certificate, repeatable")
 	fs.StringVar(&f.hostOrchURL, "host-orch-url", "", "spec.host.orch: the https URL of orch's API, which naru-hostd enrolls with (with --host-region)")
@@ -141,6 +141,14 @@ func (f *nodeFlags) build() error {
 	if err := f.network(); err != nil {
 		return err
 	}
+	if s := n.Signer; s != nil {
+		// The signer issues its own Node the certificate its APIs serve, for the Node's addresses
+		// (ADR 0125).
+		s.NodeNames = []string{n.Address.Addr().String()}
+		for _, a := range n.ServingAddresses {
+			s.NodeNames = append(s.NodeNames, a.String())
+		}
+	}
 	if err := f.services(); err != nil {
 		return err
 	}
@@ -158,19 +166,26 @@ func (f *nodeFlags) authorities() error {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	if f.hostRegion != "" {
-		if n.Host, err = loadHost(f.caDir, f.hostRegion, f.hostLabels); err != nil {
+	if f.hostRegion == "" {
+		return nil
+	}
+	if f.runSigner {
+		// naru-hostd serves the certificate the Node's signer issues it and trusts the signer's pool.
+		n.Host, err = hostOf(&layout.Host{}, f.hostRegion, f.hostLabels)
+	} else {
+		n.Host, err = loadHost(f.caDir, f.hostRegion, f.hostLabels)
+	}
+	if err != nil {
+		return err
+	}
+	if f.hostClientCA != "" {
+		if n.Host.ClientCA, err = readText("--host-client-ca", f.hostClientCA); err != nil {
 			return err
 		}
-		if f.hostClientCA != "" {
-			if n.Host.ClientCA, err = readText("--host-client-ca", f.hostClientCA); err != nil {
-				return err
-			}
-		}
-		if f.hostRevocation != "" {
-			if n.Host.RevocationPublicKey, err = readText("--host-revocation-public-key", f.hostRevocation); err != nil {
-				return err
-			}
+	}
+	if f.hostRevocation != "" {
+		if n.Host.RevocationPublicKey, err = readText("--host-revocation-public-key", f.hostRevocation); err != nil {
+			return err
 		}
 	}
 	return nil

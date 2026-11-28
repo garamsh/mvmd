@@ -2,7 +2,7 @@
 
 Move a running host or Node to the next release in place with the release's upgrade bundle, read whether it was kept, and what a refused upgrade leaves. It does not recreate a Node from a new boot disk, which a release's notes require when its kernel does not fit the trial slot of the installed image. The designs are [ADR 0025](../architecture/adr/0025-an-upgrade-is-a-bundle-posted-to-v1-upgrade-which-init-writes-to-the-trial-slot-and-the-trial-boot-promotes-when-healthy-and-rolls-back-when-not.md) and [init.md](../architecture/init.md).
 
-`<client file>` is the file `naructl gen api-client --role admin` writes, passed as `--config` to the Node API of the Node being upgraded ([first-hosts.md](./first-hosts.md)); `--endpoint` names the Node when the file lists more than one. A host that joined from an install seed takes the operator's person file instead: replace `--config <client file>` in every command below with `--identity <person file> --passphrase-file <file> --host-ca <host authority PEM> --endpoint <host address> --server-name <host ID>` ([ADR 0100](../architecture/adr/0100-a-nodes-api-takes-a-signer-issued-certificates-role-from-its-unit-through-the-table-the-host-api-reads-and-a-joined-hosts-client-ca-holds-orchs-callers-authorities-beside-the-profiles-amending-adr-0080.md); the person file is the one `naructl operator add` writes, and its certificate must be `root` or `operator` to send a bundle, `reader` or `automation` to read the status). `<release dir>` holds the assets `gh release download <tag>` writes. `TestRelease_AHostInstalledFromOneReleaseUpgradesInPlaceToTheNextAndKeepsItsData` (`tooling/qemu/tests/release_upgrade_test.go`, run by `make test-release-upgrade FROM=<dir> TO=<dir>`) runs steps 2 to 4, and the `TestNode_Upgrade…` tests of `tooling/qemu/tests/upgrade_test.go` run step 5.
+`<caller>` is `--identity <person file> --passphrase-file <passphrase file> --host-ca <host authority file> --endpoint <address>`, the person file `naructl operator add` writes and the host authority the signer logs on its first start ([first-hosts.md](./first-hosts.md) step 2). Its certificate must be `root` or `operator` to send a bundle, `reader` or `automation` to read the status ([ADR 0100](../architecture/adr/0100-a-nodes-api-takes-a-signer-issued-certificates-role-from-its-unit-through-the-table-the-host-api-reads-and-a-joined-hosts-client-ca-holds-orchs-callers-authorities-beside-the-profiles-amending-adr-0080.md)). A host that joined from an install seed also takes `--server-name <host ID>`, since its certificate names its ID alone. A Node whose Node API serves a pair of a `naructl gen api-ca` authority takes `--config <client file>` in place of `<caller>`, the file `naructl gen api-client --role admin` writes. `<release dir>` holds the assets `gh release download <tag>` writes. `TestRelease_AHostInstalledFromOneReleaseUpgradesInPlaceToTheNextAndKeepsItsData` (`tooling/qemu/tests/release_upgrade_test.go`, run by `make test-release-upgrade FROM=<dir> TO=<dir>`) runs steps 2 to 4, and the `TestNode_Upgrade…` tests of `tooling/qemu/tests/upgrade_test.go` run step 5.
 
 ## 1. Check the release and the Node
 
@@ -11,7 +11,7 @@ Move a running host or Node to the next release in place with the release's upgr
 - Read the Node's slot and last upgrade:
 
 ```
-naructl upgrade --status --config <client file>
+naructl upgrade --status <caller>
 ```
 
 It prints the `version`, the boot ID, the `slot` (`trial` from a trial boot until it is promoted, otherwise `default`) and an `upgrade` line with how the last upgrade ended, and a `reason` line when it did not end in a promotion.
@@ -21,7 +21,7 @@ It prints the `version`, the boot ID, the `slot` (`trial` from a trial boot unti
 ## 2. Send the bundle
 
 ```
-naructl upgrade --bundle <release dir>/naru-host-upgrade-<tag>.tar --sums <release dir>/SHA256SUMS --config <client file>
+naructl upgrade --bundle <release dir>/naru-host-upgrade-<tag>.tar --sums <release dir>/SHA256SUMS <caller>
 ```
 
 `naructl` checks the bundle against `SHA256SUMS` before it dials the Node, and sends nothing when they differ. The Node writes the kernel to the trial slot, answers `the Node accepted the upgrade:` with the actions it took, and reboots.
@@ -33,14 +33,14 @@ The Node boots the trial slot once. It promotes the slot when every service it s
 ## 4. Read the result
 
 ```
-naructl upgrade --status --config <client file>
+naructl upgrade --status <caller>
 ```
 
 - Kept: the `version` is the release's, the `slot` is `default`, and the `upgrade` line reads `<old> -> <new>, promoted`. The data disk and the stored configuration are as they were.
-- Rolled back: the `version` is the old one and the `upgrade` line says `rolled back`, with the `reason`; for a refused boot the reason is also in `TRIAL.WHY` beside the trial slot on the ESP until the default boot removes it ([ADR 0091](../architecture/adr/0091-a-trial-boot-that-gives-up-leaves-its-reason-in-a-file-beside-the-trial-slot-on-the-esp.md)). Read the service logs with `naructl logs <service> --config <client file>`, fix the cause, and send the bundle again.
+- Rolled back: the `version` is the old one and the `upgrade` line says `rolled back`, with the `reason`; for a refused boot the reason is also in `TRIAL.WHY` beside the trial slot on the ESP until the default boot removes it ([ADR 0091](../architecture/adr/0091-a-trial-boot-that-gives-up-leaves-its-reason-in-a-file-beside-the-trial-slot-on-the-esp.md)). Read the service logs with `naructl logs <service> <caller>`, fix the cause, and send the bundle again.
 
 ## 5. What a refusal looks like
 
 - A bundle whose digest, manifest or kernel size is wrong is refused with 400 and one over 4 GiB with 413; neither touches the boot slot in use.
 - A Node whose configuration lists a system extension with no stored image built for the bundle's version is refused with 422; an entry without a digest is resolved to the image the bundle carries ([ADR 0084](../architecture/adr/0084-an-upgrade-bundle-carries-the-extensions-the-hosts-configuration-names-and-an-entry-without-a-digest-is-resolved-by-init-to-the-image-built-for-its-version.md)), and a refused upgrade that carried an extension removes the new one and keeps the old.
-- An upgrade that cannot start now is refused with 409: read `naructl upgrade --status --config <client file>` and try again once the Node is settled.
+- An upgrade that cannot start now is refused with 409: read `naructl upgrade --status <caller>` and try again once the Node is settled.

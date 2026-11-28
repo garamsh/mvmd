@@ -2,7 +2,7 @@
 
 Replace the pair one host reports to orch with through the signer and the host API, and revoke the old serial once the host holds the new pair. It ends a leaked or retired pair; it does not rotate an authority's key. The design is [ADR 0077](../architecture/adr/0077-the-signer-rotates-a-hosts-pair-with-the-old-serial-revoked-registers-offline-pairs-by-serial-and-hostd-refuses-a-revoked-key.md).
 
-`<admin>` is root's or an operator's encrypted person file, and each command takes `--socket` or `--config` as the other signer commands do ([first-hosts.md](./first-hosts.md)). `<host client>` is a provisioner's file from `naructl gen host-client`; the host must be one that client already reaches. `TestFleet_RotatingARunningHostDeliversTheNewPairBeforeTheOldIsRevoked` and `TestFleet_RotatingAHostRevokesAnOfflinePairRegisteredBySerialAndTheHostRefusesItAfterARestart` (`tooling/qemu/tests/rotate_fleet_test.go`) run steps 1 to 3.
+`<admin>` is root's or an operator's encrypted person file, and each command takes `--socket`, or `--host-ca` and `--endpoint`, as the other signer commands do ([first-hosts.md](./first-hosts.md)). `<host client>` is a provisioner's file from `naructl gen host-client`; the host must be one that client already reaches. `TestFleet_RotatingARunningHostDeliversTheNewPairBeforeTheOldIsRevoked` and `TestFleet_RotatingAHostRevokesAnOfflinePairRegisteredBySerialAndTheHostRefusesItAfterARestart` (`tooling/qemu/tests/rotate_fleet_test.go`) run steps 1 to 3.
 
 ## 0. Trust both host authorities
 

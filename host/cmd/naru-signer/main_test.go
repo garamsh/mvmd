@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -74,7 +75,7 @@ func TestRunJoinKey_WritesThePublicKeyAndPrintsItOnTheConsole(t *testing.T) {
 	assert.FileExists(t, filepath.Join(dir, "join.key"), "the private half stays in the directory")
 }
 
-func TestRunInit_PrintsTheRootCertificateAndTheRevocationKeyAsPEMOnTheConsole(t *testing.T) {
+func TestRunInit_PrintsTheRootCertificateTheRevocationKeyAndTheHostAuthorityAsPEMOnTheConsole(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.Chmod(dir, 0o700))
 	work := t.TempDir()
@@ -114,6 +115,16 @@ func TestRunInit_PrintsTheRootCertificateAndTheRevocationKeyAsPEMOnTheConsole(t 
 	require.NoError(t, err)
 	assert.Equal(t, onDisk, block.Bytes, "the console shows the certificate the file holds")
 	assert.Contains(t, string(rest), "-----BEGIN PUBLIC KEY-----", "the revocation key follows")
+	_, afterKey, ok := strings.Cut(string(rest), "host authority:\n")
+	require.True(t, ok, "the host authority follows the revocation key")
+	hostBlock, _ := pem.Decode([]byte(afterKey))
+	require.NotNil(t, hostBlock, "the host authority is PEM on the console")
+	s, err := open(slog.New(slog.NewTextHandler(io.Discard, nil)), dir)
+	require.NoError(t, err)
+	auth, err := s.Authorities()
+	require.NoError(t, err)
+	assert.Equal(t, auth.Host, hostBlock.Bytes, "the console shows the signer's host authority, which the Node's APIs chain to")
+	assert.NotEqual(t, auth.Operator, hostBlock.Bytes)
 
 	// An init that a crash stopped after the signer committed but before the outputs were written
 	// is run again: it gives the certificate the signer kept.

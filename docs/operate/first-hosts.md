@@ -2,30 +2,13 @@
 
 The operator's steps from nothing to a control plane and the first hosts of a fleet, each host installed from one seed and admitted with its pairing code.
 
-`TestFleet_TwoHostsInstalledFromOneSeedEnrollAreAdmittedWithTheirOwnIdentityAndRunAMicroVM` (`tooling/qemu/tests/join_fleet_test.go`) runs steps 6 to 9 under QEMU with two hosts, and the fleet tests of `tooling/qemu/tests` run steps 1 to 5 for the control hosts; the commands below are the ones those tests run. Where the test and a real fleet differ, the step says so. Every command prints a line when it succeeds; the line each step shows is the one to look for before the next step.
+`TestFleet_TwoHostsInstalledFromOneSeedEnrollAreAdmittedWithTheirOwnIdentityAndRunAMicroVM` (`tooling/qemu/tests/join_fleet_test.go`) runs steps 5 to 8 under QEMU with two hosts, and the fleet tests of `tooling/qemu/tests` run steps 1 to 4 for the control hosts; the commands below are the ones those tests run, except that the fleet tests still reach the first control host's Node API with a client file of a `naructl gen api-ca` authority in place of root's person file, which garamsh/naru#412 replaces. Where the test and a real fleet differ, the step says so. Every command prints a line when it succeeds; the line each step shows is the one to look for before the next step.
 
-Values in angle brackets are yours. `<dir>` is a directory on the workstation that is kept private: it holds the authority keys until step 5 and the person files after it.
+Values in angle brackets are yours. `<dir>` is a directory on the workstation that is kept private: it holds root's key until step 3 and the person files after it. No authority key is ever on it: the signer makes and holds every authority.
 
 ## The control plane
 
-### 1. The authorities
-
-The Node API authority signs the client files an operator reaches a control host's API with, and the host API authority signs the client files for a host's own API.
-
-```
-naructl gen api-ca --ca-dir <dir>
-naructl gen host-ca --ca-dir <dir>
-```
-
-Each prints `naructl: wrote <dir>/api/ca.pem and <dir>/api/ca.key; keep ca.key in your secret store`, and the same with `host`. An admin client file for the first control host comes from the API authority:
-
-```
-naructl gen api-client --ca-dir <dir> --role admin --endpoint <first control host address> --out <dir>/admin.yaml
-```
-
-It prints `naructl: wrote <dir>/admin.yaml for role admin`. This file is the `--config` of the signer commands below. `gen node` writes `spec.api` into a host's user-data when `<dir>/api` holds the authority, so run these before step 3.
-
-### 2. Orch's recovery key
+### 1. Orch's recovery key
 
 ```
 naructl orch init --out-dir <dir> --passphrase-file <passphrase file>
@@ -33,7 +16,7 @@ naructl orch init --out-dir <dir> --passphrase-file <passphrase file>
 
 It prints `naructl: wrote <dir>/recovery.key (encrypted; keep it and its passphrase apart from the control host) and <dir>/recovery.pub (give it to naru-orchd as --recovery-public-key)`.
 
-### 3. The first control host's user-data
+### 2. The first control host's user-data
 
 The first root identity is a key and a certificate request that `naru-signer init` signs the first time the signer starts:
 
@@ -52,33 +35,35 @@ naructl gen node --ca-dir <dir> --name <name> --address <cidr> --mac <mac> --gat
   --out <dir>/<name>/naru.yaml --network-config <dir>/<name>/network-config
 ```
 
-It prints `naructl: wrote <dir>/<name>/naru.yaml` and the network config's path. Boot the host from the naru-host image with that user-data as its NoCloud drive. The signer's first start logs the first root certificate and the revocation public key as PEM blocks on the console; copy both from there (`docs/architecture/signer.md`).
+It prints `naructl: wrote <dir>/<name>/naru.yaml` and the network config's path. With `--signer`, the host's signer issues the host the certificate its Node API and host API serve, for its address and each `--serving-address`, and the APIs trust the signer's operator and orch authorities (`docs/architecture/signer.md`). `gen node` refuses an address that is not also a `--signer-peer-name` or an `--orch-san`, because init takes only names the configuration already gives the host.
 
-### 4. The signer's root and orch's certificate
+Boot the host from the naru-host image with that user-data as its NoCloud drive. The signer's first start logs three PEM blocks on the console: the first root certificate, the revocation public key, and the host authority, which the host's certificate chains to. Copy all three from there; none is secret. Save the host authority as `<dir>/host-ca.pem`: it is the `--host-ca` of every command below that reaches a host's API.
 
-Join the root certificate to its key as the encrypted person file, then have orch's key and certificate request made and root sign the certificate through the Node API (`--config`), which forwards to the signer's socket and adds no authority:
+### 3. The signer's root and orch's certificate
+
+Join the root certificate to its key as the encrypted person file. Then have orch's key and certificate request made, and root sign the certificate through the Node API, which root reaches with its person file (`--host-ca` and `--endpoint`). The Node API forwards to the signer's socket and adds no authority:
 
 ```
 naructl operator person --key <dir>/root.key --cert <dir>/root.crt --passphrase-file <passphrase file> --out <dir>/root.person
 naructl orch csr --name orch-1 --dns orch-1 --ip <address> --key-out <dir>/orch-1.key --csr-out <dir>/orch-1.csr
 naructl orch issue --admin <dir>/root.person --passphrase-file <passphrase file> --csr <dir>/orch-1.csr --name orch-1 \
-  --config <dir>/admin.yaml --out <dir>/orch-1.crt
+  --host-ca <dir>/host-ca.pem --endpoint <address> --out <dir>/orch-1.crt
 ```
 
 The lines to look for: `naructl: wrote <dir>/root.person for root (root, serial <serial>) and removed the plain key`, then `naructl: issued an orch certificate for orch-1, serial <serial>, valid until <time>; wrote <dir>/orch-1.crt`.
 
-Orch's `spec.orch` needs the authority orch's certificate chains to, and the seed in step 7 needs the SHA-256 of its key. `naructl signer ca` and `naructl orch ca` print them, taken from the signer through the Node API's admin role (`--config` is the admin client file, and `--endpoint` is the first control host's Node API address when the file names more than one):
+Orch's `spec.orch` needs the authority orch's certificate chains to, and the seed in step 6 needs the SHA-256 of its key. `naructl signer ca` and `naructl orch ca` print them, taken from the signer through the Node API as root:
 
 ```
-naructl signer ca --config <dir>/api/admin.yaml
-naructl orch ca --config <dir>/api/admin.yaml
+naructl signer ca --identity <dir>/root.person --passphrase-file <passphrase file> --host-ca <dir>/host-ca.pem --endpoint <address>
+naructl orch ca --identity <dir>/root.person --passphrase-file <passphrase file> --host-ca <dir>/host-ca.pem --endpoint <address>
 ```
 
-`signer ca` prints the `orch`, `operator` and `host` authorities, and `orch ca` the orch authority alone, each as a line `# <name> authority, key SHA-256 <hex>` and the PEM. The hex is the SHA-256 of the authority's public key, which the authority's re-signing keeps, so a seed or a profile written with it outlives the certificate; one written with the SHA-256 of the authority's certificate is accepted until `v0.1.0-rc.1`, and is to be written again with the key's before it. Save the orch authority's PEM as the orch authority file below, and put the operator authority's PEM and the host authority's PEM in the same file. `spec.orch.ca` is the only trust orch checks client certificates against, so it must hold the host authority, which issues the certificate a joined host sends with its heartbeat: without it orch answers every heartbeat with 401 `a client certificate is required` and the host's LAST SEEN stays `never` ([#322](https://github.com/garamsh/naru/issues/322)). Orch also writes the same file into the configuration of every host that joins from a seed, as that host's client trust, so it must hold the operator authority for step 10, where a joined host accepts an operator's certificate. The host authority there means a joined host trusts other hosts' certificates as clients, and a host's own certificate has no role on the host API, so it reaches nothing. Keep the host authority's PEM for one more use: orch verifies the hosts' API certificates against `spec.orch.hostCA`, which must hold it (the signer issues a joined host's certificate from that authority) beside the host API authority of step 1; the hash in that line is the one the seed carries. Orch serves no authority of its own, so `orch ca` reads it from the signer, as the signer's `GET /v1/ca` gives it.
+`signer ca` prints the `orch`, `operator` and `host` authorities, and `orch ca` the orch authority alone, each as a line `# <name> authority, key SHA-256 <hex>` and the PEM. The hex is the SHA-256 of the authority's public key, which the authority's re-signing keeps, so a seed or a profile written with it outlives the certificate; one written with the SHA-256 of the authority's certificate is accepted until `v0.1.0-rc.1`, and is to be written again with the key's before it. Save the orch authority's PEM as the orch authority file below, and put the operator authority's PEM and the host authority's PEM in the same file. `spec.orch.ca` is the only trust orch checks client certificates against, so it must hold the host authority, which issues the certificate a joined host sends with its heartbeat: without it orch answers every heartbeat with 401 `a client certificate is required` and the host's LAST SEEN stays `never` ([#322](https://github.com/garamsh/naru/issues/322)). Orch also writes the same file into the configuration of every host that joins from a seed, as that host's client trust, so it must hold the operator authority for step 9, where a joined host accepts an operator's certificate. The host authority there means a joined host trusts other hosts' certificates as clients, and a host's own certificate has no role on the host API, so it reaches nothing. Keep the host authority's PEM for one more use: orch verifies the hosts' API certificates against `spec.orch.hostCA`, which must hold it, since the signer issues every host's certificate from that authority, a control host's own among them. Orch serves no authority of its own, so `orch ca` reads it from the signer, as the signer's `GET /v1/ca` gives it.
 
 Edit the first host's user-data to add orch (`spec.orch` and the file that carries its key, whose shapes are `lib/init/config`'s) and boot it again. Orch answers once its API does: `naructl host pending --orch-url https://<address>:7500 --orch-ca <orch authority file> --identity <dir>/root.person --passphrase-file <passphrase file>` prints the heading `HOST CODE ADDRESS FIRST SEEN HARDWARE` and no row. Every `naructl` command that talks to orch below takes those four flags, `--orch-url`, `--orch-ca`, `--identity` and `--passphrase-file`, which are left out for brevity.
 
-### 5. The other two control hosts
+### 4. The other two control hosts
 
 Each is a `gen node` with `--signer --signer-replica` in place of `--signer-recovery-public` and `--signer-root-csr`. A replica signer logs its join key on the console; root authorises it, and the host's user-data takes the authorisation as `spec.signer.replica.join`:
 
@@ -87,11 +72,11 @@ naructl signer authorise-replica --admin <dir>/root.person --passphrase-file <pa
   --host-id naru-<name> --join-key <file holding the join key> --out <dir>/authorisation-<name>
 ```
 
-It prints `naructl: wrote root's authorisation for the signer of naru-<name> to <dir>/authorisation-<name>; it expires in <duration>`. The authority keys are not on the workstation after step 5: remove `<dir>/api/ca.key` and the other `ca.key` files to the secret store.
+It prints `naructl: wrote root's authorisation for the signer of naru-<name> to <dir>/authorisation-<name>; it expires in <duration>`. Each replica's signer issues its own host the certificate its APIs serve, as the first one does, so root reaches each with `--host-ca <dir>/host-ca.pem` and that host's `--endpoint`.
 
 ## The fleet's inputs
 
-### 6. The host profile
+### 5. The host profile
 
 The profile holds what every host admitted from now on is built from: the Firecracker hash, the Machine pool, orch's address and authority hash, the registry the hosts pull images from, and the management network. A joined host's Node API trusts the authorities orch's callers chain to (the operator authority among them), so the operator's person file reaches it ([upgrade-a-host.md](./upgrade-a-host.md)); `--api-client-ca <file>` adds an authority of your own, such as the one `gen api-client` signs under.
 
@@ -104,7 +89,7 @@ naructl host profile set -f <dir>/host-profile.json
 
 The lines to look for: `naructl: wrote <dir>/host-profile.json (mode 0644); load it with host profile set -f` (mode 0600 when the registry has a password), then `naructl: orch keeps the host profile; hosts admitted from now on are built from it`.
 
-### 7. The seed
+### 6. The seed
 
 Each host takes its own enrollment key and its own seed, made the day it boots. A key lives at most 24 hours, enrolls only the first host that presents it, and is spent when that host is admitted (`docs/architecture/orch.md` §Enrollment). For each host `<name>`:
 
@@ -117,7 +102,7 @@ naructl host install-seed --orch-url https://<address>:7500 --orch-ca-sha256 <he
 
 ## Joining and admitting a host
 
-### 8. Boot the host
+### 7. Boot the host
 
 On Proxmox, for each host:
 
@@ -138,7 +123,7 @@ h-<id> <code> <address> <time> 4 CPU, 3072 MiB, 1 disk(s), 1 link(s)
 
 The hardware column is what the host reported: use it, with the address and the ID on the console, to tell which machine is which before admitting.
 
-### 9. Admit the host
+### 8. Admit the host
 
 Match the code on the host's console to the row, then:
 
@@ -150,9 +135,9 @@ It prints `naructl: admitted host h-<id> in region <region>`. Orch has the signe
 
 Admit each host the same way. The admission spends the host's enrollment key, so a later boot from its seed enrolls nothing.
 
-### 10. Read the host with an operator certificate
+### 9. Read the host with an operator certificate
 
-A joined host accepts the certificate `naructl operator add` issued, with the role of its unit: `root` and `operator` provision, `reader` and `automation` read. Save the host authority's PEM (`naructl signer ca --authority host`), and run `naructl host --identity <dir>/<name>.person --passphrase-file <passphrase file> --host-ca <host authority file> --endpoint <address> --server-name <h-id>`. The same flags go on `naructl microvm`, `naructl snapshot` and the other host commands; a reader's write is refused with 403, and a client of another authority is refused by the handshake.
+A joined host accepts the certificate `naructl operator add` issued, with the role of its unit: `root` and `operator` provision, `reader` and `automation` read. Run `naructl host --identity <dir>/<name>.person --passphrase-file <passphrase file> --host-ca <dir>/host-ca.pem --endpoint <address> --server-name <h-id>`, with the host authority of step 2. The same flags go on `naructl microvm`, `naructl snapshot` and the other host commands; a reader's write is refused with 403, and a client of another authority is refused by the handshake.
 
 ### The seed may be detached
 

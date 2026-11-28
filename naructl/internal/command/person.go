@@ -49,7 +49,7 @@ func warnRenewal(w io.Writer, path string, cert *x509.Certificate, now time.Time
 // again; the certificate it renews is revoked from the first answer on.
 func operatorRenew(fs *pflag.FlagSet) runner {
 	o := newOrchFlags(fs)
-	sg := addSignerFlags(fs)
+	sg := addSignerFlags(fs, "identity", o.id, o.passfn)
 	return func(args []string, stdout, stderr io.Writer) error {
 		if err := require(fs, "identity", "passphrase-file"); err != nil {
 			return err
@@ -60,8 +60,8 @@ func operatorRenew(fs *pflag.FlagSet) runner {
 			if err := require(fs, "orch-url", "orch-ca"); err != nil {
 				return err
 			}
-			if set["socket"] || set["config"] {
-				return errors.New("--orch-url and --socket or --config are alternatives: give one")
+			if set["socket"] || set["config"] || set["host-ca"] {
+				return errors.New("--orch-url and --socket, --config or --host-ca are alternatives: give one")
 			}
 		} else if err := sg.check(fs); err != nil {
 			return fmt.Errorf("%w, or --orch-url with --orch-ca", err)

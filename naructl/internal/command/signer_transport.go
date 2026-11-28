@@ -16,32 +16,69 @@ import (
 )
 
 // signerFlags are the flags of a command that calls the signer: --socket reaches it on this
-// host, and --config with --endpoint reaches it through a Node's API, whose admin role forwards
-// /v1/signer to it.
+// host, and --config, or --host-ca as the command's person, with --endpoint reaches it through a
+// Node's API, whose admin role forwards /v1/signer to it (ADR 0126).
 type signerFlags struct {
-	socket, config, endpoint, serverName *string
+	socket, config, endpoint, serverName, hostCA *string
+	// person and pass are the command's person file and its passphrase file, and personFlag the
+	// person file's flag; the person presents its certificate to the Node API with --host-ca.
+	person, pass *string
+	personFlag   string
 }
 
-func addSignerFlags(fs *pflag.FlagSet) signerFlags {
+// addSignerFlags adds the flags of signerFlags. personFlag names the command's flag of the person
+// file it acts as, whose certificate it presents to a Node's API with --host-ca, and person and
+// pass are that flag and its passphrase file; with personFlag empty the command reaches the
+// signer by --socket or --config alone.
+func addSignerFlags(fs *pflag.FlagSet, personFlag string, person, pass *string) signerFlags {
+	empty := ""
 	s := signerFlags{
 		socket:     fs.String("socket", "", "naru-signer's unix socket, for a command run on its host"),
 		config:     fs.String("config", "", "the Node API client file gen api-client wrote, an admin's, to reach the signer through a Node's API"),
-		endpoint:   fs.String("endpoint", "", "with --config, the Node that runs the signer: an IP address with or without a port (default the client file's first endpoint)"),
+		endpoint:   fs.String("endpoint", "", "with --config or --host-ca, the Node that runs the signer: an IP address with or without a port (default the client file's first endpoint)"),
 		serverName: serverNameFlag(fs),
+		hostCA:     &empty, person: person, pass: pass, personFlag: personFlag,
+	}
+	if personFlag != "" {
+		s.hostCA = fs.String("host-ca", "", "in place of --config, reach the signer through the Node API of --endpoint as --"+personFlag+": the authority the Node's certificate chains to, PEM (naructl signer ca --authority host)")
 	}
 	return s
 }
 
-// check refuses a command given both --socket and --config or neither, and --endpoint without --config.
+// check refuses a command given none of --socket, --config and --host-ca, or more than one, and
+// --endpoint without a Node's API.
 func (s signerFlags) check(fs *pflag.FlagSet) error {
+	return checkSignerRoute(fs, s.personFlag)
+}
+
+// checkSignerRoute is check for the flags of signerFlags and eachSigner.
+func checkSignerRoute(fs *pflag.FlagSet, personFlag string) error {
 	set := setFlags(fs)
-	switch {
-	case set["socket"] && set["config"]:
-		return errors.New("--socket and --config are alternatives: give one")
-	case !set["socket"] && !set["config"]:
-		return errors.New("--socket or --config is required")
+	routes := []string{"socket", "config"}
+	if personFlag != "" {
+		routes = append(routes, "host-ca")
 	}
-	return needs(fs, "config", "endpoint", "server-name")
+	var given []string
+	for _, r := range routes {
+		if set[r] {
+			given = append(given, "--"+r)
+		}
+	}
+	switch {
+	case len(given) > 1:
+		return fmt.Errorf("%s are alternatives: give one", strings.Join(given, " and "))
+	case len(given) == 0:
+		last := len(routes) - 1
+		return fmt.Errorf("--%s or --%s is required", strings.Join(routes[:last], ", --"), routes[last])
+	case set["host-ca"]:
+		return require(fs, personFlag, "passphrase-file", "endpoint")
+	case set["config"]:
+		return nil
+	}
+	if set["endpoint"] || set["server-name"] {
+		return errors.New("--endpoint and --server-name reach a Node's API: give them with --config or --host-ca")
+	}
+	return nil
 }
 
 // signerCall sends body to the signer and returns the answer's body, or the signer's refusal.
@@ -52,7 +89,7 @@ func signerCall(to signerFlags, method, path string, body []byte) ([]byte, error
 // signerDo is signerCall with request headers, for the endpoint that takes its request on a GET.
 // path is the signer's own, /v1/<name>.
 func signerDo(to signerFlags, method, path string, body []byte, header map[string]string) ([]byte, error) {
-	if *to.config != "" {
+	if *to.config != "" || *to.hostCA != "" {
 		return signerThroughNode(to, method, path, body, header)
 	}
 	where := "the signer at " + *to.socket
@@ -84,9 +121,16 @@ func signerDo(to signerFlags, method, path string, body []byte, header map[strin
 	return answer, nil
 }
 
-// signerThroughNode sends the request through a Node's API, the one client for it.
+// signerThroughNode sends the request through a Node's API, the one client for it, as the client
+// file or as the command's person.
 func signerThroughNode(to signerFlags, method, path string, body []byte, header map[string]string) ([]byte, error) {
-	f, err := client.LoadFile(*to.config)
+	var f client.File
+	var err error
+	if *to.config != "" {
+		f, err = client.LoadFile(*to.config)
+	} else {
+		f, err = personClientFile(*to.person, *to.pass, *to.hostCA, *to.endpoint)
+	}
 	if err != nil {
 		return nil, err
 	}

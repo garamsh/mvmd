@@ -27,7 +27,7 @@ func callerCredential(fs *pflag.FlagSet) runner {
 	days := fs.Int("days", identity.MaxCallerDays, fmt.Sprintf("days the certificate is valid, at most %d", identity.MaxCallerDays))
 	admin := fs.String("admin", "", "root's encrypted person file")
 	pass := fs.String("passphrase-file", "", "file holding the person file's passphrase")
-	sg := addSignerFlags(fs)
+	sg := addSignerFlags(fs, "admin", admin, pass)
 	certOut := fs.String("cert-out", "", "the file the issued certificate is written to, PEM")
 	keyOut := fs.String("key-out", "", "the file the new private key is written to (0600), PKCS #8 PEM")
 	return func(args []string, stdout, stderr io.Writer) error {
@@ -98,7 +98,7 @@ func callerToken(fs *pflag.FlagSet) runner {
 	ttl := fs.Duration("ttl", identity.DefaultCallerTokenTTL, fmt.Sprintf("how long the token lives, at most %s", identity.MaxCallerTokenTTL))
 	admin := fs.String("admin", "", "root's encrypted person file")
 	pass := fs.String("passphrase-file", "", "file holding the person file's passphrase")
-	sg := addSignerFlags(fs)
+	sg := addSignerFlags(fs, "admin", admin, pass)
 	out := fs.String("out", "", "the file the token is written to (0600)")
 	return func(args []string, stdout, stderr io.Writer) error {
 		if err := sg.check(fs); err != nil {
@@ -143,7 +143,7 @@ func callerRevoke(fs *pflag.FlagSet) runner {
 	name := fs.String("name", "", "the caller to revoke, a lowercase DNS label")
 	admin := fs.String("admin", "", "root's or an operator's encrypted person file")
 	pass := fs.String("passphrase-file", "", "file holding the person file's passphrase")
-	sg := addSignerFlags(fs)
+	sg := addSignerFlags(fs, "admin", admin, pass)
 	return func(_ []string, stdout, _ io.Writer) error {
 		if err := sg.check(fs); err != nil {
 			return err
