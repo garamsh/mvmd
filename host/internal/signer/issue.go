@@ -305,7 +305,7 @@ func issueLeafSince(ca authority, now, notAfter, since time.Time, cn string, rol
 		}
 		tmpl.URIs = []*url.URL{identity.PersonSinceURI(since)}
 	}
-	der, err := x509.CreateCertificate(rand.Reader, tmpl, ca.cert, pub, ca.signer())
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, ca.cert, pub, ca.key)
 	if err != nil {
 		return identity.Issued{}, fmt.Errorf("issue %s certificate: %w", role, err)
 	}

@@ -1,6 +1,7 @@
 package identity_test
 
 import (
+	"crypto"
 	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/ed25519"
@@ -135,6 +136,9 @@ func TestAuthenticate_ACallerRevokedByNameIsRefusedForEveryCertificateIssuedBefo
 	assert.NoError(t, err, "a revoked caller's name revokes no other role's certificate")
 }
 
+// opaqueSigner hides the type of the key it signs with, as a KMS or HSM key does.
+type opaqueSigner struct{ crypto.Signer }
+
 func TestCRL(t *testing.T) {
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
@@ -147,6 +151,19 @@ func TestCRL(t *testing.T) {
 	assert.True(t, crl.Revokes("1f"))
 	assert.False(t, crl.Revokes("20"))
 
+	t.Run("through crypto.Signer", func(t *testing.T) {
+		wrapped, err := identity.SignCRL(opaqueSigner{priv}, identity.CRL{Seq: 6, IssuedAt: now})
+		require.NoError(t, err, "a key that is not ed25519.PrivateKey, as a KMS key is not, signs the list")
+		got, err := identity.VerifyCRL(pub, wrapped)
+		require.NoError(t, err)
+		assert.Equal(t, uint64(6), got.Seq)
+	})
+	t.Run("not Ed25519", func(t *testing.T) {
+		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		require.NoError(t, err)
+		_, err = identity.SignCRL(key, identity.CRL{Seq: 6, IssuedAt: now})
+		assert.ErrorContains(t, err, "not Ed25519", "a list VerifyCRL cannot take is not signed")
+	})
 	t.Run("another key", func(t *testing.T) {
 		other, _, err := ed25519.GenerateKey(rand.Reader)
 		require.NoError(t, err)

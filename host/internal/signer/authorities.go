@@ -42,21 +42,41 @@ const (
 	notBeforeBackoff = time.Minute
 )
 
-// authority is a certificate authority: ECDSA P-256 key and its self-signed certificate.
+// authority is a certificate authority: its key and its self-signed certificate. Every signature
+// the authority makes goes through key (ADR 0121 item 2): an ECDSA P-256 fileKey now, and a KMS or
+// HSM key behind the same interface later.
 type authority struct {
 	cert *x509.Certificate
-	key  *ecdsa.PrivateKey
+	key  crypto.Signer
 }
 
-// signer is what every certificate the authority signs is signed through (ADR 0121): the key in
-// the signer's directory now, and a KMS or HSM key behind the same interface later.
-func (ca authority) signer() crypto.Signer { return ca.key }
+// fileKey is a key held in the signer's directory: the one kind of key the directory, the bundle
+// and a replica can carry, because its private bytes are at hand.
+type fileKey struct{ crypto.Signer }
+
+func (k fileKey) pkcs8() ([]byte, error) { return x509.MarshalPKCS8PrivateKey(k.Signer) }
+
+// errKeyNotExported refuses to write out a key whose private bytes the signer does not hold.
+var errKeyNotExported = errors.New("the key is not held in the signer's directory, so it is not exported")
+
+// exportKey returns the PKCS #8 bytes of key, the authority or revocation key name.
+func exportKey(name string, key crypto.Signer) ([]byte, error) {
+	k, ok := key.(interface{ pkcs8() ([]byte, error) })
+	if !ok {
+		return nil, fmt.Errorf("%w: %s", errKeyNotExported, name)
+	}
+	der, err := k.pkcs8()
+	if err != nil {
+		return nil, fmt.Errorf("marshal %s key: %w", name, err)
+	}
+	return der, nil
+}
 
 // authorities is everything the signer holds. A value is never changed after it is published
 // to the Signer; a change makes a new one.
 type authorities struct {
 	host, operator, orch authority
-	revocation           ed25519.PrivateKey
+	revocation           crypto.Signer // Ed25519, a fileKey
 	recovery             identity.RecoveryPublic
 	crl                  identity.CRL
 	crlSigned            []byte
@@ -107,7 +127,7 @@ func newAuthority(cn string, now time.Time) (authority, error) {
 	if err != nil {
 		return authority{}, fmt.Errorf("parse %s certificate: %w", cn, err)
 	}
-	return authority{cert: cert, key: key}, nil
+	return authority{cert: cert, key: fileKey{key}}, nil
 }
 
 // renew signs the authority's certificate again under its own key, with its subject, for
@@ -129,7 +149,7 @@ func (ca authority) renew(now time.Time) (authority, error) {
 		KeyUsage:              old.KeyUsage,
 		SubjectKeyId:          old.SubjectKeyId,
 	}
-	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, ca.signer().Public(), ca.signer())
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, ca.key.Public(), ca.key)
 	if err != nil {
 		return authority{}, fmt.Errorf("sign %s again: %w", old.Subject.CommonName, err)
 	}
@@ -186,9 +206,11 @@ func newAuthorities(recovery identity.RecoveryPublic, now time.Time) (*authoriti
 	if a.orch, err = newAuthority("naru-orch-ca", now); err != nil {
 		return nil, err
 	}
-	if _, a.revocation, err = ed25519.GenerateKey(rand.Reader); err != nil {
+	_, rev, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
 		return nil, fmt.Errorf("generate revocation key: %w", err)
 	}
+	a.revocation = fileKey{rev}
 	if err := a.signCRL(identity.CRL{Seq: 1, IssuedAt: now, Serials: []string{}}); err != nil {
 		return nil, err
 	}
@@ -211,7 +233,7 @@ func (a *authorities) operatorPool() *x509.CertPool { return pool(a.operator.cer
 // certificate that is not a CA, or a revocation list the revocation key did not sign.
 func (a *authorities) check() error {
 	for name, ca := range map[string]authority{"host": a.host, "operator": a.operator, "orch": a.orch} {
-		if ca.cert == nil || ca.key == nil || !ca.cert.IsCA || !ca.key.PublicKey.Equal(ca.cert.PublicKey) {
+		if ca.cert == nil || ca.key == nil || !ca.cert.IsCA || !publicKeyEqual(ca.key.Public(), ca.cert.PublicKey) {
 			return fmt.Errorf("%w: the %s authority is not a certificate with its key", errCorrupt, name)
 		}
 	}
@@ -227,6 +249,12 @@ func (a *authorities) check() error {
 }
 
 var errCorrupt = errors.New("authorities are damaged")
+
+// publicKeyEqual reports whether two public keys are one.
+func publicKeyEqual(a, b crypto.PublicKey) bool {
+	k, ok := a.(interface{ Equal(crypto.PublicKey) bool })
+	return ok && k.Equal(b)
+}
 
 // authorityFiles lists every file that makes the authorities.
 func authorityFiles() []string {
@@ -247,17 +275,17 @@ func (a *authorities) save(dir string, extra ...stagedFile) error {
 	}{{hostCAFile, a.host}, {operatorCAFile, a.operator}, {orchCAFile, a.orch}}
 	var files []stagedFile
 	for _, p := range pairs {
-		keyDER, err := x509.MarshalPKCS8PrivateKey(p.ca.key)
+		keyDER, err := exportKey(p.name, p.ca.key)
 		if err != nil {
-			return fmt.Errorf("marshal %s key: %w", p.name, err)
+			return err
 		}
 		files = append(files,
 			stagedFile{p.name + certSuffix, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: p.ca.cert.Raw})},
 			stagedFile{p.name + keySuffix, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})})
 	}
-	revDER, err := x509.MarshalPKCS8PrivateKey(a.revocation)
+	revDER, err := exportKey("revocation", a.revocation)
 	if err != nil {
-		return fmt.Errorf("marshal revocation key: %w", err)
+		return err
 	}
 	pub, err := a.recovery.MarshalPublic()
 	if err != nil {
@@ -402,9 +430,8 @@ func loadAuthorities(dir string) (*authorities, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: revocation key: %w", errCorrupt, err)
 	}
-	var ok bool
-	if a.revocation, ok = rev.(ed25519.PrivateKey); !ok {
-		return nil, fmt.Errorf("%w: revocation key is not Ed25519", errCorrupt)
+	if a.revocation, err = revocationKey(rev); err != nil {
+		return nil, err
 	}
 	pub, err := os.ReadFile(filepath.Join(dir, recoveryPubFile))
 	if err != nil {
@@ -475,7 +502,16 @@ func parseAuthority(certDER, keyDER []byte) (authority, error) {
 	if !ok {
 		return authority{}, fmt.Errorf("%w: key is not ECDSA", errCorrupt)
 	}
-	return authority{cert: cert, key: key}, nil
+	return authority{cert: cert, key: fileKey{key}}, nil
+}
+
+// revocationKey is the revocation key parsed from PKCS #8, which must be Ed25519.
+func revocationKey(k any) (crypto.Signer, error) {
+	key, ok := k.(ed25519.PrivateKey)
+	if !ok {
+		return nil, fmt.Errorf("%w: revocation key is not Ed25519", errCorrupt)
+	}
+	return fileKey{key}, nil
 }
 
 func readPEM(path, blockType string) ([]byte, error) {
@@ -518,15 +554,15 @@ func (a *authorities) marshalBundle() ([]byte, error) {
 		from authority
 		to   *bundleAuthority
 	}{{a.host, &b.Host}, {a.operator, &b.Operator}, {a.orch, &b.Orch}} {
-		keyDER, err := x509.MarshalPKCS8PrivateKey(p.from.key)
+		keyDER, err := exportKey(p.from.cert.Subject.CommonName, p.from.key)
 		if err != nil {
-			return nil, fmt.Errorf("marshal key: %w", err)
+			return nil, err
 		}
 		*p.to = bundleAuthority{Certificate: p.from.cert.Raw, Key: keyDER}
 	}
-	revDER, err := x509.MarshalPKCS8PrivateKey(a.revocation)
+	revDER, err := exportKey("revocation", a.revocation)
 	if err != nil {
-		return nil, fmt.Errorf("marshal revocation key: %w", err)
+		return nil, err
 	}
 	b.Revocation, b.Recovery, b.CRL, b.Issued, b.Hosts, b.Orchs, b.Callers = revDER, a.recovery, a.crlSigned, a.issued, a.hosts, a.orchs, a.callers
 	return json.Marshal(b)
@@ -555,9 +591,8 @@ func parseBundle(plain []byte) (*authorities, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: revocation key: %w", errCorrupt, err)
 	}
-	var ok bool
-	if a.revocation, ok = rev.(ed25519.PrivateKey); !ok {
-		return nil, fmt.Errorf("%w: revocation key is not Ed25519", errCorrupt)
+	if a.revocation, err = revocationKey(rev); err != nil {
+		return nil, err
 	}
 	if err := a.check(); err != nil {
 		return nil, err

@@ -1,7 +1,9 @@
 package identity
 
 import (
+	"crypto"
 	"crypto/ed25519"
+	"crypto/rand"
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
@@ -115,8 +117,12 @@ type signedCRL struct {
 	Signature []byte          `json:"signature"`
 }
 
-// SignCRL returns the list as signed JSON, signed by the revocation key.
-func SignCRL(key ed25519.PrivateKey, crl CRL) ([]byte, error) {
+// SignCRL returns the list as signed JSON, signed by the revocation key through crypto.Signer
+// (ADR 0121 item 2). The key must be Ed25519, the only key VerifyCRL takes.
+func SignCRL(key crypto.Signer, crl CRL) ([]byte, error) {
+	if _, ok := key.Public().(ed25519.PublicKey); !ok {
+		return nil, fmt.Errorf("the revocation key is %T, not Ed25519", key.Public())
+	}
 	if crl.Serials == nil {
 		crl.Serials = []string{}
 	}
@@ -124,7 +130,11 @@ func SignCRL(key ed25519.PrivateKey, crl CRL) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("marshal revocation list: %w", err)
 	}
-	return json.Marshal(signedCRL{CRL: body, Signature: ed25519.Sign(key, body)})
+	sig, err := key.Sign(rand.Reader, body, crypto.Hash(0))
+	if err != nil {
+		return nil, fmt.Errorf("sign revocation list: %w", err)
+	}
+	return json.Marshal(signedCRL{CRL: body, Signature: sig})
 }
 
 // VerifyCRL checks the signature against the revocation key and returns the list.

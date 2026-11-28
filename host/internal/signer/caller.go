@@ -88,7 +88,7 @@ func (s *Signer) RegisterCaller(req identity.CallerRegistration) (identity.Issue
 	if err := s.synced(now); err != nil {
 		return identity.Issued{}, err
 	}
-	claims, err := verifyCallerToken(&a.operator.key.PublicKey, req.Token, now)
+	claims, err := verifyCallerToken(a.operator.cert.PublicKey, req.Token, now)
 	if err == nil {
 		err = s.spend(claims.Nonce, claims.ExpiresAt, now)
 	}
@@ -265,13 +265,15 @@ func (s *Signer) spend(nonce string, expiresAt, now time.Time) error {
 	return nil
 }
 
-func signCallerToken(key *ecdsa.PrivateKey, claims callerClaims) (string, error) {
+// signCallerToken signs claims through the operator authority's crypto.Signer (ADR 0121 item 2).
+// ECDSA's Sign gives the ASN.1 signature that verifyCallerToken checks.
+func signCallerToken(key crypto.Signer, claims callerClaims) (string, error) {
 	payload, err := json.Marshal(claims)
 	if err != nil {
 		return "", err
 	}
 	sum := sha256.Sum256(append([]byte(callerTokenDomain), payload...))
-	sig, err := ecdsa.SignASN1(rand.Reader, key, sum[:])
+	sig, err := key.Sign(rand.Reader, sum[:], crypto.SHA256)
 	if err != nil {
 		return "", err
 	}
@@ -279,9 +281,13 @@ func signCallerToken(key *ecdsa.PrivateKey, claims callerClaims) (string, error)
 	return callerTokenPrefix + enc.EncodeToString(payload) + "." + enc.EncodeToString(sig), nil
 }
 
-// verifyCallerToken returns the claims of a token pub signed that has not expired at now. Every
-// refusal is ErrBadToken, so the answer tells nothing of why.
-func verifyCallerToken(pub *ecdsa.PublicKey, token string, now time.Time) (callerClaims, error) {
+// verifyCallerToken returns the claims of a token the operator authority's key pub signed that has
+// not expired at now. Every refusal is ErrBadToken, so the answer tells nothing of why.
+func verifyCallerToken(key crypto.PublicKey, token string, now time.Time) (callerClaims, error) {
+	pub, ok := key.(*ecdsa.PublicKey)
+	if !ok {
+		return callerClaims{}, ErrBadToken
+	}
 	body, ok := strings.CutPrefix(token, callerTokenPrefix)
 	if !ok {
 		return callerClaims{}, ErrBadToken

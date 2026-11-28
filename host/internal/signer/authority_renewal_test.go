@@ -72,7 +72,7 @@ func TestAnAuthorityIsSignedAgainUnderItsKeyOnceTwoOfItsTenYearsRemain(t *testin
 		"host": {a.host, next.host}, "operator": {a.operator, next.operator}, "orch": {a.orch, next.orch},
 	} {
 		old, fresh := pair[0], pair[1]
-		assert.Same(t, old.key, fresh.key, "%s keeps its key", name)
+		assert.Same(t, old.key.(fileKey).Signer, fresh.key.(fileKey).Signer, "%s keeps its key", name)
 		assert.Equal(t, old.cert.RawSubject, fresh.cert.RawSubject, "%s keeps its subject", name)
 		assert.Equal(t, old.cert.RawSubjectPublicKeyInfo, fresh.cert.RawSubjectPublicKeyInfo, name)
 		assert.NotEqual(t, old.cert.SerialNumber, fresh.cert.SerialNumber, name)
