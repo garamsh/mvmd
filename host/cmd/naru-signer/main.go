@@ -63,6 +63,27 @@ func open(log *slog.Logger, dir string) (*signer.Signer, error) {
 	return signer.Open(signer.Options{Dir: dir, Log: log})
 }
 
+// nodeOptions is the signer's own Node from serve's flags: none without --node-id, and an error
+// for an ID without names or a directory, or names or a directory without an ID.
+func nodeOptions(id, names, dir string) (*signer.NodeOptions, error) {
+	if id == "" {
+		if names != "" || dir != "" {
+			return nil, errors.New("--node-name and --node-dir need --node-id")
+		}
+		return nil, nil
+	}
+	if names == "" || dir == "" {
+		return nil, errors.New("--node-id needs --node-name and --node-dir")
+	}
+	node := &signer.NodeOptions{ID: id, Names: strings.Split(names, ","), Dir: dir}
+	for _, name := range append([]string{id}, node.Names...) {
+		if !identity.IsNodeName(name) {
+			return nil, fmt.Errorf("--node-id and --node-name take IP addresses and DNS names with no wildcard, got %q", name)
+		}
+	}
+	return node, nil
+}
+
 func runInit(log *slog.Logger, args []string) error {
 	fs := flag.NewFlagSet("init", flag.ExitOnError)
 	dir := fs.String("dir", defaultDir, "the signer's directory, mode 0700")
@@ -152,12 +173,19 @@ func runServe(log *slog.Logger, args []string) error {
 	peer := fs.String("peer-listen", "", "address of the peer listener other signers replicate from; empty serves none")
 	names := fs.String("peer-name", "", "comma-separated DNS names or IPs of the peer listener's serving certificate")
 	metricsAddr := fs.String("metrics-addr", "", "address that serves /metrics over plain HTTP; empty serves none")
+	nodeID := fs.String("node-id", "", "the host ID of the signer's own Node, which the signer issues a host certificate; empty issues none")
+	nodeNames := fs.String("node-name", "", "comma-separated DNS names or IPs of the Node's certificate, beside --node-id and 127.0.0.1")
+	nodeDir := fs.String("node-dir", "", "directory the Node's certificate, its key and the pool of the APIs' clients are written to")
 	_ = fs.Parse(args)
 	m, err := strconv.ParseUint(*mode, 8, 32)
 	if err != nil {
 		return fmt.Errorf("--socket-mode: %w", err)
 	}
-	s, err := open(log, *dir)
+	node, err := nodeOptions(*nodeID, *nodeNames, *nodeDir)
+	if err != nil {
+		return err
+	}
+	s, err := signer.Open(signer.Options{Dir: *dir, Log: log, Node: node})
 	if err != nil {
 		return err
 	}

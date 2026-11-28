@@ -120,7 +120,7 @@ func validate(cfg NodeConfig) error {
 	v.network(cfg.Spec.Network)
 	v.files(cfg.Spec.Files, named(cfg.Spec))
 	v.storage(cfg.Spec.Storage, cfg.Spec.DataDisk)
-	v.api(cfg.Spec.API)
+	v.api(cfg.Spec)
 	v.time(cfg.Spec.Time)
 	if len(cfg.Spec.PKI.Authorities) > 0 || len(cfg.Spec.PKI.Certificates) > 0 {
 		v.fail("spec.pki", "must carry no authority and no certificate: init issues none (ADR 0115); leave the field out")
@@ -134,6 +134,7 @@ func validate(cfg NodeConfig) error {
 	v.hostdArgs(cfg.Spec.Services)
 	v.extensions(cfg.Spec)
 	v.signer(cfg.Spec.Signer)
+	v.signerNode(cfg)
 	v.orch(cfg)
 	v.proxy(cfg.Spec)
 	v.metrics(cfg.Spec.Metrics)

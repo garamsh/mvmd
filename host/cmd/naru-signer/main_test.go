@@ -158,3 +158,21 @@ func TestRunServe_ABlankDirectoryServesItsSocketSoThatARestoreCanReachIt(t *test
 		t.Fatal("the signer did not end on SIGTERM")
 	}
 }
+
+func TestNodeOptions_AreAllThreeFlagsOrNone(t *testing.T) {
+	none, err := nodeOptions("", "", "")
+	require.NoError(t, err)
+	assert.Nil(t, none, "no --node-id issues the Node nothing")
+
+	node, err := nodeOptions("control-1", "192.0.2.10,control-1.example", "/var/lib/naru/signer/node")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"192.0.2.10", "control-1.example"}, node.Names)
+
+	for _, args := range [][3]string{
+		{"control-1", "", "/dir"}, {"control-1", "192.0.2.10", ""}, {"", "192.0.2.10", ""}, {"", "", "/dir"},
+		{"control-1", "*.example", "/dir"}, {"control-1", "192.0.2.10,", "/dir"}, {"control_1", "192.0.2.10", "/dir"},
+	} {
+		_, err := nodeOptions(args[0], args[1], args[2])
+		assert.Error(t, err, "%q", args)
+	}
+}

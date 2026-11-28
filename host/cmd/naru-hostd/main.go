@@ -32,6 +32,7 @@ func main() {
 		cert     = flag.String("cert", "/run/naru-hostd/tls.crt", "serving certificate")
 		key      = flag.String("key", "/run/naru-hostd/tls.key", "serving key")
 		clients  = flag.String("client-ca", "/run/naru-hostd/client-ca.crt", "CA of the clients' certificates")
+		ownPair  = flag.Bool("signer-pair", false, "--cert and --key are the pair the Node's signer issued it and renews (ADR 0125): hostd serves them over a stored serving.pem, and an enrollment's renewal does not replace them")
 		trusted  = flag.String("client-ca-store", "/var/lib/naru/hostd/client-ca.pem", "where the re-signings of --client-ca's authorities that orch offers are kept, which the host trusts beside --client-ca (ADR 0122)")
 		hostFile = flag.String("host-file", "/run/naru-hostd/host.json", "region and labels, written by init from spec.host")
 		initFile = flag.String("init-file", "/run/naru-hostd/init.json", "the version, slot and last upgrade of the naru the host runs, written by init")
@@ -151,7 +152,7 @@ func main() {
 	defer stop()
 
 	go prefetch(ctx, revocations, log)
-	serving, err := chooseServing(ctx, revocations, log, *cert, *key, storedServingPath(*hostKey))
+	serving, err := chooseServing(ctx, revocations, log, *cert, *key, servingStore(*hostKey, *ownPair))
 	if err != nil {
 		log.Error("refusing to serve with a revoked key", "err", err.Error())
 		os.Exit(1)
@@ -203,8 +204,15 @@ func main() {
 		if addr == "" {
 			addr = *listen
 		}
+		serve := serving.Replace
+		if *ownPair {
+			serve = func([]byte, []byte) error {
+				log.Info("the host's renewed certificate is not served: the Node's signer issues the pair hostd serves")
+				return nil
+			}
+		}
 		agent := enroll.New(enroll.Config{OrchURL: *orchURL, CASHA256: *orchCA, EnrollKeyFile: *enrollKey, KeyFile: *hostKey, HostID: id, Address: addr, Out: os.Stdout, Log: log,
-			Serve: serving.Replace, ClientCAFile: *clients, TrustFile: *trusted})
+			Serve: serve, ClientCAFile: *clients, TrustFile: *trusted})
 		hostPair = agent
 		go func() {
 			if err := agent.Run(ctx); err != nil && ctx.Err() == nil {

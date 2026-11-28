@@ -151,6 +151,16 @@ func refuseRevokedKey(ctx context.Context, list *identity.RevocationList, interv
 // when there is one and it is not revoked, else the configuration's pair at certFile and keyFile.
 // It returns identity.ErrRevoked when the pair it falls to is revoked, so a host never serves with a
 // revoked pair. A list that cannot be had yet is no verdict, and the periodic check retries.
+// servingStore is where a delivered or renewed serving pair is kept and served from: none on a
+// Node whose signer issues the pair hostd serves (--signer-pair, ADR 0125), so that pair stands
+// over a serving.pem kept from before, and a delivery is refused.
+func servingStore(hostKey string, signerPair bool) string {
+	if signerPair {
+		return ""
+	}
+	return storedServingPath(hostKey)
+}
+
 func chooseServing(ctx context.Context, list *identity.RevocationList, log *slog.Logger, certFile, keyFile, stored string) (*api.Serving, error) {
 	if _, err := os.Stat(stored); err == nil {
 		err := checkOwnCertificates(ctx, list, stored)

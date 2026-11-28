@@ -46,13 +46,19 @@ type Options struct {
 	Log *slog.Logger
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
+	// Node is the signer's own Node, which RenewNode issues a host certificate; nil issues none.
+	Node *NodeOptions
 }
 
 // Signer is the signer's state: its directory and, once initialised, the authorities.
 type Signer struct {
-	dir string
-	log *slog.Logger
-	now func() time.Time
+	dir  string
+	log  *slog.Logger
+	now  func() time.Time
+	node *NodeOptions
+	// nodeRec is node.json, guarded by mu: the serial of the Node's certificate and whether a
+	// revocation ended it.
+	nodeRec nodeRecord
 
 	mu   sync.RWMutex
 	auth *authorities
@@ -71,7 +77,7 @@ func Open(opts Options) (*Signer, error) {
 	if err := recoverStaging(opts.Dir); err != nil {
 		return nil, fmt.Errorf("%w: finish the write a crash stopped: %w", ErrDirectory, err)
 	}
-	s := &Signer{dir: opts.Dir, log: opts.Log, now: opts.Now, peered: peeredIn(opts.Dir)}
+	s := &Signer{dir: opts.Dir, log: opts.Log, now: opts.Now, node: opts.Node, peered: peeredIn(opts.Dir)}
 	if s.now == nil {
 		s.now = time.Now
 	}
@@ -80,6 +86,11 @@ func Open(opts Options) (*Signer, error) {
 		return nil, err
 	}
 	s.auth = a
+	if s.node != nil {
+		if s.nodeRec, err = readNodeRecord(opts.Dir); err != nil {
+			return nil, err
+		}
+	}
 	return s, nil
 }
 

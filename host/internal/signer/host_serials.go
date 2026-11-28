@@ -19,7 +19,7 @@ func (s *Signer) LookupHost(signed []byte) (identity.HostSerials, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.auth.hostSerials(req.HostID)
+	return s.auth.hostSerials(req.HostID, s.nodeSerial(req.HostID)...)
 }
 
 // RevokeHost puts every serial the signer holds for the host a request root or an operator signed
@@ -38,7 +38,7 @@ func (s *Signer) RevokeHost(signed []byte) (identity.HostSerials, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	cur := s.auth
-	held, err := cur.hostSerials(req.HostID)
+	held, err := cur.hostSerials(req.HostID, s.nodeSerial(req.HostID)...)
 	if err != nil {
 		return identity.HostSerials{}, err
 	}
@@ -63,12 +63,22 @@ func (s *Signer) RevokeHost(signed []byte) (identity.HostSerials, error) {
 	s.auth = &next
 	s.log.Info("revoked a host's certificates", "host_id", req.HostID, "revoked", revoke, "seq", crl.Seq,
 		"revoked_by", who.Subject, "revoked_by_serial", who.Serial)
-	return next.hostSerials(req.HostID)
+	s.endRevokedNodeLocked()
+	return next.hostSerials(req.HostID, s.nodeSerial(req.HostID)...)
 }
 
-// hostSerials lists the serials held for hostID, refusing a host with none.
-func (a *authorities) hostSerials(hostID string) (identity.HostSerials, error) {
-	held := a.hosts[hostID]
+// nodeSerial is the serial of the signer's own Node's certificate when hostID is the Node's, which
+// node.json keeps apart from hosts.json (ADR 0125). s.mu is held.
+func (s *Signer) nodeSerial(hostID string) []string {
+	if s.node == nil || hostID != s.node.ID || s.nodeRec.Serial == "" {
+		return nil
+	}
+	return []string{s.nodeRec.Serial}
+}
+
+// hostSerials lists the serials held for hostID, with the node's, refusing a host with none.
+func (a *authorities) hostSerials(hostID string, node ...string) (identity.HostSerials, error) {
+	held := slices.Concat(a.hosts[hostID], node)
 	if len(held) == 0 {
 		return identity.HostSerials{}, fmt.Errorf("%w: %s; register the serial of its offline pair with naructl signer register-host", ErrUnknownHost, hostID)
 	}

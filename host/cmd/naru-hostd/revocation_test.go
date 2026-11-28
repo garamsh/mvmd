@@ -136,3 +136,22 @@ func pairFiles(t *testing.T, dir, name string, serial int64) (string, string) {
 	require.NoError(t, os.WriteFile(k, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: kder}), 0o600))
 	return c, k
 }
+
+func TestChooseServing_ASignersPairIsServedOverAStoredOneAndADeliveryIsRefused(t *testing.T) {
+	dir := t.TempDir()
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	hostKey := filepath.Join(dir, "host.key")
+	signerCrt, signerKey := pairFiles(t, dir, "signer", 0x2a)
+	storedCrt, storedKey := pairFiles(t, dir, "stored", 0x2b)
+	require.NoError(t, os.WriteFile(storedServingPath(hostKey), append(mustRead(t, storedCrt), mustRead(t, storedKey)...), 0o600))
+
+	s, err := chooseServing(t.Context(), listRevoking(t), log, signerCrt, signerKey, servingStore(hostKey, false))
+	require.NoError(t, err)
+	assert.Equal(t, storedServingPath(hostKey), s.File(), "control: without --signer-pair the stored pair wins")
+
+	s, err = chooseServing(t.Context(), listRevoking(t), log, signerCrt, signerKey, servingStore(hostKey, true))
+	require.NoError(t, err)
+	assert.Equal(t, signerCrt, s.File(), "the signer's pair is served over the stored one")
+	assert.Error(t, s.Replace(mustRead(t, storedCrt), mustRead(t, storedKey)), "a delivered pair is refused")
+	assert.Equal(t, signerCrt, s.File())
+}

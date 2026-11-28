@@ -35,12 +35,15 @@ func (s *Signer) RenewAuthorities() ([]string, error) {
 	return names, nil
 }
 
-// KeepAuthorities calls RenewAuthorities now and every AuthorityCheckInterval until ctx ends,
-// logging a failure, which the next check tries again.
+// KeepAuthorities calls RenewAuthorities and then RenewNode now and every AuthorityCheckInterval
+// until ctx ends, logging a failure, which the next check tries again.
 func (s *Signer) KeepAuthorities(ctx context.Context) {
 	for {
 		if _, err := s.RenewAuthorities(); err != nil {
 			s.log.Error("cannot sign an authority's certificate again", "err", err.Error())
+		}
+		if _, err := s.RenewNode(); err != nil {
+			s.log.Error("cannot issue the signer's own Node its host certificate", "err", err.Error())
 		}
 		select {
 		case <-ctx.Done():

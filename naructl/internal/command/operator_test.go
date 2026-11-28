@@ -488,6 +488,30 @@ func TestSignerRevokeHost_NeedsAHostIDAndReportsTheSignersRefusal(t *testing.T) 
 	assert.Contains(t, err.Error(), "409", "control: the same call is sent, the signer refuses it")
 }
 
+func TestSignerRevokeHost_AsksEverySignerAndPassesOneThatHoldsNoSerialForTheHost(t *testing.T) {
+	pool := x509.NewCertPool()
+	pool.AddCert(caOf(t).cert)
+	own, other := startFakeSigner(t, pool), startFakeSigner(t, pool)
+	own.hostSerials = identity.HostSerials{HostID: "control-2", Serials: []identity.HostSerial{{Serial: "abc", Revoked: true}}}
+	other.status, other.refusal = http.StatusConflict, "the signer holds no certificate for this host: control-2; register the serial of its offline pair with naructl signer register-host"
+	admin, pass := adminFile(t, identity.RoleOperator, "pw")
+
+	text, err := run(t, "signer", "revoke-host", "--admin", admin, "--passphrase-file", pass, "--host-id", "control-2", "--socket", other.socket, "--socket", own.socket)
+	require.NoError(t, err, text)
+	for _, f := range []*fakeSigner{own, other} {
+		var req identity.HostSerialsRequest
+		require.NoError(t, json.Unmarshal(f.got["/v1/revoke-host"], &req), "every signer is asked")
+		assert.Equal(t, identity.HostSerialsRequest{HostID: "control-2"}, req)
+	}
+	assert.Contains(t, text, "the signer at "+other.socket+" holds no serial for control-2", "a control host's own certificate is only at its own signer")
+	assert.Contains(t, text, "the signer at "+own.socket+" revoked every serial it holds for control-2")
+	assert.Contains(t, text, "abc revoked")
+
+	_, err = run(t, "signer", "revoke-host", "--admin", admin, "--passphrase-file", pass, "--host-id", "control-2", "--socket", other.socket)
+	require.Error(t, err, "no signer asked holds a serial for the host")
+	assert.Contains(t, err.Error(), "naructl signer register-host", "the refusal names how to give a signer the serial")
+}
+
 func TestSignerRevokeOrch_AsksEverySignerAndPassesOneThatHoldsNoSerialForTheMember(t *testing.T) {
 	pool := x509.NewCertPool()
 	pool.AddCert(caOf(t).cert)

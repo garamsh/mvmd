@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/garamsh/naru/lib/identity"
 	"github.com/garamsh/naru/lib/wire"
 )
 
@@ -46,6 +47,14 @@ const (
 	SignerRunDir = "/run/naru-signer"
 	// SignerSocket is the unix socket naru-signer serves, the one orch dials and the Node API forwards /v1/signer to.
 	SignerSocket = SignerRunDir + "/signer.sock"
+	// SignerNodeDir holds the host certificate the signer issues its own Node when spec.signer.nodeNames
+	// is set, its key (0600) and the pool the Node's APIs trust (ADR 0125). The signer's user owns
+	// them; init and hostd, which run as root, read them.
+	SignerNodeDir = SignerDir + "/node"
+	// SignerNodeCertFile, SignerNodeKeyFile and SignerNodeClientCAFile are the files of SignerNodeDir.
+	SignerNodeCertFile     = SignerNodeDir + "/tls.crt"
+	SignerNodeKeyFile      = SignerNodeDir + "/tls.key"
+	SignerNodeClientCAFile = SignerNodeDir + "/client-ca.crt"
 	// OrchDataDir holds orch's etcd data and snapshots: mode 0700 and owned by OrchUID.
 	OrchDataDir = wire.DataMount + "/orch"
 	// OrchRunDir holds orch's serving pair, authority and public keys.
@@ -151,6 +160,10 @@ type SignerSection struct {
 	// PeerNames are the DNS names and addresses of the peer listener's serving certificate; they
 	// are required with PeerListen.
 	PeerNames []string `yaml:"peerNames,omitempty"`
+	// NodeNames are the DNS names and IP addresses of the host certificate the signer issues its own
+	// Node, beside the host ID and 127.0.0.1 (ADR 0125). With them hostd serves that certificate, and
+	// so does the Node API when spec.api names none. Empty issues none.
+	NodeNames []string `yaml:"nodeNames,omitempty"`
 	// Bootstrap initialises a signer whose directory holds no authorities, at its first start.
 	Bootstrap *SignerBootstrap `yaml:"bootstrap,omitempty"`
 	// Replica makes the signer a replica of another. It excludes Bootstrap.
@@ -524,6 +537,46 @@ func (v *validation) signer(s *SignerSection) {
 	}
 }
 
+// signerNode checks what the signer's certificate for its own Node names beside the host ID,
+// metadata.name, which is a DNS label (ADR 0125): each of spec.signer.nodeNames an address or a
+// DNS name with no wildcard that the configuration already gives the Node, so a typo or another
+// host's name is refused here and not issued.
+func (v *validation) signerNode(cfg NodeConfig) {
+	s := cfg.Spec.Signer
+	if s == nil || len(s.NodeNames) == 0 {
+		return
+	}
+	known := nodeNamesGiven(cfg.Spec)
+	for i, n := range s.NodeNames {
+		field := fmt.Sprintf("spec.signer.nodeNames[%d]", i)
+		switch {
+		case !identity.IsNodeName(n):
+			v.fail(field, "must be an IP address or a DNS name with no wildcard, got %q", n)
+		case !slices.Contains(known, n):
+			v.fail(field, "must be one of the names the configuration gives the Node (spec.signer.peerNames, spec.orch.sans, the hosts of spec.orch.peerURL and clientURL, the address of spec.api.listen): %q is none of %v", n, known)
+		}
+	}
+}
+
+// nodeNamesGiven are the names and addresses the configuration already gives the Node.
+func nodeNamesGiven(spec Spec) []string {
+	names := slices.Clone(spec.Signer.PeerNames)
+	if o := spec.Orch; o != nil {
+		names = append(names, o.SANs...)
+		for _, raw := range []string{o.PeerURL, o.ClientURL} {
+			if u, err := url.Parse(raw); err == nil && u.Hostname() != "" {
+				names = append(names, u.Hostname())
+			}
+		}
+	}
+	if a := spec.API; a != nil {
+		if ap, err := netip.ParseAddrPort(a.ListenAddr()); err == nil && !ap.Addr().IsUnspecified() {
+			names = append(names, ap.Addr().String())
+		}
+	}
+	return names
+}
+
 func (s SignerSection) joinSection() *SignerJoin {
 	if s.Replica == nil {
 		return nil
@@ -590,6 +643,18 @@ func (v *validation) hostNetwork(spec Spec) {
 // hostdOwned are the flags of naru-hostd that init writes, from spec.host.network and
 // spec.metrics. A stored configuration holds them in the service's args, so Parse removes them
 // and writes the ones the sections give: the flags follow the sections.
+// signerNodeArgs and signerNodeFiles are what init gives naru-hostd on a Node whose signer issues
+// it its certificate (ADR 0125): the flags in place of any the service entry sets, and the files
+// whose change restarts it.
+var (
+	signerNodeArgs  = []string{"--cert=" + SignerNodeCertFile, "--key=" + SignerNodeKeyFile, "--client-ca=" + SignerNodeClientCAFile, "--signer-pair"}
+	signerNodeFiles = []string{SignerNodeCertFile, SignerNodeKeyFile, SignerNodeClientCAFile}
+)
+
+// ServesSignerPair reports whether the Node's signer issues the Node its own host certificate,
+// which hostd serves, and the Node API too when spec.api names none (ADR 0125).
+func (s Spec) ServesSignerPair() bool { return s.Signer != nil && len(s.Signer.NodeNames) > 0 }
+
 var hostdOwned = []string{"management-prefix", "egress-interface", "tunnel-port", "metrics-addr", "orch-url", "orch-ca-sha256", "enroll-key-file", "revocation-public-key", "revocation-max-age", "revocation-signer-socket", "revocation-seed", "proxy-health-addr", "proxy-tls-port", "proxy-route-max-age"}
 
 func (v *validation) hostdArgs(services []Service) {
@@ -624,8 +689,13 @@ func derive(cfg NodeConfig) NodeConfig {
 			continue
 		case HostdService:
 			s.Args = slices.DeleteFunc(slices.Clone(s.Args), func(a string) bool {
-				return slices.ContainsFunc(hostdOwned, func(f string) bool { return strings.HasPrefix(a, "--"+f+"=") })
+				return slices.Contains(signerNodeArgs, a) || slices.ContainsFunc(hostdOwned, func(f string) bool { return strings.HasPrefix(a, "--"+f+"=") })
 			})
+			s.RestartOnChange = slices.DeleteFunc(slices.Clone(s.RestartOnChange), func(p string) bool { return slices.Contains(signerNodeFiles, p) })
+			if spec.ServesSignerPair() {
+				s.Args = append(s.Args, signerNodeArgs...)
+				s.RestartOnChange = append(s.RestartOnChange, signerNodeFiles...)
+			}
 			if h := spec.Host; h != nil && h.Network != nil {
 				n := h.Network
 				s.Args = append(s.Args, "--management-prefix="+n.ManagementPrefix.String(), "--tunnel-port="+strconv.Itoa(n.port()))
@@ -653,6 +723,11 @@ func derive(cfg NodeConfig) NodeConfig {
 			}
 		}
 		services = append(services, s)
+	}
+	if a := spec.API; a != nil {
+		api := *a
+		api.SignerPair = spec.ServesSignerPair() && api.Certificate == ""
+		spec.API = &api
 	}
 	if sg := spec.Signer; sg != nil {
 		svc, files := signerService(*sg, cfg.Metadata.Name, spec.Metrics)
@@ -734,6 +809,9 @@ func signerService(s SignerSection, node string, m *Metrics) (Service, []File) {
 	args := []string{"serve", "--dir=" + SignerDir, "--socket=" + SignerSocket, "--socket-mode=0660"}
 	if s.PeerListen != "" {
 		args = append(args, "--peer-listen="+s.PeerListen, "--peer-name="+strings.Join(s.PeerNames, ","))
+	}
+	if len(s.NodeNames) > 0 {
+		args = append(args, "--node-id="+node, "--node-name="+strings.Join(s.NodeNames, ","), "--node-dir="+SignerNodeDir)
 	}
 	svc := Service{
 		Name: SignerService, Binary: signerBinary, Args: append(args, metricsFlag(m, SignerMetricsPort)...), User: user,

@@ -14,6 +14,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -69,7 +70,10 @@ type Deps struct {
 	// RevocationFile is where the API keeps the last revocation list it verified, so that a reboot
 	// within the max age needs no fetch first. Empty keeps none.
 	RevocationFile string
-	Log            *slog.Logger
+	// SignerNodeDir is where the Node's signer writes the pair and the pool the API serves when
+	// spec.api.signerPair is set (ADR 0125); empty is config.SignerNodeDir.
+	SignerNodeDir string
+	Log           *slog.Logger
 }
 
 // Upgrades is the Node's in-place A/B upgrade.
@@ -89,7 +93,7 @@ type Server struct {
 	// signerProxy serves /v1/signer.
 	signerProxy http.Handler
 
-	tls atomic.Pointer[tls.Config] // what each handshake uses; Reload replaces it
+	tls atomic.Pointer[serving] // what each handshake uses; Reload replaces it
 	// revocations is the list the handshakes check clients against, nil when none is checked.
 	revocations atomic.Pointer[identity.RevocationList]
 	// crlSource is where the list is read from, decided at Start from the Node's configuration.
@@ -132,7 +136,7 @@ func (s *Server) Start(chosen store.Stored) error {
 	if err != nil {
 		return fmt.Errorf("Node API: %w", err)
 	}
-	conf, err := tlsConfig(*a, rev)
+	conf, err := s.serving(*a, rev)
 	if err != nil {
 		return fmt.Errorf("Node API: %w", err)
 	}
@@ -154,7 +158,7 @@ func (s *Server) Start(chosen store.Stored) error {
 		TLSConfig: &tls.Config{
 			MinVersion: tls.VersionTLS13,
 			GetConfigForClient: func(*tls.ClientHelloInfo) (*tls.Config, error) {
-				return s.tls.Load(), nil
+				return s.tls.Load().config()
 			},
 		},
 	}
@@ -191,7 +195,7 @@ func (s *Server) Reload(a config.API) error {
 	if err != nil {
 		return fmt.Errorf("Node API: %w", err)
 	}
-	conf, err := tlsConfig(a, rev)
+	conf, err := s.serving(a, rev)
 	if err != nil {
 		return fmt.Errorf("Node API: %w", err)
 	}
@@ -221,9 +225,97 @@ func (s *Server) Close() error {
 	return err
 }
 
-// tlsConfig returns the configuration of one handshake: TLS 1.3 only, the serving pair, and a
-// client certificate required and verified against the client CA and, when revocations is not nil,
-// checked against the signer's revocation list.
+// serving is what a handshake uses: conf, and with signer the pair and the pool the Node's signer
+// writes, read as they stand at each handshake.
+type serving struct {
+	conf   *tls.Config
+	signer *signerFiles
+}
+
+// config returns the configuration of a handshake.
+func (s *serving) config() (*tls.Config, error) {
+	if s.signer == nil {
+		return s.conf, nil
+	}
+	return s.signer.config(s.conf)
+}
+
+// serving returns what the handshakes of a use.
+func (s *Server) serving(a config.API, revocations *identity.RevocationList) (*serving, error) {
+	if !a.SignerPair {
+		conf, err := tlsConfig(a, revocations)
+		return &serving{conf: conf}, err
+	}
+	files := &signerFiles{dir: s.deps.SignerNodeDir, extra: []byte(a.ClientCA)}
+	if files.dir == "" {
+		files.dir = config.SignerNodeDir
+	}
+	if a.ClientCA != "" && !x509.NewCertPool().AppendCertsFromPEM(files.extra) {
+		return nil, errors.New("clientCA holds no certificate")
+	}
+	return &serving{conf: baseConfig(revocations), signer: files}, nil
+}
+
+// errNoSignerPair refuses a handshake before the Node's signer has written the pair and the pool.
+var errNoSignerPair = errors.New("the Node's signer has not written its pair and pool yet")
+
+// signerFiles is the pair and the pool the Node's signer writes in dir (ADR 0125), read again
+// whenever one changes, with extra, spec.api.clientCA, trusted beside the pool.
+type signerFiles struct {
+	dir   string
+	extra []byte
+
+	mu   sync.Mutex
+	pair *identity.FilePair
+	pool *identity.FilePool
+}
+
+// config is base with the signer's pair and pool, or errNoSignerPair while either cannot be read.
+// Before the signer has written them, each handshake tries to read them again. Once the signer has
+// removed its pair, which it does when a revocation ends its Node, the pair last read is dropped
+// and every handshake is refused.
+func (f *signerFiles) config(base *tls.Config) (*tls.Config, error) {
+	cert := filepath.Join(f.dir, filepath.Base(config.SignerNodeCertFile))
+	_, statErr := os.Stat(cert)
+	f.mu.Lock()
+	if errors.Is(statErr, os.ErrNotExist) {
+		f.pair = nil
+	}
+	if f.pair == nil {
+		f.pair, _ = identity.NewFilePair(cert, filepath.Join(f.dir, filepath.Base(config.SignerNodeKeyFile)))
+	}
+	if f.pool == nil {
+		f.pool, _ = identity.NewFilePool(filepath.Join(f.dir, filepath.Base(config.SignerNodeClientCAFile)))
+	}
+	pair, pool := f.pair, f.pool
+	f.mu.Unlock()
+	if pair == nil || pool == nil {
+		return nil, errNoSignerPair
+	}
+	conf := base.Clone()
+	conf.GetCertificate = pair.GetCertificate
+	conf.ClientCAs = pool.Current().Clone()
+	conf.ClientCAs.AppendCertsFromPEM(f.extra)
+	return conf, nil
+}
+
+// baseConfig is what every handshake has: TLS 1.3 only, and a client certificate required and
+// verified against the client CAs and, when revocations is not nil, checked against the signer's
+// revocation list.
+func baseConfig(revocations *identity.RevocationList) *tls.Config {
+	conf := &tls.Config{
+		MinVersion: tls.VersionTLS13,
+		ClientAuth: tls.RequireAndVerifyClientCert,
+		NextProtos: []string{"http/1.1"},
+	}
+	if revocations != nil {
+		conf.VerifyConnection = revocations.VerifyConnection
+	}
+	return conf
+}
+
+// tlsConfig returns the configuration of one handshake: baseConfig with the serving pair and the
+// client CA of a.
 func tlsConfig(a config.API, revocations *identity.RevocationList) (*tls.Config, error) {
 	key := []byte(a.Key)
 	if a.KeyFile != "" {
@@ -241,15 +333,7 @@ func tlsConfig(a config.API, revocations *identity.RevocationList) (*tls.Config,
 	if !pool.AppendCertsFromPEM([]byte(a.ClientCA)) {
 		return nil, errors.New("clientCA holds no certificate")
 	}
-	conf := &tls.Config{
-		MinVersion:   tls.VersionTLS13,
-		Certificates: []tls.Certificate{pair},
-		ClientCAs:    pool,
-		ClientAuth:   tls.RequireAndVerifyClientCert,
-		NextProtos:   []string{"http/1.1"},
-	}
-	if revocations != nil {
-		conf.VerifyConnection = revocations.VerifyConnection
-	}
+	conf := baseConfig(revocations)
+	conf.Certificates, conf.ClientCAs = []tls.Certificate{pair}, pool
 	return conf, nil
 }

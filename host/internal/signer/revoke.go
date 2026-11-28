@@ -71,6 +71,7 @@ func (s *Signer) Revoke(signed []byte) ([]byte, error) {
 	}
 	s.auth = &next
 	s.log.Info("revoked a certificate", "serial", serial, "seq", crl.Seq, "revoked_by", who.Subject, "revoked_by_serial", who.Serial)
+	s.endRevokedNodeLocked()
 	return next.crlSigned, nil
 }
 
@@ -133,6 +134,7 @@ func (s *Signer) PushCRL(data []byte) ([]byte, error) {
 			"previous_serial", serial, "key_thumbprints", keys)
 	}
 	s.log.Info("took a revocation list from a peer", "seq", next.crl.Seq, "serials", len(next.crl.Serials), "nonces", len(next.crl.Nonces), "pushed_seq", in.Seq)
+	s.endRevokedNodeLocked()
 	return next.crlSigned, nil
 }
 

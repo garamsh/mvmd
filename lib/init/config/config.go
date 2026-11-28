@@ -152,6 +152,10 @@ type API struct {
 	// RevocationMaxAge is a Go duration: how long a list that cannot be refreshed is used. It is
 	// DefaultRevocationMaxAge when empty.
 	RevocationMaxAge string `yaml:"revocationMaxAge,omitempty"`
+	// SignerPair is set by Parse when the API serves the pair the Node's signer issued it, with the
+	// signer's pool, in SignerNodeDir: spec.signer.nodeNames is set and Certificate is empty
+	// (ADR 0125). ClientCA, when set, is trusted beside the pool.
+	SignerPair bool `yaml:"-" json:"-"`
 }
 
 // ListenAddr returns the address the API listens on.

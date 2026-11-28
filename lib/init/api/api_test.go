@@ -96,6 +96,8 @@ type rig struct {
 	clientCA pkitest.CA
 	serverCA pkitest.CA
 	services fakeServices
+	// nodeDir is where the server reads the pair and the pool the Node's signer writes.
+	nodeDir string
 	// rebooted receives one value for each call of Deps.Reboot, after onReboot returns.
 	rebooted chan struct{}
 	onReboot func()
@@ -111,6 +113,7 @@ func newRig(t *testing.T) *rig {
 		clientCA: pkitest.NewCA(t, time.Now().Add(-time.Hour), time.Now().Add(time.Hour)),
 		serverCA: pkitest.NewCA(t, time.Now().Add(-time.Hour), time.Now().Add(time.Hour)),
 		rebooted: make(chan struct{}, 8),
+		nodeDir:  t.TempDir(),
 		services: fakeServices{status: []service.Status{
 			{Name: "mvmd", State: service.StateRunning, PID: 42, Restarts: 2, StartedAt: startedAt},
 		}},
@@ -141,7 +144,8 @@ func newRig(t *testing.T) *rig {
 			}
 			r.rebooted <- struct{}{}
 		},
-		Log: slog.New(slog.NewTextHandler(r.logs, nil)),
+		SignerNodeDir: r.nodeDir,
+		Log:           slog.New(slog.NewTextHandler(r.logs, nil)),
 	})
 	t.Cleanup(func() { _ = r.server.Close() })
 	return r
