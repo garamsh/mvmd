@@ -71,7 +71,7 @@ func TestUserData_NamesNoControlPlaneAndOnlyTheNodesOwnServicesAndFiles(t *testi
 		"a Node":                      {node(t, func(*layout.Node) {}), []string{"mvmd", "registry"}, []string{layout.MvmdConfig}},
 		"a Node without the registry": {node(t, func(n *layout.Node) { n.NoRegistry = true }), []string{"mvmd"}, []string{layout.MvmdConfig}},
 		"a host": {host, []string{"mvmd", layout.HostService, "registry"}, []string{
-			layout.MvmdConfig, layout.HostDir + "/tls.crt", layout.HostDir + "/tls.key", layout.HostDir + "/client-ca.crt",
+			layout.MvmdConfig, layout.HostDir + "/tls.crt", layout.HostDir + "/client-ca.crt",
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {

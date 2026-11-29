@@ -109,6 +109,18 @@ func TestTool_LegacySpeaksTheFlagSpellingsOfAReleaseBeforeCobra(t *testing.T) {
 	}
 }
 
+// The checkout's gen node takes no authorities' directory (ADR 0125 item 8), and an earlier
+// release's is given the one Node.CA names.
+func TestGenNode_NamesTheAuthoritiesDirectoryOnlyWhenNodeCAIsSet(t *testing.T) {
+	tool, out := recorder(t)
+	require.NoError(t, tool.GenNode(naructl.Node{Name: "n"}))
+	assert.NotContains(t, strings.Join(calls(t, out), " "), "--ca-dir")
+
+	tool, out = recorder(t)
+	require.NoError(t, tool.GenNode(naructl.Node{CA: "/ca", Name: "n"}))
+	assert.Contains(t, strings.Join(calls(t, out), " "), "gen node --ca-dir /ca --name n")
+}
+
 func TestForRelease_DrivesEachReleasesNaructlWithWhatItKnows(t *testing.T) {
 	tests := []struct {
 		version      string
@@ -130,6 +142,7 @@ func TestForRelease_DrivesEachReleasesNaructlWithWhatItKnows(t *testing.T) {
 
 			assert.Equal(t, tt.legacy, tool.Legacy)
 			assert.Equal(t, tt.gaon, tool.Gaon)
+			assert.Equal(t, tt.gaon, tool.Authorities, "the releases that wrote gaon Nodes are the ones that made the APIs' authorities")
 			assert.Equal(t, "/bin/naructl", tool.Bin)
 		})
 	}

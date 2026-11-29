@@ -17,35 +17,20 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"go.yaml.in/yaml/v3"
 
 	"github.com/garamsh/naru/lib/wire"
 	"github.com/garamsh/naru/tooling/qemu/internal/node"
 )
 
-// trustingBoth is a TEST-ONLY client file of the person, which rotate-host's --host-client takes: the
-// person's certificate and key, and as the authority the host's test-only one and the signer's host
-// authority beside it, as a deployment that rotates through the signer gives its hosts' clients (ADR
-// 0077): the serving pair a rotation delivers is issued by the signer's authority. naructl writes no
-// such file for a person; rotate-host reaching the host as --admin is garamsh/naru#412 (f3)'s.
-func (f *fleet) trustingBoth(p node.Person) clientFile {
+// bothHostAuthorities writes hostCAs, the signer's host authority and the harness's test-only one,
+// to a file, which rotate-host's --host-ca takes for a host the harness wrote: the host serves the
+// test-only authority's pair until the rotation, and the signer's after it, and node-1's Node API,
+// which reaches the signer, serves the signer's.
+func (f *fleet) bothHostAuthorities() string {
 	f.t.Helper()
-	who, err := p.Open()
-	require.NoError(f.t, err)
-	keyDER, err := x509.MarshalPKCS8PrivateKey(who.Key)
-	require.NoError(f.t, err)
-	ca, err := os.ReadFile(p.HostCA)
-	require.NoError(f.t, err)
-	out, err := yaml.Marshal(map[string]any{
-		"endpoints":   []string{p.Endpoint},
-		"ca":          strings.TrimSuffix(string(ca), "\n") + "\n" + f.hostAuthority,
-		"certificate": string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: who.Cert.Raw})),
-		"key":         string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})),
-	})
-	require.NoError(f.t, err)
-	path := filepath.Join(f.dir, "both-"+filepath.Base(p.File)+".yaml")
-	require.NoError(f.t, os.WriteFile(path, out, 0o600))
-	return clientFile(path)
+	path := filepath.Join(f.dir, "both-host-authorities.pem")
+	require.NoError(f.t, os.WriteFile(path, []byte(f.hostCAs()), 0o644))
+	return path
 }
 
 // hostPairOnDisk copies the pair a host enrolled with from its data disk into dir, as files only this
@@ -124,7 +109,6 @@ func TestFleet_RotatingARunningHostDeliversTheNewPairBeforeTheOldIsRevoked(t *te
 	h := f.hosts()[0]
 	f.enrollAndAdmit("eu-1")
 	api := f.hostOfNode(h)
-	provisioner := f.trustingBoth(api.Provisioner)
 	hosts := f.hostList(1)
 	require.Len(t, hosts, 1)
 	id := hosts[0].ID
@@ -146,7 +130,7 @@ func TestFleet_RotatingARunningHostDeliversTheNewPairBeforeTheOldIsRevoked(t *te
 	before := lastSeen()
 	// The host joined from the seed, so its certificate names its host ID, not the address it is reached at.
 	out := f.must(nrun("signer", "rotate-host", "--admin", f.root.file, "--passphrase-file", f.pass, "--host-id", id,
-		"--host-client", string(provisioner), "--host-server-name", id, "--host-ca", f.c.Root.HostCA, "--endpoint", f.c.API.Addr), "rotate the running host's pair")
+		"--host", api.Addr, "--host-server-name", id, "--host-ca", f.c.Root.HostCA, "--endpoint", f.c.API.Addr), "rotate the running host's pair")
 
 	// The host holds and uses the new pair: its data disk has it, and orch hears the host again.
 	newCrt, _ := hostPairOnDisk(t, f.node(h), f.dir, "new")
@@ -184,7 +168,6 @@ func TestFleet_RotatingAHostRevokesAnOfflinePairRegisteredBySerialAndTheHostServ
 	h := f.hosts()[0]
 	f.enrollAndAdmit("eu-1")
 	api := f.hostOfNode(h)
-	provisioner := f.trustingBoth(api.Provisioner)
 	hosts := f.hostList(1)
 	require.Len(t, hosts, 1)
 	id := hosts[0].ID
@@ -195,8 +178,13 @@ func TestFleet_RotatingAHostRevokesAnOfflinePairRegisteredBySerialAndTheHostServ
 	f.must(nrun("signer", "register-host", "--admin", f.root.file, "--passphrase-file", f.pass, "--host-id", id,
 		"--cert", servingCrt, "--host-ca", f.c.Root.HostCA, "--endpoint", f.c.API.Addr), "register the offline pair by its serial")
 
+	// The host serves the test-only authority's pair until the rotation and the signer's after it, so
+	// rotate-host and the provisioner after it trust both, as a deployment that rotates such a host
+	// gives its clients (ADR 0077 item 8).
+	both := f.bothHostAuthorities()
+	provisioner := api.Provisioner.At(api.Addr, both, api.Provisioner.ServerName)
 	out := f.must(nrun("signer", "rotate-host", "--admin", f.root.file, "--passphrase-file", f.pass, "--host-id", id,
-		"--host-client", string(provisioner), "--host-ca", f.c.Root.HostCA, "--endpoint", f.c.API.Addr), "rotate the host's pair")
+		"--host", api.Addr, "--host-ca", both, "--endpoint", f.c.API.Addr), "rotate the host's pair")
 
 	newSerial := servedSerial(t, api.Addr)
 	assert.NotEqual(t, oldSerial, newSerial, "the host serves the new pair")

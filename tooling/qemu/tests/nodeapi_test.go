@@ -310,12 +310,12 @@ func rawApply(t *testing.T, file reach, revision int, patchYAML, mode string) (i
 }
 
 // reach is how naructl reaches a Node's API or a host's: a person node-1's signer issued
-// (node.Person), or a client file of the release a release upgrade starts from, whose naructl is from
-// before ADR 0125 (clientFile).
+// (node.Person), or a client file (clientFile).
 type reach interface{ Args() []string }
 
-// clientFile is a client file gen api-client wrote, which the naructl of a release from before ADR
-// 0125 reaches a Node's API with.
+// clientFile is a Node API client file: one the naructl of a release from before ADR 0125 item 8
+// wrote (gen api-client), or one the harness signed under a TEST-ONLY authority (testNodeAPI) for a
+// Node that runs no signer.
 type clientFile string
 
 // Args are naructl's flags for the file.

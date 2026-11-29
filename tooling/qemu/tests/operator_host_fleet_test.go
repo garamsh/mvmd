@@ -103,14 +103,12 @@ func TestFleet_AnOperatorTheSignerIssuedACertificateToAddsABootSetToAnEnrolledHo
 // unit. A reader's upgrade is the control: the same certificate path is accepted by the handshake and
 // refused by role.
 func TestFleet_AnOperatorTheSignerIssuedACertificateToUpgradesAnEnrolledHostThroughItsNodeAPI(t *testing.T) {
-	// The host enrollAndAdmit makes keeps the Node API authority of gen node and never applies a join
-	// configuration, so its Node API is not the joined host's that ADR 0100 decides; the harness cannot yet
-	// reach the Node API of a seed-joined host (garamsh/naru#369).
-	t.Skip("the harness host is not a seed-joined host and its Node API is not reachable: garamsh/naru#369")
 	want := os.Getenv("NARU_VERSION")
 	require.NotEmpty(t, want, "make test-qemu sets NARU_VERSION")
 	next := want + "-next"
-	f := newFleet(t, fleetOpts{controls: 1, hosts: 1, upgradable: true, forward: []string{"50000"}})
+	// The host joins from a seed (garamsh/naru#369), and the test host reaches its Node API through node
+	// 1's route.
+	f := newFleet(t, fleetOpts{controls: 1, hosts: 1, upgradable: true})
 	f.startOrch()
 	h := f.hosts()[0]
 	id := f.enrollAndAdmit("eu-1")[h]

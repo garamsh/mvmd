@@ -34,7 +34,7 @@ func TestCheck_AcceptsAnEntryWithNoDigestBesidePinnedOnesAndRefusesTheSameNameTw
 }
 
 func TestCheck_RefusesTheDaemonSettingsInitWouldRefuse(t *testing.T) {
-	_, ca := hostNode(t)
+	host, _ := hostNode(t)
 	join := &layout.SignerJoin{Peer: "192.168.0.41:7600", PeerCA: "ca", Authorisation: "{}"}
 	ext := []layout.Extension{{Name: layout.OrchExtension, SHA256: strings.Repeat("e", 64)}}
 	tests := []struct {
@@ -56,7 +56,7 @@ func TestCheck_RefusesTheDaemonSettingsInitWouldRefuse(t *testing.T) {
 			n.Signer = &layout.Signer{Replica: true, RecoveryPublicKey: "{}", RootCSR: "csr"}
 		}, "not both"},
 		{"enrollment missing its key", func(n *layout.Node) {
-			n.Host = &layout.Host{CA: ca, Region: "eu-1"}
+			n.Host = host.Host
 			n.HostOrch = &layout.HostOrch{URL: "https://o:7500", CASHA256: "a"}
 		}, "enrollment key"},
 	}

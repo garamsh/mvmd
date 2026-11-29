@@ -23,6 +23,7 @@ import (
 	"github.com/garamsh/naru/tooling/qemu/internal/naructl"
 	"github.com/garamsh/naru/tooling/qemu/internal/node"
 	"github.com/garamsh/naru/tooling/qemu/internal/release"
+	"github.com/garamsh/naru/tooling/qemu/internal/seed"
 )
 
 // The tests of the in-place upgrade (ADR 0025) run one Node on the boot disk the build made, with
@@ -46,19 +47,29 @@ func startUpgradeNode(t *testing.T) (*node.Node, reach) {
 	return startUpgradeNodeOn(t, tool, inputs, copyBootDisk(t), addNothing)
 }
 
-// startUpgradeNodeOn is startUpgradeNode for the naructl bin, which writes the authorities, the
-// admin's client and the user-data, the inputs the data disk carries, and the boot disk to boot,
-// which the Node writes to. configure sets what the case adds to the Node's configuration and to
-// the host `gen node` writes the user-data of, as node.ClusterSpec.Configure does for a cluster;
+// startUpgradeNodeOn is startUpgradeNode for the naructl bin, which writes the user-data, the inputs
+// the data disk carries, and the boot disk to boot, which the Node writes to. The naructl of a release
+// that makes the Node API's authority (naructl.Tool.Authorities) writes it and the admin's client
+// file too; for the checkout's, the harness signs both under a TEST-ONLY authority (testNodeAPI),
+// since the Node runs no signer. configure sets what the case adds to the Node's configuration and
+// to the host `gen node` writes the user-data of, as node.ClusterSpec.Configure does for a cluster;
 // the plain case passes addNothing.
 func startUpgradeNodeOn(t *testing.T, bin naructl.Tool, inputs fixture.Inputs, disk string, configure func(*node.Config, *naructl.Node)) (*node.Node, reach) {
 	t.Helper()
 	dir := t.TempDir()
 	caDir := filepath.Join(dir, "ca")
 	apiPort := freeLoopbackPort(t)
+	endpoint := "127.0.0.1:" + strconv.Itoa(apiPort)
 	admin := clientFile(filepath.Join(dir, "admin.yaml"))
-	require.NoError(t, bin.GenAPICA(caDir))
-	require.NoError(t, bin.GenAPIClient(caDir, "admin", "127.0.0.1:"+strconv.Itoa(apiPort), string(admin)))
+	var testAPI testNodeAPI
+	if bin.Authorities {
+		require.NoError(t, bin.GenAPICA(caDir))
+		require.NoError(t, bin.GenAPIClient(caDir, "admin", endpoint, string(admin)))
+	} else {
+		testAPI = newTestNodeAPI(t)
+		admin = testAPI.admin(t, endpoint, string(admin))
+		caDir = ""
+	}
 
 	cfg := node.Config{Name: "node-1", Index: 1, Total: 1, Inputs: inputs, HostNIC: true, APIHostPort: apiPort}
 	n := node.QEMUNetwork(1, 1)
@@ -74,11 +85,16 @@ func startUpgradeNodeOn(t *testing.T, bin naructl.Tool, inputs fixture.Inputs, d
 	}
 	configure(&cfg, &gen)
 	require.NoError(t, bin.GenNode(gen))
+	if !bin.Authorities {
+		require.NoError(t, seed.Set(gen.Out, testAPI.spec(t, gen.Name, net.ParseIP(n.IP), net.IPv4(127, 0, 0, 1)), "spec", "api"))
+	}
 	userData, err := os.ReadFile(gen.Out)
 	require.NoError(t, err)
 	networkConfig, err := os.ReadFile(gen.NetworkConfig)
 	require.NoError(t, err)
-	require.NoError(t, os.RemoveAll(caDir), "the authorities' keys are not kept")
+	if caDir != "" {
+		require.NoError(t, os.RemoveAll(caDir), "the authorities' keys are not kept")
+	}
 
 	nd, err := node.Start(node.Spec{
 		Config: cfg, Disk: disk, WritableDisk: true, Dir: nodeDir,

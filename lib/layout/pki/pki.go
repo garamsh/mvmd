@@ -1,6 +1,6 @@
-// Package pki makes the Node API and host API authorities and the certificates they sign: the
-// serving pairs a Node carries and the operator's client pairs. Every key is ECDSA P-256 and PEM
-// encoded.
+// Package pki makes throwaway authorities and the serving pairs they sign, which the host profile is
+// tried with, and writes a file with the mode it names. No person makes an authority of the APIs
+// with it: a Node's signer does (ADR 0125). Every key is ECDSA P-256 and PEM encoded.
 package pki
 
 import (
@@ -15,7 +15,6 @@ import (
 	"math/big"
 	"net"
 	"os"
-	"path/filepath"
 	"time"
 )
 
@@ -27,16 +26,6 @@ const (
 	// skew is how far before the moment of issue a certificate is valid, so that a clock a little
 	// behind the issuer's accepts it.
 	skew = time.Hour
-
-	// CertFile and KeyFile are the names of an authority's files in its directory.
-	CertFile = "ca.pem"
-	KeyFile  = "ca.key"
-	// APIDir is the directory under the operator's authorities directory (naructl's --ca-dir) that
-	// holds the Node API authority.
-	APIDir = "api"
-	// HostDir is the directory under the operator's authorities directory that holds the host API authority,
-	// which signs naru-hostd's serving pair and its clients' certificates.
-	HostDir = "host"
 )
 
 // Pair is a certificate and its private key, both PEM.
@@ -72,76 +61,19 @@ func New(cn string) (*CA, error) {
 	if err != nil {
 		return nil, err
 	}
+	cert, err := x509.ParseCertificate(der)
+	if err != nil {
+		return nil, err
+	}
 	keyDER, err := x509.MarshalECPrivateKey(key)
 	if err != nil {
 		return nil, err
 	}
-	return load(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}))
-}
-
-// Load reads the authority's files, CertFile and KeyFile, from dir.
-func Load(dir string) (*CA, error) {
-	certPEM, err := os.ReadFile(filepath.Join(dir, CertFile))
-	if err != nil {
-		return nil, err
-	}
-	keyPEM, err := os.ReadFile(filepath.Join(dir, KeyFile))
-	if err != nil {
-		return nil, err
-	}
-	return load(certPEM, keyPEM)
-}
-
-func load(certPEM, keyPEM []byte) (*CA, error) {
-	cb, _ := pem.Decode(certPEM)
-	if cb == nil || cb.Type != "CERTIFICATE" {
-		return nil, errors.New("the authority's certificate is not a PEM certificate")
-	}
-	cert, err := x509.ParseCertificate(cb.Bytes)
-	if err != nil {
-		return nil, fmt.Errorf("parse the authority's certificate: %w", err)
-	}
-	if !cert.IsCA {
-		return nil, errors.New("the certificate is not a certificate authority's")
-	}
-	if now := time.Now(); now.After(cert.NotAfter) {
-		return nil, fmt.Errorf("the authority's certificate expired at %s; every certificate it would sign is already invalid", cert.NotAfter.Format(time.RFC3339))
-	}
-	kb, _ := pem.Decode(keyPEM)
-	if kb == nil {
-		return nil, errors.New("the authority's key is not PEM")
-	}
-	key, err := x509.ParseECPrivateKey(kb.Bytes)
-	if err != nil {
-		return nil, fmt.Errorf("parse the authority's key: %w", err)
-	}
-	if !key.PublicKey.Equal(cert.PublicKey) {
-		return nil, errors.New("the key is not the certificate's")
-	}
-	return &CA{CertPEM: certPEM, KeyPEM: keyPEM, cert: cert, key: key}, nil
-}
-
-// Write writes the authority into dir, which it creates: the certificate 0644 and the key 0600.
-func (c *CA) Write(dir string) error {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	return writePair(dir, "ca", c.CertPEM, c.KeyPEM)
-}
-
-// WritePair writes p into dir, which it creates, as <name>.pem (0644) and <name>.key (0600).
-func WritePair(dir, name string, p Pair) error {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	return writePair(dir, name, p.CertPEM, p.KeyPEM)
-}
-
-func writePair(dir, name string, certPEM, keyPEM []byte) error {
-	if err := WriteFile(filepath.Join(dir, name+".pem"), certPEM, 0o644); err != nil {
-		return err
-	}
-	return WriteFile(filepath.Join(dir, name+".key"), keyPEM, 0o600)
+	return &CA{
+		CertPEM: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}),
+		KeyPEM:  pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}),
+		cert:    cert, key: key,
+	}, nil
 }
 
 // WriteFile writes data to path with mode perm, replacing a file already there. os.WriteFile applies
@@ -172,19 +104,6 @@ func (c *CA) Server(cn string, ips ...net.IP) (Pair, error) {
 		KeyUsage:    x509.KeyUsageDigitalSignature,
 		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 		IPAddresses: ips,
-	})
-}
-
-// Client issues a client certificate whose subject CN is cn, with orgs as its Organizations: the
-// caller's identity and roles to the API that trusts the authority.
-func (c *CA) Client(cn string, orgs ...string) (Pair, error) {
-	if cn == "" {
-		return Pair{}, errors.New("a client certificate needs a CN")
-	}
-	return c.issue(&x509.Certificate{
-		Subject:     pkix.Name{CommonName: cn, Organization: orgs},
-		KeyUsage:    x509.KeyUsageDigitalSignature,
-		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
 	})
 }
 

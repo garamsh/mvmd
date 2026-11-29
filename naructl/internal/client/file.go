@@ -4,7 +4,6 @@ package client
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 	"net"
 	"net/netip"
@@ -16,14 +15,6 @@ import (
 	"github.com/garamsh/naru/lib/wire"
 )
 
-// Roles a client certificate can carry; the server takes the role from the Organization.
-const (
-	Admin  = "admin"
-	Reader = "reader"
-)
-
-var organizations = map[string]string{Admin: "naru:admin", Reader: "naru:reader"}
-
 // File is the operator's client file: where to reach Nodes, the Node API authority's certificate
 // and the client's own pair, all PEM.
 type File struct {
@@ -31,32 +22,6 @@ type File struct {
 	CA          string   `yaml:"ca"`
 	Certificate string   `yaml:"certificate"`
 	Key         string   `yaml:"key"`
-}
-
-// Issue returns a client file whose certificate, issued by authority with CN cn, carries the
-// Organization of role. Each endpoint is an IP address, with a port or without.
-func Issue(authority *pki.CA, role, cn string, endpoints []string) (File, error) {
-	org, ok := organizations[role]
-	if !ok {
-		return File{}, fmt.Errorf("the role %q is not %s or %s", role, Admin, Reader)
-	}
-	if len(endpoints) == 0 {
-		return File{}, errors.New("a client file needs at least one endpoint")
-	}
-	f := File{CA: string(authority.CertPEM)}
-	for _, e := range endpoints {
-		hostPort, err := Address(e)
-		if err != nil {
-			return File{}, err
-		}
-		f.Endpoints = append(f.Endpoints, hostPort)
-	}
-	pair, err := authority.Client(cn, org)
-	if err != nil {
-		return File{}, err
-	}
-	f.Certificate, f.Key = string(pair.CertPEM), string(pair.KeyPEM)
-	return f, nil
 }
 
 // Address returns a Node's address as host:port: an IP address, with wire.NodeAPIPort when it has no

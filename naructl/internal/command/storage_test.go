@@ -63,9 +63,8 @@ func TestGenNode_AValueStartingWithSerialIsTheDiskSerialNumber(t *testing.T) {
 }
 
 func TestGenNode_AStorageSerialWithoutANumberIsRefused(t *testing.T) {
-	dep := newDeployment(t)
 
-	out, err := run(t, "gen", "node", "--ca-dir", dep.ca, "--name", "node-1", "--address", "192.168.0.10/24",
+	out, err := run(t, "gen", "node", "--name", "node-1", "--address", "192.168.0.10/24",
 		"--machine-prefix", "10.200.1.0/24", "--firecracker-sha256", d("7"), "--out", filepath.Join(t.TempDir(), "n.yaml"), "--storage", "vmdisks=serial:")
 
 	require.Error(t, err)
@@ -83,7 +82,6 @@ func TestGenNode_WithoutStorageTheUserDataCarriesNone(t *testing.T) {
 }
 
 func TestGenNode_RefusesStorageInitWouldRefuse(t *testing.T) {
-	dep := newDeployment(t)
 	tests := []struct {
 		name    string
 		storage []string
@@ -98,7 +96,7 @@ func TestGenNode_RefusesStorageInitWouldRefuse(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			args := []string{
-				"gen", "node", "--ca-dir", dep.ca, "--name", "node-1", "--address", "192.168.0.10/24",
+				"gen", "node", "--name", "node-1", "--address", "192.168.0.10/24",
 				"--machine-prefix", "10.200.1.0/24", "--firecracker-sha256", d("7"), "--out", filepath.Join(t.TempDir(), "x"),
 			}
 			for _, s := range tt.storage {

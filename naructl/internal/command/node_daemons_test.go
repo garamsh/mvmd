@@ -62,11 +62,10 @@ func newDaemonInputs(t *testing.T) daemonInputs {
 	return in
 }
 
-// hostNode makes the host authority and returns the flags of a Node that serves the host API.
-func (dep deployment) hostFlags(t *testing.T) []string {
-	t.Helper()
-	mustRun(t, "gen", "host-ca", "--ca-dir", dep.ca)
-	return []string{"--host-region", "seoul"}
+// hostFlags are the flags of a Node at address that serves the host API: naru-hostd serves the
+// certificate the Node's signer issues it, for the address its peer listener names (ADR 0125).
+func hostFlags(address string) []string {
+	return []string{"--host-region", "seoul", "--signer", "--extension", orchExtension, "--signer-peer-listen", address + ":7601", "--signer-peer-name", address}
 }
 
 type daemonsData struct {
@@ -154,15 +153,12 @@ func parseDaemons(t *testing.T, path string) daemonsData {
 func TestGenNode_WritesTheDaemonSectionsAndInitAcceptsThem(t *testing.T) {
 	dep := newDeployment(t)
 	in := newDaemonInputs(t)
-	hostFlags := dep.hostFlags(t)
-	hostAuthorityFile := filepath.Join(dep.ca, "host", "ca.pem")
-	hostAuthority, err := os.ReadFile(hostAuthorityFile)
-	require.NoError(t, err)
+	hostAuthority := dep.authority(t, "host").CertPEM
 	// A deployment that rotates through the signer trusts two host authorities (ADR 0077): the file
 	// holds the offline one and a second certificate.
 	bothAuthorities := filepath.Join(t.TempDir(), "host-cas.pem")
 	require.NoError(t, os.WriteFile(bothAuthorities, []byte(strings.TrimSuffix(string(hostAuthority), "\n")+"\n"+in.certPEM), 0o600))
-	flags := append(hostFlags,
+	flags := append([]string{"--host-region", "seoul"},
 		"--host-management-prefix", "192.168.0.0/24", "--host-egress-interface", "eth0", "--host-tunnel-port", "51821",
 		"--host-orch-url", "https://192.168.0.10:7500", "--host-orch-ca-sha256", d("a"), "--host-orch-enroll-key", in.enroll,
 		"--signer", "--extension", orchExtension, "--signer-peer-listen", "192.168.0.10:7601", "--signer-peer-name", "192.168.0.10",
@@ -216,10 +212,6 @@ func TestGenNode_WritesTheDaemonSectionsAndInitAcceptsThem(t *testing.T) {
 		assert.NotContains(t, f.Path, "/run/naru-hostd/tls.", "hostd serves the signer's pair, which init names")
 		assert.NotEqual(t, "/run/naru-hostd/client-ca.crt", f.Path, "and trusts the signer's pool")
 	}
-	_, err = run(t, append([]string{"gen", "node", "--ca-dir", dep.ca, "--name", "node-1", "--address", "192.168.0.10/24", "--machine-prefix", "10.200.1.0/24",
-		"--firecracker-sha256", d("7"), "--out", filepath.Join(t.TempDir(), "x.yaml"), "--host-client-ca", in.cert}, flags...)...)
-	assert.ErrorContains(t, err, "takes no client authority", "the signer's pool holds the orch authority")
-
 	var found bool
 	for _, f := range got.Spec.Files {
 		if f.Path != "/run/naru-orchd/orch.key" {
@@ -235,30 +227,13 @@ func TestGenNode_WritesTheDaemonSectionsAndInitAcceptsThem(t *testing.T) {
 	assert.True(t, found, "orch's key is a spec.files entry, which GET /v1/config redacts")
 }
 
-func TestGenNode_AHostTrustsTheHostAuthorityAndTheOneOrchsCertificateChainsTo(t *testing.T) {
-	dep := newDeployment(t)
-	in := newDaemonInputs(t)
-	path := dep.node(t, "node-1", append(dep.hostFlags(t), "--host-client-ca", in.cert)...)
-	validate(t, path)
-	hostAuthority, err := os.ReadFile(filepath.Join(dep.ca, "host", "ca.pem"))
-	require.NoError(t, err)
-	var clientCA string
-	for _, f := range parseDaemons(t, path).Spec.Files {
-		if f.Path == "/run/naru-hostd/client-ca.crt" {
-			clientCA = f.Content
-		}
-	}
-	assert.Contains(t, clientCA, string(hostAuthority), "hostd trusts the host authority")
-	assert.Contains(t, clientCA, in.certPEM, "and the authority orch's certificate chains to")
-}
-
 func TestGenNode_ASignersNodeNamesAreItsAddressAndServingAddressesEachOneTheConfigurationGives(t *testing.T) {
 	dep := newDeployment(t)
 	base := []string{"--signer", "--extension", orchExtension, "--signer-peer-listen", "192.168.0.10:7601", "--signer-peer-name", "192.168.0.10"}
 	got := parseDaemons(t, dep.node(t, "node-1", append(base, "--serving-address", "10.0.0.5", "--signer-peer-name", "10.0.0.5")...))
 	assert.Equal(t, []string{"192.168.0.10", "10.0.0.5"}, got.Spec.Signer.NodeNames)
 
-	_, err := run(t, "gen", "node", "--ca-dir", dep.ca, "--name", "node-1", "--address", "192.168.0.10/24", "--machine-prefix", "10.200.1.0/24",
+	_, err := run(t, "gen", "node", "--name", "node-1", "--address", "192.168.0.10/24", "--machine-prefix", "10.200.1.0/24",
 		"--firecracker-sha256", d("7"), "--out", filepath.Join(t.TempDir(), "x.yaml"), "--serving-address", "10.0.0.5", "--signer", "--extension", orchExtension,
 		"--signer-peer-listen", "192.168.0.10:7601", "--signer-peer-name", "192.168.0.10")
 	assert.ErrorContains(t, err, `"10.0.0.5"`, "a serving address the configuration does not give is refused at generation")
@@ -328,15 +303,17 @@ func TestGenNode_HostRevocationPublicKeyIsWrittenToSpecHostAndRefusedWithoutTheH
 	in := newDaemonInputs(t)
 	pub, err := os.ReadFile(in.pub)
 	require.NoError(t, err)
-	host := append(dep.hostFlags(t), "--host-orch-url", "https://192.168.0.10:7500", "--host-orch-ca-sha256", d("a"), "--host-orch-enroll-key", in.enroll)
+	host := func(address string) []string {
+		return append(hostFlags(address), "--host-orch-url", "https://192.168.0.10:7500", "--host-orch-ca-sha256", d("a"), "--host-orch-enroll-key", in.enroll)
+	}
 
-	with := dep.node(t, "node-1", append(append([]string{}, host...), "--host-revocation-public-key", in.pub)...)
-	without := dep.node(t, "node-2", host...)
+	with := dep.node(t, "node-1", append(host("192.168.0.10"), "--host-revocation-public-key", in.pub)...)
+	without := dep.node(t, "node-2", host("192.168.0.20")...)
 
 	validate(t, with)
 	assert.Equal(t, string(pub), parseDaemons(t, with).Spec.Host.RevocationPublicKey, "naru-hostd gets the key that verifies the list")
 	assert.Empty(t, parseDaemons(t, without).Spec.Host.RevocationPublicKey, "control: no flag, no key")
-	out, err := run(t, "gen", "node", "--ca-dir", dep.ca, "--name", "node-3", "--address", "192.168.0.12/24",
+	out, err := run(t, "gen", "node", "--name", "node-3", "--address", "192.168.0.12/24",
 		"--machine-prefix", "10.200.3.0/24", "--firecracker-sha256", d("7"), "--host-revocation-public-key", in.pub,
 		"--out", filepath.Join(t.TempDir(), "x"))
 	require.Error(t, err, out)
@@ -356,11 +333,10 @@ func TestGenNode_NoDaemonFlagsLeavesTheSectionsOut(t *testing.T) {
 }
 
 func TestGenNode_DaemonFlagsRefuseWhatInitWouldRefuseOrWhatDoesNothing(t *testing.T) {
-	dep := newDeployment(t)
 	in := newDaemonInputs(t)
-	host := dep.hostFlags(t)
+	host := hostFlags("192.168.0.10")
 	base := []string{
-		"gen", "node", "--ca-dir", dep.ca, "--name", "node-1", "--address", "192.168.0.10/24",
+		"gen", "node", "--name", "node-1", "--address", "192.168.0.10/24",
 		"--machine-prefix", "10.200.1.0/24", "--firecracker-sha256", d("7"),
 	}
 	orch := []string{
@@ -404,8 +380,7 @@ func TestGenNode_DaemonFlagsRefuseWhatInitWouldRefuseOrWhatDoesNothing(t *testin
 		{"orch cluster without this member", append(without("--orch-member"), "--orch-member", "node-2=https://192.168.0.20:2380"), "initial cluster holds"},
 		{"orch host authority not a certificate", append(append([]string{}, orch...), "--orch-host-ca", in.key), "not a PEM certificate"},
 		{"orch host authority without --orch-peer-url", []string{"--orch-host-ca", in.cert}, "--orch-host-ca has no effect without --orch-peer-url"},
-		{"host client authority not a certificate", append([]string{"--host-client-ca", in.key}, host...), "not a PEM certificate"},
-		{"host client authority without the host API", []string{"--host-client-ca", in.cert}, "--host-client-ca has no effect without --host-region"},
+		{"host API without the signer", []string{"--host-region", "eu-1"}, "--host-region needs --signer"},
 		{"orch flag without --orch-peer-url", []string{"--orch-ca", in.cert}, "--orch-ca has no effect without --orch-peer-url"},
 		{"bootstrap beside replica", []string{"--signer", "--extension", orchExtension, "--signer-replica", "--signer-recovery-public", in.recovery, "--signer-root-csr", in.csr}, "not both"},
 		{"bootstrap with one half", []string{"--signer", "--extension", orchExtension, "--signer-root-csr", in.csr}, "both the recovery public key and the root request"},
@@ -428,18 +403,17 @@ func TestGenNode_DaemonFlagsRefuseWhatInitWouldRefuseOrWhatDoesNothing(t *testin
 }
 
 func TestGenNode_TheOrchKeyAndTheEnrollmentKeyAreNeverPrinted(t *testing.T) {
-	dep := newDeployment(t)
 	in := newDaemonInputs(t)
 	out := filepath.Join(t.TempDir(), "x")
 	args := []string{
-		"gen", "node", "--ca-dir", dep.ca, "--name", "node-1", "--address", "192.168.0.10/24",
+		"gen", "node", "--name", "node-1", "--address", "192.168.0.10/24",
 		"--machine-prefix", "10.200.1.0/24", "--firecracker-sha256", d("7"), "--out", out,
 		"--signer", "--extension", orchExtension, "--orch-peer-url", "https://192.168.0.10:2380", "--orch-client-url", "https://192.168.0.10:2379",
 		"--orch-member", "naru-node-1=https://192.168.0.10:2380", "--orch-certificate", in.cert, "--orch-ca", in.cert,
 		"--orch-revocation-public-key", in.pub, "--orch-key", in.key,
 	}
 
-	printed, err := run(t, append(args, dep.hostFlags(t)...)...)
+	printed, err := run(t, append(args, "--host-region", "seoul")...)
 
 	require.NoError(t, err, printed)
 	assert.NotContains(t, printed, "PRIVATE KEY")
@@ -466,7 +440,7 @@ func TestGenNode_OrchJoinWritesTheRunningMemberInsteadOfTheClusterAndInitAccepts
 	assert.Empty(t, got.Spec.Orch.InitialCluster, "the member takes the initial cluster from the one it joins")
 
 	base := []string{
-		"gen", "node", "--ca-dir", dep.ca, "--name", "node-1", "--address", "192.168.0.10/24",
+		"gen", "node", "--name", "node-1", "--address", "192.168.0.10/24",
 		"--machine-prefix", "10.200.1.0/24", "--firecracker-sha256", d("7"),
 	}
 	for name, tc := range map[string]struct {

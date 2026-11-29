@@ -3,7 +3,6 @@ package command_test
 import (
 	"context"
 	"crypto/tls"
-	"crypto/x509"
 	"encoding/json"
 	"io"
 	"net"
@@ -24,10 +23,10 @@ import (
 	"github.com/garamsh/naru/naructl/internal/client"
 )
 
-// apiAuthority makes the Node API authority of a deployment and returns the cluster's directory.
+// apiAuthority makes the deployment's TEST-ONLY Node API authority, which the fake Node serves from.
 func apiAuthority(t *testing.T, dep deployment) {
 	t.Helper()
-	mustRun(t, "gen", "api-ca", "--ca-dir", dep.ca)
+	dep.authority(t, "api")
 }
 
 type specAPI struct {
@@ -55,74 +54,7 @@ func apiOf(t *testing.T, path string) *struct {
 	return u.Spec.API
 }
 
-func TestGenAPICA_WritesTheAuthorityWithAPrivateKeyAndRefusesToReplaceIt(t *testing.T) {
-	dir := t.TempDir()
-
-	mustRun(t, "gen", "api-ca", "--ca-dir", dir)
-
-	cert, err := os.Stat(filepath.Join(dir, "api", "ca.pem"))
-	require.NoError(t, err)
-	key, err := os.Stat(filepath.Join(dir, "api", "ca.key"))
-	require.NoError(t, err)
-	assert.Equal(t, os.FileMode(0o644), cert.Mode().Perm())
-	assert.Equal(t, os.FileMode(0o600), key.Mode().Perm(), "the authority's key is private")
-	before, err := os.ReadFile(filepath.Join(dir, "api", "ca.key"))
-	require.NoError(t, err)
-
-	out, err := run(t, "gen", "api-ca", "--ca-dir", dir)
-	require.Error(t, err, "a second gen api-ca would lose the first's key")
-	assert.Contains(t, out, "already holds a Node API authority")
-	after, err := os.ReadFile(filepath.Join(dir, "api", "ca.key"))
-	require.NoError(t, err)
-	assert.Equal(t, before, after, "the refused run left the key as it was")
-}
-
-func TestGenNode_WithAnAPIAuthorityCarriesSpecAPIOfAPairItIssuedAndNeverTheAuthoritysKey(t *testing.T) {
-	dep := newDeployment(t)
-	apiAuthority(t, dep)
-
-	for name, extra := range map[string][]string{
-		"a Node":                        nil,
-		"a Node with serving addresses": {"--serving-address", "10.1.1.1", "--serving-address", "127.0.0.1"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			out := dep.node(t, "node-2", extra...)
-			a := apiOf(t, out)
-			require.NotNil(t, a, "spec.api")
-
-			apiCA, err := os.ReadFile(filepath.Join(dep.ca, "api", "ca.pem"))
-			require.NoError(t, err)
-			assert.Equal(t, string(apiCA), a.ClientCA, "clientCA is the authority's certificate")
-			cert := certOf(t, a.Certificate)
-			_, err = cert.Verify(x509.VerifyOptions{Roots: roots(t, filepath.Join(dep.ca, "api", "ca.pem")), KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}})
-			require.NoError(t, err, "the serving pair is the API authority's")
-			var ips []string
-			for _, ip := range cert.IPAddresses {
-				ips = append(ips, ip.String())
-			}
-			assert.Contains(t, ips, "192.168.0.20", "the Node's address")
-			assert.Contains(t, ips, "127.0.0.1")
-			assert.Len(t, ips, len(slices.Compact(slices.Sorted(slices.Values(ips)))), "each address once")
-			if len(extra) > 0 {
-				assert.Contains(t, ips, "10.1.1.1", "a serving address")
-			}
-
-			key, err := os.ReadFile(filepath.Join(dep.ca, "api", "ca.key"))
-			require.NoError(t, err)
-			b, err := os.ReadFile(out)
-			require.NoError(t, err)
-			for _, line := range strings.Split(strings.TrimSpace(string(key)), "\n") {
-				if !strings.HasPrefix(line, "-----") {
-					assert.NotContains(t, string(b), line, "no Node carries the authority's key")
-				}
-			}
-			assert.NotContains(t, string(b), "listen:", "init's default listen")
-			validate(t, out)
-		})
-	}
-}
-
-func TestGenNode_WithoutAnAPIAuthorityCarriesNoSpecAPI(t *testing.T) {
+func TestGenNode_WithoutASignerCarriesNoSpecAPI(t *testing.T) {
 	dep := newDeployment(t)
 
 	out := dep.node(t, "node-2")
@@ -134,77 +66,9 @@ func TestGenNode_WithoutAnAPIAuthorityCarriesNoSpecAPI(t *testing.T) {
 	validate(t, out)
 }
 
-func TestGenNode_AnAPIDirectoryThatHoldsNoAuthorityIsRefused(t *testing.T) {
-	dep := newDeployment(t)
-	require.NoError(t, os.Mkdir(filepath.Join(dep.ca, "api"), 0o750))
-
-	out, err := run(t, "gen", "node", "--ca-dir", dep.ca, "--name", "node-2", "--address", "192.168.0.20/24",
-		"--machine-prefix", "10.200.2.0/24", "--firecracker-sha256", d("7"), "--out", filepath.Join(t.TempDir(), "n.yaml"))
-
-	require.Error(t, err, "a half-made authority would silently leave the Node without an API")
-	assert.Contains(t, out, "Node API authority")
-}
-
-func TestGenAPIClient_WritesAPrivateFileWhoseCertificateCarriesTheRolesOrganization(t *testing.T) {
-	dep := newDeployment(t)
-	apiAuthority(t, dep)
-
-	for role, org := range map[string]string{"admin": "naru:admin", "reader": "naru:reader"} {
-		t.Run(role, func(t *testing.T) {
-			out := filepath.Join(t.TempDir(), role+".yaml")
-			mustRun(t, "gen", "api-client", "--ca-dir", dep.ca, "--role", role, "--endpoint", "192.168.0.10", "--endpoint", "192.168.0.20:50001", "--out", out)
-
-			st, err := os.Stat(out)
-			require.NoError(t, err)
-			assert.Equal(t, os.FileMode(0o600), st.Mode().Perm(), "the file carries a key")
-			b, err := os.ReadFile(out)
-			require.NoError(t, err)
-			var f struct {
-				Endpoints            []string
-				CA, Certificate, Key string
-			}
-			require.NoError(t, yaml.Unmarshal(b, &f))
-			assert.Equal(t, []string{"192.168.0.10:50000", "192.168.0.20:50001"}, f.Endpoints, "the default port is added")
-			apiCA, err := os.ReadFile(filepath.Join(dep.ca, "api", "ca.pem"))
-			require.NoError(t, err)
-			assert.Equal(t, string(apiCA), f.CA)
-			cert := certOf(t, f.Certificate)
-			assert.Equal(t, []string{org}, cert.Subject.Organization)
-			assert.Equal(t, "naru-"+role, cert.Subject.CommonName)
-			_, err = cert.Verify(x509.VerifyOptions{Roots: roots(t, filepath.Join(dep.ca, "api", "ca.pem")), KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}})
-			assert.NoError(t, err)
-			assert.Contains(t, f.Key, "PRIVATE KEY")
-		})
-	}
-}
-
-func TestGenAPIClient_RefusesWhatCannotMakeAUsableFile(t *testing.T) {
-	dep := newDeployment(t)
-	apiAuthority(t, dep)
-	out := filepath.Join(t.TempDir(), "c.yaml")
-	args := func(extra ...string) []string {
-		return append([]string{"gen", "api-client", "--ca-dir", dep.ca, "--role", "admin", "--endpoint", "192.168.0.10", "--out", out}, extra...)
-	}
-	mustRun(t, args()...) // control: the same flags succeed
-
-	for name, bad := range map[string][]string{
-		"unknown role":      {"--role", "root"},
-		"a name, not an IP": {"--endpoint", "node-1.example"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			_, err := run(t, args(bad...)...)
-			assert.Error(t, err)
-		})
-	}
-	_, err := run(t, "gen", "api-client", "--ca-dir", dep.ca, "--role", "admin", "--out", out)
-	assert.Error(t, err, "an endpoint is required")
-	_, err = run(t, "gen", "api-client", "--ca-dir", t.TempDir(), "--role", "admin", "--endpoint", "192.168.0.10", "--out", out)
-	assert.Error(t, err, "without gen api-ca there is no authority to issue from")
-}
-
 // fakeNode is an in-memory Node API: a TLS 1.3 server that requires a client certificate from the
-// API authority and speaks the wire shapes of ADR 0017 and ADR 0018, using the serving pair that
-// gen node put into a Node's user-data.
+// API authority and speaks the wire shapes of ADR 0017 and ADR 0018, with a serving pair of the
+// deployment's TEST-ONLY Node API authority.
 type fakeNode struct {
 	srv *httptest.Server
 
@@ -238,9 +102,9 @@ func newFakeNode(t *testing.T, dep deployment) *fakeNode { return newFakeNodeTLS
 // newFakeNodeTLS is a fake Node whose TLS stops at maxTLS, when it is not 0.
 func newFakeNodeTLS(t *testing.T, dep deployment, maxTLS uint16) *fakeNode {
 	t.Helper()
-	spec := apiOf(t, dep.node(t, "node-2"))
-	require.NotNil(t, spec)
-	pair, err := tls.X509KeyPair([]byte(spec.Certificate), []byte(spec.Key))
+	serving, err := dep.authority(t, "api").Server("node-2", net.IPv4(192, 168, 0, 20), net.IPv4(127, 0, 0, 1))
+	require.NoError(t, err)
+	pair, err := tls.X509KeyPair(serving.CertPEM, serving.KeyPEM)
 	require.NoError(t, err)
 	f := &fakeNode{revision: 4}
 	mux := http.NewServeMux()
@@ -415,7 +279,7 @@ func (f *fakeNode) addr() string { return f.srv.Listener.Addr().(*net.TCPAddr).S
 func (f *fakeNode) clientFile(t *testing.T, dep deployment, role string) string {
 	t.Helper()
 	out := filepath.Join(t.TempDir(), role+".yaml")
-	mustRun(t, "gen", "api-client", "--ca-dir", dep.ca, "--role", role, "--endpoint", f.addr(), "--out", out)
+	dep.clientFile(t, "api", role, f.addr(), out)
 	return out
 }
 
@@ -725,7 +589,7 @@ func TestClientCommands_ANodeWhoseCertificateTheFilesAuthorityDidNotIssueIsRefus
 
 	f, err := client.LoadFile(good)
 	require.NoError(t, err)
-	mustRun(t, "gen", "host-ca", "--ca-dir", dep.ca)
+	dep.authority(t, "host")
 	other, err := os.ReadFile(filepath.Join(dep.ca, "host", "ca.pem"))
 	require.NoError(t, err)
 	f.CA = string(other)

@@ -20,102 +20,51 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"go.yaml.in/yaml/v3"
-
-	"github.com/garamsh/naru/lib/layout/pki"
 )
 
-func TestGenHostCA_WritesTheAuthorityUnderHostAndRefusesToReplaceIt(t *testing.T) {
+func TestGenNode_HostFlagsGiveSpecHostAndHostdServesTheSignersPair(t *testing.T) {
 	dep := newDeployment(t)
-	mustRun(t, "gen", "host-ca", "--ca-dir", dep.ca)
 
-	key, err := os.Stat(filepath.Join(dep.ca, "host", "ca.key"))
-	require.NoError(t, err)
-	assert.Equal(t, os.FileMode(0o600), key.Mode().Perm())
-	_, err = os.Stat(filepath.Join(dep.ca, "host", "ca.pem"))
-	require.NoError(t, err)
-
-	out, err := run(t, "gen", "host-ca", "--ca-dir", dep.ca)
-	assert.Error(t, err, "a second authority would replace the first")
-	assert.Contains(t, out, "already holds")
-}
-
-func TestGenHostClient_TheRoleIsTheOrganizationTheHostAuthoritySigns(t *testing.T) {
-	dep := newDeployment(t)
-	_, err := run(t, "gen", "host-client", "--ca-dir", dep.ca, "--role", "reader", "--endpoint", "192.168.0.10", "--out", filepath.Join(t.TempDir(), "c.yaml"))
-	assert.Error(t, err, "no host authority yet")
-
-	mustRun(t, "gen", "host-ca", "--ca-dir", dep.ca)
-	for role, org := range map[string]string{"provisioner": "naru:host-provisioner", "reader": "naru:host-reader"} {
-		out := filepath.Join(t.TempDir(), "c.yaml")
-		mustRun(t, "gen", "host-client", "--ca-dir", dep.ca, "--role", role, "--endpoint", "192.168.0.10", "--out", out)
-		var f struct {
-			Endpoints   []string
-			Certificate string
-		}
-		b, err := os.ReadFile(out)
-		require.NoError(t, err)
-		require.NoError(t, yaml.Unmarshal(b, &f))
-		assert.Equal(t, []string{"192.168.0.10:7443"}, f.Endpoints)
-		assert.Equal(t, []string{org}, certOf(t, f.Certificate).Subject.Organization)
-		st, _ := os.Stat(out)
-		assert.Equal(t, os.FileMode(0o600), st.Mode().Perm())
-	}
-	_, err = run(t, "gen", "host-client", "--ca-dir", dep.ca, "--role", "admin", "--endpoint", "192.168.0.10", "--out", filepath.Join(t.TempDir(), "c.yaml"))
-	assert.Error(t, err, "admin is a Node API role")
-}
-
-func TestGenNode_HostFlagsGiveSpecHostAndAServingPairWithoutTheAuthorityKey(t *testing.T) {
-	dep := newDeployment(t)
-	mustRun(t, "gen", "host-ca", "--ca-dir", dep.ca)
-	hostKey, err := os.ReadFile(filepath.Join(dep.ca, "host", "ca.key"))
-	require.NoError(t, err)
-
-	path := dep.node(t, "node-1", "--host-region", "eu-1", "--host-label", "disk=ssd", "--host-label", "tier=gold")
-	assert.Contains(t, validate(t, path), "", "naru-init accepts it")
+	path := dep.node(t, "node-1", append(hostFlags("192.168.0.10"), "--host-label", "disk=ssd", "--host-label", "tier=gold")...)
+	validate(t, path)
 	u := parse(t, path)
 	for _, f := range []string{"tls.crt", "tls.key", "client-ca.crt"} {
 		_, ok := u.file("/run/naru-hostd/" + f)
-		assert.True(t, ok, f)
+		assert.False(t, ok, "hostd has no pair of its own: %s", f)
 	}
 	assert.Contains(t, u.names(), "naru-hostd")
 	b, err := os.ReadFile(path)
 	require.NoError(t, err)
-	assert.Contains(t, string(b), "region: eu-1")
-	for _, f := range u.Spec.Files {
-		assert.NotContains(t, f.Content, strings.TrimSpace(string(hostKey)), "the authority's key is not carried in %s", f.Path)
-	}
+	assert.Contains(t, string(b), "region: seoul")
+	assert.NotContains(t, string(b), "PRIVATE KEY", "no key is issued into the user-data")
 
 	plain := parse(t, dep.node(t, "node-2"))
 	assert.NotContains(t, plain.names(), "naru-hostd", "the control: without the flags there is no host API")
-	_, ok := plain.file("/run/naru-hostd/tls.crt")
-	assert.False(t, ok)
 }
 
-func TestGenNode_HostLabelsNeedARegionAndTheAuthority(t *testing.T) {
-	dep := newDeployment(t)
+func TestGenNode_HostLabelsNeedARegionAndTheRegionNeedsTheSigner(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "n.yaml")
 	args := func(extra ...string) []string {
 		return append([]string{
-			"gen", "node", "--ca-dir", dep.ca, "--name", "node-1", "--address", "192.168.0.10/24",
+			"gen", "node", "--name", "node-1", "--address", "192.168.0.10/24",
 			"--machine-prefix", "10.200.1.0/24",
 			"--firecracker-sha256", d("7"), "--out", out,
 		}, extra...)
 	}
 	_, err := run(t, args("--host-label", "a=b")...)
 	assert.Error(t, err, "a label without a region")
-	_, err = run(t, args("--host-region", "eu-1")...)
-	assert.Error(t, err, "no host authority was generated")
-	mustRun(t, "gen", "host-ca", "--ca-dir", dep.ca)
-	_, err = run(t, args("--host-region", "eu-1", "--host-label", "novalue")...)
+	text, err := run(t, args("--host-region", "eu-1")...)
+	require.Error(t, err, "no signer issues hostd a pair")
+	assert.Contains(t, text, "--host-region needs --signer")
+	assert.Contains(t, text, "install seed", "the refusal names the remedy")
+	_, err = run(t, args(append(hostFlags("192.168.0.10"), "--host-label", "novalue")...)...)
 	assert.Error(t, err, "a label is key=value")
-	mustRun(t, args("--host-region", "eu-1", "--host-label", "a=b")...)
+	mustRun(t, args(append(hostFlags("192.168.0.10"), "--host-label", "a=b")...)...)
 }
 
 // hostServer serves canned answers over mutual TLS from the host authority of dep, and returns its
@@ -138,7 +87,7 @@ func hostServer(t *testing.T, dep deployment, h http.Handler) string {
 
 func TestMicrovm_CreateGetListDeleteSpeakTheHostAPIOverMutualTLS(t *testing.T) {
 	dep := newDeployment(t)
-	mustRun(t, "gen", "host-ca", "--ca-dir", dep.ca)
+	dep.authority(t, "host")
 	var got map[string]any
 	mux := http.NewServeMux()
 	vm := map[string]any{"name": "web", "machineId": "web", "state": "running", "addresses": []string{"10.200.1.2"}, "cpu": 2, "memory": 1 << 28, "network": "neta"}
@@ -163,7 +112,7 @@ func TestMicrovm_CreateGetListDeleteSpeakTheHostAPIOverMutualTLS(t *testing.T) {
 	})
 	addr := hostServer(t, dep, mux)
 	cfg := filepath.Join(t.TempDir(), "c.yaml")
-	mustRun(t, "gen", "host-client", "--ca-dir", dep.ca, "--role", "provisioner", "--endpoint", addr, "--out", cfg)
+	dep.clientFile(t, "host", "provisioner", addr, cfg)
 
 	out, err := run(t, "microvm", "create", "--config", cfg, "--name", "web", "--image", "r.example/app@sha256:"+d("1"), "--cpu", "2", "--disk", "data=1024,ro")
 	require.NoError(t, err, out)
@@ -213,13 +162,13 @@ func TestMicrovm_CreateGetListDeleteSpeakTheHostAPIOverMutualTLS(t *testing.T) {
 
 func TestHost_PrintsTheNaruVersionTheSlotAndTheLastUpgradeTheHostReports(t *testing.T) {
 	dep := newDeployment(t)
-	mustRun(t, "gen", "host-ca", "--ca-dir", dep.ca)
+	dep.authority(t, "host")
 	answer := map[string]any{"region": "eu-1", "labels": map[string]string{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/host", func(w http.ResponseWriter, r *http.Request) { _ = json.NewEncoder(w).Encode(answer) })
 	addr := hostServer(t, dep, mux)
 	cfg := filepath.Join(t.TempDir(), "c.yaml")
-	mustRun(t, "gen", "host-client", "--ca-dir", dep.ca, "--role", "reader", "--endpoint", addr, "--out", cfg)
+	dep.clientFile(t, "host", "reader", addr, cfg)
 
 	// The control: a host that reports no version prints none.
 	out, err := run(t, "host", "--config", cfg)
@@ -240,8 +189,7 @@ func TestHost_PrintsTheNaruVersionTheSlotAndTheLastUpgradeTheHostReports(t *test
 // servingPair is a serving pair of the host authority of dep for ip.
 func servingPair(t *testing.T, dep deployment, ip net.IP) tls.Certificate {
 	t.Helper()
-	ca, err := pki.Load(filepath.Join(dep.ca, "host"))
-	require.NoError(t, err)
+	ca := dep.authority(t, "host")
 	p, err := ca.Server("test", ip)
 	require.NoError(t, err)
 	c, err := tls.X509KeyPair(p.CertPEM, p.KeyPEM)
@@ -251,7 +199,7 @@ func servingPair(t *testing.T, dep deployment, ip net.IP) tls.Certificate {
 
 func TestMicrovmCreate_TheOSFormFlagsSendTheBootSetAndTheSeedAndRefuseTheImageFormsFlags(t *testing.T) {
 	dep := newDeployment(t)
-	mustRun(t, "gen", "host-ca", "--ca-dir", dep.ca)
+	dep.authority(t, "host")
 	var got map[string]any
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/microvms", func(w http.ResponseWriter, r *http.Request) {
@@ -261,7 +209,7 @@ func TestMicrovmCreate_TheOSFormFlagsSendTheBootSetAndTheSeedAndRefuseTheImageFo
 	})
 	addr := hostServer(t, dep, mux)
 	cfg := filepath.Join(t.TempDir(), "c.yaml")
-	mustRun(t, "gen", "host-client", "--ca-dir", dep.ca, "--role", "provisioner", "--endpoint", addr, "--out", cfg)
+	dep.clientFile(t, "host", "provisioner", addr, cfg)
 	seed := filepath.Join(t.TempDir(), "user-data")
 	require.NoError(t, os.WriteFile(seed, []byte("#cloud-config\n"), 0o600))
 
@@ -298,7 +246,7 @@ func releaseBootSet(t *testing.T, kernel, initramfs string) string {
 
 func TestHostBootSet_AddStreamsTheManifestsFilesInOrderAndRemoveNamesTheSet(t *testing.T) {
 	dep := newDeployment(t)
-	mustRun(t, "gen", "host-ca", "--ca-dir", dep.ca)
+	dep.authority(t, "host")
 	got := map[string]string{}
 	var order []string
 	var removed string
@@ -326,7 +274,7 @@ func TestHostBootSet_AddStreamsTheManifestsFilesInOrderAndRemoveNamesTheSet(t *t
 	})
 	addr := hostServer(t, dep, mux)
 	cfg := filepath.Join(t.TempDir(), "c.yaml")
-	mustRun(t, "gen", "host-client", "--ca-dir", dep.ca, "--role", "provisioner", "--endpoint", addr, "--out", cfg)
+	dep.clientFile(t, "host", "provisioner", addr, cfg)
 	manifest := releaseBootSet(t, "the kernel", "the initramfs")
 
 	out, err := run(t, "host", "boot-set", "add", manifest, "--config", cfg)
@@ -358,7 +306,7 @@ func sha256Hex(s string) string {
 
 func TestHostBootSet_AddReportsTheHostsRefusalAndRefusesAManifestThatNamesAPath(t *testing.T) {
 	dep := newDeployment(t)
-	mustRun(t, "gen", "host-ca", "--ca-dir", dep.ca)
+	dep.authority(t, "host")
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/boot-sets", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.Copy(io.Discard, r.Body)
@@ -367,7 +315,7 @@ func TestHostBootSet_AddReportsTheHostsRefusalAndRefusesAManifestThatNamesAPath(
 	})
 	addr := hostServer(t, dep, mux)
 	cfg := filepath.Join(t.TempDir(), "c.yaml")
-	mustRun(t, "gen", "host-client", "--ca-dir", dep.ca, "--role", "provisioner", "--endpoint", addr, "--out", cfg)
+	dep.clientFile(t, "host", "provisioner", addr, cfg)
 
 	out, err := run(t, "host", "boot-set", "add", releaseBootSet(t, "k", "i"), "--config", cfg)
 	require.Error(t, err)
@@ -387,8 +335,7 @@ func TestHostBootSet_AddReportsTheHostsRefusalAndRefusesAManifestThatNamesAPath(
 // address.
 func namedServer(t *testing.T, dep deployment, authority, id string, h http.Handler) string {
 	t.Helper()
-	ca, err := pki.Load(filepath.Join(dep.ca, authority))
-	require.NoError(t, err)
+	ca := dep.authority(t, authority)
 	certBlock, _ := pem.Decode(ca.CertPEM)
 	require.NotNil(t, certBlock)
 	issuer, err := x509.ParseCertificate(certBlock.Bytes)
@@ -424,7 +371,7 @@ func namedServer(t *testing.T, dep deployment, authority, id string, h http.Hand
 
 func TestHost_ServerNameVerifiesTheCertificateAgainstTheHostIDInsteadOfTheAddress(t *testing.T) {
 	dep := newDeployment(t)
-	mustRun(t, "gen", "host-ca", "--ca-dir", dep.ca)
+	dep.authority(t, "host")
 	const id = "h-0123456789abcdef"
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/host", func(w http.ResponseWriter, r *http.Request) {
@@ -432,7 +379,7 @@ func TestHost_ServerNameVerifiesTheCertificateAgainstTheHostIDInsteadOfTheAddres
 	})
 	addr := namedServer(t, dep, "host", id, mux)
 	cfg := filepath.Join(t.TempDir(), "c.yaml")
-	mustRun(t, "gen", "host-client", "--ca-dir", dep.ca, "--role", "reader", "--endpoint", addr, "--out", cfg)
+	dep.clientFile(t, "host", "reader", addr, cfg)
 
 	out, err := run(t, "host", "--config", cfg)
 	require.Error(t, err, "the certificate names no address, so verifying the address fails: %s", out)
@@ -452,7 +399,7 @@ func TestHost_ServerNameVerifiesTheCertificateAgainstTheHostIDInsteadOfTheAddres
 
 func TestVersion_ServerNameReachesANodeAPIWhoseCertificateNamesOnlyTheHostID(t *testing.T) {
 	dep := newDeployment(t)
-	mustRun(t, "gen", "api-ca", "--ca-dir", dep.ca)
+	dep.authority(t, "api")
 	const id = "h-0123456789abcdef"
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/version", func(w http.ResponseWriter, r *http.Request) {
@@ -460,7 +407,7 @@ func TestVersion_ServerNameReachesANodeAPIWhoseCertificateNamesOnlyTheHostID(t *
 	})
 	addr := namedServer(t, dep, "api", id, mux)
 	cfg := filepath.Join(t.TempDir(), "c.yaml")
-	mustRun(t, "gen", "api-client", "--ca-dir", dep.ca, "--role", "reader", "--endpoint", addr, "--out", cfg)
+	dep.clientFile(t, "api", "reader", addr, cfg)
 
 	out, err := run(t, "version", "--config", cfg)
 	require.Error(t, err, "the certificate names no address: %s", out)

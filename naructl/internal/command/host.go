@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -18,53 +17,11 @@ import (
 	"github.com/garamsh/naru/lib/hostapi"
 	"github.com/garamsh/naru/lib/identity"
 	"github.com/garamsh/naru/lib/layout"
-	"github.com/garamsh/naru/lib/layout/pki"
-	"github.com/garamsh/naru/lib/wire"
 	"github.com/garamsh/naru/naructl/internal/client"
 )
 
 // hostCallTimeout bounds a microVM create, which pulls an image and boots the Machine.
 const hostCallTimeout = callTimeout * 10
-
-func genHostClient(fs *pflag.FlagSet) runner {
-	var endpoints list
-	caDir := fs.String("ca-dir", "", "the cluster's directory that holds host/ca.pem and host/ca.key")
-	role := fs.String("role", "", "provisioner (reads, creates and destroys microVMs) or reader (reads)")
-	cn := fs.String("cn", "", "the certificate's CN, the caller's name in a host's request log (default naru-host-<role>)")
-	out := fs.String("out", "", "the client file to write (0600: it carries a key; a file already there is replaced)")
-	fs.Var(&endpoints, "endpoint", "a host's address, an IP address with or without a port (default "+wire.HostAPIPort+"), repeatable")
-	return func(args []string, stdout, stderr io.Writer) error {
-		if err := require(fs, "ca-dir", "role", "endpoint", "out"); err != nil {
-			return err
-		}
-		if *cn == "" {
-			*cn = "naru-host-" + *role
-		}
-		authority, err := pki.Load(filepath.Join(*caDir, pki.HostDir))
-		if err != nil {
-			return fmt.Errorf("the host authority (run gen host-ca first): %w", err)
-		}
-		f, err := client.IssueHost(authority, *role, *cn, endpoints)
-		if err != nil {
-			return err
-		}
-		if err := f.Write(*out); err != nil {
-			return err
-		}
-		_, _ = fmt.Fprintf(stdout, "naructl: wrote %s for role %s\n", *out, *role)
-		return nil
-	}
-}
-
-// loadHost reads the host authority of caDir and returns the Host a Node serves with: the region,
-// and the labels as key=value pairs.
-func loadHost(caDir, region string, labels list) (*layout.Host, error) {
-	ca, err := pki.Load(filepath.Join(caDir, pki.HostDir))
-	if err != nil {
-		return nil, fmt.Errorf("the host authority (run gen host-ca first): %w", err)
-	}
-	return hostOf(&layout.Host{CA: ca}, region, labels)
-}
 
 // hostOf is h with the region and the labels as key=value pairs.
 func hostOf(h *layout.Host, region string, labels list) (*layout.Host, error) {
@@ -158,7 +115,7 @@ func personClientFile(personPath, passPath, hostCAPath, endpoint string) (client
 type hostCall struct{ caller }
 
 func newHostCall(fs *pflag.FlagSet) hostCall {
-	return hostCall{newCaller(fs, "the client file written by gen host-client")}
+	return hostCall{newCaller(fs, "a host API client file, whose certificate an authority the host trusts issued")}
 }
 
 func (c hostCall) dial() (*hostapi.Client, error) {

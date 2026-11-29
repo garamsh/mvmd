@@ -53,7 +53,7 @@ type ClusterSpec struct {
 	Host bool
 	// Hosts, with Host, are the numbers of the Nodes that run naru-hostd, each with a host API of its
 	// own, a route and a second NIC with forwards. Empty is Node 1 alone. A host other than node-1 runs
-	// no signer, and its pair is from the cluster's test-only host authority (testHostAuthority).
+	// no signer, and its pair is from the cluster's TEST-ONLY host authority (TestAuthority).
 	Hosts []int
 	// Forward, with GenNode, is guest ports of the second NIC that every Node has forwarded from a
 	// loopback port of the test host (Cluster.Forwards): orchd's 7500, a socket proxy, the metrics.
@@ -178,9 +178,6 @@ func StartCluster(spec ClusterSpec) (*Cluster, error) {
 		if gen, err = newGenFiles(spec); err != nil {
 			return nil, err
 		}
-		// The authorities' keys stay on disk only while naructl needs them, whichever way
-		// StartCluster returns.
-		defer func() { _ = gen.dropCA() }()
 		c.API, c.Hosts, c.Forwards, c.signer, c.HostCA = gen.api, gen.hostList, gen.forwarded, gen.signer, gen.hostCA
 		if h := gen.hosts[1]; h != nil {
 			c.Host = h.api
@@ -295,17 +292,18 @@ func freePort() (int, error) {
 	return l.Addr().(*net.TCPAddr).Port, nil
 }
 
-// genFiles are what naructl wrote for a GenNode cluster: the authorities' directory and the test
-// host's client files.
+// genFiles are what a GenNode cluster's user-data is written with: what node-1's signer is
+// bootstrapped from, the TEST-ONLY host authority of the other hosts, and the forwards.
 type genFiles struct {
-	caDir string
 	// api and apiPort are set when the cluster has a Node API, and signer is what node-1's signer is
 	// bootstrapped from.
 	api     *NodeAPI
 	apiPort int
 	signer  *signerFiles
-	// hostCA is the certificate file of the test-only host authority, when hosts other than node-1 need it.
-	hostCA string
+	// hostAuthority signs the host API pair of each host other than node-1, and hostCA is the file of
+	// its certificate; both are set when the cluster has such hosts.
+	hostAuthority *TestAuthority
+	hostCA        string
 	// hosts is the host API of each host Node by number, and hostList the same in order.
 	hosts    map[int]*hostFiles
 	hostList []*HostAPI
@@ -321,7 +319,7 @@ type hostFiles struct {
 }
 
 func newGenFiles(spec ClusterSpec) (*genFiles, error) {
-	g := &genFiles{caDir: filepath.Join(spec.Dir, "ca"),
+	g := &genFiles{
 		hosts: map[int]*hostFiles{}, extraForwards: map[int][]Forward{}, forwarded: map[string]map[string]string{}}
 	for i := 1; i <= spec.N; i++ {
 		if !spec.secondNIC(i) {
@@ -338,9 +336,6 @@ func newGenFiles(spec ClusterSpec) (*genFiles, error) {
 			g.forwarded[name][guest] = "127.0.0.1:" + strconv.Itoa(fp)
 		}
 	}
-	if err := os.MkdirAll(g.caDir, 0o700); err != nil {
-		return nil, err
-	}
 	if spec.NodeAPI {
 		if err := g.nodeAPIFiles(spec); err != nil {
 			return nil, err
@@ -354,10 +349,6 @@ func newGenFiles(spec ClusterSpec) (*genFiles, error) {
 	return g, nil
 }
 
-// dropCA removes the authorities' directory: no file under -dir holds an authority's key once the
-// Nodes' user-data is written.
-func (g *genFiles) dropCA() error { return os.RemoveAll(g.caDir) }
-
 // node has naructl write the user-data and network-config of the Node c names, on the shared
 // network. The serving certificate names the Nodes' address and the host forward's.
 func (g *genFiles) node(c Config, spec ClusterSpec) (userData, networkConfig []byte, err error) {
@@ -368,7 +359,7 @@ func (g *genFiles) node(c Config, spec ClusterSpec) (userData, networkConfig []b
 		return nil, nil, err
 	}
 	a := naructl.Node{
-		CA: g.caDir, Name: c.Name,
+		Name:    c.Name,
 		Address: n.IP + "/" + strconv.Itoa(ones), MAC: n.MAC, Gateway: n.Gateway, Nameservers: n.Nameservers, Search: n.Search,
 		MachinePrefix: n.MachinePrefix.String(), Firecracker: spec.Inputs.FirecrackerSHA256,
 		Out: filepath.Join(dir, "naru.yaml"), NetworkConfig: filepath.Join(dir, "network-config"),
@@ -377,9 +368,13 @@ func (g *genFiles) node(c Config, spec ClusterSpec) (userData, networkConfig []b
 		a.TimeServers = spec.TimeServers
 		a.ExtraNIC = c.HostMAC() + "=" + HostNICPrefix
 	}
+	testHost := spec.isHost(c.Index) && c.Index != 1
 	if spec.isHost(c.Index) {
 		a.HostRegion, a.HostLabels = HostRegion, HostLabels
 		a.AWSRegion, a.AWSTrustAnchor, a.AWSProfile, a.AWSRole = spec.AWSRegion, spec.AWSTrustAnchor, spec.AWSProfile, spec.AWSRole
+	}
+	if testHost {
+		a.Extra = append(a.Extra, testHostFlags(c, spec.Inputs.Extension)...)
 	}
 	a.Registries = spec.Registries
 	if a.Registries == nil {
@@ -408,6 +403,11 @@ func (g *genFiles) node(c Config, spec ClusterSpec) (userData, networkConfig []b
 	}
 	if err := spec.Naructl.GenNode(a); err != nil {
 		return nil, nil, err
+	}
+	if testHost {
+		if err := placeTestHostPair(a.Out, g.hostAuthority, c.Name, []net.IP{net.ParseIP(n.IP), net.IPv4(127, 0, 0, 1)}); err != nil {
+			return nil, nil, err
+		}
 	}
 	if spec.EditUserData != nil {
 		if err := spec.EditUserData(c, a.Out); err != nil {
@@ -477,13 +477,17 @@ func yamlField(m *yaml.Node, key string) *yaml.Node {
 }
 
 // hostAPIFiles picks the host ports of each host Node's forwards and, when a host other than node-1
-// runs naru-hostd, writes the cluster's test-only host authority into the authorities' directory, so
-// that gen node gives those hosts a pair of it.
+// runs naru-hostd, makes the cluster's TEST-ONLY host authority, which signs those hosts' pairs, and
+// writes its certificate to <dir>/host-ca.pem.
 func (g *genFiles) hostAPIFiles(spec ClusterSpec) error {
 	for _, i := range spec.hostNodes() {
-		if i != 1 && g.hostCA == "" {
+		if i != 1 && g.hostAuthority == nil {
 			var err error
-			if g.hostCA, err = testHostAuthority(g.caDir, spec.Dir); err != nil {
+			if g.hostAuthority, err = NewTestAuthority("host authority"); err != nil {
+				return err
+			}
+			g.hostCA = filepath.Join(spec.Dir, "host-ca.pem")
+			if err := os.WriteFile(g.hostCA, g.hostAuthority.CertPEM, 0o644); err != nil {
 				return err
 			}
 		}

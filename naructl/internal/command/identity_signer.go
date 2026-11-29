@@ -267,18 +267,22 @@ func signerRotateHost(fs *pflag.FlagSet) runner {
 	admin := fs.String("admin", "", "root's or an operator's encrypted person file")
 	pass := fs.String("passphrase-file", "", "file holding the person file's passphrase")
 	hostID := fs.String("host-id", "", "the host whose pair is replaced")
-	hostClient := fs.String("host-client", "", "the host API client file written by gen host-client, of the provisioner role")
-	endpoint := fs.String("host", "", "the host's address, an IP address with or without a port (default the client file's first endpoint)")
+	host := fs.String("host", "", "the host's address, an IP address with or without a port, whose host API installs the pair as --admin")
 	serverName := fs.String("host-server-name", "", "the name to verify the host's certificate against instead of its address: the host ID h-<id> of a host that joined from the install seed")
 	sg := addSignerFlags(fs, "admin", admin, pass)
 	return func(_ []string, stdout, _ io.Writer) error {
-		if err := sg.check(fs); err != nil {
+		if err := require(fs, "admin", "passphrase-file", "host-id", "host-ca", "host"); err != nil {
 			return err
 		}
-		if err := require(fs, "admin", "passphrase-file", "host-id", "host-client"); err != nil {
+		to, err := rotateSignerRoute(fs, sg)
+		if err != nil {
 			return err
 		}
-		hc, err := loadHostClient(*hostClient, *endpoint, *serverName)
+		f, err := personClientFile(*admin, *pass, *sg.hostCA, *host)
+		if err != nil {
+			return err
+		}
+		hc, err := hostClientOf(f, *host, *serverName, *hostID)
 		if err != nil {
 			return err
 		}
@@ -298,7 +302,7 @@ func signerRotateHost(fs *pflag.FlagSet) runner {
 		if err != nil {
 			return err
 		}
-		body, err := signerCall(sg, http.MethodPost, "/v1/reissue-host", signed)
+		body, err := signerCall(to, http.MethodPost, "/v1/reissue-host", signed)
 		if err != nil {
 			return err
 		}
@@ -312,7 +316,11 @@ func signerRotateHost(fs *pflag.FlagSet) runner {
 
 		served, err := hc.install(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: issued.Certificate}), pem.EncodeToMemory(&pem.Block{Type: keyBlock, Bytes: keyDER}))
 		if err != nil {
-			return fmt.Errorf("the host did not take the new pair, so its old pair is still valid and in use (the new serial %s is revoked by the next rotation): %w", issued.Serial, err)
+			err = fmt.Errorf("the host did not take the new pair, so its old pair is still valid and in use (the new serial %s is revoked by the next rotation): %w", issued.Serial, err)
+			if refusedPerson(err) {
+				err = fmt.Errorf("%w; the host refused --admin's certificate: a host an earlier gen node wrote trusts no operator authority of the signer, so add it to the host's client authorities first (docs/operate/rotate-a-host.md, \"let it take <admin>\")", err)
+			}
+			return err
 		}
 		if served != issued.Serial {
 			return fmt.Errorf("the host reports with serial %s, not the new %s, so the old pair is not revoked", served, issued.Serial)
@@ -326,7 +334,7 @@ func signerRotateHost(fs *pflag.FlagSet) runner {
 		if err != nil {
 			return err
 		}
-		if _, err := signerCall(sg, http.MethodPost, "/v1/retire-host", signed); err != nil {
+		if _, err := signerCall(to, http.MethodPost, "/v1/retire-host", signed); err != nil {
 			return fmt.Errorf("the host reports with the new pair, serial %s, but its old serials are not revoked yet; run rotate-host again: %w", issued.Serial, err)
 		}
 		_, _ = fmt.Fprintf(stdout, "naructl: rotated %s: it reports to orch with the new pair, serial %s, valid until %s, and its old serials are revoked\n",
@@ -374,29 +382,73 @@ func (h hostPair) waitServing(serial string) error {
 }
 
 // servingWait is how long rotate-host waits for the host API to present the new certificate.
-const servingWait = 30 * time.Second
+var servingWait = 30 * time.Second
 
-func loadHostClient(file, endpoint, serverName string) (hostPair, error) {
-	f, err := client.LoadFile(file)
-	if err != nil {
-		return hostPair{}, err
+// rotateSignerRoute is the signer rotate-host reaches. Its --host-ca is the host's authority, which
+// it verifies the host against, so --host-ca reaches the signer through the Node API of --endpoint
+// only when neither --socket nor --config is given; --config is read before --host-ca by every
+// signer call.
+func rotateSignerRoute(fs *pflag.FlagSet, sg signerFlags) (signerFlags, error) {
+	set := setFlags(fs)
+	switch {
+	case set["socket"] && set["config"]:
+		return sg, errors.New("--socket and --config are alternatives: give one")
+	case set["socket"]:
+		if set["endpoint"] || set["server-name"] {
+			return sg, errors.New("--endpoint and --server-name reach a Node's API: give them without --socket")
+		}
+		empty := ""
+		sg.hostCA = &empty
+	case set["config"]:
+	default:
+		return sg, require(fs, "endpoint")
 	}
-	if endpoint == "" {
-		endpoint = f.Endpoints[0]
-	}
+	return sg, nil
+}
+
+// refusedPerson reports whether err is a host API's refusal of the person's certificate: a
+// handshake the host ended with an alert, or 401 or 403.
+func refusedPerson(err error) bool {
+	var alert *net.OpError
+	var status hostStatusError
+	return errors.As(err, &alert) && alert.Op == "remote error" ||
+		errors.As(err, &status) && (status.code == http.StatusUnauthorized || status.code == http.StatusForbidden)
+}
+
+// hostStatusError is a host API answer that is not 200.
+type hostStatusError struct {
+	code    int
+	message string
+}
+
+func (e hostStatusError) Error() string {
+	return fmt.Sprintf("the host API answered %d: %s", e.code, e.message)
+}
+
+// hostClientOf is the host API client of rotate-host: the person file f, verified against its
+// authority, at endpoint, which must present a certificate of hostID. Every host's certificate
+// chains to the same authority, so the chain alone does not tell one host from another.
+func hostClientOf(f client.File, endpoint, serverName, hostID string) (hostPair, error) {
 	addr, err := client.AddressPort(endpoint, wire.HostAPIPort)
 	if err != nil {
 		return hostPair{}, err
 	}
 	roots := x509.NewCertPool()
 	if !roots.AppendCertsFromPEM([]byte(f.CA)) {
-		return hostPair{}, errors.New("the client file's ca is not a PEM certificate")
+		return hostPair{}, errors.New("the host authority, --host-ca, is not a PEM certificate")
 	}
 	pair, err := tls.X509KeyPair([]byte(f.Certificate), []byte(f.Key))
 	if err != nil {
-		return hostPair{}, fmt.Errorf("the client file's certificate and key: %w", err)
+		return hostPair{}, fmt.Errorf("the person file's certificate and key: %w", err)
 	}
-	conf := &tls.Config{MinVersion: tls.VersionTLS13, RootCAs: roots, ServerName: serverName, Certificates: []tls.Certificate{pair}}
+	conf := &tls.Config{MinVersion: tls.VersionTLS13, RootCAs: roots, ServerName: serverName, Certificates: []tls.Certificate{pair},
+		VerifyConnection: func(cs tls.ConnectionState) error {
+			leaf := cs.PeerCertificates[0]
+			if leaf.Subject.CommonName == hostID || slices.Contains(leaf.DNSNames, hostID) {
+				return nil
+			}
+			return fmt.Errorf("the host at %s presents the certificate of %q, not of --host-id %s, so nothing is sent to it", addr, leaf.Subject.CommonName, hostID)
+		}}
 	return hostPair{hc: &http.Client{Transport: &http.Transport{TLSClientConfig: conf}, Timeout: callTimeout}, base: "https://" + addr, addr: addr, conf: conf}, nil
 }
 
@@ -426,7 +478,7 @@ func (h hostPair) install(certPEM, keyPEM []byte) (string, error) {
 			Error string `json:"error"`
 		}
 		_ = json.Unmarshal(answer, &e)
-		return "", fmt.Errorf("the host API answered %d: %s", resp.StatusCode, e.Error)
+		return "", hostStatusError{code: resp.StatusCode, message: e.Error}
 	}
 	var out struct {
 		Serial string `json:"serial"`
@@ -438,7 +490,7 @@ func (h hostPair) install(certPEM, keyPEM []byte) (string, error) {
 }
 
 // signerRegisterHost records the serial of a certificate another authority issued to a host, such as
-// the offline pair gen node writes, so that rotate-host can revoke it.
+// the offline pair an earlier gen node wrote, so that rotate-host can revoke it.
 func signerRegisterHost(fs *pflag.FlagSet) runner {
 	admin := fs.String("admin", "", "root's or an operator's encrypted person file")
 	pass := fs.String("passphrase-file", "", "file holding the person file's passphrase")
@@ -583,7 +635,7 @@ type eachSigner struct {
 func addEachSignerFlags(fs *pflag.FlagSet, admin, pass *string) eachSigner {
 	return eachSigner{
 		sockets:    fs.StringArray("socket", nil, "a naru-signer's unix socket on this host; repeat it for each signer"),
-		config:     fs.String("config", "", "the Node API client file gen api-client wrote, an admin's, to reach each signer through its Node's API"),
+		config:     fs.String("config", "", "an admin's Node API client file, of an authority a naructl before gen api-ca was removed made, to reach each signer through its Node's API"),
 		endpoints:  fs.StringArray("endpoint", nil, "with --config or --host-ca, a Node that runs a signer: an IP address with or without a port; repeat it for each signer (default the client file's first endpoint)"),
 		serverName: serverNameFlag(fs),
 		hostCA:     fs.String("host-ca", "", "in place of --config, reach each signer through the Node API of each --endpoint as --admin: the authority the Nodes' certificates chain to, PEM (naructl signer ca --authority host)"),

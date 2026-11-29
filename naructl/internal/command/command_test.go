@@ -16,6 +16,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
 
+	"github.com/garamsh/naru/lib/layout"
+	"github.com/garamsh/naru/lib/layout/pki"
 	"github.com/garamsh/naru/naructl/internal/command"
 )
 
@@ -87,22 +89,18 @@ func validate(t *testing.T, path string) string {
 
 func d(c string) string { return strings.Repeat(c, 64) }
 
+// deployment is the test's directory of TEST-ONLY authorities (authority) and the authorities made
+// so far.
 type deployment struct {
-	ca string
+	ca  string
+	cas map[string]*pki.CA
 }
 
-// newDeployment is an operator's authorities directory with no authority in it yet.
+// newDeployment is a directory with no authority in it yet.
 func newDeployment(t *testing.T) deployment {
 	t.Helper()
-	dep := deployment{ca: filepath.Join(t.TempDir(), "ca")}
+	dep := deployment{ca: filepath.Join(t.TempDir(), "ca"), cas: map[string]*pki.CA{}}
 	require.NoError(t, os.Mkdir(dep.ca, 0o700))
-	return dep
-}
-
-// withHost writes the host authority, so that a Node given --host-region serves the host API.
-func (dep deployment) withHost(t *testing.T) deployment {
-	t.Helper()
-	mustRun(t, "gen", "host-ca", "--ca-dir", dep.ca)
 	return dep
 }
 
@@ -112,7 +110,7 @@ func (dep deployment) node(t *testing.T, name string, extra ...string) string {
 	index := strings.TrimPrefix(name, "node-")
 	out := filepath.Join(t.TempDir(), name+".yaml")
 	args := []string{
-		"gen", "node", "--ca-dir", dep.ca, "--name", name, "--address", "192.168.0." + index + "0/24",
+		"gen", "node", "--name", name, "--address", "192.168.0." + index + "0/24",
 		"--machine-prefix", "10.200." + index + ".0/24",
 		"--firecracker-sha256", d("7"), "--out", out,
 	}
@@ -192,19 +190,6 @@ func roots(t *testing.T, caPath string) *x509.CertPool {
 	return pool
 }
 
-func TestGenNode_ServingAddressIsNamedByTheHostAPIsCertificate(t *testing.T) {
-	dep := newDeployment(t).withHost(t)
-	u := parse(t, dep.node(t, "node-1", "--host-region", "eu-1", "--serving-address", "10.1.1.1"))
-
-	pemText, ok := u.file("/run/naru-hostd/tls.crt")
-	require.True(t, ok)
-	var ips []string
-	for _, ip := range certOf(t, pemText).IPAddresses {
-		ips = append(ips, ip.String())
-	}
-	assert.Equal(t, []string{"192.168.0.10", "10.1.1.1", "127.0.0.1"}, ips, "the Node's address, the serving address, then the loopback")
-}
-
 func TestGenNode_MvmdConfigNamesTheMachinePrefixAndTheFirecrackerDigestAndLeavesTheGuestToTheImage(t *testing.T) {
 	dep := newDeployment(t)
 	u := parse(t, dep.node(t, "node-2"))
@@ -263,8 +248,7 @@ func TestGenNode_NetworkConfigNamesTheCardTheRouteTheResolversAndASecondCard(t *
 }
 
 func TestGenNode_NetworkConfigNeedsTheCardAndTheRoute(t *testing.T) {
-	dep := newDeployment(t)
-	out, err := run(t, "gen", "node", "--ca-dir", dep.ca, "--name", "node-1", "--address", "192.168.0.10/24",
+	out, err := run(t, "gen", "node", "--name", "node-1", "--address", "192.168.0.10/24",
 		"--machine-prefix", "10.200.1.0/24", "--firecracker-sha256", d("7"), "--out", filepath.Join(t.TempDir(), "x"),
 		"--network-config", filepath.Join(t.TempDir(), "n"))
 
@@ -289,7 +273,7 @@ func TestGenNode_ABrokenDescriptionIsRefusedAndAFileInitRejectsIsNotMistakenForV
 		{"--firecracker-sha256", "abc"},
 	} {
 		args := []string{
-			"gen", "node", "--ca-dir", dep.ca, "--name", "node-1", "--address", "192.168.0.10/24",
+			"gen", "node", "--name", "node-1", "--address", "192.168.0.10/24",
 			"--machine-prefix", "10.200.1.0/24", "--firecracker-sha256", d("7"), "--out", filepath.Join(t.TempDir(), "x"),
 		}
 		_, err := run(t, append(args, bad...)...)
@@ -297,42 +281,38 @@ func TestGenNode_ABrokenDescriptionIsRefusedAndAFileInitRejectsIsNotMistakenForV
 	}
 }
 
-func TestGenNode_UserDataIsPrivateAndTwoRunsDifferOnlyInTheirKeysAndCertificates(t *testing.T) {
-	dep := newDeployment(t).withHost(t)
-	one, two := dep.node(t, "node-2", "--host-region", "eu-1"), dep.node(t, "node-2", "--host-region", "eu-1")
+// gen node issues no pair (ADR 0125 item 8): two runs with the same flags write the same file.
+func TestGenNode_UserDataIsPrivateAndTwoRunsWriteTheSameFile(t *testing.T) {
+	dep := newDeployment(t)
+	one, two := dep.node(t, "node-2", hostFlags("192.168.0.20")...), dep.node(t, "node-2", hostFlags("192.168.0.20")...)
 
 	info, err := os.Stat(one)
 	require.NoError(t, err)
-	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm(), "user-data carries a key")
-	a, b := parse(t, one), parse(t, two)
-	assert.Equal(t, a.Spec.Services, b.Spec.Services)
-	mvmdA, _ := a.file("/run/mvmd/config.json")
-	mvmdB, _ := b.file("/run/mvmd/config.json")
-	assert.Equal(t, mvmdA, mvmdB)
-	keyA, _ := a.file("/run/naru-hostd/tls.key")
-	assert.NotEmpty(t, keyA)
-	keyB, _ := b.file("/run/naru-hostd/tls.key")
-	assert.NotEqual(t, keyA, keyB, "each run issues a new pair")
+	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm(), "user-data can carry keys")
+	a, err := os.ReadFile(one)
+	require.NoError(t, err)
+	b, err := os.ReadFile(two)
+	require.NoError(t, err)
+	assert.Equal(t, string(a), string(b))
+	assert.NotContains(t, string(a), "PRIVATE KEY", "no pair is issued into it")
 }
 
 func TestGenNode_OverAnExistingWorldReadableFileTheUserDataIsStillPrivate(t *testing.T) {
-	dep := newDeployment(t).withHost(t)
 	out := filepath.Join(t.TempDir(), "node-1.yaml")
 	require.NoError(t, os.WriteFile(out, []byte("stale"), 0o644))
 
-	mustRun(t, "gen", "node", "--ca-dir", dep.ca, "--name", "node-1", "--host-region", "eu-1", "--address", "192.168.0.10/24",
+	mustRun(t, "gen", "node", "--name", "node-1", "--address", "192.168.0.10/24",
 		"--machine-prefix", "10.200.1.0/24", "--firecracker-sha256", d("7"), "--out", out)
 
 	info, err := os.Stat(out)
 	require.NoError(t, err)
-	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm(), "the user-data carries naru-hostd's key")
+	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm(), "user-data can carry keys")
 	validate(t, out)
 }
 
 func TestGenNode_ANameThatIsNoDNSLabelIsRefused(t *testing.T) {
-	dep := newDeployment(t)
 	for _, name := range []string{"Node_1", "node 1", "-node", "node-", "a.b", strings.Repeat("a", 64)} {
-		out, err := run(t, "gen", "node", "--ca-dir", dep.ca, "--name", name, "--address", "192.168.0.10/24",
+		out, err := run(t, "gen", "node", "--name", name, "--address", "192.168.0.10/24",
 			"--machine-prefix", "10.200.1.0/24", "--firecracker-sha256", d("7"), "--out", filepath.Join(t.TempDir(), "x"))
 		require.Error(t, err, name)
 		assert.Contains(t, out, "not a DNS label", name)
@@ -340,7 +320,6 @@ func TestGenNode_ANameThatIsNoDNSLabelIsRefused(t *testing.T) {
 }
 
 func TestGenNode_AFlagGivenWithoutWhatMakesItApplyIsRefused(t *testing.T) {
-	dep := newDeployment(t)
 	for _, c := range []struct{ flag, value, needs string }{
 		{"--mac", "02:00:00:00:00:01", "--network-config"},
 		{"--gateway", "192.168.0.1", "--network-config"},
@@ -350,7 +329,7 @@ func TestGenNode_AFlagGivenWithoutWhatMakesItApplyIsRefused(t *testing.T) {
 		{"--host-label", "disk=ssd", "--host-region"},
 	} {
 		args := []string{
-			"gen", "node", "--ca-dir", dep.ca, "--name", "node-1", "--address", "192.168.0.10/24",
+			"gen", "node", "--name", "node-1", "--address", "192.168.0.10/24",
 			"--machine-prefix", "10.200.1.0/24", "--firecracker-sha256", d("7"), "--out", filepath.Join(t.TempDir(), "x"),
 			c.flag,
 		}
@@ -443,7 +422,7 @@ func TestGenNode_DisableRegistryLeavesTheRegistryOutAndNoOtherServiceCanBeLeftOu
 	assert.Equal(t, []string{"mvmd", "registry"}, parse(t, dep.node(t, "node-1")).names(), "the control: a Node runs the registry")
 	assert.Equal(t, []string{"mvmd"}, parse(t, dep.node(t, "node-2", "--disable", "registry")).names())
 	for _, s := range []string{"mvmd", "etcd"} {
-		out, err := run(t, "gen", "node", "--ca-dir", dep.ca, "--name", "node-3", "--address", "192.168.0.12/24",
+		out, err := run(t, "gen", "node", "--name", "node-3", "--address", "192.168.0.12/24",
 			"--machine-prefix", "10.200.3.0/24", "--firecracker-sha256", strings.Repeat("7", 64),
 			"--out", filepath.Join(t.TempDir(), "n.yaml"), "--disable", s)
 		require.Error(t, err, out)
@@ -451,15 +430,19 @@ func TestGenNode_DisableRegistryLeavesTheRegistryOutAndNoOtherServiceCanBeLeftOu
 	}
 }
 
-// awsHost are the flags of a host with an IAM Roles Anywhere profile.
-var awsHost = []string{"--host-region", "eu-1", "--aws-region", "ap-northeast-2", "--aws-trust-anchor", "arn:ta", "--aws-profile", "arn:pr", "--aws-role", "arn:ro"}
+// awsFlags are an IAM Roles Anywhere profile, and awsHost the flags of node-2 serving the host API
+// with it.
+var (
+	awsFlags = []string{"--aws-region", "ap-northeast-2", "--aws-trust-anchor", "arn:ta", "--aws-profile", "arn:pr", "--aws-role", "arn:ro"}
+	awsHost  = append(hostFlags("192.168.0.20"), awsFlags...)
+)
 
 func TestGenNode_AWSFlagsGiveNaruHostdsPairAndMvmdsEnvironment(t *testing.T) {
-	u := parse(t, newDeployment(t).withHost(t).node(t, "node-2", awsHost...))
+	u := parse(t, newDeployment(t).node(t, "node-2", awsHost...))
 
 	require.NotNil(t, u.Spec.AWS)
-	assert.Equal(t, "/run/naru-hostd/tls.crt", u.Spec.AWS.Certificate)
-	assert.Equal(t, "/run/naru-hostd/tls.key", u.Spec.AWS.Key)
+	assert.Equal(t, layout.SignerNodeCertFile, u.Spec.AWS.Certificate, "the pair the Node's signer issues it, which hostd serves")
+	assert.Equal(t, layout.SignerNodeKeyFile, u.Spec.AWS.Key)
 	assert.Equal(t, "arn:ro", u.Spec.AWS.RoleArn)
 	env := mvmdOf(t, u)
 	assert.Equal(t, map[string]string{
@@ -469,25 +452,24 @@ func TestGenNode_AWSFlagsGiveNaruHostdsPairAndMvmdsEnvironment(t *testing.T) {
 }
 
 func TestGenNode_AWSFlagsAddTheAWSCredentialsServiceLast(t *testing.T) {
-	u := parse(t, newDeployment(t).withHost(t).node(t, "node-2", awsHost...))
+	u := parse(t, newDeployment(t).node(t, "node-2", awsHost...))
 
 	assert.Equal(t, []string{"mvmd", "naru-hostd", "registry", "aws-credentials"}, u.names())
 	svc := serviceOf(t, u, "aws-credentials")
-	cert := "/run/naru-hostd/tls.crt"
+	cert := layout.SignerNodeCertFile
 	assert.Equal(t, "/bin/aws_signing_helper", svc.Binary)
 	assert.Equal(t, []string{
-		"serve", "--certificate", cert, "--private-key", "/run/naru-hostd/tls.key",
+		"serve", "--certificate", cert, "--private-key", layout.SignerNodeKeyFile,
 		"--trust-anchor-arn", "arn:ta", "--profile-arn", "arn:pr", "--role-arn", "arn:ro",
 		"--region", "ap-northeast-2", "--port", "9911",
 	}, svc.Args)
-	assert.Equal(t, []string{cert}, svc.RestartOnChange, "a certificate rotate-host replaces restarts the helper")
+	assert.Equal(t, []string{cert}, svc.RestartOnChange, "a certificate the signer renews restarts the helper")
 	assert.Empty(t, svc.Env, "the helper has no environment of its own")
 	assert.Equal(t, []string{"/run/naru/registry/home/.ecr/log/ecr-login.log"}, serviceOf(t, u, "mvmd").LogFiles)
 }
 
 func TestGenNode_RefusesARegistryOrAWSFlagThatIsWrong(t *testing.T) {
-	dep := newDeployment(t).withHost(t)
-	base := []string{"gen", "node", "--ca-dir", dep.ca, "--name", "node-2", "--address", "192.168.0.20/24",
+	base := []string{"gen", "node", "--name", "node-2", "--address", "192.168.0.20/24",
 		"--machine-prefix", "10.200.2.0/24", "--firecracker-sha256", d("7"), "--out", filepath.Join(t.TempDir(), "o.yaml")}
 	_, err := run(t, append(append([]string{}, base...), awsHost...)...)
 	require.NoError(t, err, "the control: a host with the four --aws flags is accepted")
@@ -497,7 +479,7 @@ func TestGenNode_RefusesARegistryOrAWSFlagThatIsWrong(t *testing.T) {
 		"an unknown key":              {"--registry", "host=r.example,colour=red"},
 		"a ca that is not there":      {"--registry", "host=r.example,ca=/nonexistent"},
 		"some of the aws flags":       {"--aws-region", "r"},
-		"the aws flags with no host":  awsHost[2:],
+		"the aws flags with no host":  awsFlags,
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := run(t, append(append([]string{}, base...), extra...)...)
@@ -511,6 +493,6 @@ func TestRun_AnUnknownCommandIsRefused(t *testing.T) {
 	assert.Error(t, err)
 	_, err = run(t)
 	assert.Error(t, err)
-	_, err = run(t, "gen", "node", "--ca-dir", "/nonexistent")
+	_, err = run(t, "gen", "node", "--name", "node-1")
 	assert.Error(t, err, "the required flags are checked first")
 }

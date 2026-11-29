@@ -58,26 +58,21 @@ func UserDataName(index int) string { return fmt.Sprintf("naru-node-%d.test.yaml
 
 // UserData has the naructl binary write the user-data files by name (UserDataName), each running
 // mvmd and the registry of the data disk, and routing to the other Node's Machines. They carry no
-// key: the authorities' directory naructl is given is empty, so no Node serves the Node API or the
-// host API. firecracker is the digest of the Firecracker binary, and registryCA the path of the
-// authority of the registry service, which every Node trusts for the registry's address through
-// spec.registries.
+// key: no Node runs a signer, so none serves the Node API or the host API. firecracker is the digest
+// of the Firecracker binary, and registryCA the path of the authority of the registry service, which
+// every Node trusts for the registry's address through spec.registries.
 func UserData(tool naructl.Tool, firecracker, registryCA string) (map[string][]byte, error) {
 	work, err := os.MkdirTemp("", "naru15-userdata-")
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = os.RemoveAll(work) }()
-	ca := filepath.Join(work, "ca")
-	if err := os.Mkdir(ca, 0o700); err != nil {
-		return nil, err
-	}
 	out := map[string][]byte{}
 	for i := 1; i <= Nodes; i++ {
 		d := Deployment(i)
 		p := filepath.Join(work, UserDataName(i))
 		if err := tool.GenNode(naructl.Node{
-			CA: ca, Name: d.Name, Address: d.Address, MachinePrefix: d.MachinePrefix,
+			Name: d.Name, Address: d.Address, MachinePrefix: d.MachinePrefix,
 			Firecracker: firecracker, Peers: peers(i), Out: p,
 			Registries: []string{"host=" + fixture.RegistryAddr + ",ca=" + registryCA},
 		}); err != nil {

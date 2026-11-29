@@ -24,7 +24,7 @@ type hostFake struct {
 func newHostFake(t *testing.T, handlers map[string]http.HandlerFunc) *hostFake {
 	t.Helper()
 	dep := newDeployment(t)
-	mustRun(t, "gen", "host-ca", "--ca-dir", dep.ca)
+	dep.authority(t, "host")
 	f := &hostFake{bodies: map[string]map[string]any{}}
 	mux := http.NewServeMux()
 	for pattern, h := range handlers {
@@ -40,7 +40,7 @@ func newHostFake(t *testing.T, handlers map[string]http.HandlerFunc) *hostFake {
 	addr := hostServer(t, dep, mux)
 	f.addr = addr
 	f.cfg = filepath.Join(t.TempDir(), "c.yaml")
-	mustRun(t, "gen", "host-client", "--ca-dir", dep.ca, "--role", "provisioner", "--endpoint", addr, "--out", f.cfg)
+	dep.clientFile(t, "host", "provisioner", addr, f.cfg)
 	return f
 }
 

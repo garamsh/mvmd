@@ -13,7 +13,6 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/garamsh/naru/lib/layout/pki"
 	"github.com/garamsh/naru/lib/wire"
 )
 
@@ -103,11 +102,8 @@ type Node struct {
 	// field: the booted image's guest.json names them (ADR 0106).
 	FirecrackerSHA256 string
 
-	// API is the Node API authority. When set, spec.api carries its certificate and a serving pair
-	// it issued, and never its key.
-	API *pki.CA
-	// Host, when set, makes the Node serve the host API: naru-hostd runs, with a serving pair
-	// issued from Host's authority, and spec.host carries its region and labels.
+	// Host, when set, makes the Node serve the host API: naru-hostd runs, with the pair Host names,
+	// and spec.host carries its region and labels.
 	Host *Host
 	// HostNetwork, Signer, Orch, Proxy and MetricsListen are spec.host.network, spec.signer,
 	// spec.orch, spec.proxy and spec.metrics (daemons.go). Each is left out of the configuration
@@ -391,19 +387,13 @@ func (n Node) UserData() ([]byte, error) {
 	}
 	c.Spec.Files = []file{{Path: MvmdConfig, Mode: "0600", Content: string(mvmdJSON) + "\n", Template: "guest"}}
 	if n.Host != nil {
-		hostFiles, err := n.hostFiles()
-		if err != nil {
-			return nil, err
-		}
-		c.Spec.Files = append(c.Spec.Files, hostFiles...)
+		c.Spec.Files = append(c.Spec.Files, n.hostFiles()...)
 		c.Spec.Host = &hostSpec{
 			Region: n.Host.Region, Labels: n.Host.Labels,
 			RevocationPublicKey: n.revocationKey(), RevocationList: n.Host.RevocationList,
 		}
 	}
-	if c.Spec.API, err = n.specAPI(); err != nil {
-		return nil, fmt.Errorf("issue the Node API's serving pair: %w", err)
-	}
+	c.Spec.API = n.specAPI()
 	if len(n.TimeServers) > 0 {
 		c.Spec.Time = &timeSpec{Servers: n.TimeServers}
 	}

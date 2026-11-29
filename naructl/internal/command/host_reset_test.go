@@ -12,7 +12,7 @@ import (
 
 func TestReset_PostsTheScopeAndTheConfirmationToTheHost(t *testing.T) {
 	dep := newDeployment(t)
-	mustRun(t, "gen", "host-ca", "--ca-dir", dep.ca)
+	dep.authority(t, "host")
 	var got map[string]string
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/reset", func(w http.ResponseWriter, r *http.Request) {
@@ -22,7 +22,7 @@ func TestReset_PostsTheScopeAndTheConfirmationToTheHost(t *testing.T) {
 	})
 	addr := hostServer(t, dep, mux)
 	cfg := filepath.Join(t.TempDir(), "c.yaml")
-	mustRun(t, "gen", "host-client", "--ca-dir", dep.ca, "--role", "provisioner", "--endpoint", addr, "--out", cfg)
+	dep.clientFile(t, "host", "provisioner", addr, cfg)
 
 	out, err := run(t, "reset", "--config", cfg, "--scope", "data", "--confirm", "host-1")
 
@@ -38,7 +38,7 @@ func TestReset_PostsTheScopeAndTheConfirmationToTheHost(t *testing.T) {
 
 func TestReset_ARevokedPairRefusalSaysToRotateBeforeAReset(t *testing.T) {
 	dep := newDeployment(t)
-	mustRun(t, "gen", "host-ca", "--ca-dir", dep.ca)
+	dep.authority(t, "host")
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/reset", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusConflict)
@@ -46,7 +46,7 @@ func TestReset_ARevokedPairRefusalSaysToRotateBeforeAReset(t *testing.T) {
 	})
 	addr := hostServer(t, dep, mux)
 	cfg := filepath.Join(t.TempDir(), "c.yaml")
-	mustRun(t, "gen", "host-client", "--ca-dir", dep.ca, "--role", "provisioner", "--endpoint", addr, "--out", cfg)
+	dep.clientFile(t, "host", "provisioner", addr, cfg)
 
 	out, err := run(t, "reset", "--config", cfg, "--scope", "all", "--confirm", "host-1")
 

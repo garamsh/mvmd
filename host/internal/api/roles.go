@@ -29,7 +29,8 @@ const (
 	Provisioner
 )
 
-// The Organizations that grant a role. naructl gen host-client writes them.
+// The Organizations that grant a role, on a client certificate of an authority the host trusts
+// beside the signer's (naructl writes no such certificate, ADR 0125 item 8).
 const (
 	ProvisionerOrganization = "naru:host-provisioner"
 	ReaderOrganization      = "naru:host-reader"

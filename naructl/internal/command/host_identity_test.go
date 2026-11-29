@@ -44,7 +44,7 @@ func operatorHost(t *testing.T, dep deployment) (string, *atomic.Value) {
 
 func TestHost_ReadsASeedJoinedHostWithAPersonTheSignerIssuedACertificateTo(t *testing.T) {
 	dep := newDeployment(t)
-	mustRun(t, "gen", "host-ca", "--ca-dir", dep.ca)
+	dep.authority(t, "host")
 	addr, seen := operatorHost(t, dep)
 	hostCA := filepath.Join(dep.ca, "host", "ca.pem")
 

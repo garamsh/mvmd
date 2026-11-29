@@ -8,55 +8,23 @@ import (
 	"io"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"text/tabwriter"
 	"time"
 
 	"github.com/spf13/pflag"
 	"go.yaml.in/yaml/v3"
 
-	"github.com/garamsh/naru/lib/layout/pki"
 	"github.com/garamsh/naru/naructl/internal/client"
 )
 
 // callTimeout bounds every call but a followed log, which runs until it is interrupted.
 const callTimeout = 30 * time.Second
 
-func genAPIClient(fs *pflag.FlagSet) runner {
-	var endpoints list
-	caDir := fs.String("ca-dir", "", "the cluster's directory that holds api/ca.pem and api/ca.key")
-	role := fs.String("role", "", "admin (reads and applies) or reader (reads)")
-	cn := fs.String("cn", "", "the certificate's CN, the caller's name in a Node's request log (default naru-<role>)")
-	out := fs.String("out", "", "the client file to write (0600: it carries a key; a file already there is replaced)")
-	fs.Var(&endpoints, "endpoint", "a Node's address, an IP address with or without a port, repeatable")
-	return func(args []string, stdout, stderr io.Writer) error {
-		if err := require(fs, "ca-dir", "role", "endpoint", "out"); err != nil {
-			return err
-		}
-		if *cn == "" {
-			*cn = "naru-" + *role
-		}
-		authority, err := pki.Load(filepath.Join(*caDir, pki.APIDir))
-		if err != nil {
-			return fmt.Errorf("the Node API authority (run gen api-ca first): %w", err)
-		}
-		f, err := client.Issue(authority, *role, *cn, endpoints)
-		if err != nil {
-			return err
-		}
-		if err := f.Write(*out); err != nil {
-			return err
-		}
-		_, _ = fmt.Fprintf(stdout, "naructl: wrote %s for role %s\n", *out, *role)
-		return nil
-	}
-}
-
 // call is a client command: the flags every one takes, then dial and run.
 type call struct{ caller }
 
 func newCall(fs *pflag.FlagSet) call {
-	return call{newCaller(fs, "the client file written by gen api-client")}
+	return call{newCaller(fs, "a Node API client file, whose certificate an authority spec.api.clientCA names issued")}
 }
 
 func (c call) dial() (*client.Client, error) {

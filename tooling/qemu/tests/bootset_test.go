@@ -3,6 +3,7 @@
 package tests_test
 
 import (
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,7 +15,6 @@ import (
 
 	"github.com/garamsh/naru/lib/init/config"
 	"github.com/garamsh/naru/lib/wire"
-	"github.com/garamsh/naru/tooling/qemu/internal/naructl"
 	"github.com/garamsh/naru/tooling/qemu/internal/release"
 )
 
@@ -25,23 +25,13 @@ import (
 
 // osFormSeed writes into dir the user-data of a Node that is a microVM of the OS form and runs no
 // service: its data disk, which hostd gives it blank, and its Node API, whose serving pair names
-// address and is issued from the Node API authority in ca (gen api-ca). naructl writes no
-// such Node by itself, so spec.api is taken from what gen node writes for that address.
-func osFormSeed(t *testing.T, ca, name, address, dir string) string {
+// address and is api's (testNodeAPI): hostd gives the microVM no naru-orch extension for a signer
+// to run from, and naructl writes no such Node by itself.
+func osFormSeed(t *testing.T, api testNodeAPI, name, address, dir string) string {
 	t.Helper()
-	gen := filepath.Join(dir, name+"-gen.yaml")
-	require.NoError(t, tool.GenNode(naructl.Node{
-		CA: ca, Name: name, Address: address + "/24",
-		MachinePrefix: "10.201.0.0/24", Firecracker: strings.Repeat("0", 64), Out: gen,
-	}))
-	raw, err := os.ReadFile(gen)
-	require.NoError(t, err)
-	var written config.NodeConfig
-	require.NoError(t, yaml.Unmarshal(raw, &written))
-	require.NotNil(t, written.Spec.API, "gen node issued the Node API's serving pair")
-	cfg := config.NodeConfig{APIVersion: written.APIVersion, Kind: written.Kind, Metadata: config.Metadata{Name: name}}
+	cfg := config.NodeConfig{APIVersion: config.APIVersion, Kind: config.Kind, Metadata: config.Metadata{Name: name}}
 	cfg.Spec.DataDisk = config.DataDisk{Label: wire.DataLabel, MountPoint: wire.DataMount, FormatBlank: true}
-	cfg.Spec.API = written.Spec.API
+	cfg.Spec.API = api.spec(t, name, net.ParseIP(address), net.IPv4(127, 0, 0, 1))
 	out, err := yaml.Marshal(cfg)
 	require.NoError(t, err)
 	_, err = config.Parse(out)
@@ -77,9 +67,7 @@ func TestNode_HostAPITakesAReleasesNodeBootSetWithNoRebootAndCreatesANodeMicroVM
 
 	// The user-data of a Node that is a microVM.
 	dir := t.TempDir()
-	ca := filepath.Join(dir, "ca")
-	require.NoError(t, tool.GenAPICA(ca))
-	seed := osFormSeed(t, ca, "vm", "10.200.0.2", dir)
+	seed := osFormSeed(t, newTestNodeAPI(t), "vm", "10.200.0.2", dir)
 
 	// The microVM is created from the boot set, with its seed and a data disk.
 	made := hctl(prov, []string{"microvm", "create"}, "--name", "vm", "--boot-set", set, "--seed", seed,

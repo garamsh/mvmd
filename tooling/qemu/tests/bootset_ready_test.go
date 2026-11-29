@@ -66,8 +66,7 @@ func TestNode_HostBootSetMicroVMAnswersTheNodeAPIVersionThroughTheHarnessRoute(t
 			t.Logf("microVM %s console (%v):\n%s", id, err, b)
 		}
 	})
-	ca := filepath.Join(dir, "ca")
-	require.NoError(t, tool.GenAPICA(ca))
+	nodeAPI := newTestNodeAPI(t)
 	client, err := hostcli.New(prov)
 	require.NoError(t, err)
 	ctx := context.Background()
@@ -118,7 +117,7 @@ func TestNode_HostBootSetMicroVMAnswersTheNodeAPIVersionThroughTheHarnessRoute(t
 		require.NoError(t, client.DeleteMicroVM(ctx, name))
 		eventually(t, "the probe microVM is gone", func() bool { return machines(nd) == "none" })
 
-		create(osFormSeed(t, ca, name, guess.String(), dir))
+		create(osFormSeed(t, nodeAPI, name, guess.String(), dir))
 		if addr = addressOf(); addr == guess {
 			break
 		}
@@ -131,8 +130,7 @@ func TestNode_HostBootSetMicroVMAnswersTheNodeAPIVersionThroughTheHarnessRoute(t
 	api, stopAPI, err := c.Host.RouteTo(ctx, net.JoinHostPort(addr.String(), wire.NodeAPIPort))
 	require.NoError(t, err)
 	defer stopAPI()
-	file := filepath.Join(dir, "admin.yaml")
-	require.NoError(t, tool.GenAPIClient(ca, "admin", api, file))
+	file := string(nodeAPI.admin(t, api, filepath.Join(dir, "admin.yaml")))
 	// RUNNING says mvmd started the microVM, not that its guest has booted, and the route resets a
 	// connection to a guest that is not listening yet.
 	eventually(t, "the microVM's Node API answers version", func() bool { return ctl(clientFile(file), "version").Err == nil })

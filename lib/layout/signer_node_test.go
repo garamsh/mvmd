@@ -44,15 +44,6 @@ func TestUserData_ANodeWhoseSignerIssuesItsCertificateServesBothAPIsFromTheSigne
 	assert.NotContains(t, hostd.Args, "--cert", "init's flags alone name hostd's pair")
 	assert.Equal(t, config.SignerNodeCertFile, cfg.Spec.AWS.Certificate, "the credential helper presents the signer's pair, which it restarts on")
 	assert.Contains(t, serviceOf(t, cfg, "aws-credentials").RestartOnChange, config.SignerNodeCertFile)
-
-	ca, err := pki.New("api")
-	require.NoError(t, err)
-	named, err := signerNode(t, func(n *layout.Node) { n.API = ca }).UserData()
-	require.NoError(t, err)
-	namedCfg, err := config.Parse(named)
-	require.NoError(t, err)
-	assert.False(t, namedCfg.Spec.API.SignerPair, "control: a Node with an API authority serves its pair as before")
-	assert.NotEmpty(t, namedCfg.Spec.API.Certificate)
 }
 
 func TestCheck_RefusesANodeCertificateInitWouldRefuse(t *testing.T) {
@@ -66,7 +57,7 @@ func TestCheck_RefusesANodeCertificateInitWouldRefuse(t *testing.T) {
 		"a wildcard": {func(n *layout.Node) {
 			n.Signer.NodeNames, n.Signer.PeerNames = []string{"*.example"}, []string{"*.example"}
 		}, "wildcard"},
-		"a host authority of its own":  {func(n *layout.Node) { n.Host.CA = hostCA }, "no host authority"},
+		"a certificate of its own":     {func(n *layout.Node) { n.Host.Certificate = string(hostCA.CertPEM) }, "no certificate of its own"},
 		"a client authority for hostd": {func(n *layout.Node) { n.Host.ClientCA = string(hostCA.CertPEM) }, "takes no client authority"},
 	} {
 		t.Run(name, func(t *testing.T) {

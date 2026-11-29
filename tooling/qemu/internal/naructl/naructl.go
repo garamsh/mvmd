@@ -1,5 +1,6 @@
 // Package naructl runs the naructl binary, which owns the layout of a Node (ADR 0015): the tests
-// have it write the authorities, each Node's user-data and the test host's client files. It runs a
+// have it write each Node's user-data, and the naructl of an earlier release also the Node API's
+// authority and client files, which the checkout's no longer writes (ADR 0125 item 8). It runs a
 // binary and imports nothing of naructl, so that the binary of a release is driven as the
 // checkout's is.
 package naructl
@@ -29,14 +30,20 @@ type Tool struct {
 	// whose pairs are files and whose gaon services are left out: the user-data this checkout's
 	// init boots (ADR 0114).
 	Gaon bool
+	// Authorities is set for the naructl of a release made before naructl lost the commands of the
+	// APIs' authorities (v0.1.0-dev.14 and earlier; see ForRelease): its gen node needs an
+	// authorities' directory, Node.CA, and GenAPICA and GenAPIClient are its commands.
+	Authorities bool
 }
 
 // lastLegacyDev is the number of the last v0.1.0-dev.N release whose naructl knows only the flag
 // spellings from before cobra; dev.12 keeps them as hidden aliases until dev.13. lastGaonDev is the
-// number of the last one whose naructl writes gaon Nodes.
+// number of the last one whose naructl writes gaon Nodes, and lastAuthoritiesDev of the last one
+// whose naructl makes the APIs' authorities.
 const (
-	lastLegacyDev = 11
-	lastGaonDev   = 14
+	lastLegacyDev      = 11
+	lastGaonDev        = 14
+	lastAuthoritiesDev = 14
 )
 
 // gaonServices are the services of a gaon Node that the naructl of a Gaon Tool leaves out.
@@ -44,13 +51,13 @@ var gaonServices = []string{"etcd", "gaon-apiserver", "gaon-scheduler", "gaon-co
 
 // ForRelease is the Tool for the naructl at bin that the release of that version shipped: a release
 // of v0.1.0-dev.11 or earlier is driven with the spellings it was released with, and one of
-// v0.1.0-dev.14 or earlier as one that writes gaon Nodes. Any other version, including one that is
-// not a v0.1.0-dev.N, is driven as the checkout's naructl.
+// v0.1.0-dev.14 or earlier as one that writes gaon Nodes and makes the APIs' authorities. Any other
+// version, including one that is not a v0.1.0-dev.N, is driven as the checkout's naructl.
 func ForRelease(bin, version string) Tool {
 	n, ok := strings.CutPrefix(version, "v0.1.0-dev.")
 	dev, err := strconv.Atoi(n)
 	dated := ok && err == nil
-	return Tool{Bin: bin, Legacy: dated && dev <= lastLegacyDev, Gaon: dated && dev <= lastGaonDev}
+	return Tool{Bin: bin, Legacy: dated && dev <= lastLegacyDev, Gaon: dated && dev <= lastGaonDev, Authorities: dated && dev <= lastAuthoritiesDev}
 }
 
 // caDirFlag is the flag that names the directory of the CA the gen command reads.
@@ -91,25 +98,15 @@ func (t Tool) output(args ...string) ([]byte, error) {
 	return stdout.Bytes(), nil
 }
 
-// GenAPICA has naructl write the Node API's authority, api/ca.pem and api/ca.key, under dir. A Node's
-// user-data written from dir afterwards carries spec.api (ADR 0017).
+// GenAPICA has the naructl of an Authorities Tool write the Node API's authority, api/ca.pem and
+// api/ca.key, under dir. A Node's user-data written from dir afterwards carries spec.api (ADR 0017).
 func (t Tool) GenAPICA(dir string) error { return t.run("gen", "api-ca", "--ca-dir", dir) }
 
-// GenAPIClient has naructl write the Node API client file out, with the certificate of role (admin or
-// reader) from the authority under caDir, for the Node at endpoint (an IP address with a port).
+// GenAPIClient has the naructl of an Authorities Tool write the Node API client file out, with the
+// certificate of role (admin or reader) from the authority under caDir, for the Node at endpoint (an
+// IP address with a port).
 func (t Tool) GenAPIClient(caDir, role, endpoint, out string) error {
 	return t.run("gen", "api-client", "--ca-dir", caDir, "--role", role, "--endpoint", endpoint, "--out", out)
-}
-
-// GenHostCA has naructl write the host API's authority, host/ca.pem and host/ca.key, under dir. A
-// Node's user-data written with a region from dir afterwards carries spec.host (ADR 0028).
-func (t Tool) GenHostCA(dir string) error { return t.run("gen", "host-ca", "--ca-dir", dir) }
-
-// GenHostClient has naructl write the host API client file out, with the certificate of role
-// (provisioner or reader) from the authority under caDir, for the host at endpoint (an IP address
-// with a port).
-func (t Tool) GenHostClient(caDir, role, endpoint, out string) error {
-	return t.run("gen", "host-client", "--ca-dir", caDir, "--role", role, "--endpoint", endpoint, "--out", out)
 }
 
 // Result is what a run of naructl printed and how it ended.
@@ -134,7 +131,8 @@ func (t Tool) Run(args ...string) Result {
 
 // Node is the arguments of gen node; empty ones are left to naructl's default or refusal.
 type Node struct {
-	// CA is the authorities' directory: gen api-ca's and gen host-ca's.
+	// CA is the authorities' directory the naructl of an Authorities or a Gaon Tool reads; it is
+	// empty for the checkout's, whose gen node takes none.
 	CA, Name                      string
 	Address, MAC, Gateway, Search string
 	Nameservers                   []string
@@ -165,8 +163,12 @@ type Node struct {
 // GenNode has naructl write the Node's user-data to n.Out, and its network-config to
 // n.NetworkConfig when that is set.
 func (t Tool) GenNode(n Node) error {
-	args := []string{"gen", "node", t.caDirFlag(), n.CA, "--name", n.Name, "--address", n.Address,
-		"--machine-prefix", n.MachinePrefix, "--firecracker-sha256", n.Firecracker, "--out", n.Out}
+	args := []string{"gen", "node"}
+	if n.CA != "" {
+		args = append(args, t.caDirFlag(), n.CA)
+	}
+	args = append(args, "--name", n.Name, "--address", n.Address,
+		"--machine-prefix", n.MachinePrefix, "--firecracker-sha256", n.Firecracker, "--out", n.Out)
 	flag := func(name string, values ...string) {
 		for _, v := range values {
 			args = append(args, "--"+name, v)

@@ -6,7 +6,6 @@ import (
 	"io"
 	"net/netip"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/spf13/pflag"
@@ -21,8 +20,8 @@ type nodeFlags struct {
 	daemonFlags
 	n layout.Node
 
-	caDir, address, gateway, machinePrefix, extraNIC, out, networkConfig                             string
-	awsRegion, awsTrustAnchor, awsProfile, awsRole, hostRegion, hostClientCA, hostRevocation         string
+	address, gateway, machinePrefix, extraNIC, out, networkConfig                                    string
+	awsRegion, awsTrustAnchor, awsProfile, awsRole, hostRegion, hostRevocation                       string
 	nameservers, serving, timeServers, peers, registries, storage, noMasquerade, hostLabels, disable list
 }
 
@@ -43,7 +42,6 @@ func genNode(fs *pflag.FlagSet) runner {
 }
 
 func (f *nodeFlags) declare(fs *pflag.FlagSet) {
-	fs.StringVar(&f.caDir, "ca-dir", "", "the authorities' directory: the Node serves the Node API from api/ when gen api-ca wrote it, and the host API from host/ with --host-region (the keys are read here and never carried)")
 	fs.StringVar(&f.n.Name, "name", "", "the Node's name, such as node-1")
 	fs.StringVar(&f.address, "address", "", "the Node's address and prefix, such as 192.168.0.40/24")
 	fs.StringVar(&f.n.MAC, "mac", "", "the MAC address of the Node's card (with --network-config)")
@@ -59,12 +57,12 @@ func (f *nodeFlags) declare(fs *pflag.FlagSet) {
 	fs.StringVar(&f.awsTrustAnchor, "aws-trust-anchor", "", "the ARN of the IAM Roles Anywhere trust anchor")
 	fs.StringVar(&f.awsProfile, "aws-profile", "", "the ARN of the IAM Roles Anywhere profile")
 	fs.StringVar(&f.awsRole, "aws-role", "", "the ARN of the IAM role; the certificate and key are naru-hostd's, so the --aws flags need --host-region")
-	fs.StringVar(&f.hostRegion, "host-region", "", "the Node serves the host API (naru-hostd) and reports this region, a DNS label; without --signer it needs the host authority, gen host-ca")
+	fs.StringVar(&f.hostRegion, "host-region", "", "the Node serves the host API (naru-hostd) and reports this region, a DNS label; it needs --signer, whose certificate for the Node naru-hostd serves")
 	fs.Var(&f.hostLabels, "host-label", "a label of the host, <key>=<value>, repeatable (with --host-region)")
 	fs.StringVar(&f.hostMgmt, "host-management-prefix", "", "spec.host.network: the prefix of the management plane, which no virtual network may reach, such as 192.168.0.0/24 (with --host-region)")
 	fs.StringVar(&f.hostEgress, "host-egress-interface", "", "spec.host.network: the interface the virtual networks' egress leaves by (with --host-management-prefix)")
 	fs.IntVar(&f.hostTunnelPort, "host-tunnel-port", 0, "spec.host.network: the UDP port of the WireGuard tunnel (with --host-management-prefix; default 51820)")
-	fs.BoolVar(&f.runSigner, "signer", false, "the Node runs naru-signer (spec.signer), which issues the Node the certificate its Node API and host API serve, for --address and every --serving-address, each of which must be a --signer-peer-name or an --orch-san (spec.signer.nodeNames); the Node API serves it when --ca-dir holds no api/")
+	fs.BoolVar(&f.runSigner, "signer", false, "the Node runs naru-signer (spec.signer), which issues the Node the certificate its Node API and host API serve, for --address and every --serving-address, each of which must be a --signer-peer-name or an --orch-san (spec.signer.nodeNames)")
 	fs.StringVar(&f.signerPeer, "signer-peer-listen", "", "spec.signer: the address of the peer listener other signers replicate from (with --signer-peer-name)")
 	fs.Var(&f.signerPeerNames, "signer-peer-name", "spec.signer: a name or address of the peer listener's certificate, repeatable")
 	fs.StringVar(&f.hostOrchURL, "host-orch-url", "", "spec.host.orch: the https URL of orch's API, which naru-hostd enrolls with (with --host-region)")
@@ -92,7 +90,6 @@ func (f *nodeFlags) declare(fs *pflag.FlagSet) {
 	fs.StringVar(&f.orchCA, "orch-ca", "", "spec.orch: the file holding the authority's certificate, PEM")
 	fs.StringVar(&f.orchRevocation, "orch-revocation-public-key", "", "spec.orch: the file holding the revocation public key, PKIX PEM, which the signer's init printed")
 	fs.StringVar(&f.orchHostCA, "orch-host-ca", "", "spec.orch: the file holding the PEM of the authority the hosts' API certificates chain to, the host authority; without it orch trusts --orch-ca for them")
-	fs.StringVar(&f.hostClientCA, "host-client-ca", "", "spec.host: the file holding the PEM of the authority orch's certificate chains to, which naru-hostd trusts for its clients beside the host authority (with --host-region)")
 	fs.StringVar(&f.hostRevocation, "host-revocation-public-key", "", "spec.host: the file holding the revocation public key, PKIX PEM, which the signer's init printed: naru-hostd checks its clients against the signed list, read from --host-orch-url (with --host-region)")
 	fs.StringVar(&f.orchRecovery, "orch-recovery-public", "", "spec.orch: the file holding the recovery key's public half; without it orch writes no snapshot")
 	fs.StringVar(&f.orchJoin, "orch-join", "", "spec.orch.join: the client URL, https://<host>:<port>, of a running member, which this member joins; it takes the initial cluster from that cluster, so no --orch-member, and excludes --orch-restore")
@@ -111,7 +108,7 @@ func (f *nodeFlags) declare(fs *pflag.FlagSet) {
 
 // check refuses what the flags given say nothing of, or say twice.
 func (f *nodeFlags) check(fs *pflag.FlagSet) error {
-	if err := require(fs, "ca-dir", "name", "address", "machine-prefix", "firecracker-sha256", "out"); err != nil {
+	if err := require(fs, "name", "address", "machine-prefix", "firecracker-sha256", "out"); err != nil {
 		return err
 	}
 	if err := awsTogether(fs); err != nil {
@@ -119,7 +116,7 @@ func (f *nodeFlags) check(fs *pflag.FlagSet) error {
 	}
 	for _, g := range [][]string{
 		{"network-config", "mac", "gateway", "nameserver", "search", "extra-nic"},
-		{"host-region", "host-label", "host-client-ca", "host-revocation-public-key"},
+		{"host-region", "host-label", "host-revocation-public-key"},
 		{"host-management-prefix", "host-egress-interface", "host-tunnel-port"},
 		{"host-orch-url", "host-orch-ca-sha256", "host-orch-enroll-key"},
 		{"signer-replica", "signer-join-peer", "signer-join-peer-ca", "signer-join-authorisation"},
@@ -134,13 +131,13 @@ func (f *nodeFlags) check(fs *pflag.FlagSet) error {
 	return nil
 }
 
-// build fills the Node from the flags, reading the authorities and files they name.
+// build fills the Node from the flags, reading the files they name.
 func (f *nodeFlags) build() error {
 	n := &f.n
 	if err := genNodeDaemons(n, f.daemonFlags); err != nil {
 		return err
 	}
-	if err := f.authorities(); err != nil {
+	if err := f.host(); err != nil {
 		return err
 	}
 	if err := f.network(); err != nil {
@@ -160,33 +157,19 @@ func (f *nodeFlags) build() error {
 	return nil
 }
 
-// authorities loads the Node API and host authorities, which the Node serves with.
-func (f *nodeFlags) authorities() error {
-	n := &f.n
-	var err error
-	if _, err = os.Stat(filepath.Join(f.caDir, pki.APIDir)); err == nil {
-		if n.API, err = pki.Load(filepath.Join(f.caDir, pki.APIDir)); err != nil {
-			return fmt.Errorf("the Node API authority: %w", err)
-		}
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
+// host is the host API the Node serves with --host-region: naru-hostd serves the certificate the
+// Node's signer issues it and trusts the signer's pool (ADR 0125), so it needs --signer.
+func (f *nodeFlags) host() error {
 	if f.hostRegion == "" {
 		return nil
 	}
-	if f.runSigner {
-		// naru-hostd serves the certificate the Node's signer issues it and trusts the signer's pool.
-		n.Host, err = hostOf(&layout.Host{}, f.hostRegion, f.hostLabels)
-	} else {
-		n.Host, err = loadHost(f.caDir, f.hostRegion, f.hostLabels)
+	if !f.runSigner {
+		return errors.New("--host-region needs --signer: naru-hostd serves the certificate the Node's signer issues it. A host that runs no signer joins from the install seed (naructl host install-seed)")
 	}
-	if err != nil {
+	n := &f.n
+	var err error
+	if n.Host, err = hostOf(&layout.Host{}, f.hostRegion, f.hostLabels); err != nil {
 		return err
-	}
-	if f.hostClientCA != "" {
-		if n.Host.ClientCA, err = readText("--host-client-ca", f.hostClientCA); err != nil {
-			return err
-		}
 	}
 	if f.hostRevocation != "" {
 		if n.Host.RevocationPublicKey, err = readText("--host-revocation-public-key", f.hostRevocation); err != nil {

@@ -1,6 +1,7 @@
 package command_test
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -27,23 +28,35 @@ func TestRemovedSpellings_AreRefusedAsUnknownFlags(t *testing.T) {
 	assert.Empty(t, host.requests)
 }
 
-func TestGenCA_TheTwoAuthoritiesShareOneImplementation(t *testing.T) {
-	dep := newDeployment(t)
-	for _, c := range []struct{ cmd, sub string }{{"api-ca", "api"}, {"host-ca", "host"}} {
-		out, err := run(t, "gen", c.cmd, "--ca-dir", dep.ca)
-		require.NoError(t, err, out)
-		assert.FileExists(t, filepath.Join(dep.ca, c.sub, "ca.pem"))
-		out, err = run(t, "gen", c.cmd, "--ca-dir", dep.ca)
-		require.Error(t, err, c.cmd)
-		assert.Contains(t, out, "already holds", c.cmd+" refuses to replace what it made")
+// No person makes an authority of the APIs (ADR 0125 item 8): the commands that wrote the Node API's
+// and the host API's authorities and their client files are gone, and gen node reads no authorities'
+// directory.
+func TestRun_TheAuthorityAndClientFileCommandsAreGone(t *testing.T) {
+	dir := t.TempDir()
+	for _, args := range [][]string{
+		{"gen", "api-ca", "--ca-dir", dir},
+		{"gen", "host-ca", "--ca-dir", dir},
+		{"gen", "api-client", "--ca-dir", dir, "--role", "admin", "--endpoint", "192.168.0.10", "--out", filepath.Join(dir, "a.yaml")},
+		{"gen", "host-client", "--ca-dir", dir, "--role", "provisioner", "--endpoint", "192.168.0.10", "--out", filepath.Join(dir, "h.yaml")},
+		{"gen", "node", "--ca-dir", dir, "--name", "node-1", "--address", "192.168.0.10/24",
+			"--machine-prefix", "10.200.1.0/24", "--firecracker-sha256", strings.Repeat("7", 64), "--out", filepath.Join(dir, "n.yaml")},
+		append([]string{"gen", "node", "--name", "node-1", "--address", "192.168.0.10/24", "--machine-prefix", "10.200.1.0/24",
+			"--firecracker-sha256", strings.Repeat("7", 64), "--out", filepath.Join(dir, "n.yaml"), "--host-client-ca", filepath.Join(dir, "ca.pem")},
+			hostFlags("192.168.0.10")...),
+	} {
+		out, err := run(t, args...)
+		require.Error(t, err, "%v: %s", args, out)
 	}
+	entries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	assert.Empty(t, entries, "nothing was written")
 }
 
 // naru runs no cluster on its Nodes (ADR 0114): the commands of the cluster's authority, tokens and
 // topology are gone, and gen node takes none of their flags.
 func TestRun_TheClusterCommandsAndFlagsAreGone(t *testing.T) {
 	dep := newDeployment(t)
-	node := []string{"gen", "node", "--ca-dir", dep.ca, "--name", "node-1", "--address", "192.168.0.10/24",
+	node := []string{"gen", "node", "--name", "node-1", "--address", "192.168.0.10/24",
 		"--machine-prefix", "10.200.1.0/24", "--firecracker-sha256", strings.Repeat("7", 64), "--out", filepath.Join(t.TempDir(), "n.yaml")}
 	_, err := run(t, node...)
 	require.NoError(t, err, "the control: gen node without them is accepted")

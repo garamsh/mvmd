@@ -11,7 +11,6 @@ import (
 	"strings"
 
 	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/lib/layout/pki"
 	"github.com/garamsh/naru/lib/wire"
 )
 
@@ -24,13 +23,10 @@ const (
 	HostBinary  = "/bin/naru-hostd"
 )
 
-// Host is what makes a Node serve the host API: the host authority, which signs the serving pair
-// and, kept by the operator, the clients' certificates, and the region and labels /v1/host reports.
-// The authority's key is read to issue the serving pair and never carried.
+// Host is what makes a Node serve the host API: the region and labels /v1/host reports, and the
+// pair naru-hostd serves. That pair is the one the Node's signer issues it (ADR 0125), or the
+// certificate a joined host was issued for a key it made (Certificate and KeyFile).
 type Host struct {
-	// CA is the host authority. It is nil on a Node whose host API certificate was issued to a key the
-	// host made (Certificate), which orch's signer holds the authority's key for.
-	CA     *pki.CA
 	Region string
 	Labels map[string]string
 	// Certificate is that certificate, PEM, and KeyFile the absolute path of the key the host made: the
@@ -77,15 +73,13 @@ var (
 func (h Host) check(signerPair bool) error {
 	if signerPair {
 		switch {
-		case h.CA != nil || h.Certificate != "" || h.KeyFile != "":
-			return fmt.Errorf("naru-hostd serves the certificate the Node's signer issues it: it has no host authority or certificate of its own")
+		case h.Certificate != "" || h.KeyFile != "":
+			return fmt.Errorf("naru-hostd serves the certificate the Node's signer issues it: it has no certificate of its own")
 		case h.ClientCA != "":
 			return fmt.Errorf("naru-hostd trusts the pool the Node's signer writes, which holds the orch authority: it takes no client authority")
 		}
 	} else if issued := h.Certificate != "" || h.KeyFile != ""; issued {
 		switch {
-		case h.CA != nil:
-			return fmt.Errorf("a host with an issued certificate has no host authority to issue from")
 		case !x509.NewCertPool().AppendCertsFromPEM([]byte(h.Certificate)):
 			return fmt.Errorf("the host's certificate is not a PEM certificate")
 		case !path.IsAbs(h.KeyFile):
@@ -93,8 +87,8 @@ func (h Host) check(signerPair bool) error {
 		case h.ClientCA == "":
 			return fmt.Errorf("a host with an issued certificate trusts only the authority orch's certificate chains to: it is not set")
 		}
-	} else if h.CA == nil {
-		return fmt.Errorf("the host authority is not set")
+	} else {
+		return fmt.Errorf("naru-hostd needs a pair: the Node's signer issues it one, or a joined host's issued certificate")
 	}
 	if h.APIClientCA != "" && (h.Certificate == "" || !x509.NewCertPool().AppendCertsFromPEM([]byte(h.APIClientCA))) {
 		return fmt.Errorf("the Node API's client authority needs a PEM certificate and a host with an issued certificate")
@@ -157,47 +151,27 @@ func (n Node) servingIPs() []net.IP {
 	return ips
 }
 
-// hostFiles are naru-hostd's serving pair, issued by the host authority, and the authority's
-// certificate that its clients' certificates are checked against. A Node whose signer issues
-// hostd's pair has none: init gives hostd the signer's files.
-func (n Node) hostFiles() ([]file, error) {
+// hostFiles are a joined host's issued certificate and the authority its clients' certificates are
+// checked against. A Node whose signer issues hostd's pair has none: init gives hostd the signer's
+// files.
+func (n Node) hostFiles() []file {
 	if n.signerPair() {
-		return nil, nil
-	}
-	if n.Host.Certificate != "" {
-		return []file{
-			{Path: path.Join(HostDir, "tls.crt"), Mode: "0644", Content: n.Host.Certificate},
-			{Path: path.Join(HostDir, "client-ca.crt"), Mode: "0644", Content: n.Host.ClientCA},
-		}, nil
-	}
-	pair, err := n.Host.CA.Server(n.Name, n.servingIPs()...)
-	if err != nil {
-		return nil, fmt.Errorf("issue naru-hostd's serving pair: %w", err)
-	}
-	// The clients are checked against a bundle: the host authority's certificate, then orch's
-	// authority when orch reaches this host with its own pair.
-	clientCA := string(n.Host.CA.CertPEM)
-	if n.Host.ClientCA != "" {
-		clientCA = strings.TrimSuffix(clientCA, "\n") + "\n" + n.Host.ClientCA
+		return nil
 	}
 	return []file{
-		{Path: path.Join(HostDir, "tls.crt"), Mode: "0644", Content: string(pair.CertPEM)},
-		{Path: path.Join(HostDir, "tls.key"), Mode: "0600", Content: string(pair.KeyPEM)},
-		{Path: path.Join(HostDir, "client-ca.crt"), Mode: "0644", Content: clientCA},
-	}, nil
+		{Path: path.Join(HostDir, "tls.crt"), Mode: "0644", Content: n.Host.Certificate},
+		{Path: path.Join(HostDir, "client-ca.crt"), Mode: "0644", Content: n.Host.ClientCA},
+	}
 }
 
-// hostPair is the certificate and key naru-hostd serves with: the pair hostFiles writes, or the
-// certificate a joined host was issued and the key it made, which stays in its file.
+// hostPair is the certificate and key naru-hostd serves with: the pair the Node's signer issues it,
+// or the certificate a joined host was issued, which hostFiles writes, and the key it made, which
+// stays in its file.
 func (n Node) hostPair() (cert, key string) {
 	if n.signerPair() {
 		return SignerNodeCertFile, SignerNodeKeyFile
 	}
-	cert, key = path.Join(HostDir, "tls.crt"), path.Join(HostDir, "tls.key")
-	if n.Host.KeyFile != "" {
-		key = n.Host.KeyFile
-	}
-	return cert, key
+	return path.Join(HostDir, "tls.crt"), n.Host.KeyFile
 }
 
 // hostService is naru-hostd, which dials mvmd's socket and runs nft from the image's /bin.

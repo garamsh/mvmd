@@ -149,7 +149,7 @@ func signerNode(t *testing.T, dep deployment, socket string) (string, *[]string)
 
 func TestSignerCommands_ReachTheSignerThroughANodesAPIAsTheirPersonWithTheHostAuthority(t *testing.T) {
 	dep := newDeployment(t)
-	mustRun(t, "gen", "host-ca", "--ca-dir", dep.ca)
+	dep.authority(t, "host")
 	hostCA := filepath.Join(dep.ca, "host", "ca.pem")
 	pool := x509.NewCertPool()
 	pool.AddCert(caOf(t).cert)

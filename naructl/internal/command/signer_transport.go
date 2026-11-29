@@ -34,7 +34,7 @@ func addSignerFlags(fs *pflag.FlagSet, personFlag string, person, pass *string) 
 	empty := ""
 	s := signerFlags{
 		socket:     fs.String("socket", "", "naru-signer's unix socket, for a command run on its host"),
-		config:     fs.String("config", "", "the Node API client file gen api-client wrote, an admin's, to reach the signer through a Node's API"),
+		config:     fs.String("config", "", "an admin's Node API client file, of an authority a naructl before gen api-ca was removed made, to reach the signer through a Node's API"),
 		endpoint:   fs.String("endpoint", "", "with --config or --host-ca, the Node that runs the signer: an IP address with or without a port (default the client file's first endpoint)"),
 		serverName: serverNameFlag(fs),
 		hostCA:     &empty, person: person, pass: pass, personFlag: personFlag,

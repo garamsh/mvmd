@@ -19,7 +19,7 @@ import (
 )
 
 // The tests of the host API (ADR 0028) boot one Node that runs naru-hostd, with the
-// user-data naructl writes from the host authority of `naructl gen host-ca`, and run the naructl
+// user-data naructl writes for a Node whose signer issues hostd its pair (ADR 0125), and run the naructl
 // built from the checkout on the host against node-1's host API through the host forward. The
 // Machines mvmd holds are read from the console of node-1, where naru-mvmdlist prints them.
 

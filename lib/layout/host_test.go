@@ -3,8 +3,7 @@ package layout_test
 import (
 	"crypto/ed25519"
 	"crypto/rand"
-	"crypto/x509"
-	"encoding/pem"
+	"net"
 	"slices"
 	"strings"
 	"testing"
@@ -42,16 +41,24 @@ func parse(t *testing.T, data []byte) parsed {
 	return p
 }
 
+// hostNode is a Node that serves the host API with a certificate it was issued for a key it made,
+// as a joined host does, and ca the authority that issued it, which its clients' certificates
+// chain to.
 func hostNode(t *testing.T) (layout.Node, *pki.CA) {
 	t.Helper()
 	ca, err := pki.New("host")
 	require.NoError(t, err)
+	pair, err := ca.Server("node-1", net.IPv4(192, 168, 0, 10))
+	require.NoError(t, err)
 	return node(t, func(n *layout.Node) {
-		n.Host = &layout.Host{CA: ca, Region: "eu-1", Labels: map[string]string{"disk": "ssd"}}
+		n.Host = &layout.Host{
+			Region: "eu-1", Labels: map[string]string{"disk": "ssd"},
+			Certificate: string(pair.CertPEM), KeyFile: layout.HostKeyFile, ClientCA: string(ca.CertPEM),
+		}
 	}), ca
 }
 
-func TestUserData_HostRunsNaruHostdWithAPairFromTheHostAuthorityAndNeverItsKey(t *testing.T) {
+func TestUserData_HostRunsNaruHostdWithTheCertificateItWasIssuedAndTheKeyItMadeLeftInItsFile(t *testing.T) {
 	n, ca := hostNode(t)
 	data, err := n.UserData()
 	require.NoError(t, err)
@@ -63,6 +70,7 @@ func TestUserData_HostRunsNaruHostdWithAPairFromTheHostAuthorityAndNeverItsKey(t
 		names = append(names, s.Name)
 		if s.Name == "naru-hostd" {
 			assert.Contains(t, s.Args, "/run/naru-hostd/client-ca.crt")
+			assert.Contains(t, s.Args, layout.HostKeyFile, "hostd serves the key it made")
 			assert.Equal(t, map[string]string{"PATH": "/bin"}, s.Env, "init passes no PATH of its own, and hostd runs nft")
 			j := slices.Index(s.Args, "--host-id")
 			require.GreaterOrEqual(t, j, 0, "naru-hostd would enroll under the kernel's hostname, which is (none)")
@@ -84,28 +92,13 @@ func TestUserData_HostRunsNaruHostdWithAPairFromTheHostAuthorityAndNeverItsKey(t
 	for _, f := range p.Spec.Files {
 		files[f.Path], modes[f.Path] = f.Content, f.Mode
 	}
-	assert.Equal(t, "0600", modes["/run/naru-hostd/tls.key"])
-	assert.Equal(t, string(ca.CertPEM), files["/run/naru-hostd/client-ca.crt"])
-	block, _ := pem.Decode([]byte(files["/run/naru-hostd/tls.crt"]))
-	require.NotNil(t, block)
-	cert, err := x509.ParseCertificate(block.Bytes)
-	require.NoError(t, err)
-	pool := x509.NewCertPool()
-	pool.AddCert(parseCA(t, ca))
-	_, err = cert.Verify(x509.VerifyOptions{Roots: pool, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}})
-	assert.NoError(t, err, "the serving certificate is the host authority's")
-	assert.Equal(t, "192.168.0.10", cert.IPAddresses[0].String())
+	assert.Equal(t, n.Host.Certificate, files["/run/naru-hostd/tls.crt"])
+	assert.Equal(t, string(ca.CertPEM), files["/run/naru-hostd/client-ca.crt"], "its clients are checked against the issuing authority")
+	assert.NotContains(t, files, "/run/naru-hostd/tls.key", "the key stays in the file the host made")
 	for path, content := range files {
-		assert.NotContains(t, content, string(ca.KeyPEM), "the authority's key is not carried in %s", path)
+		assert.NotContains(t, content, "PRIVATE KEY", "no key is carried in %s", path)
 	}
-}
-
-func parseCA(t *testing.T, ca *pki.CA) *x509.Certificate {
-	t.Helper()
-	b, _ := pem.Decode(ca.CertPEM)
-	c, err := x509.ParseCertificate(b.Bytes)
-	require.NoError(t, err)
-	return c
+	assert.Empty(t, modes["/run/naru-hostd/tls.key"])
 }
 
 func TestUserData_ANodeWithoutHostRunsNoNaruHostd(t *testing.T) {
@@ -129,7 +122,7 @@ func TestUserData_RefusesAHostInitWouldRefuse(t *testing.T) {
 		"no region":                     func(h *layout.Host) { h.Region = "" },
 		"a label value with a space":    func(h *layout.Host) { h.Labels["disk"] = "a b" },
 		"a label key with two slashes":  func(h *layout.Host) { h.Labels["a/b/c"] = "x" },
-		"no authority":                  func(h *layout.Host) { h.CA = nil },
+		"no pair":                       func(h *layout.Host) { h.Certificate, h.KeyFile = "", "" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			n, _ := hostNode(t)
@@ -157,7 +150,6 @@ func TestUserData_ANodeThatRunsOrchChecksItsClientsAgainstTheKeyOrchVerifiesWith
 		InitialCluster: map[string]string{"naru-" + n.Name: "https://192.168.0.20:2380"},
 		Certificate:    "c", CA: "ca", Key: "k", RevocationPublicKey: pubPEM,
 	}
-	n.API = nil
 	data, err := n.UserData()
 	require.NoError(t, err)
 	var p struct {

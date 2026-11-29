@@ -241,7 +241,7 @@ func (n Node) checkDaemons() error {
 	}
 	if h := n.HostNetwork; h != nil {
 		if n.Host == nil {
-			return errors.New("the host network needs the host API: give the host authority and a region")
+			return errors.New("the host network needs the host API: give the host a region")
 		}
 		if !h.ManagementPrefix.IsValid() || h.ManagementPrefix != h.ManagementPrefix.Masked() {
 			return fmt.Errorf("the management prefix %s is not a prefix with no host bits", h.ManagementPrefix)
@@ -306,7 +306,7 @@ func (n Node) checkDaemons() error {
 	}
 	if h := n.HostOrch; h != nil {
 		if n.Host == nil {
-			return errors.New("enrolling hostd with orch needs the host API: give the host authority and a region")
+			return errors.New("enrolling hostd with orch needs the host API: give the host a region")
 		}
 		if h.URL == "" || h.CASHA256 == "" || h.EnrollKey == "" {
 			return errors.New("hostd's enrollment needs orch's URL, the SHA-256 of its authority and the enrollment key")

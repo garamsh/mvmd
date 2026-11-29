@@ -66,7 +66,6 @@ func TestGenNode_WithoutPeersThereAreNoRoutesAndNoNoMasquerade(t *testing.T) {
 }
 
 func TestGenNode_RefusesAPeerItCannotRouteTo(t *testing.T) {
-	dep := newDeployment(t)
 	tests := []struct {
 		name   string
 		peers  []string
@@ -86,7 +85,7 @@ func TestGenNode_RefusesAPeerItCannotRouteTo(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			args := []string{
-				"gen", "node", "--ca-dir", dep.ca, "--name", "node-1", "--address", "192.168.0.10/24",
+				"gen", "node", "--name", "node-1", "--address", "192.168.0.10/24",
 				"--machine-prefix", "10.200.1.0/24", "--firecracker-sha256", d("7"), "--out", filepath.Join(t.TempDir(), "x"),
 			}
 			for _, p := range tt.peers {
@@ -110,10 +109,9 @@ func TestGenNode_NoMasqueradeKeepsTheSourceAddressToAPrefixWithNoRoute(t *testin
 }
 
 func TestGenNode_RefusesANoMasqueradeThatIsNotACanonicalIPv4Prefix(t *testing.T) {
-	dep := newDeployment(t)
 	for _, bad := range []string{"10.200.3.5/24", "fd00::/64", "10.200.3.0"} {
 		args := []string{
-			"gen", "node", "--ca-dir", dep.ca, "--name", "node-1", "--address", "192.168.0.10/24",
+			"gen", "node", "--name", "node-1", "--address", "192.168.0.10/24",
 			"--machine-prefix", "10.200.1.0/24", "--firecracker-sha256", d("7"), "--out", filepath.Join(t.TempDir(), "x"),
 			"--no-masquerade", bad,
 		}

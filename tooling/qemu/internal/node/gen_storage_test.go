@@ -40,7 +40,7 @@ func genNode(t *testing.T, c Config) (userData []byte, line string, err error) {
 	tool, args := fakeNaructl(t)
 	spec := ClusterSpec{N: 1, GenNode: true, Dir: t.TempDir(), Naructl: tool}
 	c.Name = "node-1"
-	userData, _, err = (&genFiles{caDir: t.TempDir()}).node(c, spec)
+	userData, _, err = (&genFiles{}).node(c, spec)
 	b, _ := os.ReadFile(args)
 	return userData, string(b), err
 }

@@ -8,43 +8,8 @@ import (
 
 	"github.com/garamsh/naru/lib/hostapi"
 	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/lib/layout/pki"
 	"github.com/garamsh/naru/lib/wire"
 )
-
-// Roles of a host API client certificate.
-const (
-	Provisioner = "provisioner"
-	HostReader  = "reader"
-)
-
-var hostOrganizations = map[string]string{Provisioner: "naru:host-provisioner", HostReader: "naru:host-reader"}
-
-// IssueHost returns a client file for host APIs: its certificate, issued by the host authority with
-// CN cn, carries the Organization of role. Each endpoint is an IP address, with a port or without.
-func IssueHost(authority *pki.CA, role, cn string, endpoints []string) (File, error) {
-	org, ok := hostOrganizations[role]
-	if !ok {
-		return File{}, fmt.Errorf("the role %q is not %s or %s", role, Provisioner, HostReader)
-	}
-	if len(endpoints) == 0 {
-		return File{}, errors.New("a client file needs at least one endpoint")
-	}
-	f := File{CA: string(authority.CertPEM)}
-	for _, e := range endpoints {
-		hostPort, err := AddressPort(e, wire.HostAPIPort)
-		if err != nil {
-			return File{}, err
-		}
-		f.Endpoints = append(f.Endpoints, hostPort)
-	}
-	pair, err := authority.Client(cn, org)
-	if err != nil {
-		return File{}, err
-	}
-	f.Certificate, f.Key = string(pair.CertPEM), string(pair.KeyPEM)
-	return f, nil
-}
 
 // PersonFile returns a client file for a person the signer issued a certificate to: the person's
 // pair, hostCA as the authority the host's certificate is verified against, and the endpoints, each
