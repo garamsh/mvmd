@@ -5,8 +5,11 @@ package tests_test
 import (
 	"context"
 	"crypto/tls"
+	"encoding/base64"
+	"encoding/json"
 	"net"
 	"net/http"
+	"os"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -57,9 +60,6 @@ func (f *fleet) joinedRoot(id string) (nodeAPI, hostAPI node.Person) {
 	}
 	return at(wire.NodeAPIPort), at(wire.HostAPIPort)
 }
-
-// A reset is an operation on a host, and the host an operator resets is one that joined from the seed:
-// the signer's own host keeps the authorities on its data disk (#464).
 
 // resetJoined has root's host API ask the joined host id for a reset of scope.
 func resetJoined(t *testing.T, host node.Person, scope, confirm string) result {
@@ -112,16 +112,100 @@ func TestFleet_AResetOfAJoinedHostsStoreReturnsItToTheConfigurationItsJoinBrough
 	assert.NotContains(t, pids(t, admin), "naru49-idle", "the patch is gone with the store")
 }
 
+// TestFleet_AResetOfAJoinedHostsDataKeepsItsStoredConfiguration resets a joined host's data disk but
+// for what scope data keeps (ADR 0129): the stored configuration, and the host's key and the
+// certificate its admission issued, so the host serves both APIs again for its host ID under the
+// signer's authority, with no new enrolment, which its spent seed key would not pass.
 func TestFleet_AResetOfAJoinedHostsDataKeepsItsStoredConfiguration(t *testing.T) {
-	// Scope data removes /var/lib/naru/hostd with the rest, and with it the host's key and enrolled
-	// certificate, so the boot after it is refused and the host is reachable only in maintenance mode.
-	t.Skip("garamsh/naru#464: a data reset removes the joined host's identity (host.key, host.crt)")
 	nd, id, admin, host, joined, stored := patchedJoinedHost(t)
 	r := resetJoined(t, host, "data", id)
 	require.NoError(t, r.Err, r.Stderr)
 	awaitRebootAndRestart(t, nd, admin)
+	require.NoError(t, nd.WaitFor(t.Context(), bootTimeout, "resetting as the host asked", "scope=data"))
 	assert.Equal(t, joined+1, revisionOf(t, admin), "a reset of the data leaves the stored configuration")
 	assert.Equal(t, stored, storeOf(t, nd))
+	eventually(t, "the host API answers root with the certificate the host had", func() bool {
+		return hctl(host, []string{"host"}).Err == nil
+	})
+	assert.Equal(t, id, hostIDOf(t, host), "the host keeps its host ID")
+	assert.NotContains(t, nd.Console(), "boot refused")
+}
+
+// TestNode_ASignerHostsDataIsResetOnlyWithARestoreForItAndItsSignerRestoresItselfAtTheNextBoot has
+// root ask the signer's own host for a reset (ADR 0129): scope all is refused, and scope data is
+// refused until the stored configuration holds spec.signer.restore with root's request for this
+// Node's metadata.name, which is not the host ID the reset is confirmed with. Root then applies the restore through the Node API, with the recovery key and its
+// passphrase as the signer's files, as the runbook has it, and resets the data: at the next boot
+// the signer, whose directory the reset cleared, restores itself from the bundle, and root reaches
+// the Node API again with the host authority it had.
+func TestNode_ASignerHostsDataIsResetOnlyWithARestoreForItAndItsSignerRestoresItselfAtTheNextBoot(t *testing.T) {
+	c := start(t, node.ClusterSpec{N: 1, GenNode: true, NodeAPI: true, Host: true})
+	nd, admin, host := c.Nodes[0], c.API.Admin, c.Host.Provisioner
+	eventually(t, "the host API answers root", func() bool { return hctl(host, []string{"host"}).Err == nil })
+	id := hostIDOf(t, host)
+	name := "naru-" + nd.Name
+	require.NotEqual(t, name, id, "the restore names metadata.name, not the host ID, or this test would not tell them apart")
+
+	for scope, want := range map[string]string{
+		"data": "the configuration has no spec.signer.restore",
+		"all":  "a reset of scope all is refused: re-install the host from the release disks",
+	} {
+		r := resetJoined(t, host, scope, id)
+		require.Error(t, r.Err, "scope %s", scope)
+		assert.Contains(t, r.refusal(), "host API 409", "scope %s", scope)
+		assert.Contains(t, r.refusal(), want, "scope %s", scope)
+	}
+	select {
+	case <-nd.Done():
+		t.Fatal("a refused reset rebooted the host")
+	case <-time.After(5 * time.Second):
+	}
+
+	dir := t.TempDir()
+	bundle, authz := filepath.Join(dir, "signer.bundle"), filepath.Join(dir, "restore.authorisation")
+	root := []string{"--admin", c.Root.File, "--passphrase-file", c.Root.Passphrase}
+	r := nrun(append(append([]string{"signer", "bundle"}, root...), "--host-ca", c.Root.HostCA, "--endpoint", c.API.Addr, "--out", bundle)...)
+	require.NoError(t, r.Err, r.refusal())
+	r = nrun(append(append([]string{"signer", "restore"}, root...), "--bundle", bundle, "--host-id", name, "--ttl", "1h", "--out", authz)...)
+	require.NoError(t, r.Err, r.refusal())
+	read := func(file string) string {
+		b, err := os.ReadFile(file)
+		require.NoError(t, err)
+		return string(b)
+	}
+	signerOwner := map[string]any{"uid": 6001, "gid": 6001}
+	patch, err := json.Marshal(map[string]any{"spec": map[string]any{
+		"signer": map[string]any{"bootstrap": nil, "restore": map[string]any{
+			"bundle": base64.StdEncoding.EncodeToString([]byte(read(bundle))), "authorisation": read(authz),
+			"recoveryKey": "/run/harness/recovery.key", "passphraseFile": "/run/harness/recovery.pass",
+		}},
+		"files": []any{
+			map[string]any{"path": "/run/harness/recovery.key", "mode": "0600", "content": read(c.Root.RecoveryKey), "owner": signerOwner},
+			map[string]any{"path": "/run/harness/recovery.pass", "mode": "0600", "content": read(c.Root.Passphrase), "owner": signerOwner},
+		},
+	}})
+	require.NoError(t, err)
+	applied := ctl(admin, "apply", "-f", patchFile(t, string(patch)), "--mode", "no-reboot")
+	require.NoError(t, applied.Err, applied.refusal())
+	stored := revisionOf(t, admin)
+
+	// hostd restarts with the restore's path when init applies it, and takes the reset from then on.
+	eventually(t, "the reset of scope data is taken once the configuration holds the restore", func() bool {
+		return resetJoined(t, host, "data", id).Err == nil
+	})
+	select {
+	case <-nd.Done():
+	case <-time.After(bootTimeout):
+		t.Fatal("the host did not reboot for the reset")
+	}
+	require.NoError(t, nd.Reboot())
+	require.NoError(t, nd.WaitFor(t.Context(), bootTimeout, "resetting as the host asked", "scope=data"))
+	require.NoError(t, nd.WaitFor(t.Context(), bootTimeout, "restored the authorities from a bundle"), "the signer restores itself from the stored configuration")
+	eventually(t, "root reaches the restored signer's Node API with the host authority it had", func() bool {
+		return ctl(admin, "version").Err == nil
+	})
+	assert.Equal(t, stored, revisionOf(t, admin), "a reset of the data leaves the stored configuration")
+	eventually(t, "the host API answers root again", func() bool { return hctl(host, []string{"host"}).Err == nil })
 }
 
 // joinedHost boots the host of Node 2 from the installation seed beside a control host, admits it and

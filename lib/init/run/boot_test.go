@@ -50,6 +50,7 @@ func (n *node) MountExtensions([]config.Extension) error          { return nil }
 func (n *node) SealRoot() error                                   { return nil }
 func (n *node) ClearDataDisk() error                              { return nil }
 func (n *node) WipeDataDisk(config.DataDisk) error                { return nil }
+func (n *node) HoldsSigner() (bool, error)                        { return false, nil }
 func (n *node) SyncTime([]string) (timesync.Result, error) {
 	return timesync.Result{}, nil
 }

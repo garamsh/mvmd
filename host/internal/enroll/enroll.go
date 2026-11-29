@@ -82,6 +82,12 @@ func CertPathFor(keyFile string) string {
 	return strings.TrimSuffix(keyFile, filepath.Ext(keyFile)) + ".crt"
 }
 
+// RetirePathFor is where a retire not yet done is kept beside a certificate file: the
+// certificate's name with .retire. It holds the serial of the certificate that is to sign it.
+func RetirePathFor(certFile string) string {
+	return strings.TrimSuffix(certFile, filepath.Ext(certFile)) + ".retire"
+}
+
 // Agent enrolls the host and then keeps reporting to orch.
 type Agent struct {
 	c Config

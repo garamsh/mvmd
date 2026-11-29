@@ -2,7 +2,7 @@
 
 Bring back one orch member whose etcd data is lost or full, and one host that is lost, refused at boot or has to be reset, while the rest of the fleet runs. It does not cover the loss of every control host ([recover-the-control-plane.md](./recover-the-control-plane.md)), and a Node is replaced and not reset ([ADR 0082](../architecture/adr/0082-a-host-resets-its-store-its-data-disk-or-both-through-post-v1-reset-at-its-next-boot-and-a-refused-host-serves-maintenance-mode-to-operators-under-orchs-host-ca.md)). The designs are [ADR 0088](../architecture/adr/0088-orch-compacts-defragments-and-bounds-its-etcd-by-a-share-of-the-data-disk-drops-events-by-age-removes-a-member-that-stays-out-for-it-to-rejoin-empty-and-init-grows-the-data-file-system-to-its-disk.md) for the member and [ADR 0082](../architecture/adr/0082-a-host-resets-its-store-its-data-disk-or-both-through-post-v1-reset-at-its-next-boot-and-a-refused-host-serves-maintenance-mode-to-operators-under-orchs-host-ca.md) for the host, with [orch.md](../architecture/orch.md) and [host.md](../architecture/host.md).
 
-The orch commands take `--orch-url`, `--orch-ca`, `--identity` and `--passphrase-file`, and the host commands the client file of `naructl host`, as in [first-hosts.md](./first-hosts.md). `TestFleet_TheLeaderRemovesAMemberThatStaysOutOnlyWhileTheOthersAnswerAndItRejoinsEmptyWhenItStarts` (`tooling/qemu/tests/housekeeping_fleet_test.go`) runs part 1, and `TestFleet_AWipeOfTheDataDiskMakesTheHostFormatItAgainAtItsNextBoot` and `TestFleet_ARefusedHostIsReachableInMaintenanceByACertificateUnderOrchsAuthorityAndRefusedOnceItIsRevoked` (`tooling/qemu/tests/reset_fleet_test.go`) run parts 2 and 3.
+The orch commands take `--orch-url`, `--orch-ca`, `--identity` and `--passphrase-file`, and the host commands the client file of `naructl host`, as in [first-hosts.md](./first-hosts.md). `TestFleet_TheLeaderRemovesAMemberThatStaysOutOnlyWhileTheOthersAnswerAndItRejoinsEmptyWhenItStarts` (`tooling/qemu/tests/housekeeping_fleet_test.go`) runs part 1, and `TestFleet_AWipeOfTheDataDiskMakesTheHostFormatItAgainAtItsNextBoot`, `TestFleet_AResetOfAJoinedHostsDataKeepsItsStoredConfiguration`, `TestNode_ASignerHostsDataIsResetOnlyWithARestoreForItAndItsSignerRestoresItselfAtTheNextBoot` and `TestFleet_ARefusedHostIsReachableInMaintenanceByACertificateUnderOrchsAuthorityAndRefusedOnceItIsRevoked` (`tooling/qemu/tests/reset_fleet_test.go`) run parts 3 and 4.
 
 ## 1. A control member that lost its data, or whose disk is full
 
@@ -28,10 +28,16 @@ A member that is down for 30 minutes of maintenance is removed too and rejoins e
 `naructl reset --scope <scope> --confirm <host ID> --identity <person file> --passphrase-file <passphrase file> --host-ca <host authority file> --endpoint <host address>` reboots the host, and init carries the reset out after it mounts the data disk. `<host ID>` is `hostId` of `naructl host`; a different one is refused with nothing done.
 
 - `store`: removes the stored configuration, so the host runs from its seed again at revision 0.
-- `data`: removes everything on the data disk but the stored configuration.
+- `data`: removes everything on the data disk but the stored configuration, the system extensions it names and the host's identity, so the host comes back with the certificate it serves now ([ADR 0129](../architecture/adr/0129-a-reset-of-scope-data-keeps-the-hosts-identity-the-system-extensions-and-the-stored-configuration-and-a-signer-host-is-reset-only-of-its-data-with-a-restore-for-it-superseding-adr-0082-in-part.md)).
 - `all`: blanks the data disk, and the host formats it again at its next boot.
 
-For `data` and `all` the call is refused with 409 `revoked-pair` while the pair the configuration names is revoked: rotate the pair first ([rotate-a-host.md](./rotate-a-host.md)).
+For `all` the call is refused with 409 `revoked-pair` while the pair the configuration names is revoked: rotate the pair first ([rotate-a-host.md](./rotate-a-host.md)).
+
+A host that runs the signer (`spec.signer`) holds the signer's authorities on its data disk:
+
+- `all` is refused with 409 `signer-host`. Re-install the host from the release disks with a blank data disk, as [recover-the-control-plane.md](./recover-the-control-plane.md) does.
+- `data` is refused with 409 `signer-restore` unless the host's configuration holds `spec.signer.restore` with root's restore request for this Node's `metadata.name` (`--host-id naru-<name>`, not the host ID the reset is confirmed with), for the bundle in `spec.signer.restore.bundle`, with at least 10 minutes left: the reboot comes between the reset and the signer's check, and the message names the check a refused request failed. Sign it as in recover-the-control-plane.md step 2, put it in the host's configuration with `naructl apply` as `spec.signer.restore` in place of `spec.signer.bootstrap`, with the bundle and the two recovery files of recover-the-control-plane.md step 3, then reset: the reset keeps the stored configuration, so the signer restores itself at the next boot (`restored the authorities from a bundle` on the console). Remove `spec.signer.restore` and the recovery files once it has.
+- In maintenance mode the same rule is read from the seed. With no seed, or one that does not parse, `data` and `all` are refused with `signer-host` and `store` is not.
 
 ## 4. A host that refuses to boot
 

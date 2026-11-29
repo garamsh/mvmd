@@ -31,7 +31,9 @@ import (
 	"github.com/garamsh/naru/host/internal/enroll"
 	"github.com/garamsh/naru/lib/hostapi"
 	"github.com/garamsh/naru/lib/identity"
+	"github.com/garamsh/naru/lib/init/config"
 	"github.com/garamsh/naru/lib/orchapi"
+	"github.com/garamsh/naru/lib/wire"
 )
 
 // ca is a throwaway authority: orch's host CA.
@@ -285,7 +287,7 @@ func TestHostIdentity_FlagThenEnrolledCertificateThenHostname(t *testing.T) {
 	assert.Equal(t, "flag-id", id)
 }
 
-func TestPairAfterReset_IsTheConfigurationsPairBecauseTheClearDeletesTheStoredOne(t *testing.T) {
+func TestPairAfterReset_IsTheConfigurationsPairBecauseTheWipeDeletesTheStoredOne(t *testing.T) {
 	dir := t.TempDir()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	cfgCrt, cfgKey := pairFiles(t, dir, "config", 0x2a)
@@ -299,12 +301,19 @@ func TestPairAfterReset_IsTheConfigurationsPairBecauseTheClearDeletesTheStoredOn
 	require.Equal(t, storedPath, s.File())
 
 	err = pairAfterReset(list, cfgCrt)(t.Context())
-	assert.ErrorIs(t, err, identity.ErrRevoked, "a data scope is refused: after it the configuration's pair serves")
-	require.NoError(t, os.Remove(storedPath)) // what the clear does
+	assert.ErrorIs(t, err, identity.ErrRevoked, "scope all is refused: after it the configuration's pair serves")
+	require.NoError(t, os.Remove(storedPath)) // what the wipe does
 	_, err = chooseServing(t.Context(), list, log, cfgCrt, cfgKey, storedPath)
 	assert.ErrorIs(t, err, identity.ErrRevoked, "and the host start would refuse it, as the check said")
 
 	assert.NoError(t, pairAfterReset(listRevoking(t), cfgCrt)(t.Context()), "an unrevoked pair is no refusal")
+}
+
+func TestAResetOfTheDataKeepsEveryFileOfTheHostsIdentity(t *testing.T) {
+	cert := enroll.CertPathFor(config.HostdKeyFile)
+	for _, f := range []string{config.HostdKeyFile, cert, enroll.RetirePathFor(cert), storedServingPath(config.HostdKeyFile)} {
+		assert.Contains(t, wire.DataResetKeeps, f)
+	}
 }
 
 func TestServingPair_UsesTheRuleOfTheHostAPI(t *testing.T) {

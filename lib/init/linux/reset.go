@@ -8,26 +8,68 @@ import (
 	"syscall"
 
 	"github.com/garamsh/naru/lib/init/config"
-	"github.com/garamsh/naru/lib/init/store"
+	"github.com/garamsh/naru/lib/wire"
 )
 
-// ClearDataDisk removes everything on the mounted data disk except the stored configuration and
-// what the file system itself keeps, which is the reset of scope data (ADR 0082). It goes on past
-// an entry it cannot remove and returns the first such error.
+// ClearDataDisk removes everything on the mounted data disk except wire.DataResetKeeps, which is
+// the reset of scope data (ADR 0082, ADR 0129): the stored configuration, the system extensions,
+// what the file system itself keeps and the host's identity. It goes on past an entry it cannot
+// remove and returns the first such error.
 func (h *Host) ClearDataDisk() error {
 	if h.dataMountPoint == "" {
 		return errors.New("the data disk is not mounted")
 	}
-	entries, err := os.ReadDir(h.dataMountPoint)
+	keep, holds := map[string]bool{}, map[string]bool{}
+	for _, p := range wire.DataResetKeeps {
+		rel, err := filepath.Rel(wire.DataMount, p)
+		if err != nil {
+			return err
+		}
+		keep[rel] = true
+		for d := filepath.Dir(rel); d != "."; d = filepath.Dir(d) {
+			holds[d] = true
+		}
+	}
+	return clearExcept(h.dataMountPoint, ".", keep, holds)
+}
+
+// HoldsSigner reports whether the mounted data disk holds config.SignerDir with any entry in it
+// (ADR 0129). A directory that is not there holds nothing; one that cannot be read is an error.
+func (h *Host) HoldsSigner() (bool, error) {
+	if h.dataMountPoint == "" {
+		return false, errors.New("the data disk is not mounted")
+	}
+	rel, err := filepath.Rel(wire.DataMount, config.SignerDir)
+	if err != nil {
+		return false, err
+	}
+	entries, err := os.ReadDir(filepath.Join(h.dataMountPoint, rel))
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	return len(entries) > 0, err
+}
+
+// clearExcept removes the entries of the directory rel under root that keep does not name, and
+// clears in the same way each directory that holds names one. It goes on past an entry it cannot
+// remove and returns the first such error.
+func clearExcept(root, rel string, keep, holds map[string]bool) error {
+	entries, err := os.ReadDir(filepath.Join(root, rel))
 	if err != nil {
 		return err
 	}
 	var first error
 	for _, e := range entries {
-		if n := e.Name(); n == filepath.Base(store.Dir) || n == "lost+found" {
-			continue
+		p := filepath.Join(rel, e.Name())
+		var err error
+		switch {
+		case keep[p]:
+		case holds[p] && e.IsDir():
+			err = clearExcept(root, p, keep, holds)
+		default:
+			err = os.RemoveAll(filepath.Join(root, p))
 		}
-		if err := os.RemoveAll(filepath.Join(h.dataMountPoint, e.Name())); err != nil && first == nil {
+		if err != nil && first == nil {
 			first = err
 		}
 	}

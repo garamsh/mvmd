@@ -128,7 +128,7 @@ func TestParse_SectionsBecomeServicesAndFlags(t *testing.T) {
 
 	hostd := service(t, cfg, "naru-hostd")
 	assert.Equal(t, []string{
-		"--listen=0.0.0.0:7443", "--management-prefix=192.168.0.0/24",
+		"--listen=0.0.0.0:7443", "--signer-node=host-1", "--management-prefix=192.168.0.0/24",
 		"--tunnel-port=51821", "--egress-interface=eth0",
 		"--orch-url=https://192.168.0.40:7500", "--orch-ca-sha256=abababababababababababababababababababababababababababababababab", "--enroll-key-file=/run/naru-hostd/enroll.key",
 		"--client-ca-store=/var/lib/naru/hostd/client-ca.pem", "--metrics-addr=192.168.0.40:9101",
@@ -437,6 +437,33 @@ func TestParse_ASignerRestoreRestoresTheBlankDirectoryBeforeServeForThisNodesNam
 	assert.Equal(t, "c2VhbGVkLWJ1bmRsZQ==", file(t, cfg, "/run/naru-signer/restore.bundle").Content)
 	assert.JSONEq(t, `{"signed":"restore"}`, file(t, cfg, "/run/naru-signer/restore.authorisation").Content)
 	assert.Equal(t, "serve", svc.Args[0])
+}
+
+func TestParse_HostdIsToldItRunsTheSignerAndWhereItsRestoreIs(t *testing.T) {
+	hostdArgs := func(doc string) []string {
+		t.Helper()
+		cfg, err := config.Parse([]byte(doc))
+		require.NoError(t, err)
+		dumped, err := yaml.Dump(cfg)
+		require.NoError(t, err)
+		again, err := config.Parse(dumped)
+		require.NoError(t, err)
+		args := service(t, again, "naru-hostd").Args
+		assert.Equal(t, service(t, cfg, "naru-hostd").Args, args, "a stored configuration parses to the same flags")
+		return args
+	}
+
+	restore := hostdArgs(restoreDoc(t))
+	assert.Contains(t, restore, "--signer-node=host-1", "the metadata.name a restore authorisation names")
+	assert.Contains(t, restore, "--signer-restore="+config.SignerRestoreAuthorisationFile, "the file naru-signer restore reads")
+	assert.Contains(t, restore, "--signer-restore-bundle="+config.SignerRestoreBundleFile, "the bundle whose SHA-256 the authorisation must name")
+
+	plain := hostdArgs(daemonsDoc(t))
+	assert.Contains(t, plain, "--signer-node=host-1", "a signer host without a restore")
+	assert.NotContains(t, strings.Join(plain, " "), "--signer-restore")
+
+	none := hostdArgs(strings.Replace(valid, "  services:\n", "  services:\n    - name: naru-hostd\n      binary: /bin/naru-hostd\n      args: [\"--signer-node=true\", \"--signer-restore=/x\", \"--signer-restore-bundle=/y\"]\n", 1))
+	assert.NotContains(t, strings.Join(none, " "), "--signer-", "a host without spec.signer: the flags a service entry sets are init's")
 }
 
 func TestParse_ASignerRestoreRefuses(t *testing.T) {

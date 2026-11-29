@@ -21,6 +21,9 @@ const (
 	// ResetMarker is the file naru-hostd writes to ask init for a reset at its next boot, in init's
 	// store directory on the data disk (ADR 0082). Both read this one path.
 	ResetMarker = DataMount + "/config/reset.json"
+	// HostdDir is naru-hostd's directory on the data disk, which holds the host's key beside the
+	// certificate orch issued for it.
+	HostdDir = DataMount + "/hostd"
 	// MvmdStateDir is mvmd's state directory, on the data disk, whose file system has fs-verity for
 	// the Image Store (ADR 0003).
 	MvmdStateDir = DataMount + "/mvmd"
@@ -38,6 +41,22 @@ const (
 	// by a device name.
 	ESPGUID = "cb4162e7-9d1e-48df-b937-f5792071b950"
 )
+
+// DataResetKeeps are the paths on the data disk that a reset of scope data keeps (ADR 0129); init
+// removes everything else. They are init's store, which holds the stored configuration; the system
+// extensions, images named by their digests that the stored configuration names; the file system's
+// lost+found; and the host's identity in HostdDir: its key, the certificate orch issued for it, the
+// serving pair a rotation or a renewal stored, and the serial of a retire not yet done. naru-hostd
+// keeps the identity at these paths.
+var DataResetKeeps = []string{
+	DataMount + "/config",
+	DataMount + "/extensions",
+	DataMount + "/lost+found",
+	HostdDir + "/host.key",
+	HostdDir + "/host.crt",
+	HostdDir + "/host.retire",
+	HostdDir + "/serving.pem",
+}
 
 // The TCP ports of the APIs.
 const (

@@ -51,13 +51,75 @@ func anchorOf(spec config.Spec) Anchor {
 // what a refusal was about: a plain parse of the three places that carry it. It returns the zero
 // Anchor when the seed does not parse.
 func seedAnchor(userData []byte) Anchor {
-	var doc struct {
-		Spec config.Spec `yaml:"spec"`
-	}
-	if err := yaml.Load(userData, &doc); err != nil {
+	seed, err := seedConfig(userData)
+	if err != nil {
 		return Anchor{}
 	}
-	return anchorOf(doc.Spec)
+	return anchorOf(seed.Spec)
+}
+
+// seedConfig is the seed's configuration by a plain parse, unvalidated: the seed is what a refusal
+// was about.
+func seedConfig(userData []byte) (config.NodeConfig, error) {
+	var doc config.NodeConfig
+	err := yaml.Load(userData, &doc)
+	return doc, err
+}
+
+// maintenanceRestoreFile and maintenanceBundleFile are where init writes the seed's
+// spec.signer.restore authorisation and bundle for naru-hostd's maintenance mode to check a reset
+// against.
+const (
+	maintenanceRestoreFile = "/run/naru-hostd/maintenance-restore.authorisation"
+	maintenanceBundleFile  = "/run/naru-hostd/maintenance-restore.bundle"
+)
+
+// seedSigner returns the flags that tell naru-hostd's maintenance mode what the seed says of the
+// signer the host runs, and the files they name (ADR 0129): the signer's flags when the seed has
+// spec.signer under a metadata.name, none when it has no spec.signer, and --signer-unknown when
+// there is no seed, it does not parse, or it has spec.signer and no name for the signer to restore
+// under, which refuses a reset of scope data or all and leaves scope store.
+func seedSigner(userData []byte) ([]string, []config.File) {
+	if len(userData) == 0 {
+		return []string{"--signer-unknown=the host has no seed to read spec.signer from"}, nil
+	}
+	seed, err := seedConfig(userData)
+	if err != nil {
+		return []string{"--signer-unknown=the seed's user-data does not parse: " + Reason(err)}, nil
+	}
+	s := seed.Spec.Signer
+	if s == nil {
+		return nil, nil
+	}
+	if seed.Metadata.Name == "" {
+		return []string{"--signer-unknown=the seed has spec.signer and no metadata.name, which a restore authorisation names"}, nil
+	}
+	args := []string{"--signer-node=" + seed.Metadata.Name}
+	if s.Restore == nil {
+		return args, nil
+	}
+	return append(args, "--signer-restore="+maintenanceRestoreFile, "--signer-restore-bundle="+maintenanceBundleFile), []config.File{
+		{Path: maintenanceRestoreFile, Mode: "0600", Content: s.Restore.Authorisation},
+		{Path: maintenanceBundleFile, Mode: "0600", Content: s.Restore.Bundle},
+	}
+}
+
+// signerArgs returns seedSigner's flags and files, or --signer-unknown when the seed does not name
+// the signer and the mounted data disk holds the signer's directory with anything in it, or cannot
+// tell (ADR 0129 item 7). A data disk that is not mounted keeps the seed's word.
+func (h *watchedHost) signerArgs() ([]string, []config.File) {
+	args, files := seedSigner(h.userData)
+	if args != nil || !h.dataMounted {
+		return args, files
+	}
+	holds, err := h.HoldsSigner()
+	switch {
+	case err != nil:
+		return []string{"--signer-unknown=whether the data disk holds the signer's directory cannot be read: " + Reason(err)}, nil
+	case holds:
+		return []string{"--signer-unknown=the seed has no spec.signer and the data disk holds the signer's directory " + config.SignerDir}, nil
+	}
+	return nil, nil
 }
 
 // saveAnchor stores the anchor of a configuration that booted, for a boot that has no seed to read
@@ -174,8 +236,9 @@ func maintain(host *watchedHost, services *watchedServices, configs Configs, ref
 			return
 		}
 	}
-	if err := host.WriteFiles([]config.File{{Path: maintenanceKeyFile, Mode: "0644", Content: anchor.RevocationPublicKey}}); err != nil {
-		log.Error("no maintenance mode: write the revocation key", "err", err)
+	signerArgs, signerFiles := host.signerArgs()
+	if err := host.WriteFiles(append([]config.File{{Path: maintenanceKeyFile, Mode: "0644", Content: anchor.RevocationPublicKey}}, signerFiles...)); err != nil {
+		log.Error("no maintenance mode: write the revocation key and the seed's restore", "err", err)
 		return
 	}
 	if err := services.Prepare(); err != nil {
@@ -185,13 +248,13 @@ func maintain(host *watchedHost, services *watchedServices, configs Configs, ref
 	svc := config.Service{
 		Name:   config.HostdService,
 		Binary: hostdBinary,
-		Args: []string{
+		Args: append([]string{
 			"--maintenance",
 			"--maintenance-reason=" + Reason(refusal),
 			"--orch-url=" + anchor.OrchURL,
 			"--orch-ca-sha256=" + anchor.OrchCASHA256,
 			"--revocation-public-key=" + maintenanceKeyFile,
-		},
+		}, signerArgs...),
 		RestartPolicy: config.RestartAlways,
 	}
 	if err := services.Start(svc); err != nil {

@@ -35,9 +35,18 @@ type resetEnv struct {
 
 func startReset(t *testing.T, check func(context.Context) error, list *identity.RevocationList) *resetEnv {
 	t.Helper()
+	return startSignerReset(t, check, list, nil)
+}
+
+// startSignerReset is startReset on a host whose reset knows signer of it.
+func startSignerReset(t *testing.T, check func(context.Context) error, list *identity.RevocationList, signer *SignerNode) *resetEnv {
+	t.Helper()
 	re := &resetEnv{marker: filepath.Join(t.TempDir(), "reset.json"), rebooted: make(chan struct{}, 1)}
 	re.env = startEnvRevoking(t, netip.MustParseAddr("10.1.0.1"), true, list, func(d *Deps) {
-		d.HostID, d.ResetMarker, d.CheckPair = "host-1", re.marker, check
+		d.HostID, d.ResetMarker, d.CheckPair, d.Signer = "host-1", re.marker, check, signer
+		if signer != nil {
+			d.Now = func() time.Time { return resetNow }
+		}
 		d.Reboot = func() error {
 			if re.failReboot {
 				return errors.New("no")
@@ -130,30 +139,138 @@ func TestReset_ARebootThatFailsRemovesTheMarker(t *testing.T) {
 		"a reset that did not reboot stayed recorded, and the next boot for another reason would carry it out")
 }
 
-func TestReset_AScopeThatClearsTheDiskIsRefusedWhileThePairThatWouldServeIsRevoked(t *testing.T) {
+func TestReset_ScopeAllIsRefusedWhileThePairThatWouldServeIsRevoked(t *testing.T) {
 	var verdict error
 	re := startReset(t, func(context.Context) error { return verdict }, nil)
 	prov := re.as(t, ProvisionerOrganization)
 
-	// The control: while the pair is not revoked every scope is accepted.
+	// The control: while the pair is not revoked scope all is accepted.
 	code, b := re.do(t, prov, "POST", "/v1/reset", hostapi.ResetRequest{Scope: hostapi.ResetAll, Confirm: "host-1"})
 	require.Equal(t, 202, code, string(b))
 	require.NoError(t, os.Remove(re.marker))
+	<-re.rebooted
 
 	verdict = errors.Join(errors.New("the certificate in the configuration's pair is on the revocation list"), identity.ErrRevoked)
-	for _, scope := range []string{hostapi.ResetData, hostapi.ResetAll} {
-		code, b = re.do(t, prov, "POST", "/v1/reset", hostapi.ResetRequest{Scope: scope, Confirm: "host-1"})
-		require.Equal(t, 409, code, scope)
-		var eb hostapi.ErrorBody
-		require.NoError(t, json.Unmarshal(b, &eb))
-		assert.Equal(t, hostapi.CodeRevokedPair, eb.Code, scope)
-	}
+	code, b = re.do(t, prov, "POST", "/v1/reset", hostapi.ResetRequest{Scope: hostapi.ResetAll, Confirm: "host-1"})
+	require.Equal(t, 409, code)
+	var eb hostapi.ErrorBody
+	require.NoError(t, json.Unmarshal(b, &eb))
+	assert.Equal(t, hostapi.CodeRevokedPair, eb.Code)
 	_, err := os.Stat(re.marker)
 	assert.True(t, os.IsNotExist(err), "a refused reset left a marker")
 
-	// The store scope leaves the pair on disk, so it is not refused.
-	code, _ = re.do(t, prov, "POST", "/v1/reset", hostapi.ResetRequest{Scope: hostapi.ResetStore, Confirm: "host-1"})
-	assert.Equal(t, 202, code)
+	// Scopes store and data leave the stored pair on the disk (ADR 0129), so neither is refused.
+	for _, scope := range []string{hostapi.ResetStore, hostapi.ResetData} {
+		code, _ = re.do(t, prov, "POST", "/v1/reset", hostapi.ResetRequest{Scope: scope, Confirm: "host-1"})
+		assert.Equal(t, 202, code, scope)
+		assert.Equal(t, scope, re.markerScope(t))
+		require.NoError(t, os.Remove(re.marker))
+		<-re.rebooted
+	}
+}
+
+// resetNow is the clock of the resets of a host that runs the signer.
+var resetNow = time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+
+// validRestore is a spec.signer.restore the signer of naru-host-1 would take at resetNow: for that
+// Node and the bundle beside it, signed a minute ago and expiring in an hour.
+func validRestore() SignerRestore {
+	return SignerRestore{
+		Request:      identity.RestoreRequest{BundleSHA256: "b1", HostID: "naru-host-1", NotBefore: resetNow.Add(-time.Minute)},
+		ExpiresAt:    resetNow.Add(time.Hour),
+		BundleSHA256: "b1",
+	}
+}
+
+// restoreWith is a SignerNode.Restore that reads validRestore changed by change.
+func restoreWith(change func(*SignerRestore)) func() (SignerRestore, error) {
+	r := validRestore()
+	change(&r)
+	return func() (SignerRestore, error) { return r, nil }
+}
+
+// refusedWith asserts that a reset of scope was refused with 409 and code, and left no marker.
+func (re *resetEnv) refusedWith(t *testing.T, scope, code string) string {
+	t.Helper()
+	status, b := re.do(t, re.as(t, ProvisionerOrganization), "POST", "/v1/reset", hostapi.ResetRequest{Scope: scope, Confirm: "host-1"})
+	require.Equal(t, 409, status, "%s: %s", scope, b)
+	var eb hostapi.ErrorBody
+	require.NoError(t, json.Unmarshal(b, &eb))
+	assert.Equal(t, code, eb.Code, scope)
+	assert.NoFileExists(t, re.marker, "a refused reset left a marker")
+	return eb.Error
+}
+
+// accepted asserts that a reset of scope was recorded, and waits for its reboot.
+func (re *resetEnv) accepted(t *testing.T, scope string) {
+	t.Helper()
+	status, b := re.do(t, re.as(t, ProvisionerOrganization), "POST", "/v1/reset", hostapi.ResetRequest{Scope: scope, Confirm: "host-1"})
+	require.Equal(t, 202, status, "%s: %s", scope, b)
+	assert.Equal(t, scope, re.markerScope(t))
+	require.NoError(t, os.Remove(re.marker))
+	<-re.rebooted
+}
+
+func TestReset_ASignerHostsDataIsResetOnlyWithARestoreTheSignerWouldTake(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		restore func() (SignerRestore, error)
+		says    string
+	}{
+		{"no spec.signer.restore", nil, "no spec.signer.restore"},
+		{"an authorisation that cannot be read", func() (SignerRestore, error) { return SignerRestore{}, errors.New("not a signed request") }, "not a signed request"},
+		{"an authorisation for another host", restoreWith(func(r *SignerRestore) { r.Request.HostID = "naru-host-2" }), `"naru-host-2"`},
+		{"an authorisation for the host ID, not the Node's metadata.name", restoreWith(func(r *SignerRestore) { r.Request.HostID = "host-1" }), `"host-1"`},
+		{"an authorisation for another bundle", restoreWith(func(r *SignerRestore) { r.Request.BundleSHA256 = "b2" }), "not spec.signer.restore.bundle"},
+		{"an authorisation signed too far ahead of the clock", restoreWith(func(r *SignerRestore) {
+			r.Request.NotBefore = resetNow.Add(identity.MaxRestoreSkew + time.Second)
+		}), "ahead of this host's clock"},
+		{"an authorisation that lives longer than the signer allows", restoreWith(func(r *SignerRestore) {
+			r.Request.NotBefore = r.ExpiresAt.Add(-identity.MaxRestoreTTL - time.Second)
+		}), "more than " + identity.MaxRestoreTTL.String()},
+		{"an authorisation that expired", restoreWith(func(r *SignerRestore) { r.ExpiresAt = resetNow }), "less than " + RestoreMargin.String()},
+		{"an authorisation with less than the margin left", restoreWith(func(r *SignerRestore) {
+			r.ExpiresAt = resetNow.Add(RestoreMargin - time.Second)
+		}), "which the reboot before the signer restores needs"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			re := startSignerReset(t, nil, nil, &SignerNode{Name: "naru-host-1", Restore: c.restore})
+			msg := re.refusedWith(t, hostapi.ResetData, hostapi.CodeSignerRestore)
+			assert.Contains(t, msg, "spec.signer.restore")
+			assert.Contains(t, msg, c.says)
+		})
+	}
+	t.Run("the control: a restore for the Node's metadata.name with the margin left", func(t *testing.T) {
+		re := startSignerReset(t, nil, nil, &SignerNode{Name: "naru-host-1", Restore: restoreWith(func(r *SignerRestore) {
+			r.ExpiresAt = resetNow.Add(RestoreMargin)
+			r.Request.NotBefore = resetNow.Add(identity.MaxRestoreSkew)
+		})})
+		re.accepted(t, hostapi.ResetData)
+	})
+	t.Run("the control: a restore that lives exactly as long as the signer allows", func(t *testing.T) {
+		re := startSignerReset(t, nil, nil, &SignerNode{Name: "naru-host-1", Restore: restoreWith(func(r *SignerRestore) {
+			r.Request.NotBefore = r.ExpiresAt.Add(-identity.MaxRestoreTTL)
+		})})
+		re.accepted(t, hostapi.ResetData)
+	})
+}
+
+func TestReset_ScopeAllOfASignerHostIsRefusedEvenWithARestoreAndScopeStoreIsNot(t *testing.T) {
+	re := startSignerReset(t, nil, nil, &SignerNode{Name: "naru-host-1", Restore: restoreWith(func(*SignerRestore) {})})
+
+	msg := re.refusedWith(t, hostapi.ResetAll, hostapi.CodeSignerHost)
+	assert.Contains(t, msg, "re-install the host from the release disks")
+	re.accepted(t, hostapi.ResetData) // the control: the same host takes scope data
+	re.accepted(t, hostapi.ResetStore)
+}
+
+func TestReset_AHostThatCannotTellWhetherItRunsTheSignerTakesOnlyScopeStore(t *testing.T) {
+	re := startSignerReset(t, nil, nil, &SignerNode{Unknown: "the seed does not parse", Restore: restoreWith(func(*SignerRestore) {})})
+
+	for _, scope := range []string{hostapi.ResetData, hostapi.ResetAll} {
+		assert.Contains(t, re.refusedWith(t, scope, hostapi.CodeSignerHost), "the seed does not parse")
+	}
+	re.accepted(t, hostapi.ResetStore)
 }
 
 func TestMaintenanceHandler_ServesOnlyTheReportAndTheReset(t *testing.T) {

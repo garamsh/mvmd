@@ -107,6 +107,9 @@ type recorder struct {
 	wiped        *config.DataDisk
 	clearErr     error
 	wipeErr      error
+	// holdsSigner and holdsSignerErr are what HoldsSigner reports of a mounted data disk.
+	holdsSigner    bool
+	holdsSignerErr error
 	// anchor is the stored maintenance anchor, when hasAnchor; anchorSaved is what SaveAnchor was given.
 	anchor      []byte
 	hasAnchor   bool
@@ -132,6 +135,13 @@ func (r *recorder) ClearDataDisk() error {
 	r.calls = append(r.calls, "clear")
 	r.cleared = true
 	return r.clearErr
+}
+
+func (r *recorder) HoldsSigner() (bool, error) {
+	if !r.dataMounted {
+		return false, errors.New("the data disk is not mounted")
+	}
+	return r.holdsSigner, r.holdsSignerErr
 }
 
 func (r *recorder) WipeDataDisk(d config.DataDisk) error {

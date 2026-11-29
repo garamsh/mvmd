@@ -49,6 +49,12 @@ const (
 	SignerRunDir = "/run/naru-signer"
 	// SignerSocket is the unix socket naru-signer serves, the one orch dials and the Node API forwards /v1/signer to.
 	SignerSocket = SignerRunDir + "/signer.sock"
+	// SignerRestoreAuthorisationFile is spec.signer.restore's authorisation, which naru-signer
+	// restore reads and hostd's reset checks names the host and has not expired (ADR 0129).
+	SignerRestoreAuthorisationFile = SignerRunDir + "/restore.authorisation"
+	// SignerRestoreBundleFile is spec.signer.restore's bundle, as base64 text, which naru-signer
+	// restore opens and whose SHA-256 hostd's reset checks the authorisation names (ADR 0129).
+	SignerRestoreBundleFile = SignerRunDir + "/restore.bundle"
 	// SignerNodeDir holds the host certificate the signer issues its own Node when spec.signer.nodeNames
 	// is set, its key (0600) and the pool the Node's APIs trust (ADR 0125). The signer's user owns
 	// them; init and hostd, which run as root, read them.
@@ -680,12 +686,13 @@ func (v *validation) hostNetwork(spec Spec) {
 	}
 }
 
-// hostdOwned are the flags of naru-hostd that init writes, from spec.host.network and
+// hostdOwned are the flags of naru-hostd that init writes, from spec.host, spec.signer and
 // spec.metrics. A stored configuration holds them in the service's args, so Parse removes them
 // and writes the ones the sections give: the flags follow the sections.
 // signerNodeArgs and signerNodeFiles are what init gives naru-hostd on a Node whose signer issues
 // it its certificate (ADR 0125): the flags in place of any the service entry sets, and the files
-// whose change restarts it.
+// whose change restarts it. hostdSignerArgs are what init gives it on a Node that runs the signer,
+// which a reset of its data disk checks (ADR 0129).
 var (
 	signerNodeArgs  = []string{"--cert=" + SignerNodeCertFile, "--key=" + SignerNodeKeyFile, "--client-ca=" + SignerNodeClientCAFile, "--signer-pair"}
 	signerNodeFiles = []string{SignerNodeCertFile, SignerNodeKeyFile, SignerNodeClientCAFile}
@@ -695,7 +702,21 @@ var (
 // which hostd serves, and the Node API too when spec.api names none (ADR 0125).
 func (s Spec) ServesSignerPair() bool { return s.Signer != nil && len(s.Signer.NodeNames) > 0 }
 
-var hostdOwned = []string{"management-prefix", "egress-interface", "tunnel-port", "metrics-addr", "orch-url", "orch-ca-sha256", "enroll-key-file", "client-ca-store", "revocation-public-key", "revocation-max-age", "revocation-signer-socket", "revocation-seed", "proxy-health-addr", "proxy-tls-port", "proxy-route-max-age"}
+// hostdSignerArgs returns the flags that tell naru-hostd the Node runs the signer under node, its
+// metadata.name, which a restore authorisation names, and where spec.signer.restore's
+// authorisation and bundle are, when the configuration holds one (ADR 0129).
+func hostdSignerArgs(s *SignerSection, node string) []string {
+	if s == nil {
+		return nil
+	}
+	args := []string{"--signer-node=" + node}
+	if s.Restore != nil {
+		args = append(args, "--signer-restore="+SignerRestoreAuthorisationFile, "--signer-restore-bundle="+SignerRestoreBundleFile)
+	}
+	return args
+}
+
+var hostdOwned = []string{"signer-node", "signer-restore", "signer-restore-bundle", "signer-unknown", "management-prefix", "egress-interface", "tunnel-port", "metrics-addr", "orch-url", "orch-ca-sha256", "enroll-key-file", "client-ca-store", "revocation-public-key", "revocation-max-age", "revocation-signer-socket", "revocation-seed", "proxy-health-addr", "proxy-tls-port", "proxy-route-max-age"}
 
 func (v *validation) hostdArgs(services []Service) {
 	for i, s := range services {
@@ -705,7 +726,7 @@ func (v *validation) hostdArgs(services []Service) {
 		for _, a := range s.Args {
 			for _, f := range hostdOwned {
 				if a == "--"+f || a == "-"+f {
-					v.fail(fmt.Sprintf("spec.services[%d].args", i), "has --%s without a value in its own argument: init writes it as --%s=<value> from spec.host.network or spec.metrics", f, f)
+					v.fail(fmt.Sprintf("spec.services[%d].args", i), "has --%s without a value in its own argument: init writes it as --%s=<value> from spec.host, spec.signer or spec.metrics", f, f)
 				}
 			}
 		}
@@ -736,6 +757,7 @@ func derive(cfg NodeConfig) NodeConfig {
 				s.Args = append(s.Args, signerNodeArgs...)
 				s.RestartOnChange = append(s.RestartOnChange, signerNodeFiles...)
 			}
+			s.Args = append(s.Args, hostdSignerArgs(spec.Signer, cfg.Metadata.Name)...)
 			if h := spec.Host; h != nil && h.Network != nil {
 				n := h.Network
 				s.Args = append(s.Args, "--management-prefix="+n.ManagementPrefix.String(), "--tunnel-port="+strconv.Itoa(n.port()))
@@ -898,7 +920,7 @@ func signerService(s SignerSection, node string, m *Metrics) (Service, []File) {
 		}
 	}
 	if r := s.Restore; r != nil {
-		bundle, authz := SignerRunDir+"/restore.bundle", SignerRunDir+"/restore.authorisation"
+		bundle, authz := SignerRestoreBundleFile, SignerRestoreAuthorisationFile
 		files = []File{
 			{Path: bundle, Mode: "0644", Content: r.Bundle},
 			{Path: authz, Mode: "0644", Content: r.Authorisation},

@@ -13,8 +13,6 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/garamsh/naru/lib/identity"
@@ -42,10 +40,9 @@ func (a *Agent) Check(ctx context.Context) error {
 	return errors.Join(a.Renew(ctx), a.RefreshTrust(ctx))
 }
 
-// retirePath is where a retire not yet done is kept: the serial of the certificate that is to
-// sign it, beside the certificate.
+// retirePath is where a retire not yet done is kept, beside the certificate.
 func (a *Agent) retirePath() string {
-	return strings.TrimSuffix(a.c.CertFile, filepath.Ext(a.c.CertFile)) + ".retire"
+	return RetirePathFor(a.c.CertFile)
 }
 
 // Renew renews the certificate the host reports with once it is within identity.HostRenewWindow

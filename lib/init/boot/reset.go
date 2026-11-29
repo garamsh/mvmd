@@ -13,7 +13,8 @@ import (
 // fails part of the way is not asked again.
 //
 //   - store discards the stored configuration, so the base runs as revision 0.
-//   - data removes everything on the disk except the stored configuration.
+//   - data removes everything on the disk except wire.DataResetKeeps: the stored configuration, the
+//     system extensions, what the file system keeps and the host's identity (ADR 0129).
 //   - all unmounts the disk and blanks it, formats it as a blank disk is, and mounts it again, so
 //     the Node starts as it did on its first boot.
 //

@@ -395,8 +395,8 @@ func TestNode_AnEcrLoginPullLogsWhereTheOperatorReadsItAndAWSCredentialsLogsItsO
 // host profile whose spec.aws makes aws-credentials read naru-hostd's certificate, the one its admission
 // issued, which orch's configuration carries in spec.files, and rewrites that file through the host's
 // Node API. aws-credentials runs the image's stand-in, which stays up, so that what restarts it is the
-// file it reads changing and not an exit: init logs that the watched file changed. On the signer's
-// host, hostd's pair is the signer's (ADR 0125) and changes when the signer issues it again (#464).
+// file it reads changing and not an exit: init logs that the watched file changed. The signer's own
+// host is TestNode_AWSCredentialsRestartsWhenTheSignerIssuesItsOwnNodeAgain.
 func TestFleet_AWSCredentialsRestartsWhenNaruHostdsCertificateChanges(t *testing.T) {
 	f, nd, id, _ := joinedHostWith(t, "--aws-region", fakeRegion, "--aws-trust-anchor", fakeTA, "--aws-profile", fakeProf, "--aws-role", fakeRole)
 	admin, _ := f.joinedRoot(id)
@@ -432,6 +432,65 @@ func TestFleet_AWSCredentialsRestartsWhenNaruHostdsCertificateChanges(t *testing
 
 	eventually(t, "init restarts aws-credentials for the watched file", func() bool { return changed() > before })
 }
+
+// TestNode_AWSCredentialsRestartsWhenTheSignerIssuesItsOwnNodeAgain is the case of the signer's own
+// host, whose aws-credentials presents the pair the signer issues its Node (ADR 0125) and watches its
+// certificate. Root adds a name to spec.signer.nodeNames through the Node API: the signer, started
+// again with it, issues its Node a certificate for the new names, and init restarts aws-credentials,
+// which runs the image's stand-in, for the file it watches.
+func TestNode_AWSCredentialsRestartsWhenTheSignerIssuesItsOwnNodeAgain(t *testing.T) {
+	c := start(t, fakeAWS(node.ClusterSpec{N: 1, GenNode: true, NodeAPI: true, Host: true}))
+	nd, admin := c.Nodes[0], c.API.Admin
+	eventually(t, "the Node API answers root", func() bool { return ctl(admin, "version").Err == nil })
+	standin := "spec:\n  services:\n    - name: aws-credentials\n      binary: /bin/naru-standin\n      args: [\"-timeout\", \"10m\"]\n"
+	r := ctl(admin, "apply", "-f", patchFile(t, standin), "--mode", "no-reboot")
+	require.NoError(t, r.Err, r.refusal())
+	eventually(t, "aws-credentials runs the stand-in", func() bool { return pids(t, admin)["aws-credentials"] != "" })
+
+	var doc struct {
+		Config struct {
+			Spec struct {
+				Signer struct {
+					PeerNames []string `yaml:"peerNames"`
+					NodeNames []string `yaml:"nodeNames"`
+				}
+				Services []struct {
+					Name            string
+					RestartOnChange []string `yaml:"restartOnChange"`
+				}
+			}
+		}
+	}
+	require.NoError(t, yaml.Unmarshal(storeOf(t, nd), &doc))
+	require.NotEmpty(t, doc.Config.Spec.Signer.NodeNames, "the signer issues its own Node its pair")
+	for _, s := range doc.Config.Spec.Services {
+		if s.Name == "aws-credentials" {
+			assert.Equal(t, []string{signerNodeCertFile}, s.RestartOnChange, "aws-credentials watches the signer's pair")
+		}
+	}
+	changed := func() int { return len(watchedChange.FindAllString(nd.Console(), -1)) }
+	issued := func() int { return strings.Count(nd.Console(), "issued the signer's own Node a host certificate") }
+	before, issuedBefore := changed(), issued()
+	require.Positive(t, issuedBefore, "the control: the signer issued its Node a pair at its first start")
+
+	// A name the configuration gives the Node: the peer listener's certificate names it too.
+	const name = "signer.naru.test"
+	patch, err := json.Marshal(map[string]any{"spec": map[string]any{"signer": map[string]any{
+		"peerNames": append(doc.Config.Spec.Signer.PeerNames, name),
+		"nodeNames": append(doc.Config.Spec.Signer.NodeNames, name),
+	}}})
+	require.NoError(t, err)
+	assert.Equal(t, before, changed(), "the control: nothing changed the file yet")
+	applied := ctl(admin, "apply", "-f", patchFile(t, string(patch)), "--mode", "no-reboot")
+	require.NoError(t, applied.Err, applied.refusal())
+
+	eventually(t, "the signer issues its Node a certificate for the new names", func() bool { return issued() > issuedBefore })
+	eventually(t, "init restarts aws-credentials for the watched file", func() bool { return changed() > before })
+}
+
+// signerNodeCertFile is the certificate the signer issues its own Node, which aws-credentials on
+// the signer's host watches (lib/layout).
+const signerNodeCertFile = "/var/lib/naru/signer/node/tls.crt"
 
 // watchedChange is init's line that a file aws-credentials watches changed.
 var watchedChange = regexp.MustCompile(`msg="a watched file changed, restarting" service=aws-credentials`)

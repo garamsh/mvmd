@@ -10,16 +10,28 @@ import (
 const (
 	// ResetStore removes the stored configuration: the host runs its base again, as revision 0.
 	ResetStore = "store"
-	// ResetData removes everything on the data disk except the stored configuration.
+	// ResetData removes everything on the data disk except the stored configuration, the system
+	// extensions and the host's identity (ADR 0129).
 	ResetData = "data"
 	// ResetAll blanks the data disk: the host formats it again on its next boot, as on its first.
 	ResetAll = "all"
 )
 
-// CodeRevokedPair is the Code of the 409 a reset of scope data or all is refused with when the
-// pair the host's configuration names, which serves again once the disk is cleared, is revoked
-// (ADR 0082): the host would be refused its own clients after it rebooted.
-const CodeRevokedPair = "revoked-pair"
+// The Codes of the 409s a reset is refused with.
+const (
+	// CodeRevokedPair is a reset of scope all while the pair the host's configuration names, which
+	// serves again once the disk is blanked, is revoked (ADR 0082, ADR 0129): the host would be
+	// refused its own clients after it rebooted.
+	CodeRevokedPair = "revoked-pair"
+	// CodeSignerRestore is a reset of scope data of a host that runs the signer, whose configuration
+	// holds no spec.signer.restore that names the host and has not expired (ADR 0129): the reset
+	// clears the signer's directory, and the host comes back only by restoring it.
+	CodeSignerRestore = "signer-restore"
+	// CodeSignerHost is a reset of scope all of a host that runs the signer, which is re-installed
+	// from the release disks instead, or a reset of scope data or all of a host in maintenance mode
+	// whose seed cannot be read, so it cannot tell whether it runs the signer (ADR 0129).
+	CodeSignerHost = "signer-host"
+)
 
 // ResetRequest is the body of POST /v1/reset. Confirm must be the host's ID, which GET
 // /v1/maintenance and the host's enrollment name, so that a reset aimed at the wrong host is refused.

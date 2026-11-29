@@ -60,6 +60,10 @@ func main() {
 		maintenance = flag.Bool("maintenance", false, "serve only the maintenance report and the reset, for a host whose boot init refused (ADR 0082); needs --orch-url, --orch-ca-sha256 and --revocation-public-key")
 		maintReason = flag.String("maintenance-reason", "", "why the boot was refused, as init says it, reported by GET /v1/maintenance")
 		resetMarker = flag.String("reset-marker", wire.ResetMarker, "the file a reset leaves for init, which carries it out at the next boot")
+		signerName  = flag.String("signer-node", "", "the metadata.name of the Node when it runs the signer (spec.signer), whose authorities are on the data disk: a reset of scope all is refused, and of scope data unless --signer-restore holds a restore the signer would take (ADR 0129); empty when it runs none")
+		signerAuthz = flag.String("signer-restore", "", "the file of spec.signer.restore's authorisation, which init writes; empty when the configuration holds none")
+		signerBndl  = flag.String("signer-restore-bundle", "", "the file of spec.signer.restore's bundle, whose SHA-256 the authorisation must name; given with --signer-restore")
+		signerUnk   = flag.String("signer-unknown", "", "in maintenance mode, why init cannot tell whether the host runs the signer: a reset of scope data or all is refused (ADR 0129)")
 		metricsAddr = flag.String("metrics-addr", "", "address that serves /metrics over plain HTTP; empty serves none")
 
 		management = flag.String("management-prefix", "", "prefix of the management plane; set, it turns the virtual networks on")
@@ -77,6 +81,8 @@ func main() {
 	)
 	flag.Parse()
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
+	signer := signerFlags{node: *signerName, restore: *signerAuthz, bundle: *signerBndl, unknown: *signerUnk}
+	flag.Visit(func(f *flag.Flag) { signer.nodeSet = signer.nodeSet || f.Name == "signer-node" })
 
 	if *join {
 		os.Exit(runJoin(log, joinOptions{orchURL: *orchURL, orchCA: *orchCA, enrollKey: *joinKey, hostKey: *hostKey, config: *joinConf}))
@@ -88,7 +94,7 @@ func main() {
 		err := runMaintenance(ctx, maintenanceOptions{
 			listen: *listen, orchURL: *orchURL, orchCA: *orchCA, hostKey: *hostKey, hostID: *hostID, reason: *maintReason, resetMarker: *resetMarker, reboot: rebootInit,
 			revocation: revocationConfig{keyFile: *revKey, maxAge: *revMaxAge, orchURL: *orchURL, orchCA: *orchCA, file: *revFile},
-			clientCA:   *clients, clientCAStore: *trusted,
+			clientCA:   *clients, clientCAStore: *trusted, signer: signerNode(signer),
 		}, log)
 		if err != nil && ctx.Err() == nil {
 			log.Error("maintenance mode stopped", "err", err.Error())
@@ -237,9 +243,9 @@ func main() {
 			os.Exit(1)
 		}
 	}
-	// A reset of the data disk deletes serving.pem, so the pair that serves after it is the configuration's.
+	// A reset of scope all blanks serving.pem with the disk, so the pair that serves after it is the configuration's.
 	srv := api.New(api.Deps{Runtime: rt, ClientCAFile: *clients, RefreshedCAFile: *trusted, HostFile: *hostFile, InitFile: *initFile, MachineGateway: gw, Networks: nets, Exposures: exposures, LANInterface: *lan, ProxyHealthy: proxyHealthy, Routes: routes, Virtualization: virt, Log: log, Metrics: reg, Revocations: revocations, LeaderTokenFile: *tokenFile, Identity: hostPair, Serving: serving,
-		HostID: resetID, ResetMarker: *resetMarker, Reboot: rebootInit, CheckPair: pairAfterReset(revocations, *cert), Importer: importer})
+		HostID: resetID, ResetMarker: *resetMarker, Reboot: rebootInit, CheckPair: pairAfterReset(revocations, *cert), Signer: signerNode(signer), Importer: importer})
 	if *metricsAddr != "" {
 		go func() {
 			if err := metrics.Serve(ctx, *metricsAddr, reg); err != nil {
