@@ -39,6 +39,17 @@ go build -o /opt/mvmd/mvmd ./cmd/mvmd
 go build -o /opt/mvmd/mvmd-supervisor ./cmd/mvmd-supervisor
 ```
 
+(read; no release exists until the first tag is pushed, and the workflow has not run) A release of `garamsh/mvmd` (tagged `v*`; a tag with a `-` is a pre-release) carries `mvmd`, `mvmd-supervisor`, the Guest Agent's initrd and the converter's initrd for linux/amd64, named `<name>-<tag>-linux-amd64`, with `SHA256SUMS` and its cosign signature `SHA256SUMS.sigstore.json`. Verify the signature, then the files, before placing them (the release notes give the `cosign verify-blob` command with the tag filled in):
+
+```
+cosign verify-blob --bundle SHA256SUMS.sigstore.json \
+  --certificate-identity "https://github.com/garamsh/mvmd/.github/workflows/release.yml@refs/tags/<tag>" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS
+sha256sum --check SHA256SUMS
+```
+
+The release carries no kernel, VMM binary or boot set: those stay the files the configuration pins. `.github/workflows/release.yml` makes the release, and `make release VERSION=<tag>` builds its assets.
+
 Place beside them, each at an absolute path of its own, the files the configuration pins: the VMM binary (Firecracker or Cloud Hypervisor), the guest kernel and initrd, the converter's kernel and initrd, and the kernel and initrd of each boot set. Take each file's digest with `sha256sum`; the configuration names it, mvmd checks it at start, and the supervisor checks it before every boot.
 
 The state directory is created if it is absent, mode 0700 (`daemon/internal/boltstore/boltstore.go:36`). The socket's directory must exist.

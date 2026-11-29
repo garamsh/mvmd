@@ -1,4 +1,4 @@
-.PHONY: lint format format-apply test build audit generate generate-check ci
+.PHONY: lint format format-apply test build audit generate generate-check ci release
 
 # The one statement of the Go toolchain is the toolchain line of go.work.
 export GOTOOLCHAIN := $(shell sed -n 's/^toolchain //p' go.work)
@@ -260,5 +260,31 @@ generate-check:
 	  if [ "$$before" != "$$after" ]; then echo "$@: $$dir: regenerating changed files" >&2; exit 1; fi; \
 	  echo "$@: $$dir: regenerating changed nothing ($$(printf '%s\n' "$$before" | wc -l) files compared)"; \
 	fi)
+
+# release builds the assets of a release into build/release, for the architecture of the machine
+# running it: mvmd and mvmd-supervisor, and the Guest Agent's and the converter's initrds, which
+# the two initrd targets build twice and compare. Every file is named for what it is, VERSION and
+# the architecture, and SHA256SUMS lists them all, so a file added to the directory is an asset.
+# Go builds with -trimpath and -buildvcs=false and without cgo, so the binaries do not depend on
+# the checkout's path, its history or the host's libc. The release workflow signs SHA256SUMS.
+# VERSION is the tag the release is cut for and has no default.
+RELEASE_DIR := build/release
+RELEASE_ARCH := $(if $(filter x86_64,$(shell uname -m)),amd64,$(if $(filter aarch64 arm64,$(shell uname -m)),arm64,$(error release: no architecture for $(shell uname -m))))
+.PHONY: release
+release: guest-initrd converter-initrd
+	@set -e; \
+	if ! printf '%s' "$(VERSION)" | grep -Eq '^v[0-9A-Za-z][0-9A-Za-z.+-]*$$'; then \
+	  echo "$@: VERSION is \"$(VERSION)\", not a tag name starting with v" >&2; exit 1; fi; \
+	rm -rf $(RELEASE_DIR); mkdir -p $(RELEASE_DIR); \
+	for bin in mvmd mvmd-supervisor; do \
+	  (cd daemon && CGO_ENABLED=0 GOOS=linux GOARCH=$(RELEASE_ARCH) go build -trimpath -buildvcs=false -o $(CURDIR)/$(RELEASE_DIR)/$$bin-$(VERSION)-linux-$(RELEASE_ARCH) ./cmd/$$bin); \
+	done; \
+	cp guest-agent/target/initrd.cpio $(RELEASE_DIR)/guest-agent-initrd-$(VERSION)-linux-$(RELEASE_ARCH).cpio; \
+	cp converter/target/initrd.cpio $(RELEASE_DIR)/converter-initrd-$(VERSION)-linux-$(RELEASE_ARCH).cpio; \
+	(cd $(RELEASE_DIR) && sha256sum -- * >../SHA256SUMS && mv ../SHA256SUMS SHA256SUMS); \
+	n=$$(wc -l <$(RELEASE_DIR)/SHA256SUMS); \
+	echo "$@: $$n asset(s) for $(VERSION) linux/$(RELEASE_ARCH), selected by listing $(RELEASE_DIR) after the build"; \
+	if [ "$$n" -ne 4 ]; then echo "$@: expected 4 assets" >&2; exit 1; fi; \
+	cat $(RELEASE_DIR)/SHA256SUMS
 
 ci: lint format generate-check test build
