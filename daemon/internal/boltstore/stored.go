@@ -188,6 +188,7 @@ type storedExecSpec struct {
 	Command    []string          `json:"Command"`
 	Env        map[string]string `json:"Env"`
 	WorkingDir string            `json:"WorkingDir"`
+	User       string            `json:"User,omitempty"`
 }
 
 type storedExecRecord struct {
@@ -527,7 +528,7 @@ func storeExec(e machine.ExecEntry) (storedExec, error) {
 	}
 	return storedExec{
 		Machine: e.Machine, ID: e.ID, Request: e.Request, Answered: e.Answered,
-		Spec:   storedExecSpec{Command: e.Spec.Command, Env: e.Spec.Env, WorkingDir: e.Spec.WorkingDir},
+		Spec:   storedExecSpec{Command: e.Spec.Command, Env: e.Spec.Env, WorkingDir: e.Spec.WorkingDir, User: e.Spec.User},
 		Record: storedExecRecord{ID: e.Record.ID, Status: status, Reason: e.Record.Reason, ExitCode: e.Record.ExitCode, TermSignal: e.Record.TermSignal, EndedAt: e.Record.EndedAt},
 	}, nil
 }
@@ -539,7 +540,7 @@ func (s storedExec) load() (machine.ExecEntry, error) {
 	}
 	return machine.ExecEntry{
 		Machine: s.Machine, ID: s.ID, Request: s.Request, Answered: s.Answered,
-		Spec:   machine.ExecSpec{Command: s.Spec.Command, Env: s.Spec.Env, WorkingDir: s.Spec.WorkingDir},
+		Spec:   machine.ExecSpec{Command: s.Spec.Command, Env: s.Spec.Env, WorkingDir: s.Spec.WorkingDir, User: s.Spec.User},
 		Record: machine.ExecRecord{ID: s.Record.ID, Status: status, Reason: s.Record.Reason, ExitCode: s.Record.ExitCode, TermSignal: s.Record.TermSignal, EndedAt: s.Record.EndedAt.UTC()},
 	}, nil
 }

@@ -631,6 +631,16 @@ impl Agent {
         self.client.boot(request).await.map(|_| ())
     }
 
+    /// Boot with an entrypoint that runs `script` as `user`.
+    async fn boot_as(&mut self, script: &str, user: &str) -> Result {
+        let mut request = self.boot_request(script);
+        if let Some(run) = request.run.as_mut() {
+            run.user = user.into();
+        }
+        self.client.boot(request).await?;
+        Ok(())
+    }
+
     async fn powered_off(&mut self) -> Result {
         within(&mut self.powered_off).await??;
         Ok(())
@@ -2664,6 +2674,83 @@ async fn an_exec_with_a_user_runs_as_it_and_an_empty_one_runs_as_root() -> Resul
         [
             identity(1000, 2000, &[2000, 10], Some("/home/app")),
             identity(1000, 3000, &[], Some("/home/app")),
+        ]
+    );
+    Ok(())
+}
+
+/// What an exec of `request` prints, once it has ended.
+async fn exec_output(agent: &mut Agent, request: ExecRequest) -> Result<String> {
+    let id = request.exec_id.clone();
+    agent.client.exec(request).await?;
+    let mut stream = agent
+        .client
+        .read_exec_output(ReadExecOutputRequest {
+            exec_id: id,
+            ..ReadExecOutputRequest::default()
+        })
+        .await?
+        .into_inner();
+    Ok(within(read_to_record(&mut stream, None)).await??.0)
+}
+
+fn sh_exec(id: &str, script: &str) -> ExecRequest {
+    ExecRequest {
+        exec_id: id.into(),
+        argv: vec![SH.into(), "-c".into(), script.into()],
+        ..ExecRequest::default()
+    }
+}
+
+#[tokio::test]
+async fn an_exec_starts_as_the_entrypoint_does_with_its_environment_under_the_requests() -> Result {
+    let mut agent = Agent::start().await?;
+    agent.boot("sleep 30").await?;
+    let dir = agent.dir.path().display().to_string();
+    let script = r#"echo "$GREETING ${EXTRA-unset}"; pwd"#;
+
+    // The run config's environment and working directory, where the request names none.
+    let defaulted = exec_output(&mut agent, sh_exec("defaulted", script)).await?;
+    // The request's environment over the run config's, by name, and its own working directory.
+    let mut over = sh_exec("over", script);
+    over.env = HashMap::from([
+        ("GREETING".to_owned(), "over".to_owned()),
+        ("EXTRA".to_owned(), "added".to_owned()),
+    ]);
+    over.working_dir = "/".into();
+    let overridden = exec_output(&mut agent, over).await?;
+
+    assert_eq!(defaulted, format!("hello unset\n{dir}\n"));
+    assert_eq!(overridden, "over added\n/\n");
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_exec_without_a_user_runs_as_the_entrypoints_and_a_named_one_as_that() -> Result {
+    let mut agent = Agent::start_with(with_accounts()).await?;
+    agent.boot_as("sleep 30", "app:staff").await?;
+    // The entrypoint's own start is the only identity so far.
+    let entrypoint = identity(1000, 2000, &[2000, 10], Some("/home/app"));
+    assert_eq!(
+        *lock(&agent.users.ran_as),
+        std::slice::from_ref(&entrypoint)
+    );
+
+    agent.client.exec(exec_request("inherits", "true")).await?;
+    let mut named = exec_request("named", "true");
+    named.user = "1000:3000".into();
+    agent.client.exec(named).await?;
+    let mut root = exec_request("root", "true");
+    root.user = "0".into();
+    agent.client.exec(root).await?;
+
+    assert_eq!(
+        *lock(&agent.users.ran_as),
+        [
+            entrypoint.clone(),
+            entrypoint,
+            identity(1000, 3000, &[], Some("/home/app")),
+            identity(0, 0, &[], Some("/root")),
         ]
     );
     Ok(())

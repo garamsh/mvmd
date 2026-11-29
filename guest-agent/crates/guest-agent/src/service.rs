@@ -221,8 +221,20 @@ impl GuestService for Guest {
 
     async fn exec(&self, request: Request<ExecRequest>) -> Result<Response<ExecResponse>, Status> {
         self.boot.ready()?;
-        let request = request.into_inner();
-        let identity = match UserSpec::parse(&request.user)? {
+        let mut request = request.into_inner();
+        // A command starts as the entrypoint does: the run configuration's environment under the
+        // request's, and its working directory and user where the request names none.
+        let mut user = UserSpec::parse(&request.user)?;
+        if let Some(run) = self.boot.run_config() {
+            let mut env = run.env;
+            env.extend(std::mem::take(&mut request.env));
+            request.env = env;
+            if request.working_dir.is_empty() {
+                request.working_dir = run.working_dir;
+            }
+            user = user.or(run.user);
+        }
+        let identity = match user {
             Some(spec) => {
                 let execs = self.execs.clone();
                 let resolved = tokio::task::spawn_blocking(move || execs.identity(&spec))
