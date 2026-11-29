@@ -30,6 +30,7 @@ Decision: approve / request changes / reject
 ```
 
 - An approve requires the Scope, Verification, and Depth rows to read `pass`. The remaining rows may read `unverified`, with a stated reason (some PRs touch nothing a convention governs). A `fail` in any row is a request-changes or a reject, never an approve.
+- **Development stage.** While the project is in its development stage, a pull request whose Verification reads `deferred to final check` for test, build and e2e may be approved, and the row then reads `pass`. The row names which checks were deferred, and the review confirms that lint and format ran, since they are never deferred. The stage is marked, for a project that tags pre-releases, by lasting until its first release-candidate tag, and otherwise by a `## Stage` section in its README; the review reads that mark and cites it. Three kinds of pull request take no deferral, in any stage: a release, a change applied to a running environment, and a change to a security boundary (authentication, cryptography, isolation). Their Verification reads `pass` only for a run the review confirmed. When the stage ends, every pull request is verified before approval again.
 - A check you did not verify is marked `unverified` — never guessed. Skipping a check is allowed; hiding the skip is not. A review full of `unverified` rows tells the reader the review did not really happen.
 - **The evidence has to test the claim it is offered for**, in a table row or anywhere else in the review. A cheap instrument — a command, or a sentence quoted out of the section that scopes it — usually answers a question adjacent to the one asked, and a clean answer looks the same either way. A checksum answers whether a file changed; where the row asks whether a measured value changed, it is the wrong instrument even on every file where the two agree.
 - **A running system reports what is in effect, not what was decided.** Where a claim is about a decision — a configured value, a chosen limit, a deliberate default — evidence read from a live object does not establish it: a tool that fills in defaults renders them indistinguishably from authored ones. Read the authored artifact, and say which one you read.
@@ -47,7 +48,7 @@ Decision: approve / request changes / reject
 | Conventions | A changed line breaks a rule in a file that governs it. |
 | Architecture | A decision or a domain changed without the documents that describe it, or a changed line contradicts what a responsibility document in `docs/architecture/` states. |
 | Documentation | A change to structure, workflow, or conventions left an affected document stale. |
-| Verification | The PR claims a check the reviewer cannot confirm ran. |
+| Verification | The PR claims a check the reviewer cannot confirm ran, or defers a check where the project is outside its development stage or the change takes no deferral. |
 | Depth | The change obeys every rule and is still the wrong thing to keep. |
 
 **Scope** is measured against the task the pull request states — its issue where one exists, its Summary where none does — never against taste. A line that traces to an acceptance criterion is in scope however large it is, and a correct one-line drive-by is out of scope however small. Out-of-scope work is not wrong — it is a separate issue.
@@ -74,7 +75,7 @@ What the two refusals rest on:
 | State | Basis | Checked against |
 |---|---|---|
 | `approve` | `data/reusables/repositories/request-changes-tips.md` states "Pull request authors cannot approve their own pull requests." | `github/docs` at commit `ba6f6f9b9b31c4f0a991fbcb1005080526424804` |
-| `request changes` | `POST /repos/{owner}/{repo}/pulls/{pull_number}/reviews` with `{"event":"REQUEST_CHANGES"}`, sent by the pull request's author, returns HTTP 422 with `errors[0]` reading `Review Can not request changes on your own pull request`. A refused request creates no review, so it is checked by repeating the request; the measurement is transcribed in `garamsh/convention-driven-project#472#pullrequestreview-5516887020`. | REST API `2022-11-28` and `2026-03-10`, every version `GET /versions` served on 2026-10-14, each named by its response's `X-Github-Api-Version-Selected` |
+| `request changes` | `POST /repos/{owner}/{repo}/pulls/{pull_number}/reviews` with `{"event":"REQUEST_CHANGES"}`, sent by the pull request's author, returns HTTP 422 with `errors[0]` reading `Review Can not request changes on your own pull request`. A refused request creates no review, so it is checked by repeating the request. | REST API `2022-11-28` and `2026-03-10`, every version `GET /versions` served on 2026-10-14, each named by its response's `X-Github-Api-Version-Selected` |
 
 - **Approve.** Post the review, then merge immediately — the merge is the approval.
 - **Request changes.** Post the review and leave the PR open. The author responds to it as to any request-changes review.
