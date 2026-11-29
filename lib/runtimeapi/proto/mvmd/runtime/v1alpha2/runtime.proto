@@ -1033,13 +1033,25 @@ message ExecRecord {
   google.protobuf.Timestamp ended_at = 6;
 }
 
+// ExecRequest starts a command as the Machine's entrypoint is started. The
+// command's environment is layered, later layers winning by name: the image
+// config's env, then the Machine's env as CreateMachine recorded it (or as the
+// last Start gave it), then env here. An empty working_dir is the Machine's,
+// and then the image's; an empty user is the Machine's, and then the image's.
 message ExecRequest {
   string exec_id = 1;
   string request_id = 2;
   string machine_id = 3;
   repeated string command = 4;
+  // Added to the entrypoint's environment and over it, by name.
   map<string, string> env = 5;
+  // Empty is the entrypoint's working directory.
   string working_dir = 6;
+  // The user the command runs as, in the OCI image-config form ("user",
+  // "uid", "user:group", "uid:gid", "user:gid", "uid:group"), resolved in the
+  // guest as CreateMachine's user is. Empty is the entrypoint's user. A name
+  // that does not resolve is NOT_FOUND and starts nothing.
+  string user = 7;
 }
 
 message ExecResponse {

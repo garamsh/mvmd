@@ -370,13 +370,15 @@ message ExecRequest {
   string exec_id = 1;
   // The program and its arguments; the first element is the program.
   repeated string argv = 2;
-  // Environment variables. The command's environment is exactly these.
+  // Environment variables, added to the entrypoint's environment and over it,
+  // by name: the command's environment is RunConfig.env with these laid over
+  // it.
   map<string, string> env = 3;
-  // Working directory; empty keeps the agent's.
+  // Working directory; empty is RunConfig.working_dir.
   string working_dir = 4;
   // The user the command runs as, in the form and with the resolution of
-  // RunConfig.user. Empty runs as root. A name that does not resolve is
-  // NOT_FOUND and starts nothing.
+  // RunConfig.user. Empty is RunConfig.user, which is root where that is
+  // empty too. A name that does not resolve is NOT_FOUND and starts nothing.
   string user = 5;
 }
 

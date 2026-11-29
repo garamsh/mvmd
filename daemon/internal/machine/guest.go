@@ -17,6 +17,9 @@ type ExecSpec struct {
 	Command    []string
 	Env        map[string]string
 	WorkingDir string
+	// User is the OCI-form user an exec runs as; empty is the entrypoint's.
+	// The entrypoint's own spec does not set it: Boot carries that user apart.
+	User string
 }
 
 // ExecStatus is where an exec record is.

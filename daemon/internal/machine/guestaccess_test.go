@@ -129,6 +129,8 @@ func TestExec_Repeat(t *testing.T) {
 	requireKind(t, err, machine.ErrConflict)
 	_, err = e.svc.Exec(ctx, "m", "x", "r", machine.ExecSpec{Command: []string{"other"}})
 	requireKind(t, err, machine.ErrConflict)
+	_, err = e.svc.Exec(ctx, "m", "x", "r", machine.ExecSpec{Command: echo.Command, Env: echo.Env, WorkingDir: echo.WorkingDir, User: "app"})
+	requireKind(t, err, machine.ErrConflict)
 	assert.Equal(t, 1, e.guest.Calls("exec"))
 
 	// Control: another exec identifier runs.

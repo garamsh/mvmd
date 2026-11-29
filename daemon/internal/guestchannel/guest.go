@@ -399,6 +399,7 @@ func (g *Guest) Exec(ctx context.Context, id machine.MachineID, exec machine.Exe
 			Argv:       spec.Command,
 			Env:        spec.Env,
 			WorkingDir: spec.WorkingDir,
+			User:       spec.User,
 		})
 		if err != nil {
 			return err

@@ -589,7 +589,7 @@ func TestExec_MapsEachStatus(t *testing.T) {
 			h := newHarness(t)
 			a := h.agentOf(t, "m")
 			a.execStatus = tt.sent
-			rec, err := h.guest.Exec(context.Background(), "m", "x", machine.ExecSpec{Command: []string{"ls", "-l"}, Env: map[string]string{"A": "b"}, WorkingDir: "/w"})
+			rec, err := h.guest.Exec(context.Background(), "m", "x", machine.ExecSpec{Command: []string{"ls", "-l"}, Env: map[string]string{"A": "b"}, WorkingDir: "/w", User: "app:staff"})
 			if tt.bad {
 				require.Error(t, err)
 				assert.NotErrorIs(t, err, machine.ErrGuestUnreachable)
@@ -601,6 +601,7 @@ func TestExec_MapsEachStatus(t *testing.T) {
 			assert.Equal(t, []string{"ls", "-l"}, a.exec.GetArgv())
 			assert.Equal(t, map[string]string{"A": "b"}, a.exec.GetEnv())
 			assert.Equal(t, "/w", a.exec.GetWorkingDir())
+			assert.Equal(t, "app:staff", a.exec.GetUser())
 		})
 	}
 }

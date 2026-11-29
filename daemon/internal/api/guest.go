@@ -37,7 +37,7 @@ func (s *Server) Exec(ctx context.Context, req *v1alpha2.ExecRequest) (*v1alpha2
 	if err != nil {
 		return nil, err
 	}
-	spec := machine.ExecSpec{Command: req.GetCommand(), Env: req.GetEnv(), WorkingDir: req.GetWorkingDir()}
+	spec := machine.ExecSpec{Command: req.GetCommand(), Env: req.GetEnv(), WorkingDir: req.GetWorkingDir(), User: req.GetUser()}
 	record, err := s.machines.Exec(ctx, id, machine.ExecID(req.GetExecId()), machine.RequestID(req.GetRequestId()), spec)
 	if err != nil {
 		return nil, status(err)

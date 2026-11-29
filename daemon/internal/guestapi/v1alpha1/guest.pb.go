@@ -1716,13 +1716,15 @@ type ExecRequest struct {
 	ExecId string `protobuf:"bytes,1,opt,name=exec_id,json=execId,proto3" json:"exec_id,omitempty"`
 	// The program and its arguments; the first element is the program.
 	Argv []string `protobuf:"bytes,2,rep,name=argv,proto3" json:"argv,omitempty"`
-	// Environment variables. The command's environment is exactly these.
+	// Environment variables, added to the entrypoint's environment and over it,
+	// by name: the command's environment is RunConfig.env with these laid over
+	// it.
 	Env map[string]string `protobuf:"bytes,3,rep,name=env,proto3" json:"env,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	// Working directory; empty keeps the agent's.
+	// Working directory; empty is RunConfig.working_dir.
 	WorkingDir string `protobuf:"bytes,4,opt,name=working_dir,json=workingDir,proto3" json:"working_dir,omitempty"`
 	// The user the command runs as, in the form and with the resolution of
-	// RunConfig.user. Empty runs as root. A name that does not resolve is
-	// NOT_FOUND and starts nothing.
+	// RunConfig.user. Empty is RunConfig.user, which is root where that is
+	// empty too. A name that does not resolve is NOT_FOUND and starts nothing.
 	User          string `protobuf:"bytes,5,opt,name=user,proto3" json:"user,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

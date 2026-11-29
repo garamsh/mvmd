@@ -17,10 +17,27 @@ import (
 type execer struct {
 	machine.Service
 	record machine.ExecRecord
+	// spec is the last one Exec was given.
+	spec machine.ExecSpec
 }
 
-func (e *execer) Exec(context.Context, machine.MachineID, machine.ExecID, machine.RequestID, machine.ExecSpec) (machine.ExecRecord, error) {
+func (e *execer) Exec(_ context.Context, _ machine.MachineID, _ machine.ExecID, _ machine.RequestID, spec machine.ExecSpec) (machine.ExecRecord, error) {
+	e.spec = spec
 	return e.record, nil
+}
+
+// The request's command, environment, working directory and user reach the
+// service as they were sent, the user in the OCI form and untouched.
+func TestExec_PassesTheRequestsCommandEnvironmentWorkingDirectoryAndUser(t *testing.T) {
+	m := &execer{record: machine.ExecRecord{ID: "e", Status: machine.ExecStarted}}
+
+	_, err := api.New(m, nil, nil, machine.DriverInfo{}, nil, nil).Exec(context.Background(), &v1alpha2.ExecRequest{
+		ExecId: "e", RequestId: "r", MachineId: "m", Command: []string{"x", "y"},
+		Env: map[string]string{"A": "b"}, WorkingDir: "/w", User: "app:staff",
+	})
+
+	require.NoError(t, err)
+	assert.Equal(t, machine.ExecSpec{Command: []string{"x", "y"}, Env: map[string]string{"A": "b"}, WorkingDir: "/w", User: "app:staff"}, m.spec)
 }
 
 // The time the guest stamped goes to the client as it is kept, and a record

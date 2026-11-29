@@ -6,7 +6,7 @@ use std::sync::{Arc, OnceLock};
 
 use tokio::sync::watch;
 
-use crate::description::{BootDescription, CatchUp, NetworkConfig};
+use crate::description::{BootDescription, CatchUp, NetworkConfig, RunConfig};
 use crate::error::{BootStep, Error, Unbooted};
 use crate::exec::Execs;
 use crate::probes::{self, Probes};
@@ -109,6 +109,15 @@ impl Boot {
                 "this agent does not boot the guest and runs no probes".into(),
             )
         })
+    }
+
+    /// The entrypoint's run configuration, which an exec starts from, or `None` for an agent that
+    /// does not boot the guest. Called after `ready`, so a guest still booting has none.
+    pub(crate) fn run_config(&self) -> Option<RunConfig> {
+        match &*self.phase.borrow() {
+            Phase::Booted(description) => Some(description.run.clone()),
+            _ => None,
+        }
     }
 
     /// Whether the calls that act on the guest may be served.
