@@ -150,8 +150,9 @@ func passwordFile(t *testing.T, password string) string {
 }
 
 // pullMachine boots one host Node with spec and has its host API create a microVM whose image is on
-// the Node's registry service. It returns the cluster, whose Node API the test may read, and the Node.
-func pullMachine(t *testing.T, spec node.ClusterSpec) (*node.Cluster, *node.Node) {
+// the Node's registry service. Create pulls the image before it answers, so the answer is the pull's:
+// pullMachine returns it with the cluster, whose Node API the test may read, and the Node.
+func pullMachine(t *testing.T, spec node.ClusterSpec) (*node.Cluster, *node.Node, result) {
 	t.Helper()
 	spec.N, spec.GenNode, spec.NodeAPI, spec.Host = 1, true, true, true
 	c := start(t, spec)
@@ -161,7 +162,25 @@ func pullMachine(t *testing.T, spec node.ClusterSpec) (*node.Cluster, *node.Node
 	require.NoError(t, nd.WaitFor(ctx, bootTimeout, "started", "service=naru-hostd"))
 	eventually(t, "the host API answers a reader", func() bool { return hctl(c.Host.Reader, []string{"host"}).Err == nil })
 	made := hctl(c.Host.Provisioner, []string{"microvm", "create"}, "--name", "hello", "--image", inputs.Image.Repository+"@"+inputs.Image.Digest, "--disk", "data=1048576")
+	return c, nd, made
+}
+
+// pulled is pullMachine for a pull that succeeds: create answered, and the registry served the image.
+func pulled(t *testing.T, spec node.ClusterSpec) (*node.Cluster, *node.Node) {
+	t.Helper()
+	c, nd, made := pullMachine(t, spec)
 	require.NoError(t, made.Err, made.refusal())
+	return c, nd
+}
+
+// refusedPull is pullMachine for a pull that fails: create answers 502 with the pull's error, which
+// contains why.
+func refusedPull(t *testing.T, spec node.ClusterSpec, why string) (*node.Cluster, *node.Node) {
+	t.Helper()
+	c, nd, made := pullMachine(t, spec)
+	require.Error(t, made.Err, "create pulls the image, and the pull fails")
+	assert.Contains(t, made.refusal(), "host API 502")
+	assert.Contains(t, made.refusal(), why)
 	return c, nd
 }
 
@@ -187,7 +206,7 @@ var authArgs = withArgs("registry", "-user", regUser, "-password", regPassword)
 // for a user and password, gives the Node that credential and the registry's authority in
 // spec.registries, and checks that mvmd pulled the image.
 func TestNode_AMachineImageIsPulledWithTheCredentialSpecRegistriesGives(t *testing.T) {
-	_, nd := pullMachine(t, node.ClusterSpec{
+	_, nd := pulled(t, node.ClusterSpec{
 		Registries:   registryEntry("username="+regUser, passwordFile(t, regPassword)),
 		EditUserData: editUserData(authArgs),
 	})
@@ -199,10 +218,10 @@ func TestNode_AMachineImageIsPulledWithTheCredentialSpecRegistriesGives(t *testi
 // above: the same registry, the same authority, and no credential. The registry logs that it
 // refused the request, and never serves the image.
 func TestNode_AMachineImageIsRefusedWhenSpecRegistriesGivesNoCredential(t *testing.T) {
-	_, nd := pullMachine(t, node.ClusterSpec{
+	_, nd := refusedPull(t, node.ClusterSpec{
 		Registries:   registryEntry(),
 		EditUserData: editUserData(authArgs),
-	})
+	}, "basic credential not found")
 
 	notServed(t, nd, "refused", "credential=false")
 }
@@ -210,10 +229,10 @@ func TestNode_AMachineImageIsRefusedWhenSpecRegistriesGivesNoCredential(t *testi
 // TestNode_AMachineImageIsRefusedWithAWrongPassword is a second control: a credential that the
 // registry does not accept.
 func TestNode_AMachineImageIsRefusedWithAWrongPassword(t *testing.T) {
-	_, nd := pullMachine(t, node.ClusterSpec{
+	_, nd := refusedPull(t, node.ClusterSpec{
 		Registries:   registryEntry("username="+regUser, passwordFile(t, "wrong")),
 		EditUserData: editUserData(authArgs),
-	})
+	}, "401")
 
 	notServed(t, nd, "refused", "credential=true")
 }
@@ -223,10 +242,10 @@ func TestNode_AMachineImageIsRefusedWithAWrongPassword(t *testing.T) {
 // is neither in the image's bundle nor in the Node's configuration, so mvmd does not trust it and
 // the registry sees no request. With the authority (the test above) the same pull succeeds.
 func TestNode_MvmdTrustsARegistryAuthorityOnlyThroughSpecRegistries(t *testing.T) {
-	_, nd := pullMachine(t, node.ClusterSpec{
+	_, nd := refusedPull(t, node.ClusterSpec{
 		Registries:   []string{"host=" + fixture.RegistryAddr + ",username=" + regUser + "," + passwordFile(t, regPassword)},
 		EditUserData: editUserData(authArgs),
-	})
+	}, "unknown authority")
 
 	notServed(t, nd)
 	assert.False(t, strings.Contains(nd.Console(), "credential="), "TLS failed first, so no request reached the registry")
@@ -238,7 +257,7 @@ func TestNode_MvmdTrustsARegistryAuthorityOnlyThroughSpecRegistries(t *testing.T
 // the helper.
 func TestNode_AMachineImageIsPulledWithACredentialFromAHelperOnMvmdsPath(t *testing.T) {
 	helper := "#!" + fixture.GuestRoot + "/bin/naru-credstub\n" + regUser + ":" + regPassword + "\n"
-	_, nd := pullMachine(t, node.ClusterSpec{
+	_, nd := pulled(t, node.ClusterSpec{
 		Registries:   registryEntry("helper=naru"),
 		EditUserData: editUserData(authArgs, withFile("/run/bin/docker-credential-naru", "0755", helper)),
 	})
@@ -262,7 +281,7 @@ func testRoot(t *testing.T) string {
 func TestNode_MvmdTrustsARootThatTheImagesBundleHolds(t *testing.T) {
 	crt, key, err := fixture.IssueServer(testRoot(t))
 	require.NoError(t, err)
-	_, nd := pullMachine(t, node.ClusterSpec{
+	_, nd := pulled(t, node.ClusterSpec{
 		Registries: []string{},
 		EditUserData: editUserData(
 			withFile("/run/regtest/cert.pem", "0644", string(crt)),
@@ -353,10 +372,10 @@ func kept(c *node.Cluster, name string) string { return ctl(c.API.Reader, "logs"
 // line the operator reads is that program's own failure, not the exec error of a shell the image
 // lacks.
 func TestNode_AnEcrLoginPullLogsWhereTheOperatorReadsItAndAWSCredentialsLogsItsOwnFailure(t *testing.T) {
-	c, nd := pullMachine(t, fakeAWS(node.ClusterSpec{
+	c, nd := refusedPull(t, fakeAWS(node.ClusterSpec{
 		Registries:   registryEntry("helper=ecr-login"),
 		EditUserData: editUserData(authArgs),
-	}))
+	}), "ecr-login")
 
 	eventually(t, "naructl logs mvmd shows the line ecr-login wrote to its log file", func() bool {
 		return strings.Contains(kept(c, "mvmd"), "Error parsing the serverURL")

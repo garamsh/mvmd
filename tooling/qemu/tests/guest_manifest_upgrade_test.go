@@ -56,7 +56,7 @@ func TestNode_UpgradeAcrossAChangedGuestManifestHoldsWithTheConfigurationAsItWas
 		s, err := statusOf(tool, admin)
 		return err == nil && s.Version == changed && s.Slot == "default" && strings.Contains(s.Outcome, "promoted")
 	})
-	assert.NotContains(t, nd.Console(), "initrd has digest", "mvmd took the digests of the image that booted")
+	assert.NotContains(t, consolesOf(t, nd), "guest-initrd.cpio has digest", "mvmd took the digests of the image that booted")
 }
 
 func TestNode_UpgradeAcrossAChangedGuestManifestRollsBackWhenTheStoredConfigurationPinsTheOldDigests(t *testing.T) {
@@ -76,23 +76,46 @@ func TestNode_UpgradeAcrossAChangedGuestManifestRollsBackWhenTheStoredConfigurat
 	after, err := statusOf(tool, admin)
 	require.NoError(t, err)
 	assert.Equal(t, os.Getenv("NARU_VERSION"), after.Version, "the Node is on the version before")
-	assert.Contains(t, nd.Console(), "initrd has digest", "mvmd refused the new image's guest initrd against the pinned digest")
+	// The Node's console is the boot's that runs now, the old image's after the rollback; the new
+	// image's trial boot, where mvmd refused, has the console file of an earlier boot.
+	assert.Contains(t, consolesOf(t, nd), "guest-initrd.cpio has digest", "mvmd refused the new image's guest initrd against the pinned digest")
+}
+
+// consolesOf is the serial console of every boot the Node has made, which the harness keeps in one
+// file per boot beside the file of the boot now running.
+func consolesOf(t *testing.T, nd *node.Node) string {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(filepath.Dir(nd.ConsolePath()), "console*.log"))
+	require.NoError(t, err)
+	require.NotEmpty(t, files)
+	var all strings.Builder
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		require.NoError(t, err)
+		all.Write(b)
+	}
+	return all.String()
 }
 
 // pinOldDigests replaces mvmd's stored configuration with the one the image the Node runs renders, so
-// it holds that image's digests as a configuration stored by an earlier naructl does.
+// it holds that image's digests as a configuration stored by an earlier naructl does. A Node that
+// booted its base has no store until the first apply, so an apply of an idle service makes one.
 func pinOldDigests(t *testing.T, nd *node.Node, admin string) {
 	t.Helper()
+	first := ctl(admin, "apply", "-f", patchFile(t, idle("1m")))
+	require.NoError(t, first.Err, first.refusal())
 	var stored struct {
-		Spec struct {
-			Files []config.File `yaml:"files"`
-		} `yaml:"spec"`
+		Config struct {
+			Spec struct {
+				Files []config.File `yaml:"files"`
+			} `yaml:"spec"`
+		} `yaml:"config"`
 	}
 	require.NoError(t, yaml.Unmarshal(storeOf(t, nd), &stored))
 	var tmpl *config.File
-	for i, f := range stored.Spec.Files {
+	for i, f := range stored.Config.Spec.Files {
 		if f.Path == "/run/mvmd/config.json" {
-			tmpl = &stored.Spec.Files[i]
+			tmpl = &stored.Config.Spec.Files[i]
 		}
 	}
 	require.NotNil(t, tmpl, "the stored configuration has mvmd's file")
@@ -135,5 +158,5 @@ func TestFleet_AJoinedHostUpgradesAcrossAChangedGuestManifestWithNoHandMadeConfi
 		s, err := parseUpgradeState(r.Stdout)
 		return err == nil && s.Version == changed && s.Slot == "default" && strings.Contains(s.Outcome, "promoted")
 	})
-	assert.NotContains(t, f.node(h).Console(), "initrd has digest", "mvmd took the digests of the image that booted")
+	assert.NotContains(t, consolesOf(t, f.node(h)), "guest-initrd.cpio has digest", "mvmd took the digests of the image that booted")
 }

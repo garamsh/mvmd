@@ -169,9 +169,9 @@ func TestNode_NodeAPIAnswersVersionServicesAndLogsAndRefusesAForeignClientAndARe
 	})
 
 	assert.NotContains(t, pids(t, c.API.Reader), "aws-credentials", "a Node without spec.aws runs no aws-credentials")
-	logs := ctl(c.API.Reader, "logs", "mvmd")
+	logs := ctl(c.API.Reader, "logs", "registry")
 	require.NoError(t, logs.Err, logs.refusal())
-	assert.NotEmpty(t, strings.TrimSpace(logs.Stdout), "mvmd has logged by the time it is running")
+	assert.Contains(t, logs.Stdout, "serving", "the registry has logged that it serves by the time it is running")
 	assert.Equal(t, 0, revisionOf(t, c.API.Reader), "the user-data is revision 0")
 
 	// A client whose certificate is from another authority is refused, where the same file with the

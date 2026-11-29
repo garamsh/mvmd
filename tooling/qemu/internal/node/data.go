@@ -109,9 +109,12 @@ func (s *DataSnapshot) Extract(guestPath, hostPath string) error {
 }
 
 // Superblock returns debugfs's account of the ext4 file system in the file at imagePath, a file on
-// the host such as one Extract wrote: its magic number, features and UUID.
+// the host such as one Extract wrote: its magic number, features and UUID. It opens the file
+// catastrophically (-c), reading the superblock and not the bitmaps: a disk Extract wrote from a
+// running Node was mounted by its guest, so its journal is unreplayed and its bitmap checksums do
+// not match, and a normal open fails with "Filesystem not open" and prints nothing.
 func Superblock(imagePath string) (string, error) {
-	out, err := exec.Command(debugfs, "-R", "stats", imagePath).Output()
+	out, err := exec.Command(debugfs, "-c", "-R", "stats", imagePath).Output()
 	if err != nil {
 		return "", fmt.Errorf("debugfs stats %s: %w", imagePath, err)
 	}

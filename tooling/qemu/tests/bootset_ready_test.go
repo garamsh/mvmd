@@ -133,6 +133,9 @@ func TestNode_HostBootSetMicroVMAnswersTheNodeAPIVersionThroughTheHarnessRoute(t
 	defer stopAPI()
 	file := filepath.Join(dir, "admin.yaml")
 	require.NoError(t, tool.GenAPIClient(ca, "admin", api, file))
+	// RUNNING says mvmd started the microVM, not that its guest has booted, and the route resets a
+	// connection to a guest that is not listening yet.
+	eventually(t, "the microVM's Node API answers version", func() bool { return ctl(file, "version").Err == nil })
 	version, bootID := versionOf(t, file)
 	assert.NotEmpty(t, version)
 	assert.NotEmpty(t, bootID)
