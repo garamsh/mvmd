@@ -3,7 +3,7 @@ module github.com/garamsh/naru/tooling/probe
 go 1.26.0
 
 require (
-	github.com/garamsh/mvmd/lib/runtimeapi v0.0.0-20261124105757-196b7a455e4d
+	github.com/garamsh/mvmd/lib/runtimeapi v0.0.0-20261129020040-1bdd26773e83
 	github.com/stretchr/testify v1.12.1
 	google.golang.org/protobuf v1.36.12
 )

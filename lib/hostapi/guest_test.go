@@ -68,6 +68,16 @@ func TestExecRequest_CheckRefusesAnEmptyCommandAndATimeoutAboveTheMost(t *testin
 	assert.Equal(t, uint32(5), hostapi.ExecRequest{TimeoutSeconds: 5}.Timeout())
 }
 
+func TestExecRequest_CheckRefusesAWorkingDirectoryThatIsNotAbsoluteAndClean(t *testing.T) {
+	for _, dir := range []string{"srv", "/srv/", "/srv/../etc"} {
+		field, err := hostapi.ExecRequest{Command: []string{"cat"}, WorkingDir: dir}.Check()
+		require.Error(t, err, dir)
+		assert.Equal(t, "workingDir", field)
+	}
+	_, err := hostapi.ExecRequest{Command: []string{"cat"}, User: "app:app", WorkingDir: "/srv"}.Check()
+	require.NoError(t, err)
+}
+
 func TestExecRequest_CheckRefusesAnEnvVariableWithNoNameOrAnEquals(t *testing.T) {
 	for _, name := range []string{"", "A=B"} {
 		field, err := hostapi.ExecRequest{Command: []string{"cat"}, Env: map[string]string{name: "x"}}.Check()

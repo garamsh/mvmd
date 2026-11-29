@@ -1,5 +1,5 @@
-github.com/garamsh/mvmd/lib/runtimeapi v0.0.0-20261124105757-196b7a455e4d h1:GvVp5Vl416QNFCfX04dznu9qn9Z8r10U+TVhOyN9DwA=
-github.com/garamsh/mvmd/lib/runtimeapi v0.0.0-20261124105757-196b7a455e4d/go.mod h1:8t2aW3JKdSjTUh5gF7F+8riZwxdh5Zv5UMKmmT0XftU=
+github.com/garamsh/mvmd/lib/runtimeapi v0.0.0-20261129020040-1bdd26773e83 h1:6dttUkVtB6BBu1lrCj0q6xncl4loOgrDUzkCvXgPLhI=
+github.com/garamsh/mvmd/lib/runtimeapi v0.0.0-20261129020040-1bdd26773e83/go.mod h1:8t2aW3JKdSjTUh5gF7F+8riZwxdh5Zv5UMKmmT0XftU=
 github.com/golang/protobuf v1.5.4 h1:i7eJL8qZTpSEXOPTxNKhASYpMn+8e5Q6AdndVa1dWek=
 github.com/golang/protobuf v1.5.4/go.mod h1:lnTiLA8Wa4RWRcIUkrtSVa5nRhsEGBg48fD6rSs7xps=
 github.com/google/go-cmp v0.7.0 h1:wk8382ETsv4JYUZwIsn6YpYiWiBsYLSJiTsyBybVuN8=

@@ -87,6 +87,19 @@ func TestExec_RunsTheCommandWithTheEnvironmentTheRequestSends(t *testing.T) {
 	}
 }
 
+func TestExec_RunsTheCommandAsTheUserAndInTheDirectoryTheRequestSends(t *testing.T) {
+	e, p := running(t)
+	code, body := e.do(t, p, "POST", "/v1/microvms/web/exec", map[string]any{"command": []string{"cat"}, "user": "app:app", "workingDir": "/srv"})
+	require.Equal(t, 200, code, string(body))
+	code, body = e.do(t, p, "POST", "/v1/microvms/web/exec", map[string]any{"command": []string{"cat"}, "workingDir": "srv"})
+	assert.Equal(t, 422, code, string(body))
+	require.Len(t, e.rt.execs, 1, "the invalid directory started nothing")
+	for _, x := range e.rt.execs {
+		assert.Equal(t, "app:app", x.user)
+		assert.Equal(t, "/srv", x.workingDir)
+	}
+}
+
 func TestExec_EndsACommandAtItsTimeoutWithSIGKILLAndSaysSo(t *testing.T) {
 	e, p := running(t)
 	began := time.Now()

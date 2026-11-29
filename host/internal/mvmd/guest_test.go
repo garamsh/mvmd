@@ -112,7 +112,7 @@ func guestGRPC(t *testing.T, srv *guestServer) *GRPC {
 func TestExec_StartsTheCommandUnderItsOwnIDOnceAndReadsWhetherItStarted(t *testing.T) {
 	srv := &guestServer{}
 	g := guestGRPC(t, srv)
-	rec, err := g.Exec(t.Context(), "m-1", "x-1", []string{"cat", "/data/a"}, map[string]string{"TOKEN": "s3cret"})
+	rec, err := g.Exec(t.Context(), "m-1", "x-1", []string{"cat", "/data/a"}, map[string]string{"TOKEN": "s3cret"}, "app:app", "/srv")
 	require.NoError(t, err)
 	assert.Equal(t, ExecStarted, rec.Status)
 	assert.Equal(t, "m-1", srv.exec.GetMachineId())
@@ -120,8 +120,10 @@ func TestExec_StartsTheCommandUnderItsOwnIDOnceAndReadsWhetherItStarted(t *testi
 	assert.Equal(t, "x-1", srv.exec.GetRequestId(), "the exec's ID is its request ID, so a repeat runs nothing twice")
 	assert.Equal(t, []string{"cat", "/data/a"}, srv.exec.GetCommand())
 	assert.Equal(t, map[string]string{"TOKEN": "s3cret"}, srv.exec.GetEnv(), "the command's environment is the one sent")
+	assert.Equal(t, "app:app", srv.exec.GetUser())
+	assert.Equal(t, "/srv", srv.exec.GetWorkingDir())
 
-	rec, err = g.Exec(t.Context(), "m-1", "x-2", []string{"absent"}, nil)
+	rec, err = g.Exec(t.Context(), "m-1", "x-2", []string{"absent"}, nil, "", "")
 	require.NoError(t, err)
 	assert.Equal(t, ExecRecord{Status: ExecNotStarted, Reason: "absent: not found"}, rec)
 }

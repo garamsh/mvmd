@@ -98,7 +98,7 @@ func (s *Server) execMicroVM(w http.ResponseWriter, r *http.Request) {
 	_, _ = rand.Read(id[:])
 	execID := "naru-" + hex.EncodeToString(id[:])
 	rt := s.deps.Runtime
-	rec, err := rt.Exec(r.Context(), name, execID, req.Command, req.Env)
+	rec, err := rt.Exec(r.Context(), name, execID, req.Command, req.Env, req.User, req.WorkingDir)
 	if err != nil {
 		s.failGuest(w, err)
 		return

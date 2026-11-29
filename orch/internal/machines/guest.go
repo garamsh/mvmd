@@ -33,9 +33,9 @@ func (s *service) Exec(ctx context.Context, caller, name string, req machineapi.
 	if err != nil {
 		return machineapi.ExecResult{}, err
 	}
-	// mvmd's guest runs a command with exactly the environment it is sent, so the Machine's own
-	// is sent with each exec: an exec inherits it and takes none of its own.
-	out, err := s.guests.Exec(ctx, host, vm, hostapi.ExecRequest{Command: req.Command, TimeoutSeconds: req.TimeoutSeconds, Env: spec.Env})
+	// An exec runs as the entrypoint does: the Machine's env, user and working directory are sent
+	// with each exec, and an exec takes none of its own.
+	out, err := s.guests.Exec(ctx, host, vm, hostapi.ExecRequest{Command: req.Command, TimeoutSeconds: req.TimeoutSeconds, Env: spec.Env, User: spec.User, WorkingDir: spec.WorkingDir})
 	if err != nil {
 		return machineapi.ExecResult{}, err
 	}

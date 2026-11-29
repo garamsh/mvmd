@@ -71,12 +71,14 @@ type fakeRuntime struct {
 
 // fakeExec is an exec the fake runs: its output and record, and done, closed once it ended.
 type fakeExec struct {
-	command []string
-	env     map[string]string
-	output  []mvmd.Chunk
-	record  mvmd.ExecRecord
-	done    chan struct{}
-	signals []int32
+	command    []string
+	env        map[string]string
+	user       string
+	workingDir string
+	output     []mvmd.Chunk
+	record     mvmd.ExecRecord
+	done       chan struct{}
+	signals    []int32
 }
 
 // step records a call that changes mvmd and returns the error a test set for it.
@@ -539,7 +541,7 @@ func (f *fakeRuntime) RemoveBootSet(_ context.Context, name string) error {
 // Exec runs a command of the fake's own: "cat" answers the guest files it names, "absent" does not
 // start, "kill" ends by SIGTERM, "flood" writes 17 MiB and exits, "stop" is cut short, and any
 // other runs until a signal ends it.
-func (f *fakeRuntime) Exec(_ context.Context, machineID, execID string, command []string, env map[string]string) (mvmd.ExecRecord, error) {
+func (f *fakeRuntime) Exec(_ context.Context, machineID, execID string, command []string, env map[string]string, user, workingDir string) (mvmd.ExecRecord, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if m, ok := f.machines[machineID]; !ok || m.State != mvmd.StateRunning {
@@ -548,7 +550,7 @@ func (f *fakeRuntime) Exec(_ context.Context, machineID, execID string, command 
 	if err := f.step("exec " + machineID); err != nil {
 		return mvmd.ExecRecord{}, err
 	}
-	x := &fakeExec{command: command, env: env, done: make(chan struct{})}
+	x := &fakeExec{command: command, env: env, user: user, workingDir: workingDir, done: make(chan struct{})}
 	f.execs[execID] = x
 	out := func(stderr bool, b []byte) {
 		var at uint64
