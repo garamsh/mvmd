@@ -93,6 +93,7 @@ func snapshot(id string) machine.Snapshot {
 			User:            "7:8",
 			Files:           []machine.PlacedFile{{Path: "/etc/token", Content: []byte(runMarker), Mode: 0o640, UID: 7, GID: 8}},
 			WorkingDir:      "/srv/app",
+			Annotations:     map[string]string{"spec": `{"a":1}`, "empty": "", "text": "line\nbreak ключ"},
 			Probes: []machine.Probe{
 				{Name: "ready", Kind: machine.ProbeHTTPGet, Port: 8080, Path: "/healthz", Scheme: "http", InitialDelay: 2 * time.Second, Period: 5 * time.Second, Timeout: 500 * time.Millisecond, SuccessThreshold: 2, FailureThreshold: 4},
 				{Name: "listening", Kind: machine.ProbeTCP, Port: 5432},

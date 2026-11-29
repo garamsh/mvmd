@@ -85,6 +85,9 @@ type storedSpec struct {
 	// Fenced is absent from a record written before it existed (ADR 0064), and
 	// from one whose Machine has no fence of its own.
 	Fenced bool `json:"Fenced,omitempty"`
+	// Annotations is absent from a record written before they existed (ADR
+	// 0073), and from one whose Machine has none.
+	Annotations map[string]string `json:"Annotations,omitempty"`
 }
 
 // storedOS is the OS form of a Machine as it is written.
@@ -360,6 +363,7 @@ func storeSpec(s machine.Spec) (storedSpec, error) {
 		RequestedAddresses: s.RequestedAddresses,
 		RestartOnBoot:      s.RestartOnBoot,
 		Fenced:             s.Fenced,
+		Annotations:        s.Annotations,
 	}, nil
 }
 
@@ -452,6 +456,7 @@ func (s storedSpec) load() (machine.Spec, error) {
 		RequestedAddresses: s.RequestedAddresses,
 		RestartOnBoot:      s.RestartOnBoot,
 		Fenced:             s.Fenced,
+		Annotations:        s.Annotations,
 	}, nil
 }
 

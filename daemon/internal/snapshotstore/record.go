@@ -59,6 +59,9 @@ type record struct {
 	// Probes is absent from a record written before they were recorded, and
 	// from one whose Machine had none.
 	Probes []recordProbe `json:"probes,omitempty"`
+	// Annotations is absent from a record written before they existed (ADR
+	// 0073), and from one whose Machine had none.
+	Annotations map[string]string `json:"annotations,omitempty"`
 }
 
 // recordProbe is a probe as the record holds it: the kind by name, the
@@ -186,6 +189,7 @@ func encodeRecord(s machine.Snapshot, state []string) ([]byte, error) {
 		Files:              files,
 		WorkingDir:         s.Spec.WorkingDir,
 		Probes:             probes,
+		Annotations:        s.Spec.Annotations,
 	})
 }
 
@@ -251,6 +255,7 @@ func decodeRecord(raw []byte) (machine.Snapshot, []string, error) {
 			Files:           files,
 			WorkingDir:      r.WorkingDir,
 			Probes:          probes,
+			Annotations:     r.Annotations,
 		},
 		RootDiskUUID: r.RootDiskUUID,
 		MAC:          r.MAC,
