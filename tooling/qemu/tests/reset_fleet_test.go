@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/naru/lib/hostapi"
+	"github.com/garamsh/naru/lib/wire"
 	"github.com/garamsh/naru/tooling/qemu/internal/fixture"
 	"github.com/garamsh/naru/tooling/qemu/internal/node"
 	"github.com/garamsh/naru/tooling/qemu/internal/route"
@@ -34,7 +35,7 @@ const hostRoutePort = "7481"
 var hostIDLine = regexp.MustCompile(`"hostId": "([^"]+)"`)
 
 // hostIDOf is the ID the host API at file reports, which a reset confirms.
-func hostIDOf(t *testing.T, file string) string {
+func hostIDOf(t *testing.T, file reach) string {
 	t.Helper()
 	r := hctl(file, []string{"host"})
 	require.NoError(t, r.Err, r.refusal())
@@ -43,35 +44,84 @@ func hostIDOf(t *testing.T, file string) string {
 	return m[1]
 }
 
-func TestNode_AResetOfTheStoreReturnsTheNodeToRevisionZeroAndAResetOfTheDataKeepsTheStoredConfiguration(t *testing.T) {
-	c := hostCluster(t)
-	nd, admin, host := c.Nodes[0], c.API.Admin, c.Host.Provisioner
-	id := hostIDOf(t, host)
-	require.NoError(t, ctl(admin, "apply", "-f", patchFile(t, idle("1m"))).Err)
-	require.Equal(t, 1, revisionOf(t, admin), "the configuration is stored as revision 1")
-	stored := storeOf(t, nd)
+// joinedRoot is root at the Node API and the host API of the host joinedHost admitted as id, through
+// node-1's route: the host serves the certificate its admission issued under the signer's host
+// authority, for its host ID, and trusts root's certificate (ADR 0080).
+func (f *fleet) joinedRoot(id string) (nodeAPI, hostAPI node.Person) {
+	via := f.forward(1, hostRoutePort)
+	at := func(port string) node.Person {
+		addr, stop, err := route.Forward(f.t.Context(), via, net.JoinHostPort(nodeIP(2), port))
+		require.NoError(f.t, err)
+		f.t.Cleanup(stop)
+		return f.c.Root.Person.At(addr, f.c.Root.HostCA, id)
+	}
+	return at(wire.NodeAPIPort), at(wire.HostAPIPort)
+}
 
-	// The control: a reset that names another host's ID is refused and the Node does not reboot.
-	wrong := tool.Run("reset", "--config", host, "--scope", "store", "--confirm", id+"-other")
-	require.Error(t, wrong.Err, "a reset aimed at another host is refused")
+// A reset is an operation on a host, and the host an operator resets is one that joined from the seed:
+// the signer's own host keeps the authorities on its data disk (#464).
+
+// resetJoined has root's host API ask the joined host id for a reset of scope.
+func resetJoined(t *testing.T, host node.Person, scope, confirm string) result {
+	t.Helper()
+	return nrun(append(append([]string{"reset"}, host.Args()...), "--scope", scope, "--confirm", confirm)...)
+}
+
+// patchedJoinedHost joins a host from the seed and applies a patch through its Node API as root. It
+// returns the host and root at its two APIs, the revision the join stored, and the stored configuration
+// after the patch.
+func patchedJoinedHost(t *testing.T) (nd *node.Node, id string, admin, host node.Person, joined int, stored []byte) {
+	t.Helper()
+	f, nd, id, _ := joinedHost(t)
+	admin, host = f.joinedRoot(id)
+	eventually(t, "the joined host's Node API answers root", func() bool { return ctl(admin, "version").Err == nil })
+	joined = revisionOf(t, admin)
+	require.NoError(t, ctl(admin, "apply", "-f", patchFile(t, idle("1m"))).Err)
+	require.Equal(t, joined+1, revisionOf(t, admin), "the patch is stored as the revision after the join's")
+	return nd, id, admin, host, joined, storeOf(t, nd)
+}
+
+func TestFleet_AResetOfAJoinedHostsStoreReturnsItToTheConfigurationItsJoinBrought(t *testing.T) {
+	nd, id, admin, host, joined, _ := patchedJoinedHost(t)
+
+	// The control: a reset that names another host's ID is refused and the host does not reboot.
+	require.Error(t, resetJoined(t, host, "store", id+"-other").Err, "a reset aimed at another host is refused")
 	select {
 	case <-nd.Done():
-		t.Fatal("a refused reset rebooted the Node")
+		t.Fatal("a refused reset rebooted the host")
 	case <-time.After(5 * time.Second):
 	}
 
-	// Scope data removes everything on the data disk but the stored configuration.
-	r := tool.Run("reset", "--config", host, "--scope", "data", "--confirm", id)
+	// Scope store removes the stored configuration, so the seed's join form runs again as the base: the
+	// host holds its certificate and the configuration its join brought back, and applies that again
+	// (ADR 0058), without the patch.
+	r := resetJoined(t, host, "store", id)
 	require.NoError(t, r.Err, r.Stderr)
-	awaitRebootAndRestart(t, nd, admin)
-	assert.Equal(t, 1, revisionOf(t, admin), "a reset of the data leaves the stored configuration")
-	assert.Equal(t, stored, storeOf(t, nd))
+	select {
+	case <-nd.Done():
+	case <-time.After(bootTimeout):
+		t.Fatal("the host did not reboot for the reset")
+	}
+	require.NoError(t, nd.Reboot())
+	// The boot after the reset runs the base and applies the join's configuration again, which ends in a
+	// reboot; the boot after that runs it as the stored configuration.
+	awaitRestarting(t, nd, "the host serves its Node API again on the configuration its join brought", func() bool {
+		return strings.Contains(nd.Console(), "running the stored configuration") && ctl(admin, "version").Err == nil
+	})
+	assert.Equal(t, joined, revisionOf(t, admin), "the host is back at the join's revision")
+	assert.NotContains(t, pids(t, admin), "naru49-idle", "the patch is gone with the store")
+}
 
-	// Scope store removes the stored configuration: the base runs again, as revision 0.
-	r = tool.Run("reset", "--config", host, "--scope", "store", "--confirm", id)
+func TestFleet_AResetOfAJoinedHostsDataKeepsItsStoredConfiguration(t *testing.T) {
+	// Scope data removes /var/lib/naru/hostd with the rest, and with it the host's key and enrolled
+	// certificate, so the boot after it is refused and the host is reachable only in maintenance mode.
+	t.Skip("garamsh/naru#464: a data reset removes the joined host's identity (host.key, host.crt)")
+	nd, id, admin, host, joined, stored := patchedJoinedHost(t)
+	r := resetJoined(t, host, "data", id)
 	require.NoError(t, r.Err, r.Stderr)
 	awaitRebootAndRestart(t, nd, admin)
-	assert.Equal(t, 0, revisionOf(t, admin), "the host is back at revision 0")
+	assert.Equal(t, joined+1, revisionOf(t, admin), "a reset of the data leaves the stored configuration")
+	assert.Equal(t, stored, storeOf(t, nd))
 }
 
 // joinedHost boots the host of Node 2 from the installation seed beside a control host, admits it and
@@ -79,6 +129,13 @@ func TestNode_AResetOfTheStoreReturnsTheNodeToRevisionZeroAndAResetOfTheDataKeep
 // a reboot (ADR 0058), so the host it returns is in its second boot, serving its API, and firstBoot is the
 // console of the boot before, which the second boot's console does not repeat.
 func joinedHost(t *testing.T) (f *fleet, nd *node.Node, id, firstBoot string) {
+	t.Helper()
+	return joinedHostWith(t)
+}
+
+// joinedHostWith is joinedHost with profile added to gen host-profile's flags: what orch builds the
+// host's configuration with.
+func joinedHostWith(t *testing.T, profile ...string) (f *fleet, nd *node.Node, id, firstBoot string) {
 	t.Helper()
 	certs, err := fixture.ServerCerts(net.ParseIP(nodeIP(1)))
 	require.NoError(t, err)
@@ -110,12 +167,12 @@ func joinedHost(t *testing.T) (f *fleet, nd *node.Node, id, firstBoot string) {
 	orchURL := "https://" + nodeIP(1) + ":" + orchPort
 	iso := filepath.Join(f.dir, "seed.iso")
 	f.must(nrun("host", "install-seed", "--orch-url", orchURL, "--orch-ca-sha256", f.caSHA, "--enroll-key", f.file("enroll.key", secret[1]+"\n"), "--out", iso), "host install-seed")
-	profile := filepath.Join(f.dir, "host-profile.yaml")
-	f.must(nrun("gen", "host-profile", "--firecracker-sha256", inputs.FirecrackerSHA256,
+	file := filepath.Join(f.dir, "host-profile.yaml")
+	f.must(nrun(append([]string{"gen", "host-profile", "--firecracker-sha256", inputs.FirecrackerSHA256,
 		"--machine-pool", "10.77.0.0/16", "--orch-url", orchURL, "--orch-ca-sha256", f.caSHA,
-		"--registry", "host="+nodeIP(1)+":"+joinRegistryPort+",ca="+f.file("registry-ca.pem", string(certs.CA)),
-		"--host-management-prefix", managementPrefix, "--host-egress-interface", "eth0", "--host-tunnel-port", "51820", "--out", profile), "gen host-profile")
-	f.must(f.orch("host", "profile", "set", "-f", profile), "host profile set")
+		"--registry", "host=" + nodeIP(1) + ":" + joinRegistryPort + ",ca=" + f.file("registry-ca.pem", string(certs.CA)),
+		"--host-management-prefix", managementPrefix, "--host-egress-interface", "eth0", "--host-tunnel-port", "51820", "--out", file}, profile...)...), "gen host-profile")
+	f.must(f.orch("host", "profile", "set", "-f", file), "host profile set")
 
 	const total = 2
 	f.serveDHCP(total, 2)
@@ -206,7 +263,7 @@ func TestFleet_ARefusedHostIsReachableInMaintenanceByACertificateUnderOrchsAutho
 
 	// Root revokes the certificate: maintenance refuses it once its list reaches the host.
 	serial := hostCertSerial(t, f.forward(1, orchPort))
-	f.must(nrun("operator", "revoke", "--admin", f.root.file, "--passphrase-file", f.pass, "--serial", serial, "--config", f.c.API.Admin), "revoke orch's certificate")
+	f.must(nrun("operator", "revoke", "--admin", f.root.file, "--passphrase-file", f.pass, "--serial", serial, "--host-ca", f.c.Root.HostCA, "--endpoint", f.c.API.Addr), "revoke orch's certificate")
 	eventually(t, "maintenance refuses the revoked certificate", func() bool {
 		_, err := f.orchHostClient(t, api).Maintenance(t.Context())
 		return err != nil

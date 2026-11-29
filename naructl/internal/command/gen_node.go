@@ -74,6 +74,10 @@ func (f *nodeFlags) declare(fs *pflag.FlagSet) {
 	fs.StringVar(&f.signerJoinPeer, "signer-join-peer", "", "spec.signer.replica.join: host:port of the peer listener of a signer that holds the authorities (with --signer-replica)")
 	fs.StringVar(&f.signerJoinPeerCA, "signer-join-peer-ca", "", "spec.signer.replica.join: the file holding the PEM of the orch authority the peer's certificate chains to")
 	fs.StringVar(&f.signerJoinAuthz, "signer-join-authorisation", "", "spec.signer.replica.join: the file holding root's authorisation, which naructl signer authorise-replica wrote")
+	fs.StringVar(&f.signerRestoreBundle, "signer-restore-bundle", "", "spec.signer.restore: the sealed bundle naructl signer bundle wrote, from which the blank signer restores itself at its start (with the other --signer-restore flags; excludes --signer-root-csr and --signer-replica)")
+	fs.StringVar(&f.signerRestoreAuthz, "signer-restore-authorisation", "", "spec.signer.restore: the file holding root's restore request for the bundle and this Node, which naructl signer restore wrote")
+	fs.StringVar(&f.signerRestoreKey, "signer-restore-recovery-key", "", "spec.signer.restore: the path on the Node of the recovery key file, which spec.files places for the signer's user")
+	fs.StringVar(&f.signerRestorePass, "signer-restore-passphrase-file", "", "spec.signer.restore: the path on the Node of the file holding the recovery key's passphrase, which spec.files places for the signer's user")
 	fs.StringVar(&f.signerRecovery, "signer-recovery-public", "", "spec.signer.bootstrap: the file holding the recovery key's public half (with --signer-root-csr)")
 	fs.StringVar(&f.signerRootCSR, "signer-root-csr", "", "spec.signer.bootstrap: the file holding the PEM certificate request of the first root identity")
 	fs.StringVar(&f.orchPeerURL, "orch-peer-url", "", "spec.orch: the https URL etcd listens on for its peers; giving it makes the Node run naru-orchd, which needs the other --orch flags and --signer")
@@ -119,7 +123,8 @@ func (f *nodeFlags) check(fs *pflag.FlagSet) error {
 		{"host-management-prefix", "host-egress-interface", "host-tunnel-port"},
 		{"host-orch-url", "host-orch-ca-sha256", "host-orch-enroll-key"},
 		{"signer-replica", "signer-join-peer", "signer-join-peer-ca", "signer-join-authorisation"},
-		{"signer", "signer-replica", "signer-peer-listen", "signer-peer-name", "signer-recovery-public", "signer-root-csr"},
+		{"signer", "signer-replica", "signer-peer-listen", "signer-peer-name", "signer-recovery-public", "signer-root-csr", "signer-restore-bundle"},
+		{"signer-restore-bundle", "signer-restore-authorisation", "signer-restore-recovery-key", "signer-restore-passphrase-file"},
 		{"orch-peer-url", "orch-client-url", "orch-member", "orch-state", "orch-listen", "orch-machine-api-listen", "orch-machine-zone", "orch-san", "orch-certificate", "orch-ca", "orch-revocation-public-key", "orch-recovery-public", "orch-key", "orch-restore", "orch-join", "orch-host-ca"},
 	} {
 		if err := needs(fs, g[0], g[1:]...); err != nil {

@@ -23,11 +23,10 @@ func TestFleet_AnOperatorTheSignerIssuedACertificateToCallsAnEnrolledHostsAPIWit
 	f.startOrch()
 	h := f.hosts()[0]
 	f.enrollAndAdmit("eu-1")
-	api := f.hostOfNode(h).Addr
 	operator, reader := f.operator("ops-1", "operator"), f.operator("ops-2", "reader")
 
 	call := func(p person, words ...string) result {
-		args := append(append([]string{}, words...), "--identity", p.file, "--passphrase-file", f.pass, "--host-ca", f.c.HostCA, "--endpoint", api)
+		args := append(append([]string{}, words...), f.hostAs(h, p)...)
 		return nrun(args...)
 	}
 	out := f.must(call(operator, "host"), "an operator reads the host")
@@ -72,7 +71,6 @@ func TestFleet_AnOperatorTheSignerIssuedACertificateToAddsABootSetToAnEnrolledHo
 	f.startOrch()
 	h := f.hosts()[0]
 	f.enrollAndAdmit("eu-1")
-	api := f.hostOfNode(h).Addr
 	operator, reader := f.operator("ops-1", "operator"), f.operator("ops-2", "reader")
 
 	assets := t.TempDir()
@@ -81,7 +79,7 @@ func TestFleet_AnOperatorTheSignerIssuedACertificateToAddsABootSetToAnEnrolledHo
 	const set = "naru-node-qemu-operator"
 	manifest := filepath.Join(assets, set+".json")
 	call := func(p person, words ...string) result {
-		args := append(append([]string{}, words...), "--identity", p.file, "--passphrase-file", f.pass, "--host-ca", f.c.HostCA, "--endpoint", api)
+		args := append(append([]string{}, words...), f.hostAs(h, p)...)
 		return nrun(args...)
 	}
 	add := func(p person) result { return call(p, "host", "boot-set", "add", manifest) }
@@ -121,7 +119,7 @@ func TestFleet_AnOperatorTheSignerIssuedACertificateToUpgradesAnEnrolledHostThro
 	bundle, sums := bundleFor(t, "next", next)
 
 	call := func(p person, words ...string) result {
-		args := append(append([]string{}, words...), "--identity", p.file, "--passphrase-file", f.pass, "--host-ca", f.c.HostCA, "--endpoint", api, "--server-name", id)
+		args := append(append([]string{}, words...), "--identity", p.file, "--passphrase-file", f.pass, "--host-ca", f.c.Root.HostCA, "--endpoint", api, "--server-name", id)
 		return nrun(args...)
 	}
 	status := func() (upgradeState, error) {

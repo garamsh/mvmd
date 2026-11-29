@@ -18,6 +18,8 @@ type daemonFlags struct {
 	hostOrchURL, hostOrchCA, hostOrchKey                                   string
 	signerReplica                                                          bool
 	signerJoinPeer, signerJoinPeerCA, signerJoinAuthz                      string
+	signerRestoreBundle, signerRestoreAuthz                                string
+	signerRestoreKey, signerRestorePass                                    string
 	runSigner                                                              bool
 	signerPeer, signerRecovery, signerRootCSR                              string
 	signerPeerNames                                                        list
@@ -80,6 +82,19 @@ func genNodeDaemons(n *layout.Node, f daemonFlags) error {
 					return err
 				}
 			}
+		}
+		if f.signerRestoreBundle != "" {
+			if f.signerRestoreAuthz == "" || f.signerRestoreKey == "" || f.signerRestorePass == "" {
+				return errors.New("a restore needs --signer-restore-authorisation, --signer-restore-recovery-key and --signer-restore-passphrase-file beside --signer-restore-bundle")
+			}
+			r := &layout.SignerRestore{RecoveryKey: f.signerRestoreKey, PassphraseFile: f.signerRestorePass}
+			if r.Bundle, err = os.ReadFile(f.signerRestoreBundle); err != nil {
+				return fmt.Errorf("--signer-restore-bundle: %w", err)
+			}
+			if r.Authorisation, err = readText("--signer-restore-authorisation", f.signerRestoreAuthz); err != nil {
+				return err
+			}
+			s.Restore = r
 		}
 		n.Signer = s
 	}

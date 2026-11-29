@@ -280,36 +280,52 @@ func TestSignerBundle_AsksOnAGETWithRootsRequestInTheHeaderAndWritesTheBundle(t 
 	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 }
 
-func TestSignerRestore_PostsTheBundleWithRootsRequestNamingItsDigestAndTheKeyPaths(t *testing.T) {
-	var got identity.RestoreBody
-	var named identity.RestoreRequest
-	socket := serveSocket(t, func(w http.ResponseWriter, r *http.Request) {
-		raw, _ := io.ReadAll(r.Body)
-		if err := json.Unmarshal(raw, &got); err != nil || r.URL.Path != "/v1/restore" {
-			http.Error(w, "bad", http.StatusBadRequest)
-			return
-		}
-		_, body, err := identity.VerifyRequest(got.Authorisation, identity.ActionRestore, rootPool(t), &identity.CRL{}, time.Now())
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusForbidden)
-			return
-		}
-		_ = json.Unmarshal(body, &named)
-		_, _ = w.Write([]byte("{}"))
-	})
+func TestSignerRestore_SignsOfflineRootsRequestForTheBundlesDigestTheHostAndTheTimeItWasSigned(t *testing.T) {
 	admin, pass := adminFile(t, identity.RoleRoot, "pw")
-	bundle := filepath.Join(t.TempDir(), "bundle")
+	dir := t.TempDir()
+	bundle, out := filepath.Join(dir, "bundle"), filepath.Join(dir, "restore.authorisation")
 	require.NoError(t, os.WriteFile(bundle, []byte("sealed-bundle"), 0o600))
 
 	text, err := run(t, "signer", "restore", "--admin", admin, "--passphrase-file", pass, "--bundle", bundle,
-		"--recovery-key", "/keys/recovery.key", "--recovery-passphrase-file", "/keys/pass", "--socket", socket)
+		"--host-id", "control-1", "--ttl", "2h", "--out", out)
 	require.NoError(t, err, text)
 
+	signed, err := os.ReadFile(out)
+	require.NoError(t, err)
+	info, err := os.Stat(out)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+	_, body, err := identity.VerifyRequest(signed, identity.ActionRestore, rootPool(t), &identity.CRL{}, time.Now())
+	require.NoError(t, err, "root signed it")
+	var named identity.RestoreRequest
+	require.NoError(t, json.Unmarshal(body, &named))
 	sum := sha256.Sum256([]byte("sealed-bundle"))
 	assert.Equal(t, hex.EncodeToString(sum[:]), named.BundleSHA256)
-	assert.Equal(t, []byte("sealed-bundle"), got.Bundle)
-	assert.Equal(t, "/keys/recovery.key", got.RecoveryKey)
-	assert.Equal(t, "/keys/pass", got.PassphraseFile)
+	assert.Equal(t, "control-1", named.HostID)
+	assert.Len(t, named.Nonce, 2*identity.NonceBytes)
+	assert.WithinDuration(t, time.Now(), named.NotBefore, time.Minute, "the request names when root signed it")
+	expiresAt, err := identity.RequestExpiry(signed)
+	require.NoError(t, err)
+	assert.Equal(t, 2*time.Hour, expiresAt.Sub(named.NotBefore).Round(time.Second), "--ttl sets the expiry from notBefore")
+
+	again := filepath.Join(dir, "again")
+	_, err = run(t, "signer", "restore", "--admin", admin, "--passphrase-file", pass, "--bundle", bundle, "--host-id", "control-1", "--out", again)
+	require.NoError(t, err)
+	second, err := os.ReadFile(again)
+	require.NoError(t, err)
+	_, body, err = identity.VerifyRequest(second, identity.ActionRestore, rootPool(t), &identity.CRL{}, time.Now())
+	require.NoError(t, err)
+	var next identity.RestoreRequest
+	require.NoError(t, json.Unmarshal(body, &next))
+	assert.NotEqual(t, named.Nonce, next.Nonce, "each request carries its own nonce")
+
+	capped := filepath.Join(dir, "capped")
+	_, err = run(t, "signer", "restore", "--admin", admin, "--passphrase-file", pass, "--bundle", bundle, "--host-id", "control-1", "--ttl", "23h", "--out", capped)
+	require.NoError(t, err, "the control: a request valid for 23h is signed")
+	for _, ttl := range []string{"23h1m", "24h", "0s"} {
+		_, err = run(t, "signer", "restore", "--admin", admin, "--passphrase-file", pass, "--bundle", bundle, "--host-id", "control-1", "--ttl", ttl, "--out", again)
+		assert.ErrorContains(t, err, "--ttl", "a request valid for %s is refused here", ttl)
+	}
 }
 
 func TestSignerCommands_RefuseAnUnknownVerbAndAnAdminThatIsNotRoot(t *testing.T) {

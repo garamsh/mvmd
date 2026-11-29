@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -390,42 +391,50 @@ func TestNode_AnEcrLoginPullLogsWhereTheOperatorReadsItAndAWSCredentialsLogsItsO
 	notServed(t, nd)
 }
 
-// TestNode_AWSCredentialsRestartsWhenNaruHostdsCertificateChanges boots a host whose spec.aws makes
-// aws-credentials read naru-hostd's certificate, and rewrites that file through the Node API.
-// aws-credentials runs the image's stand-in, which stays up, so that what restarts it is the file it
-// reads changing and not an exit: init logs that the watched file changed.
-func TestNode_AWSCredentialsRestartsWhenNaruHostdsCertificateChanges(t *testing.T) {
-	c := start(t, fakeAWS(node.ClusterSpec{
-		N: 1, GenNode: true, NodeAPI: true, Host: true,
-		EditUserData: editUserData(withService("aws-credentials", "/bin/naru-standin", "-timeout", "10m")),
-	}))
-	nd := c.Nodes[0]
-	ctx := context.Background()
-	require.NoError(t, nd.WaitFor(ctx, bootTimeout, "started", "service=aws-credentials"))
-	assert.NotContains(t, nd.Console(), "a watched file changed", "control: nothing changed the file yet")
+// TestFleet_AWSCredentialsRestartsWhenNaruHostdsCertificateChanges joins a host from the seed with a
+// host profile whose spec.aws makes aws-credentials read naru-hostd's certificate, the one its admission
+// issued, which orch's configuration carries in spec.files, and rewrites that file through the host's
+// Node API. aws-credentials runs the image's stand-in, which stays up, so that what restarts it is the
+// file it reads changing and not an exit: init logs that the watched file changed. On the signer's
+// host, hostd's pair is the signer's (ADR 0125) and changes when the signer issues it again (#464).
+func TestFleet_AWSCredentialsRestartsWhenNaruHostdsCertificateChanges(t *testing.T) {
+	f, nd, id, _ := joinedHostWith(t, "--aws-region", fakeRegion, "--aws-trust-anchor", fakeTA, "--aws-profile", fakeProf, "--aws-role", fakeRole)
+	admin, _ := f.joinedRoot(id)
+	eventually(t, "the joined host's Node API answers root", func() bool { return ctl(admin, "version").Err == nil })
+	standin := "spec:\n  services:\n    - name: aws-credentials\n      binary: /bin/naru-standin\n      args: [\"-timeout\", \"10m\"]\n"
+	r := ctl(admin, "apply", "-f", patchFile(t, standin), "--mode", "no-reboot")
+	require.NoError(t, r.Err, r.refusal())
+	eventually(t, "aws-credentials runs the stand-in", func() bool { return pids(t, admin)["aws-credentials"] != "" })
+	changed := func() int { return len(watchedChange.FindAllString(nd.Console(), -1)) }
+	before := changed()
 
+	// The store holds the effective configuration under config (lib/init/store).
 	var doc struct {
-		Spec struct {
-			Files []struct{ Path, Content string }
+		Config struct {
+			Spec struct {
+				Files []struct{ Path, Content string }
+			}
 		}
 	}
-	b, err := os.ReadFile(userDataOf(nd))
-	require.NoError(t, err)
-	require.NoError(t, yaml.Unmarshal(b, &doc))
+	require.NoError(t, yaml.Unmarshal(storeOf(t, nd), &doc))
 	var crt string
-	for _, f := range doc.Spec.Files {
+	for _, f := range doc.Config.Spec.Files {
 		if f.Path == hostCertFile {
 			crt = f.Content
 		}
 	}
-	require.NotEmpty(t, crt, "the user-data carries naru-hostd's certificate")
+	require.NotEmpty(t, crt, "the configuration orch built carries naru-hostd's certificate")
+	assert.Equal(t, before, changed(), "control: nothing changed the file yet")
 	patch, err := json.Marshal(map[string]any{"spec": map[string]any{"files": []any{map[string]any{"path": hostCertFile, "content": crt + "\n"}}}})
 	require.NoError(t, err)
-	applied := ctl(c.API.Admin, "apply", "-f", patchFile(t, string(patch)), "--mode", "no-reboot")
+	applied := ctl(admin, "apply", "-f", patchFile(t, string(patch)), "--mode", "no-reboot")
 	require.NoError(t, applied.Err, applied.refusal())
 
-	require.NoError(t, nd.WaitFor(ctx, bootTimeout, "a watched file changed", "service=aws-credentials"))
+	eventually(t, "init restarts aws-credentials for the watched file", func() bool { return changed() > before })
 }
+
+// watchedChange is init's line that a file aws-credentials watches changed.
+var watchedChange = regexp.MustCompile(`msg="a watched file changed, restarting" service=aws-credentials`)
 
 // hostCertFile is naru-hostd's serving certificate, which aws-credentials watches.
 const hostCertFile = "/run/naru-hostd/tls.crt"

@@ -136,6 +136,30 @@ func (e *env) signed(p person, action string, body any) []byte {
 	return b
 }
 
+// restoreOptions restores bundle on the signer of hostID with root's request for it, which lives a
+// minute and carries a fresh nonce, and the recovery key's files.
+func (e *env) restoreOptions(bundle []byte, hostID string) signer.RestoreOptions {
+	e.t.Helper()
+	return signer.RestoreOptions{HostID: hostID, Bundle: bundle, Authorisation: e.restoreRequest(bundle, hostID, freshNonce(e.t), time.Minute), RecoveryKey: e.recoveryFile, PassphraseFile: e.passFile}
+}
+
+// restoreRequest is root's request that the signer of hostID restore bundle, spending nonce, valid for ttl.
+func (e *env) restoreRequest(bundle []byte, hostID, nonce string, ttl time.Duration) []byte {
+	e.t.Helper()
+	now := time.Now()
+	return e.restoreRequestAt(bundle, hostID, nonce, now, now.Add(ttl))
+}
+
+// restoreRequestAt is root's restore request signed with notBefore and expiring at expiresAt.
+func (e *env) restoreRequestAt(bundle []byte, hostID, nonce string, notBefore, expiresAt time.Time) []byte {
+	e.t.Helper()
+	sum := sha256.Sum256(bundle)
+	req := identity.RestoreRequest{BundleSHA256: hex.EncodeToString(sum[:]), HostID: hostID, Nonce: nonce, NotBefore: notBefore}
+	b, err := identity.SignRequest(identity.ActionRestore, req, expiresAt, e.rootID.key, e.rootID.cert)
+	require.NoError(e.t, err)
+	return b
+}
+
 func (e *env) do(method, path string, body []byte, header ...string) (int, []byte) {
 	e.t.Helper()
 	req, err := http.NewRequest(method, e.srv.URL+path, bytes.NewReader(body))
@@ -497,53 +521,109 @@ func TestBootstrap_LeavesNoUnencryptedPrivateKeyOutsideTheSignersDirectory(t *te
 func TestRestore_ABundleAndTheRecoveryKeyBringBackTheAuthoritiesTheOldCertificatesChainTo(t *testing.T) {
 	e := newEnv(t)
 	old := e.hostCert("host-1")
+	ops := e.issue(identity.RoleOperator, "ops")
 	oldAuth := e.authorities()
 
 	status, bundle := e.do(http.MethodGet, "/v1/bundle", nil, "X-Naru-Request",
 		base64.StdEncoding.EncodeToString(e.signed(e.rootID, identity.ActionBundle, struct{}{})))
 	require.Equal(t, http.StatusOK, status, string(bundle))
-	sum := sha256.Sum256(bundle)
-	authz := e.signed(e.rootID, identity.ActionRestore, identity.RestoreRequest{BundleSHA256: hex.EncodeToString(sum[:])})
+	nonce := freshNonce(t)
+	// Signed four minutes ahead of the signer's clock, within identity.MaxRestoreSkew: the control of
+	// the skew refusal below.
+	now := time.Now()
+	authz := e.restoreRequestAt(bundle, "control-1", nonce, now.Add(4*time.Minute), now.Add(time.Hour))
+	// A second bundle of the same authorities, taken after a revocation, which the request does not name.
+	_, err := e.s.Revoke(e.signed(e.rootID, identity.ActionRevoke, identity.RevokeRequest{Serial: identity.SerialOf(ops.cert)}))
+	require.NoError(t, err)
+	status, afterRevocation := e.do(http.MethodGet, "/v1/bundle", nil, "X-Naru-Request",
+		base64.StdEncoding.EncodeToString(e.signed(e.rootID, identity.ActionBundle, struct{}{})))
+	require.Equal(t, http.StatusOK, status, string(afterRevocation))
+	require.NotEqual(t, bundle, afterRevocation, "the setup: the revocation changed the bundle")
 
 	e.srv.Close()
 	require.NoError(t, os.RemoveAll(e.dir))
 	fresh := privateDir(t, t.TempDir())
 	s := openAt(t, fresh)
 	require.False(t, s.Initialised())
+	body := signer.RestoreOptions{HostID: "control-1", Bundle: bundle, Authorisation: authz, RecoveryKey: e.recoveryFile, PassphraseFile: e.passFile}
+
+	wrong := filepath.Join(t.TempDir(), "wrong")
+	require.NoError(t, os.WriteFile(wrong, []byte("not the passphrase\n"), 0o600))
+	refused := func(why string, change func(*signer.RestoreOptions)) {
+		t.Helper()
+		b := body
+		change(&b)
+		assert.Error(t, s.Restore(b), why)
+	}
+	refused("the wrong passphrase does not open the recovery key", func(b *signer.RestoreOptions) { b.PassphraseFile = wrong })
+	other := append([]byte{}, bundle...)
+	other[len(other)-1] ^= 1
+	refused("a bundle that was changed does not open", func(b *signer.RestoreOptions) { b.Bundle = other })
+	refused("a bundle that opens, of the same authorities, but is not the one the request names restores nothing", func(b *signer.RestoreOptions) {
+		b.Bundle = afterRevocation
+	})
+	refused("a request for another host restores nothing here", func(b *signer.RestoreOptions) { b.HostID = "control-2" })
+	refused("a request that lives longer than a day is refused", func(b *signer.RestoreOptions) {
+		b.Authorisation = e.restoreRequest(bundle, "control-1", freshNonce(t), identity.MaxRestoreTTL+time.Minute)
+	})
+	refused("a day is counted from notBefore, not from the signer's clock", func(b *signer.RestoreOptions) {
+		b.Authorisation = e.restoreRequestAt(bundle, "control-1", freshNonce(t), now.Add(-2*time.Hour), now.Add(identity.MaxRestoreTTL-time.Hour))
+	})
+	refused("a request signed more than five minutes ahead of the signer's clock is refused", func(b *signer.RestoreOptions) {
+		b.Authorisation = e.restoreRequestAt(bundle, "control-1", freshNonce(t), now.Add(identity.MaxRestoreSkew+time.Minute), now.Add(time.Hour))
+	})
+	refused("a request with no notBefore is refused", func(b *signer.RestoreOptions) {
+		b.Authorisation = e.restoreRequestAt(bundle, "control-1", freshNonce(t), time.Time{}, now.Add(time.Hour))
+	})
+	refused("a request with no nonce is refused", func(b *signer.RestoreOptions) { b.Authorisation = e.restoreRequest(bundle, "control-1", "", time.Hour) })
+	refused("an expired request is refused", func(b *signer.RestoreOptions) {
+		b.Authorisation = e.restoreRequest(bundle, "control-1", freshNonce(t), -time.Minute)
+	})
+	refused("an operator may not restore", func(b *signer.RestoreOptions) {
+		sum := sha256.Sum256(bundle)
+		b.Authorisation = e.signed(ops, identity.ActionRestore, identity.RestoreRequest{BundleSHA256: hex.EncodeToString(sum[:]), HostID: "control-1", Nonce: freshNonce(t), NotBefore: now})
+	})
+	assert.False(t, s.Initialised(), "refusals leave the directory blank")
+	assert.NoFileExists(t, filepath.Join(fresh, "recovery-public.json"), "and write nothing to it")
+
+	require.NoError(t, s.Restore(body))
+	assert.ErrorIs(t, s.Restore(body), signer.ErrInitialised, "a directory that holds the authorities is not restored over")
 	srv := httptest.NewServer(s.Handler())
 	defer srv.Close()
 	e.srv, e.s, e.dir = srv, s, fresh
 
-	restore := func(b identity.RestoreBody) int {
-		raw, err := json.Marshal(b)
-		require.NoError(t, err)
-		status, _ := e.do(http.MethodPost, "/v1/restore", raw)
-		return status
-	}
-	body := identity.RestoreBody{Bundle: bundle, Authorisation: authz, RecoveryKey: e.recoveryFile, PassphraseFile: e.passFile}
-
-	wrong := filepath.Join(t.TempDir(), "wrong")
-	require.NoError(t, os.WriteFile(wrong, []byte("not the passphrase\n"), 0o600))
-	assert.Equal(t, http.StatusForbidden, restore(identity.RestoreBody{Bundle: bundle, Authorisation: authz, RecoveryKey: e.recoveryFile, PassphraseFile: wrong}),
-		"the wrong passphrase does not open the recovery key")
-	other := append([]byte{}, bundle...)
-	other[len(other)-1] ^= 1
-	assert.Equal(t, http.StatusForbidden, restore(identity.RestoreBody{Bundle: other, Authorisation: authz, RecoveryKey: e.recoveryFile, PassphraseFile: e.passFile}),
-		"a bundle that was changed does not open")
-	assert.False(t, s.Initialised(), "refusals leave the directory blank")
-
-	require.Equal(t, http.StatusOK, restore(body))
-	assert.Equal(t, http.StatusConflict, restore(body), "a directory that holds the authorities is not restored over")
-
 	restored := e.authorities()
 	assert.Equal(t, oldAuth, restored)
-	_, err := old.Verify(x509.VerifyOptions{Roots: poolOf(t, restored.Host), KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}})
+	_, err = old.Verify(x509.VerifyOptions{Roots: poolOf(t, restored.Host), KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}})
 	require.NoError(t, err, "the certificate issued before the loss verifies against the restored authority")
 
 	fresh2 := e.hostCert("host-2")
 	_, err = fresh2.Verify(x509.VerifyOptions{Roots: poolOf(t, restored.Host), KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}})
 	require.NoError(t, err, "and a new one issues")
 	assert.True(t, openAt(t, fresh).Initialised(), "the directory holds the authorities, so a restart finds them")
+
+	// The restored list records the request's nonce for the signer's peers, through orch's sync.
+	status, signed := e.do(http.MethodGet, "/v1/crl", nil)
+	require.Equal(t, http.StatusOK, status)
+	crl, err := identity.VerifyCRL(restored.RevocationKey, signed)
+	require.NoError(t, err)
+	assert.True(t, crl.Used(nonce, time.Now()), "the restored list records the request's nonce")
+
+	// The record is no replay guard: the request names a bundle taken before it, whose list cannot hold
+	// its nonce, so the same request and bundle restore another blank signer of that host until the
+	// request expires (ADR 0127). The bound is the request's life and the removal of
+	// spec.signer.restore once the signer is restored.
+	replayed := openAt(t, privateDir(t, t.TempDir()))
+	require.NoError(t, replayed.Restore(body), "the same pair restores a second blank directory")
+	assert.True(t, replayed.Initialised())
+
+	// What the record does refuse: root signing the same nonce again for a bundle taken after the restore.
+	later, err := s.Bundle(e.signed(e.rootID, identity.ActionBundle, struct{}{}))
+	require.NoError(t, err)
+	again := openAt(t, privateDir(t, t.TempDir()))
+	err = again.Restore(signer.RestoreOptions{HostID: "control-1", Bundle: later, Authorisation: e.restoreRequest(later, "control-1", nonce, time.Hour), RecoveryKey: e.recoveryFile, PassphraseFile: e.passFile})
+	assert.ErrorIs(t, err, signer.ErrForbidden, "a nonce the bundle's list records restores nothing")
+	assert.False(t, again.Initialised())
 }
 
 func TestReplicate_ANewSignerReceivesTheAuthoritiesFromARunningOne(t *testing.T) {

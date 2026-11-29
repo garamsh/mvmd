@@ -15,7 +15,7 @@ import (
 )
 
 // microVMState is the state `naructl microvm get` reads for name.
-func microVMState(t *testing.T, file, name string) string {
+func microVMState(t *testing.T, file reach, name string) string {
 	t.Helper()
 	r := hctl(file, []string{"microvm", "get"}, name)
 	if r.Err != nil {

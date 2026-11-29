@@ -29,10 +29,9 @@ func TestFleet_AGroupWhoseTemplateListsItsMembersAddressesGivesEachMemberItsOwn(
 	f.startOrch()
 	h := f.hosts()[0]
 	f.enrollAndAdmit("eu-1")
-	api := f.hostOfNode(h).Addr
 	operator := f.operator("ops-1", "operator")
 	call := func(words ...string) result {
-		args := append(append([]string{}, words...), "--identity", operator.file, "--passphrase-file", f.pass, "--host-ca", f.c.HostCA, "--endpoint", api)
+		args := append(append([]string{}, words...), f.hostAs(h, operator)...)
 		return nrun(args...)
 	}
 

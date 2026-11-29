@@ -65,7 +65,7 @@ func meshOf(nd *node.Node) (meshReport, bool) {
 }
 
 func TestFleet_AConnectionFromOneHostsMeshAddressReachesTheOthersThroughTheTunnel(t *testing.T) {
-	f := newFleet(t, fleetOpts{controls: 1, hosts: 2, capture: true,
+	f := newFleet(t, fleetOpts{harnessHosts: true, controls: 1, hosts: 2, capture: true,
 		services: []node.ExtraService{
 			{Name: "naru94-meshprobe", Binary: meshProbe, Args: append([]string{meshInterface, meshPort}, meshCandidates...), Env: map[string]string{"PATH": "/bin"}},
 		}})

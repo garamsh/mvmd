@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/base64"
 	"encoding/pem"
 	"math/big"
 	"os"
@@ -98,6 +99,12 @@ type daemonsData struct {
 					Authorisation string `yaml:"authorisation"`
 				} `yaml:"join"`
 			} `yaml:"replica"`
+			Restore *struct {
+				Bundle         string `yaml:"bundle"`
+				Authorisation  string `yaml:"authorisation"`
+				RecoveryKey    string `yaml:"recoveryKey"`
+				PassphraseFile string `yaml:"passphraseFile"`
+			} `yaml:"restore"`
 		} `yaml:"signer"`
 		Orch *struct {
 			PeerURL             string            `yaml:"peerURL"`
@@ -279,6 +286,26 @@ func TestGenNode_ASignerReplicaMakesItsJoinKeyFirstAndJoinsOnceAuthorised(t *tes
 	assert.Equal(t, in.authorisationText, second.Spec.Signer.Replica.Join.Authorisation)
 }
 
+func TestGenNode_ASignerRestoreCarriesTheBundleRootsRequestAndThePathsOfTheRecoveryFiles(t *testing.T) {
+	dep := newDeployment(t)
+	in := newDaemonInputs(t)
+	bundle := filepath.Join(in.dir, "signer.bundle")
+	require.NoError(t, os.WriteFile(bundle, []byte{0, 1, 2, 0xff}, 0o600))
+
+	path := dep.node(t, "node-1", "--signer", "--extension", orchExtension, "--signer-peer-listen", "192.168.0.10:7601", "--signer-peer-name", "192.168.0.10",
+		"--signer-restore-bundle", bundle, "--signer-restore-authorisation", in.authorisation,
+		"--signer-restore-recovery-key", "/run/keys/recovery.key", "--signer-restore-passphrase-file", "/run/keys/recovery.pass")
+	validate(t, path)
+	got := parseDaemons(t, path).Spec.Signer
+	require.NotNil(t, got.Restore)
+	assert.Nil(t, got.Bootstrap)
+	assert.Nil(t, got.Replica)
+	assert.Equal(t, base64.StdEncoding.EncodeToString([]byte{0, 1, 2, 0xff}), got.Restore.Bundle, "the bundle's bytes, as base64 text")
+	assert.Equal(t, in.authorisationText, got.Restore.Authorisation)
+	assert.Equal(t, "/run/keys/recovery.key", got.Restore.RecoveryKey)
+	assert.Equal(t, "/run/keys/recovery.pass", got.Restore.PassphraseFile)
+}
+
 func TestGenNode_AnExtensionWithNoDigestIsWrittenWithoutAShaAndInitAcceptsIt(t *testing.T) {
 	dep := newDeployment(t)
 
@@ -383,6 +410,10 @@ func TestGenNode_DaemonFlagsRefuseWhatInitWouldRefuseOrWhatDoesNothing(t *testin
 		{"bootstrap beside replica", []string{"--signer", "--extension", orchExtension, "--signer-replica", "--signer-recovery-public", in.recovery, "--signer-root-csr", in.csr}, "not both"},
 		{"bootstrap with one half", []string{"--signer", "--extension", orchExtension, "--signer-root-csr", in.csr}, "both the recovery public key and the root request"},
 		{"join without replica", []string{"--signer", "--extension", orchExtension, "--signer-join-peer", "192.168.0.20:7601"}, "--signer-join-peer has no effect without --signer-replica"},
+		{"restore beside a bootstrap", []string{"--signer", "--extension", orchExtension, "--signer-recovery-public", in.recovery, "--signer-root-csr", in.csr,
+			"--signer-restore-bundle", in.authorisation, "--signer-restore-authorisation", in.authorisation, "--signer-restore-recovery-key", "/k", "--signer-restore-passphrase-file", "/p"}, "one of them"},
+		{"restore without its request", []string{"--signer", "--extension", orchExtension, "--signer-restore-bundle", in.authorisation, "--signer-restore-recovery-key", "/k", "--signer-restore-passphrase-file", "/p"}, "a restore needs"},
+		{"restore flag without the bundle", []string{"--signer", "--extension", orchExtension, "--signer-restore-recovery-key", "/k"}, "--signer-restore-recovery-key has no effect without --signer-restore-bundle"},
 		{"signer flag without --signer", []string{"--signer-peer-listen", "192.168.0.10:7601"}, "--signer-peer-listen has no effect without --signer"},
 		{"metrics listen not an address", []string{"--metrics-listen", "example.com"}, "not an IP address"},
 	}

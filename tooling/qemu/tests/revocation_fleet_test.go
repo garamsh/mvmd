@@ -69,7 +69,7 @@ func TestFleet_ARevokedOrchCertificateIsRefusedByAHostAndARevokedHostIsNotCalled
 	// Root revokes orch's certificate: the host, which reads the list from orch, refuses it once the list reaches it.
 	// The list carries the revocation within its TTL; no restart of the host is needed.
 	serial := hostCertSerial(t, f.forward(1, orchPort))
-	f.must(nrun("operator", "revoke", "--admin", f.root.file, "--passphrase-file", f.pass, "--serial", serial, "--config", f.c.API.Admin), "revoke orch's certificate")
+	f.must(nrun("operator", "revoke", "--admin", f.root.file, "--passphrase-file", f.pass, "--serial", serial, "--host-ca", f.c.Root.HostCA, "--endpoint", f.c.API.Addr), "revoke orch's certificate")
 	eventually(t, "the host refuses the revoked orch certificate", func() bool {
 		_, err := hostdStatus(api, orchCert, orchKey)
 		return err != nil
@@ -97,7 +97,7 @@ func TestFleet_OrchStopsCallingAHostWhoseCertificateWasRevoked(t *testing.T) {
 		return !first.IsZero() && before.After(first)
 	})
 
-	f.must(nrun("operator", "revoke", "--admin", f.root.file, "--passphrase-file", f.pass, "--serial", hostCertSerial(t, f.hostOfNode(h).Addr), "--config", f.c.API.Admin), "revoke the host's certificate")
+	f.must(nrun("operator", "revoke", "--admin", f.root.file, "--passphrase-file", f.pass, "--serial", hostCertSerial(t, f.hostOfNode(h).Addr), "--host-ca", f.c.Root.HostCA, "--endpoint", f.c.API.Addr), "revoke the host's certificate")
 
 	// Orch holds the list in its signer; its next call to the host is refused before the TLS handshake finishes.
 	eventually(t, "orch stops hearing from the host", func() bool {

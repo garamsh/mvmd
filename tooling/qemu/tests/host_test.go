@@ -25,8 +25,8 @@ import (
 
 // hctl runs the naructl of the checkout as a host API client file names: words is the command
 // ("microvm", "create" is two), and the rest follow --config.
-func hctl(file string, command []string, args ...string) result {
-	cmd := append(append(append([]string{}, command...), "--config", file), args...)
+func hctl(file reach, command []string, args ...string) result {
+	cmd := append(append(append([]string{}, command...), file.Args()...), args...)
 	res := tool.Run(cmd...)
 	return result{Stdout: res.Stdout, Stderr: res.Stderr, Err: res.Err}
 }
@@ -55,7 +55,7 @@ type hostInfo struct {
 	Labels map[string]string `json:"labels"`
 }
 
-func hostOf(t *testing.T, file string) hostInfo {
+func hostOf(t *testing.T, file reach) hostInfo {
 	t.Helper()
 	r := hctl(file, []string{"host"})
 	require.NoError(t, r.Err, r.refusal())
@@ -69,7 +69,7 @@ func TestNode_HostAPICreatesAMicroVMThatRunsShowsItAndDeletesItFromMvmdAndKeepsI
 	nd := c.Nodes[0]
 	prov, reader := c.Host.Provisioner, c.Host.Reader
 	image := inputs.Image.Repository + "@" + inputs.Image.Digest
-	create := func(file string, extra ...string) result {
+	create := func(file reach, extra ...string) result {
 		args := append([]string{"--name", "web", "--image", image, "--disk", "data=1048576"}, extra...)
 		return hctl(file, []string{"microvm", "create"}, args...)
 	}

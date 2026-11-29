@@ -2,8 +2,6 @@ package signer_test
 
 import (
 	"crypto/ed25519"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"os"
@@ -18,17 +16,22 @@ import (
 	"github.com/garamsh/naru/lib/identity"
 )
 
-// replica returns a second signer holding what e holds, made the way a lost signer is restored:
-// from a bundle sealed to the recovery key.
+// replica returns a second signer holding what e holds, its list included: a copy of e's
+// directory, as a signer that joined e would hold.
 func replica(t *testing.T, e *env) *signer.Signer {
 	t.Helper()
-	bundle, err := e.s.Bundle(e.signed(e.rootID, identity.ActionBundle, struct{}{}))
+	dir := privateDir(t, t.TempDir())
+	entries, err := os.ReadDir(e.dir)
 	require.NoError(t, err)
-	sum := sha256.Sum256(bundle)
-	authz := e.signed(e.rootID, identity.ActionRestore, identity.RestoreRequest{BundleSHA256: hex.EncodeToString(sum[:])})
-	s := openAt(t, privateDir(t, t.TempDir()))
-	require.NoError(t, s.Restore(identity.RestoreBody{Bundle: bundle, Authorisation: authz, RecoveryKey: e.recoveryFile, PassphraseFile: e.passFile}))
-	return s
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(e.dir, entry.Name()))
+		require.NoError(t, err)
+		require.NoError(t, os.WriteFile(filepath.Join(dir, entry.Name()), data, 0o600))
+	}
+	return openAt(t, dir)
 }
 
 func admit(t *testing.T, e *env, s *signer.Signer, by person) error {

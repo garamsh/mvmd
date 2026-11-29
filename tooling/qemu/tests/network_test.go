@@ -67,6 +67,9 @@ func probeBody(t *testing.T, name, network string) string {
 
 // hostOfNode is the host API of Node i.
 func (f *fleet) hostOfNode(i int) *node.HostAPI {
+	if f.seed != nil {
+		return f.joinedAPI(i)
+	}
 	for _, h := range f.c.Hosts {
 		if h.Index == i {
 			return h
@@ -189,7 +192,7 @@ func (f *fleet) networkFile(name, prefix string) string {
 }
 
 func TestFleet_NetworksAreSeparateMembershipSetsAndOnlyWireGuardCrossesBetweenTheHosts(t *testing.T) {
-	f := newFleet(t, fleetOpts{controls: 1, hosts: 2, vmMiB: 1024, capture: true, services: []node.ExtraService{{Name: "naru94-nftprobe", Binary: nftProbe, Env: map[string]string{"PATH": "/bin"}}}})
+	f := newFleet(t, fleetOpts{harnessHosts: true, controls: 1, hosts: 2, vmMiB: 1024, capture: true, services: []node.ExtraService{{Name: "naru94-nftprobe", Binary: nftProbe, Env: map[string]string{"PATH": "/bin"}}}})
 	f.startOrch()
 	f.enrollAndAdmit("eu-1", "disk=ssd")
 	h1, h2 := 2, 3

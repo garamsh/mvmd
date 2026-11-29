@@ -98,10 +98,10 @@ func TestSignerCommands_TakeExactlyOneOfSocketAndConfigAndEndpointOnlyWithConfig
 	assert.NotEmpty(t, signer.got)
 }
 
-func TestSignerCommands_EachOfTheSixTakesConfig(t *testing.T) {
+func TestSignerCommands_EachOfTheFiveTakesConfig(t *testing.T) {
 	_, _, config := signerThroughNode(t)
 	for _, args := range [][]string{
-		{"operator", "add"}, {"operator", "revoke"}, {"signer", "bundle"}, {"signer", "restore"}, {"signer", "reissue-root"}, {"orch", "issue"},
+		{"operator", "add"}, {"operator", "revoke"}, {"signer", "bundle"}, {"signer", "reissue-root"}, {"orch", "issue"},
 	} {
 		t.Run(args[0]+" "+args[1], func(t *testing.T) {
 			text, err := run(t, append(args, "--config", config, "--socket", "x")...)

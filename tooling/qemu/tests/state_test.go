@@ -43,7 +43,7 @@ type serviceStatus struct {
 }
 
 // documentOf reads the one document `naructl get config` prints, and fails when it prints more.
-func documentOf(t *testing.T, file string) document {
+func documentOf(t *testing.T, file reach) document {
 	t.Helper()
 	r := ctl(file, "get", "config")
 	require.NoError(t, r.Err, r.refusal())
@@ -118,7 +118,9 @@ var loginLine = regexp.MustCompile(`loginprobe kind=(\S+)(.*)`)
 // adrPorts are the TCP ports of ADR 0047's list that a Node with the Node API listens on, each named
 // by its configuration: init's Node API (spec.api.listen, by default) and the registry. mvmd opens no
 // TCP port. The other ports of that list were the cluster control plane's, which ADR 0114 removed.
-var adrPorts = []string{"50000", "5000"}
+// node-1 runs the signer too, whose peer listener (spec.signer.peerListen, ADR 0040) the harness puts
+// on node.SignerPeerPort.
+var adrPorts = []string{"50000", "5000", node.SignerPeerPort}
 
 func TestNode_ANodeHasNoLoginPathNoShellNoGettyNoLoginNoSSHDNoReaderOfTheConsoleAndNoUnnamedPort(t *testing.T) {
 	probe := node.ExtraService{Name: "loginprobe", Binary: path.Join(fixture.GuestRoot, "bin/naru-loginprobe")}

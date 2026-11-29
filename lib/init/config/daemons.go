@@ -3,6 +3,7 @@ package config
 import (
 	"crypto/sha256"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
@@ -10,6 +11,7 @@ import (
 	"net"
 	"net/netip"
 	"net/url"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -172,6 +174,24 @@ type SignerSection struct {
 	Bootstrap *SignerBootstrap `yaml:"bootstrap,omitempty"`
 	// Replica makes the signer a replica of another. It excludes Bootstrap.
 	Replica *SignerReplica `yaml:"replica,omitempty"`
+	// Restore fills a signer whose directory holds no authorities from a sealed bundle, at its
+	// start (ADR 0127). It excludes Bootstrap and Replica.
+	Restore *SignerRestore `yaml:"restore,omitempty"`
+}
+
+// SignerRestore is what `naru-signer restore` takes. The recovery key and its passphrase are
+// files on the Node, such as spec.files entries owned by the signer's user, which it names by
+// path.
+type SignerRestore struct {
+	// Bundle is the base64 text of the sealed bundle naructl signer bundle wrote.
+	Bundle string `yaml:"bundle"`
+	// Authorisation is root's signed restore request for the bundle and the host ID that is
+	// metadata.name, as naructl signer restore wrote it.
+	Authorisation string `yaml:"authorisation"`
+	// RecoveryKey is the absolute path of the recovery key file.
+	RecoveryKey string `yaml:"recoveryKey"`
+	// PassphraseFile is the absolute path of the file holding the recovery key's passphrase.
+	PassphraseFile string `yaml:"passphraseFile"`
 }
 
 // SignerBootstrap is what `naru-signer init` takes.
@@ -520,6 +540,22 @@ func (v *validation) signer(s *SignerSection) {
 	if s.Bootstrap != nil && s.Replica != nil {
 		v.fail("spec.signer.replica", "excludes spec.signer.bootstrap: a signer is initialised or replicated, not both")
 	}
+	if r := s.Restore; r != nil {
+		if s.Bootstrap != nil || s.Replica != nil {
+			v.fail("spec.signer.restore", "excludes spec.signer.bootstrap and spec.signer.replica: a signer is initialised, replicated or restored, one of them")
+		}
+		if b, err := base64.StdEncoding.DecodeString(strings.TrimSpace(r.Bundle)); err != nil || len(b) == 0 {
+			v.fail("spec.signer.restore.bundle", "must be the base64 text of the sealed bundle naructl signer bundle wrote")
+		}
+		if strings.TrimSpace(r.Authorisation) == "" {
+			v.fail("spec.signer.restore.authorisation", "must hold root's signed restore request, as naructl signer restore wrote it")
+		}
+		for _, f := range []struct{ field, path string }{{"recoveryKey", r.RecoveryKey}, {"passphraseFile", r.PassphraseFile}} {
+			if !filepath.IsAbs(f.path) || filepath.Clean(f.path) != f.path {
+				v.fail("spec.signer.restore."+f.field, "must be a clean absolute path of a file on the Node, got %q", f.path)
+			}
+		}
+	}
 	if j := s.joinSection(); j != nil {
 		if host, port, err := net.SplitHostPort(j.Peer); err != nil || host == "" || !numericPort(port) {
 			v.fail("spec.signer.replica.join.peer", "must be host:port of a signer's peer listener, got %q", j.Peer)
@@ -860,6 +896,20 @@ func signerService(s SignerSection, node string, m *Metrics) (Service, []File) {
 				Unless: []string{authorities},
 			})
 		}
+	}
+	if r := s.Restore; r != nil {
+		bundle, authz := SignerRunDir+"/restore.bundle", SignerRunDir+"/restore.authorisation"
+		files = []File{
+			{Path: bundle, Mode: "0644", Content: r.Bundle},
+			{Path: authz, Mode: "0644", Content: r.Authorisation},
+		}
+		svc.Setup = []Setup{{
+			Args: []string{
+				"restore", "--dir=" + SignerDir, "--host-id=" + node, "--bundle=" + bundle, "--authorisation=" + authz,
+				"--recovery-key=" + r.RecoveryKey, "--passphrase-file=" + r.PassphraseFile,
+			},
+			Unless: []string{SignerDir + "/recovery-public.json"},
+		}}
 	}
 	return svc, files
 }

@@ -2,7 +2,7 @@
 
 The operator's steps from nothing to a control plane and the first hosts of a fleet, each host installed from one seed and admitted with its pairing code.
 
-`TestFleet_TwoHostsInstalledFromOneSeedEnrollAreAdmittedWithTheirOwnIdentityAndRunAMicroVM` (`tooling/qemu/tests/join_fleet_test.go`) runs steps 5 to 8 under QEMU with two hosts, and the fleet tests of `tooling/qemu/tests` run steps 1 to 4 for the control hosts; the commands below are the ones those tests run, except that the fleet tests still reach the first control host's Node API with a client file of a `naructl gen api-ca` authority in place of root's person file, which garamsh/naru#412 replaces. Where the test and a real fleet differ, the step says so. Every command prints a line when it succeeds; the line each step shows is the one to look for before the next step.
+`TestFleet_TwoHostsInstalledFromOneSeedEnrollAreAdmittedWithTheirOwnIdentityAndRunAMicroVM` (`tooling/qemu/tests/join_fleet_test.go`) runs steps 5 to 8 under QEMU with two hosts, and the fleet tests of `tooling/qemu/tests` run steps 1 to 4 for the control hosts; the commands below are the ones those tests run. Where the test and a real fleet differ, the step says so. Every command prints a line when it succeeds; the line each step shows is the one to look for before the next step.
 
 Values in angle brackets are yours. `<dir>` is a directory on the workstation that is kept private: it holds root's key until step 3 and the person files after it. No authority key is ever on it: the signer makes and holds every authority.
 

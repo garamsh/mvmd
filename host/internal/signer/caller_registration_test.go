@@ -4,10 +4,8 @@ import (
 	"bytes"
 	"crypto/ecdsa"
 	"crypto/ed25519"
-	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -249,10 +247,8 @@ func clockedReplica(t *testing.T, e *env, c *clock) *signer.Signer {
 	t.Helper()
 	bundle, err := e.s.Bundle(e.signed(e.rootID, identity.ActionBundle, struct{}{}))
 	require.NoError(t, err)
-	sum := sha256.Sum256(bundle)
-	authz := e.signed(e.rootID, identity.ActionRestore, identity.RestoreRequest{BundleSHA256: hex.EncodeToString(sum[:])})
 	dir := privateDir(t, t.TempDir())
-	require.NoError(t, openAt(t, dir).Restore(identity.RestoreBody{Bundle: bundle, Authorisation: authz, RecoveryKey: e.recoveryFile, PassphraseFile: e.passFile}))
+	require.NoError(t, openAt(t, dir).Restore(e.restoreOptions(bundle, "control-2")))
 	return openClocked(t, dir, c)
 }
 

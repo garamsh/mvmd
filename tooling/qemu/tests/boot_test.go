@@ -88,6 +88,9 @@ func start(t *testing.T, spec node.ClusterSpec) *node.Cluster {
 			t.Logf("console of %s:\n%s", nd.Name, nd.Console())
 		}
 	})
+	// A cluster with a Node API reads root from node-1's signer and makes its people before a test
+	// reaches an API.
+	require.NoError(t, c.Bootstrap(t.Context(), bootTimeout))
 	return c
 }
 

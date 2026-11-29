@@ -68,7 +68,7 @@ func TestFleet_OnlyAProxyHostsMeshAddressReachesAMachineAndOnlyOnItsServicePorts
 	open, closed := fmt.Sprintf("10.77.%d.2", machineHost), fmt.Sprintf("10.77.%d.3", machineHost)
 	targets := append([]string{"tcp://" + open + ":" + probePort, "tcp://" + closed + ":" + probePort}, ingressCandidates...)
 	cert, key := zonePair(t)
-	f := newFleet(t, fleetOpts{controls: 1, hosts: 3, vmMiB: 1024,
+	f := newFleet(t, fleetOpts{harnessHosts: true, controls: 1, hosts: 3, vmMiB: 1024,
 		userData: func(c node.Config, file string) error {
 			if c.Index != proxyHost {
 				return nil

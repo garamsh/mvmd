@@ -2,6 +2,7 @@ package layout
 
 import (
 	"crypto/x509"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -61,6 +62,17 @@ type Signer struct {
 	RootCSR           string
 	Replica           bool
 	Join              *SignerJoin
+	// Restore fills the blank signer from a sealed bundle at its start (spec.signer.restore,
+	// ADR 0127). It excludes the bootstrap and Replica.
+	Restore *SignerRestore
+}
+
+// SignerRestore is spec.signer.restore: the sealed bundle, root's signed restore request for it
+// and this Node, and the paths on the Node of the recovery key file and of its passphrase file.
+type SignerRestore struct {
+	Bundle                      []byte
+	Authorisation               string
+	RecoveryKey, PassphraseFile string
 }
 
 // SignerJoin is spec.signer.replica.join: the peer listener (host:port) of a signer that holds the
@@ -143,6 +155,14 @@ type signerSpec struct {
 	NodeNames  []string         `yaml:"nodeNames,omitempty"`
 	Bootstrap  *signerBootstrap `yaml:"bootstrap,omitempty"`
 	Replica    *signerReplica   `yaml:"replica,omitempty"`
+	Restore    *signerRestore   `yaml:"restore,omitempty"`
+}
+
+type signerRestore struct {
+	Bundle         string `yaml:"bundle"`
+	Authorisation  string `yaml:"authorisation"`
+	RecoveryKey    string `yaml:"recoveryKey"`
+	PassphraseFile string `yaml:"passphraseFile"`
 }
 
 type signerReplica struct {
@@ -243,6 +263,14 @@ func (n Node) checkDaemons() error {
 		if j := s.Join; j != nil && (j.Peer == "" || j.PeerCA == "" || j.Authorisation == "") {
 			return errors.New("joining needs the peer, the PEM of the orch authority and root's authorisation")
 		}
+		if r := s.Restore; r != nil {
+			if s.Replica || s.RootCSR != "" {
+				return errors.New("a signer is initialised, made a replica or restored, one of them")
+			}
+			if len(r.Bundle) == 0 || r.Authorisation == "" || r.RecoveryKey == "" || r.PassphraseFile == "" {
+				return errors.New("a restore needs the bundle, root's restore request, and the paths of the recovery key and its passphrase file on the Node")
+			}
+		}
 		if (s.PeerListen == "") != (len(s.PeerNames) == 0) {
 			return errors.New("the signer's peer listener needs both an address and the names of its certificate, or neither")
 		}
@@ -321,6 +349,9 @@ func (n Node) daemonSpecs(c *nodeConfig) {
 		}
 		if s.RootCSR != "" {
 			c.Spec.Signer.Bootstrap = &signerBootstrap{RecoveryPublicKey: s.RecoveryPublicKey, RootCSR: s.RootCSR}
+		}
+		if r := s.Restore; r != nil {
+			c.Spec.Signer.Restore = &signerRestore{Bundle: base64.StdEncoding.EncodeToString(r.Bundle), Authorisation: r.Authorisation, RecoveryKey: r.RecoveryKey, PassphraseFile: r.PassphraseFile}
 		}
 	}
 	if o := n.Orch; o != nil {

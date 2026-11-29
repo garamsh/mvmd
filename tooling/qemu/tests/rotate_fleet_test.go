@@ -23,22 +23,29 @@ import (
 	"github.com/garamsh/naru/tooling/qemu/internal/node"
 )
 
-// trustingBoth returns a copy of the client file whose authority holds the signer's host authority
-// beside the one it has, as a deployment that rotates through the signer gives its hosts' clients
-// (ADR 0077): the serving pair a rotation delivers is issued by the signer's authority.
-func (f *fleet) trustingBoth(file string) string {
+// trustingBoth is a TEST-ONLY client file of the person, which rotate-host's --host-client takes: the
+// person's certificate and key, and as the authority the host's test-only one and the signer's host
+// authority beside it, as a deployment that rotates through the signer gives its hosts' clients (ADR
+// 0077): the serving pair a rotation delivers is issued by the signer's authority. naructl writes no
+// such file for a person; rotate-host reaching the host as --admin is garamsh/naru#412 (f3)'s.
+func (f *fleet) trustingBoth(p node.Person) clientFile {
 	f.t.Helper()
-	b, err := os.ReadFile(file)
+	who, err := p.Open()
 	require.NoError(f.t, err)
-	var doc map[string]any
-	require.NoError(f.t, yaml.Unmarshal(b, &doc))
-	ca, _ := doc["ca"].(string)
-	doc["ca"] = strings.TrimSuffix(ca, "\n") + "\n" + f.hostAuthority
-	out, err := yaml.Marshal(doc)
+	keyDER, err := x509.MarshalPKCS8PrivateKey(who.Key)
 	require.NoError(f.t, err)
-	path := filepath.Join(f.dir, "both-"+filepath.Base(file))
+	ca, err := os.ReadFile(p.HostCA)
+	require.NoError(f.t, err)
+	out, err := yaml.Marshal(map[string]any{
+		"endpoints":   []string{p.Endpoint},
+		"ca":          strings.TrimSuffix(string(ca), "\n") + "\n" + f.hostAuthority,
+		"certificate": string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: who.Cert.Raw})),
+		"key":         string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})),
+	})
+	require.NoError(f.t, err)
+	path := filepath.Join(f.dir, "both-"+filepath.Base(p.File)+".yaml")
 	require.NoError(f.t, os.WriteFile(path, out, 0o600))
-	return path
+	return clientFile(path)
 }
 
 // hostPairOnDisk copies the pair a host enrolled with from its data disk into dir, as files only this
@@ -137,8 +144,9 @@ func TestFleet_RotatingARunningHostDeliversTheNewPairBeforeTheOldIsRevoked(t *te
 	require.Equal(t, http.StatusNoContent, code)
 
 	before := lastSeen()
+	// The host joined from the seed, so its certificate names its host ID, not the address it is reached at.
 	out := f.must(nrun("signer", "rotate-host", "--admin", f.root.file, "--passphrase-file", f.pass, "--host-id", id,
-		"--host-client", provisioner, "--config", f.c.API.Admin), "rotate the running host's pair")
+		"--host-client", string(provisioner), "--host-server-name", id, "--host-ca", f.c.Root.HostCA, "--endpoint", f.c.API.Addr), "rotate the running host's pair")
 
 	// The host holds and uses the new pair: its data disk has it, and orch hears the host again.
 	newCrt, _ := hostPairOnDisk(t, f.node(h), f.dir, "new")
@@ -152,8 +160,8 @@ func TestFleet_RotatingARunningHostDeliversTheNewPairBeforeTheOldIsRevoked(t *te
 		code, err := heartbeatStatus(orchAddr, oldCrt, oldKey)
 		return err != nil || code != http.StatusNoContent
 	})
-	// The host stays up, and its own API still takes the operator's client.
-	r := hctl(provisioner, []string{"microvm", "list"})
+	// The host stays up, and its own API still takes the operator's person.
+	r := hctl(api.Provisioner, []string{"microvm", "list"})
 	require.NoError(t, r.Err, r.Stderr)
 }
 
@@ -171,7 +179,7 @@ func servedSerial(t *testing.T, addr string) string {
 // serving and is reachable throughout, and after a restart from the configuration that still carries the
 // revoked pair it serves the pair it stored and does not say it refuses.
 func TestFleet_RotatingAHostRevokesAnOfflinePairRegisteredBySerialAndTheHostServesTheNewPairAfterARestart(t *testing.T) {
-	f := newFleet(t, fleetOpts{controls: 1, hosts: 1})
+	f := newFleet(t, fleetOpts{harnessHosts: true, controls: 1, hosts: 1})
 	f.startOrch()
 	h := f.hosts()[0]
 	f.enrollAndAdmit("eu-1")
@@ -185,10 +193,10 @@ func TestFleet_RotatingAHostRevokesAnOfflinePairRegisteredBySerialAndTheHostServ
 	require.Equal(t, id, cn, "the pair gen node wrote names the host orch knows")
 	oldSerial := serialOfFile(t, servingCrt)
 	f.must(nrun("signer", "register-host", "--admin", f.root.file, "--passphrase-file", f.pass, "--host-id", id,
-		"--cert", servingCrt, "--config", f.c.API.Admin), "register the offline pair by its serial")
+		"--cert", servingCrt, "--host-ca", f.c.Root.HostCA, "--endpoint", f.c.API.Addr), "register the offline pair by its serial")
 
 	out := f.must(nrun("signer", "rotate-host", "--admin", f.root.file, "--passphrase-file", f.pass, "--host-id", id,
-		"--host-client", provisioner, "--config", f.c.API.Admin), "rotate the host's pair")
+		"--host-client", string(provisioner), "--host-ca", f.c.Root.HostCA, "--endpoint", f.c.API.Addr), "rotate the host's pair")
 
 	newSerial := servedSerial(t, api.Addr)
 	assert.NotEqual(t, oldSerial, newSerial, "the host serves the new pair")
@@ -234,7 +242,7 @@ func TestFleet_ARemovedLostHostIsRevokedByItsIDAndOrchRefusesItsPair(t *testing.
 	require.NoError(t, err, "control: orch takes the host's pair before the host is revoked")
 	require.Equal(t, http.StatusNoContent, code)
 
-	signerFlags := []string{"--admin", f.root.file, "--passphrase-file", f.pass, "--host-id", id, "--config", f.c.API.Admin}
+	signerFlags := []string{"--admin", f.root.file, "--passphrase-file", f.pass, "--host-id", id, "--host-ca", f.c.Root.HostCA, "--endpoint", f.c.API.Addr}
 	listed := f.must(nrun(append([]string{"signer", "lookup-host"}, signerFlags...)...), "look the host's serials up")
 	require.Contains(t, listed, serial+" valid", "the signer holds the host's serial and it is not revoked yet")
 

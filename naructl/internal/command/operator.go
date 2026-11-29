@@ -113,6 +113,11 @@ func operatorRevoke(fs *pflag.FlagSet) runner {
 
 // signAs opens the person file and signs body for action with its key.
 func signAs(adminFile, passphraseFile, action string, body any) ([]byte, error) {
+	return signUntil(adminFile, passphraseFile, action, body, time.Now().Add(operatorRequestTTL))
+}
+
+// signUntil is signAs for a request that is valid until expiresAt, such as one signed offline.
+func signUntil(adminFile, passphraseFile, action string, body any, expiresAt time.Time) ([]byte, error) {
 	data, err := os.ReadFile(adminFile)
 	if err != nil {
 		return nil, err
@@ -126,7 +131,7 @@ func signAs(adminFile, passphraseFile, action string, body any) ([]byte, error) 
 		return nil, fmt.Errorf("open %s: %w", adminFile, err)
 	}
 	warnRenewal(personNotice, adminFile, person.Cert, time.Now())
-	return identity.SignRequest(action, body, time.Now().Add(operatorRequestTTL), person.Key, person.Cert)
+	return identity.SignRequest(action, body, expiresAt, person.Key, person.Cert)
 }
 
 func readCSR(path string) ([]byte, error) {

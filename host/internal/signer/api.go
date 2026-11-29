@@ -74,13 +74,6 @@ func (s *Signer) Handler() http.Handler {
 		}
 		return s.Bundle(signed)
 	}))
-	mux.HandleFunc("POST /v1/restore", s.handle(func(r *http.Request) (any, error) {
-		var body identity.RestoreBody
-		if err := readJSON(r, &body); err != nil {
-			return nil, err
-		}
-		return struct{}{}, s.Restore(body)
-	}))
 	return s.wrap(mux)
 }
 

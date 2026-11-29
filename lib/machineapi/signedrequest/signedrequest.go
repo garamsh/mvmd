@@ -111,6 +111,20 @@ func Read(data []byte) (action string, body json.RawMessage, err error) {
 	return req.Action, req.Body, nil
 }
 
+// Expiry returns the expiry of a signed request without checking its certificate or its
+// signature, for a party that has checked them with Open and bounds how long it was signed for.
+func Expiry(data []byte) (time.Time, error) {
+	var s signed
+	if err := json.Unmarshal(data, &s); err != nil {
+		return time.Time{}, fmt.Errorf("parse signed request: %w", err)
+	}
+	var req request
+	if err := json.Unmarshal(s.Request, &req); err != nil {
+		return time.Time{}, fmt.Errorf("parse request: %w", err)
+	}
+	return req.ExpiresAt, nil
+}
+
 // Certificate returns the certificate attached to a signed request without checking it, for a
 // party that only forwards the request: it tells that party whose request it holds, never that the
 // request is authentic.

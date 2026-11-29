@@ -128,7 +128,7 @@ func TestFleet_TwoProxyExposuresAreHeldByTwoProxyHostsAndBothByTheOneLeftWhenOne
 		"http://" + edgeA + ":81", "tls://" + nodeIP(2) + ":443", "tls://" + nodeIP(2) + ":" + proxyTLS,
 		"tls://" + edgeA + ":" + hostAPI, "tls://" + nodeIP(2) + ":" + hostAPI,
 	}
-	f := newFleet(t, fleetOpts{controls: 1, hosts: 2, capture: true, userData: withProxy(t),
+	f := newFleet(t, fleetOpts{harnessHosts: true, controls: 1, hosts: 2, capture: true, userData: withProxy(t),
 		services: []node.ExtraService{
 			{Name: "naru94-nftprobe", Binary: nftProbe, Env: map[string]string{"PATH": "/bin"}},
 			{Name: "naru94-lanclient", Binary: lanClientBinary, Args: targets, Env: map[string]string{"PATH": "/bin"}},

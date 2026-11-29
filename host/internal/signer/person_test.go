@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"crypto/ecdsa"
 	"crypto/ed25519"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -191,15 +189,13 @@ func replicaAt(t *testing.T, e *env, c *clock, log ...*slog.Logger) *signer.Sign
 	t.Helper()
 	bundle, err := e.s.Bundle(e.signed(e.rootID, identity.ActionBundle, struct{}{}))
 	require.NoError(t, err)
-	sum := sha256.Sum256(bundle)
-	authz := e.signed(e.rootID, identity.ActionRestore, identity.RestoreRequest{BundleSHA256: hex.EncodeToString(sum[:])})
 	opts := signer.Options{Dir: privateDir(t, t.TempDir()), Log: quiet, Now: c.now}
 	if len(log) > 0 {
 		opts.Log = log[0]
 	}
 	s, err := signer.Open(opts)
 	require.NoError(t, err)
-	require.NoError(t, s.Restore(identity.RestoreBody{Bundle: bundle, Authorisation: authz, RecoveryKey: e.recoveryFile, PassphraseFile: e.passFile}))
+	require.NoError(t, s.Restore(e.restoreOptions(bundle, "control-2")))
 	return s
 }
 

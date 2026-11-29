@@ -1,5 +1,5 @@
 // Command naru-signer is the signer of naru's identities (docs/architecture/signer.md): the one
-// process that holds the authority keys. Its subcommands are init, serve, join-key and join.
+// process that holds the authority keys. Its subcommands are init, serve, join-key, join and restore.
 package main
 
 import (
@@ -36,7 +36,7 @@ const defaultDir = "/var/lib/naru/signer"
 func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: naru-signer init|serve|join-key|join [flags]")
+		fmt.Fprintln(os.Stderr, "usage: naru-signer init|serve|join-key|join|restore [flags]")
 		os.Exit(2)
 	}
 	var err error
@@ -49,6 +49,8 @@ func main() {
 		err = runJoinKey(log, os.Args[2:])
 	case "join":
 		err = runJoin(log, os.Args[2:])
+	case "restore":
+		err = runRestore(log, os.Args[2:])
 	default:
 		fmt.Fprintf(os.Stderr, "naru-signer: unknown subcommand %q\n", os.Args[1])
 		os.Exit(2)
@@ -193,12 +195,12 @@ func runServe(log *slog.Logger, args []string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
-	// A blank signer serves its socket alone, so that restore (ADR 0040) can reach it, and ends once
-	// the directory holds the authorities, so that the next start serves everything, the peer listener
-	// included, which signs its serving certificate with an authority it did not have.
+	// A blank signer serves its socket alone, which answers every call that it holds no
+	// authorities: init, join and restore fill the directory before serve starts (ADR 0127), and the
+	// peer listener signs its serving certificate with an authority a blank signer does not have.
 	blank := !s.Initialised()
 	if blank {
-		log.Warn("the signer holds no authorities: only the socket is served, for a restore")
+		log.Warn("the signer holds no authorities: only the socket is served, and it issues nothing")
 		peer = new(string)
 	}
 
@@ -247,24 +249,9 @@ func runServe(log *slog.Logger, args []string) error {
 			errc <- servers[i].Serve(listeners[i])
 		}()
 	}
-	filled := make(chan struct{})
-	if blank {
-		go func() {
-			for !s.Initialised() {
-				select {
-				case <-ctx.Done():
-					return
-				case <-time.After(500 * time.Millisecond):
-				}
-			}
-			close(filled)
-		}()
-	}
 	select {
 	case err := <-errc:
 		return err
-	case <-filled:
-		log.Info("the signer holds the authorities now: it ends to be started with all its listeners")
 	case <-ctx.Done():
 	}
 	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -326,4 +313,40 @@ func runJoin(log *slog.Logger, args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 	return s.Join(ctx, signer.JoinOptions{HostID: *hostID, PeerURL: *peer, PeerCA: ca, Authorisation: req})
+}
+
+// runRestore fills a blank directory from a sealed bundle at the signer's start, as init runs it
+// from spec.signer.restore (ADR 0127). A refusal restores nothing, and the error says why.
+func runRestore(log *slog.Logger, args []string) error {
+	fs := flag.NewFlagSet("restore", flag.ExitOnError)
+	dir := fs.String("dir", defaultDir, "the signer's directory, mode 0700")
+	hostID := fs.String("host-id", "", "the host ID of the signer's Node, which root's request must name")
+	bundle := fs.String("bundle", "", "file holding the base64 text of the sealed bundle naructl signer bundle wrote")
+	authz := fs.String("authorisation", "", "file holding root's signed restore request, which naructl signer restore wrote")
+	recovery := fs.String("recovery-key", "", "the recovery key file")
+	pass := fs.String("passphrase-file", "", "file holding the recovery key's passphrase")
+	_ = fs.Parse(args)
+	if *hostID == "" || *bundle == "" || *authz == "" || *recovery == "" || *pass == "" {
+		return errors.New("--host-id, --bundle, --authorisation, --recovery-key and --passphrase-file are required")
+	}
+	text, err := os.ReadFile(*bundle)
+	if err != nil {
+		return err
+	}
+	sealed, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(text)))
+	if err != nil {
+		return fmt.Errorf("--bundle holds no base64 text: %w", err)
+	}
+	req, err := os.ReadFile(*authz)
+	if err != nil {
+		return err
+	}
+	s, err := open(log, *dir)
+	if err != nil {
+		return err
+	}
+	if err := s.Restore(signer.RestoreOptions{HostID: *hostID, Bundle: sealed, Authorisation: req, RecoveryKey: *recovery, PassphraseFile: *pass}); err != nil {
+		return fmt.Errorf("restored nothing: %w", err)
+	}
+	return nil
 }

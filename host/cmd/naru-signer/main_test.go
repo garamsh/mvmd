@@ -5,9 +5,11 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/pem"
 	"io"
 	"log/slog"
@@ -137,7 +139,7 @@ func TestRunInit_PrintsTheRootCertificateTheRevocationKeyAndTheHostAuthorityAsPE
 	assert.Equal(t, onDisk, redone, "the certificate init lost is the one it wrote before")
 }
 
-func TestRunServe_ABlankDirectoryServesItsSocketSoThatARestoreCanReachIt(t *testing.T) {
+func TestRunServe_ABlankDirectoryServesItsSocketAlone(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.Chmod(dir, 0o700))
 	short, err := os.MkdirTemp("", "sg")
@@ -186,4 +188,69 @@ func TestNodeOptions_AreAllThreeFlagsOrNone(t *testing.T) {
 		_, err := nodeOptions(args[0], args[1], args[2])
 		assert.Error(t, err, "%q", args)
 	}
+}
+
+func TestRunRestore_FillsABlankDirectoryForRootsRequestForThisHostAndRestoresNothingOtherwise(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	work := t.TempDir()
+	write := func(name string, b []byte) string {
+		p := filepath.Join(work, name)
+		require.NoError(t, os.WriteFile(p, b, 0o600))
+		return p
+	}
+	rec, err := identity.GenerateRecovery()
+	require.NoError(t, err)
+	recPub, err := rec.Public().MarshalPublic()
+	require.NoError(t, err)
+	enc, err := rec.Encrypt("recovery pass")
+	require.NoError(t, err)
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	csr, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{Subject: pkix.Name{CommonName: "root", OrganizationalUnit: []string{"root"}}}, key)
+	require.NoError(t, err)
+	src := filepath.Join(t.TempDir(), "signer")
+	require.NoError(t, os.Mkdir(src, 0o700))
+	devnull, err := os.Open(os.DevNull)
+	require.NoError(t, err)
+	stdout := os.Stdout
+	os.Stdout = devnull
+	err = runInit(log, []string{"--dir", src, "--recovery-public", write("rec.pub", recPub), "--root-csr", write("root.csr", csr),
+		"--root-cert", filepath.Join(work, "root.crt"), "--revocation-public-key", filepath.Join(work, "rev.pub")})
+	os.Stdout = stdout
+	require.NoError(t, err)
+	rootDER, err := os.ReadFile(filepath.Join(work, "root.crt"))
+	require.NoError(t, err)
+	root, err := x509.ParseCertificate(rootDER)
+	require.NoError(t, err)
+	s, err := open(log, src)
+	require.NoError(t, err)
+	askBundle, err := identity.SignRequest(identity.ActionBundle, struct{}{}, time.Now().Add(time.Minute), key, root)
+	require.NoError(t, err)
+	bundle, err := s.Bundle(askBundle)
+	require.NoError(t, err)
+	sum := sha256.Sum256(bundle)
+	authz, err := identity.SignRequest(identity.ActionRestore, identity.RestoreRequest{BundleSHA256: hex.EncodeToString(sum[:]), HostID: "control-1", Nonce: strings.Repeat("ab", identity.NonceBytes), NotBefore: time.Now()},
+		time.Now().Add(time.Hour), key, root)
+	require.NoError(t, err)
+
+	dst := filepath.Join(t.TempDir(), "signer")
+	require.NoError(t, os.Mkdir(dst, 0o700))
+	args := func(hostID string) []string {
+		return []string{"--dir", dst, "--host-id", hostID, "--bundle", write("bundle.b64", []byte(base64.StdEncoding.EncodeToString(bundle)+"\n")),
+			"--authorisation", write("restore.authorisation", authz), "--recovery-key", write("recovery.key", enc), "--passphrase-file", write("recovery.pass", []byte("recovery pass\n"))}
+	}
+	err = runRestore(log, args("control-2"))
+	require.ErrorContains(t, err, "restored nothing", "a request for another host restores nothing here, and says so")
+	blank, err := open(log, dst)
+	require.NoError(t, err)
+	assert.False(t, blank.Initialised())
+
+	require.NoError(t, runRestore(log, args("control-1")))
+	restored, err := open(log, dst)
+	require.NoError(t, err)
+	got, err := restored.Authorities()
+	require.NoError(t, err)
+	want, err := s.Authorities()
+	require.NoError(t, err)
+	assert.Equal(t, want.Host, got.Host, "the restored signer holds the authorities the bundle sealed")
 }

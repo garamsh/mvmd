@@ -102,7 +102,7 @@ type releaseCase struct {
 // releaseRun is the Node a release case installed and what its checks reach it with.
 type releaseRun struct {
 	Node             *node.Node
-	Admin            string
+	Admin            reach
 	FromTool, ToTool naructl.Tool
 	From             fixture.Release
 	ToDir, To        string

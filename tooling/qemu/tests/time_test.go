@@ -70,7 +70,7 @@ type timeBody struct {
 	} `json:"lastSync"`
 }
 
-func getTime(t *testing.T, file string) timeBody {
+func getTime(t *testing.T, file reach) timeBody {
 	t.Helper()
 	hc, endpoint := apiClient(t, file)
 	resp, err := hc.Get("https://" + endpoint + "/v1/time")

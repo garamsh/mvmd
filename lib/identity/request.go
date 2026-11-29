@@ -282,21 +282,23 @@ type OrchSerials struct {
 	Serials []HostSerial `json:"serials"`
 }
 
-// RestoreRequest is the body of ActionRestore: the lowercase hexadecimal SHA-256 of the sealed
-// bundle root authorises.
+// RestoreRequest is the body of ActionRestore, which root signs offline for a signer that restores
+// itself at its start (ADR 0127): the lowercase hexadecimal SHA-256 of the sealed bundle, the host
+// ID of the signer's Node, a nonce the restored revocation list records for the signer's peers, and
+// the time root signed it. Its expiry is at most MaxRestoreTTL after NotBefore.
 type RestoreRequest struct {
-	BundleSHA256 string `json:"bundleSHA256"`
+	BundleSHA256 string    `json:"bundleSHA256"`
+	HostID       string    `json:"hostID"`
+	Nonce        string    `json:"nonce"`
+	NotBefore    time.Time `json:"notBefore"`
 }
 
-// RestoreBody is the body of the signer's POST /v1/restore: the sealed bundle, root's signed
-// ActionRestore request that names it, and the paths on the signer's host of the recovery key
-// file and of the file holding its passphrase.
-type RestoreBody struct {
-	Bundle         []byte `json:"bundle"`
-	Authorisation  []byte `json:"authorisation"`
-	RecoveryKey    string `json:"recoveryKey"`
-	PassphraseFile string `json:"passphraseFile"`
-}
+// MaxRestoreTTL is the longest a restore request may live, from its NotBefore to its expiry.
+const MaxRestoreTTL = 24 * time.Hour
+
+// MaxRestoreSkew is how far a restore request's NotBefore may be ahead of the clock of the signer
+// that reads it.
+const MaxRestoreSkew = 5 * time.Minute
 
 // Issued is a certificate a signer issued: DER, its serial in lowercase hexadecimal, and its expiry.
 type Issued struct {
@@ -353,6 +355,12 @@ func VerifyRequest(data []byte, action string, roots *x509.CertPool, crl *CRL, n
 		return Identity{}, nil, err
 	}
 	return id, body, nil
+}
+
+// RequestExpiry returns the expiry of a signed request without checking it, for a party that has
+// verified the request already and bounds how long it was signed for.
+func RequestExpiry(data []byte) (time.Time, error) {
+	return signedrequest.Expiry(data)
 }
 
 // RequestCertificate returns the certificate attached to a signed request without checking it, for

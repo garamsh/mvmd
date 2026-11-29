@@ -99,7 +99,7 @@ func TestSigner_AnAdminReachesTheSignerWithMethodBodyAndHeaderAndGetsItsAnswerBa
 	f := serveSigner(t, answer(http.StatusTeapot, "application/octet-stream", "sealed-bytes"))
 	r := signerRig(t, f.socket)
 
-	req, err := http.NewRequest(http.MethodPost, r.url("/v1/signer/restore?x=1"), strings.NewReader(`{"bundle":"AA"}`))
+	req, err := http.NewRequest(http.MethodPost, r.url("/v1/signer/bundle?x=1"), strings.NewReader(`{"bundle":"AA"}`))
 	require.NoError(t, err)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Naru-Request", "c2lnbmVk")
@@ -117,7 +117,7 @@ func TestSigner_AnAdminReachesTheSignerWithMethodBodyAndHeaderAndGetsItsAnswerBa
 	got := f.requests()
 	require.Len(t, got, 1)
 	assert.Equal(t, http.MethodPost, got[0].method)
-	assert.Equal(t, "/v1/restore", got[0].path, "the signer sees its own path")
+	assert.Equal(t, "/v1/bundle", got[0].path, "the signer sees its own path")
 	assert.Equal(t, "naru-signer", got[0].host)
 	assert.Equal(t, `{"bundle":"AA"}`, string(got[0].body))
 	assert.Equal(t, "application/json", got[0].header.Get("Content-Type"))

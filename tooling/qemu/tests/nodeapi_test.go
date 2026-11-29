@@ -5,8 +5,10 @@ package tests_test
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -26,9 +28,10 @@ import (
 	"github.com/garamsh/naru/tooling/qemu/internal/node"
 )
 
-// The tests of the Node API (ADR 0017, ADR 0018) boot one Node with the user-data
-// naructl writes from an authority made by `naructl gen api-ca`, and run the naructl built from the
-// checkout on the host against node-1's API through the host forward. Each waits on a condition: the
+// The tests of the Node API (ADR 0017, ADR 0018) boot one Node with the user-data naructl writes,
+// whose signer issues the Node API its certificate and root its first (ADR 0125), and run the naructl
+// built from the checkout on the host against node-1's API through the host forward, as people the
+// signer issued. Each waits on a condition: the
 // API answering, a service listed, a line on the console.
 
 var uuid = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
@@ -44,16 +47,16 @@ func nodeAPI(t *testing.T) *node.Cluster {
 
 // ctl runs the naructl of the checkout as the client file names, as an operator does: its first
 // argument is the command, and the rest follow --config.
-func ctl(file string, args ...string) result { return ctlWith(tool, file, args...) }
+func ctl(file reach, args ...string) result { return ctlWith(tool, file, args...) }
 
 // ctlWith is ctl for the naructl bin: the one an operator who installed a release has.
-func ctlWith(bin naructl.Tool, file string, args ...string) (r result) {
+func ctlWith(bin naructl.Tool, file reach, args ...string) (r result) {
 	// `get config` and `extension add` are two words, and the flags follow both.
 	n := 1
 	if args[0] == "get" || args[0] == "extension" {
 		n = 2
 	}
-	cmd := append(append(append([]string{}, args[:n]...), "--config", file), args[n:]...)
+	cmd := append(append(append([]string{}, args[:n]...), file.Args()...), args[n:]...)
 	res := bin.Run(cmd...)
 	return result{Stdout: res.Stdout, Stderr: res.Stderr, Err: res.Err}
 }
@@ -66,7 +69,7 @@ type result struct {
 func (r result) refusal() string { return strings.TrimSpace(r.Stderr + r.Stdout) }
 
 // versionOf reads the three lines `naructl version` prints.
-func versionOf(t *testing.T, file string) (version, bootID string) {
+func versionOf(t *testing.T, file reach) (version, bootID string) {
 	t.Helper()
 	r := ctl(file, "version")
 	require.NoError(t, r.Err, r.refusal())
@@ -84,7 +87,7 @@ func versionOf(t *testing.T, file string) (version, bootID string) {
 }
 
 // pids reads the NAME STATE PID columns of `naructl services`, by service name.
-func pids(t *testing.T, file string) map[string]string {
+func pids(t *testing.T, file reach) map[string]string {
 	t.Helper()
 	r := ctl(file, "services")
 	require.NoError(t, r.Err, r.refusal())
@@ -102,7 +105,7 @@ func pids(t *testing.T, file string) map[string]string {
 }
 
 // revisionOf is the revision `naructl get config` prints in the status of its document.
-func revisionOf(t *testing.T, file string) int {
+func revisionOf(t *testing.T, file reach) int {
 	t.Helper()
 	return documentOf(t, file).Status.Revision
 }
@@ -152,7 +155,7 @@ func TestNode_NodeAPIAnswersVersionServicesAndLogsAndRefusesAForeignClientAndARe
 	version, bootID := versionOf(t, c.API.Admin)
 	assert.Equal(t, want, version, "naru-init reports the version the image was built with")
 	assert.Regexp(t, uuid, bootID)
-	for _, role := range []string{c.API.Admin, c.API.Reader} {
+	for _, role := range []reach{c.API.Admin, c.API.Reader} {
 		v, id := versionOf(t, role)
 		assert.Equal(t, want, v)
 		assert.Equal(t, bootID, id, "one boot, one ID, whoever asks")
@@ -290,7 +293,7 @@ func TestNode_UserDataOfV030FormWithNoSpecAPIBootsWithItsServicesAndLogsThatTheA
 
 // rawApply posts a patch at an explicit revision to the Node API with the client file's pair, as
 // naructl cannot: it always names the Node's current revision.
-func rawApply(t *testing.T, file string, revision int, patchYAML, mode string) (int, string) {
+func rawApply(t *testing.T, file reach, revision int, patchYAML, mode string) (int, string) {
 	t.Helper()
 	hc, endpoint := apiClient(t, file)
 	var patch map[string]any
@@ -306,32 +309,63 @@ func rawApply(t *testing.T, file string, revision int, patchYAML, mode string) (
 	return resp.StatusCode, out.String()
 }
 
-// apiClient is an HTTPS client with the pair of a naructl client file, and the file's first endpoint.
-func apiClient(t *testing.T, file string) (*http.Client, string) {
+// reach is how naructl reaches a Node's API or a host's: a person node-1's signer issued
+// (node.Person), or a client file of the release a release upgrade starts from, whose naructl is from
+// before ADR 0125 (clientFile).
+type reach interface{ Args() []string }
+
+// clientFile is a client file gen api-client wrote, which the naructl of a release from before ADR
+// 0125 reaches a Node's API with.
+type clientFile string
+
+// Args are naructl's flags for the file.
+func (f clientFile) Args() []string { return []string{"--config", string(f)} }
+
+// apiClient is an HTTPS client with the pair of the person or of the client file, and the endpoint.
+func apiClient(t *testing.T, who reach) (*http.Client, string) {
 	t.Helper()
-	b, err := os.ReadFile(file)
-	require.NoError(t, err)
-	var f struct {
-		Endpoints            []string `yaml:"endpoints"`
-		CA, Certificate, Key string
+	var (
+		pair     tls.Certificate
+		caPEM    []byte
+		endpoint string
+		name     string
+	)
+	switch w := who.(type) {
+	case node.Person:
+		p, err := w.Open()
+		require.NoError(t, err)
+		pair = tls.Certificate{Certificate: [][]byte{p.Cert.Raw}, PrivateKey: p.Key, Leaf: p.Cert}
+		caPEM, err = os.ReadFile(w.HostCA)
+		require.NoError(t, err)
+		endpoint, name = w.Endpoint, w.ServerName
+	case clientFile:
+		b, err := os.ReadFile(string(w))
+		require.NoError(t, err)
+		var f struct {
+			Endpoints            []string `yaml:"endpoints"`
+			CA, Certificate, Key string
+		}
+		require.NoError(t, yaml.Unmarshal(b, &f))
+		pair, err = tls.X509KeyPair([]byte(f.Certificate), []byte(f.Key))
+		require.NoError(t, err)
+		caPEM, endpoint = []byte(f.CA), f.Endpoints[0]
+	default:
+		t.Fatalf("no client for %T", who)
 	}
-	require.NoError(t, yaml.Unmarshal(b, &f))
-	pair, err := tls.X509KeyPair([]byte(f.Certificate), []byte(f.Key))
-	require.NoError(t, err)
 	roots := x509.NewCertPool()
-	require.True(t, roots.AppendCertsFromPEM([]byte(f.CA)))
-	hc := &http.Client{Timeout: time.Minute, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13, RootCAs: roots, Certificates: []tls.Certificate{pair}}}}
-	return hc, f.Endpoints[0]
+	require.True(t, roots.AppendCertsFromPEM(caPEM))
+	hc := &http.Client{Timeout: time.Minute, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13, RootCAs: roots, Certificates: []tls.Certificate{pair}, ServerName: name}}}
+	return hc, endpoint
 }
 
 // extensionTable is the lines of `naructl extension list` after the header, by digest, or the error
 // of the call. A wait for a Node that is still booting polls it: its API refuses connections until
 // init listens.
-func extensionTable(file string) (map[string][]string, error) { return extensionTableWith(tool, file) }
+func extensionTable(file reach) (map[string][]string, error) { return extensionTableWith(tool, file) }
 
 // extensionTableWith is extensionTable for the naructl bin: the one an operator who installed a
 // release has.
-func extensionTableWith(bin naructl.Tool, file string) (map[string][]string, error) {
+func extensionTableWith(bin naructl.Tool, file reach) (map[string][]string, error) {
 	r := ctlWith(bin, file, "extension", "list")
 	if r.Err != nil {
 		return nil, fmt.Errorf("%w: %s", r.Err, r.refusal())
@@ -346,54 +380,86 @@ func extensionTableWith(bin naructl.Tool, file string) (map[string][]string, err
 }
 
 // extensionRows is extensionTable for a Node that is up: a failed call fails the test.
-func extensionRows(t *testing.T, file string) map[string][]string {
+func extensionRows(t *testing.T, file reach) map[string][]string {
 	t.Helper()
 	rows, err := extensionTable(file)
 	require.NoError(t, err)
 	return rows
 }
 
+// mountedAt is where a Node mounts the naru-orch extension spec.extensions names (ADR 0055).
+const mountedAt = "/usr/lib/naru/extensions/naru-orch"
+
+// secondImage writes a second image of the naru-orch extension and returns its path and SHA-256: the
+// same file system with a block of zeros after it, which squashfs does not read, since its superblock
+// gives the bytes the file system uses. The Node stores it under a digest of its own beside the image
+// node-1's signer runs from, which spec.extensions names and the Node has mounted.
+func secondImage(t *testing.T) (path, digest string) {
+	t.Helper()
+	b, err := os.ReadFile(inputs.Extension.Image)
+	require.NoError(t, err)
+	b = append(b, make([]byte, 4096)...)
+	path = filepath.Join(t.TempDir(), "naru-orch-second.sqfs")
+	require.NoError(t, os.WriteFile(path, b, 0o644))
+	sum := sha256.Sum256(b)
+	return path, hex.EncodeToString(sum[:])
+}
+
 func TestNode_ASystemExtensionIsDeliveredOverTheNodeAPIAndListedWithoutBeingMounted(t *testing.T) {
 	c := nodeAPI(t)
 	admin, ext := c.API.Admin, inputs.Extension
 
-	// The data disk stores the extension the way a delivery leaves it.
+	// The data disk stores the extension node-1's signer runs from, and spec.extensions names it.
 	rows := extensionRows(t, admin)
 	require.Contains(t, rows, ext.SHA256)
-	assert.Equal(t, "no", rows[ext.SHA256][len(rows[ext.SHA256])-1], "no spec.extensions names it: it is stored, not mounted")
+	assert.Equal(t, mountedAt, rows[ext.SHA256][len(rows[ext.SHA256])-1], "spec.extensions names the signer's extension: it is mounted")
 
-	// Removed, then delivered again: the Node checks the digest of what it reads and the manifest in it.
-	r := ctl(admin, "extension", "remove", ext.SHA256)
+	// Delivered, then removed: the Node checks the digest of what it reads and the manifest in it, and
+	// stores an image no spec.extensions names without mounting it.
+	image, digest := secondImage(t)
+	r := ctl(admin, "extension", "add", image)
 	require.NoError(t, r.Err, r.refusal())
-	assert.Empty(t, extensionRows(t, admin))
-	r = ctl(admin, "extension", "add", ext.Image)
+	assert.Contains(t, r.Stdout, "name: naru-orch, sha256: "+digest)
+	rows = extensionRows(t, admin)
+	require.Contains(t, rows, digest)
+	assert.Equal(t, "no", rows[digest][len(rows[digest])-1], "no spec.extensions names it: it is stored, not mounted")
+	r = ctl(admin, "extension", "remove", digest)
 	require.NoError(t, r.Err, r.refusal())
-	assert.Contains(t, r.Stdout, "name: naru-orch, sha256: "+ext.SHA256)
-	assert.Contains(t, extensionRows(t, admin), ext.SHA256)
+	rows = extensionRows(t, admin)
+	assert.NotContains(t, rows, digest)
+	assert.Contains(t, rows, ext.SHA256, "the removal removed that image only")
 
 	// A reader may list and may not deliver or remove.
 	assert.NoError(t, ctl(c.API.Reader, "extension", "list").Err)
-	assert.Error(t, ctl(c.API.Reader, "extension", "add", ext.Image).Err)
+	assert.Error(t, ctl(c.API.Reader, "extension", "add", image).Err)
 	assert.Error(t, ctl(c.API.Reader, "extension", "remove", ext.SHA256).Err)
 }
 
 func TestNode_ASpecExtensionIsMountedReadOnlyAtBootAndAMountedOneCannotBeRemoved(t *testing.T) {
 	c := nodeAPI(t)
 	admin, ext := c.API.Admin, inputs.Extension
+	image, digest := secondImage(t)
+	r := ctl(admin, "extension", "add", image)
+	require.NoError(t, r.Err, r.refusal())
 
-	// spec.extensions changes only at a boot (ADR 0055): staged, then the Node boots again.
-	patch := "spec:\n  extensions:\n    - {name: naru-orch, sha256: " + ext.SHA256 + "}\n"
-	r := ctl(admin, "apply", "-f", patchFile(t, patch), "--mode", "staged")
+	// spec.extensions changes only at a boot (ADR 0055): staged, then the Node boots again, and the
+	// signer runs from the second image, which holds the same programs. The list merges by sha256
+	// (ADR 0018), so the patch removes the first image's entry and adds the second's.
+	patch := "spec:\n  extensions:\n    - {sha256: " + ext.SHA256 + ", \"$patch\": delete}\n    - {name: naru-orch, sha256: " + digest + "}\n"
+	r = ctl(admin, "apply", "-f", patchFile(t, patch), "--mode", "staged")
 	require.NoError(t, r.Err, r.refusal())
 	assert.Error(t, ctl(admin, "apply", "-f", patchFile(t, patch)).Err, "a live apply refuses a change of spec.extensions")
 	require.NoError(t, c.Nodes[0].Reboot())
 	eventually(t, "the Node API answers after the boot", func() bool { return ctl(admin, "version").Err == nil })
 
-	row := extensionRows(t, admin)[ext.SHA256]
-	require.NotNil(t, row, "the extension is still stored")
-	assert.Equal(t, "/usr/lib/naru/extensions/naru-orch", row[len(row)-1], "the Node mounted it")
-	r = ctl(admin, "extension", "remove", ext.SHA256)
+	rows := extensionRows(t, admin)
+	row := rows[digest]
+	require.NotNil(t, row, "the second image is still stored")
+	assert.Equal(t, mountedAt, row[len(row)-1], "the Node mounted the image spec.extensions names now")
+	require.NotNil(t, rows[ext.SHA256], "the first image is still stored")
+	assert.Equal(t, "no", rows[ext.SHA256][len(rows[ext.SHA256])-1], "and not mounted: spec.extensions no longer names it")
+	r = ctl(admin, "extension", "remove", digest)
 	require.Error(t, r.Err)
 	assert.Contains(t, r.refusal(), "409")
-	assert.Contains(t, extensionRows(t, admin), ext.SHA256, "the refusal removed nothing")
+	assert.Contains(t, extensionRows(t, admin), digest, "the refusal removed nothing")
 }

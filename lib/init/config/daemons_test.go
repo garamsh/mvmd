@@ -412,6 +412,57 @@ func TestParse_ASignerReplicaMakesItsJoinKeyAtFirstStartAndJoinsOnlyOnceAuthoris
 	assert.NotContains(t, filePaths(second), "/run/naru-signer/root.csr")
 }
 
+// restoreDoc is daemonsDoc with a signer that restores itself from a bundle, which holds no bootstrap.
+func restoreDoc(t *testing.T) string {
+	doc := removeBlock(t, daemonsDoc(t), "    bootstrap:\n", "  orch:\n    peerURL")
+	return strings.Replace(doc, "    peerNames: [192.168.0.40]\n", `    peerNames: [192.168.0.40]
+    restore:
+      bundle: c2VhbGVkLWJ1bmRsZQ==
+      authorisation: '{"signed":"restore"}'
+      recoveryKey: /run/harness/recovery.key
+      passphraseFile: /run/harness/recovery.pass
+`, 1)
+}
+
+func TestParse_ASignerRestoreRestoresTheBlankDirectoryBeforeServeForThisNodesName(t *testing.T) {
+	cfg, err := config.Parse([]byte(restoreDoc(t)))
+	require.NoError(t, err)
+	svc := service(t, cfg, "naru-signer")
+	require.Len(t, svc.Setup, 1)
+	assert.Equal(t, []string{
+		"restore", "--dir=/var/lib/naru/signer", "--host-id=host-1", "--bundle=/run/naru-signer/restore.bundle",
+		"--authorisation=/run/naru-signer/restore.authorisation", "--recovery-key=/run/harness/recovery.key", "--passphrase-file=/run/harness/recovery.pass",
+	}, svc.Setup[0].Args, "the host ID root's request must name is the Node's name")
+	assert.Equal(t, []string{"/var/lib/naru/signer/recovery-public.json"}, svc.Setup[0].Unless, "it does not run once the directory holds authorities")
+	assert.Equal(t, "c2VhbGVkLWJ1bmRsZQ==", file(t, cfg, "/run/naru-signer/restore.bundle").Content)
+	assert.JSONEq(t, `{"signed":"restore"}`, file(t, cfg, "/run/naru-signer/restore.authorisation").Content)
+	assert.Equal(t, "serve", svc.Args[0])
+}
+
+func TestParse_ASignerRestoreRefuses(t *testing.T) {
+	doc := restoreDoc(t)
+	_, err := config.Parse([]byte(doc))
+	require.NoError(t, err, "the control: the document the cases change is accepted")
+	for name, c := range map[string]struct{ from, to, field string }{
+		"a bundle that is not base64": {"bundle: c2VhbGVkLWJ1bmRsZQ==", "bundle: '***'", "spec.signer.restore.bundle"},
+		"no bundle":                   {"bundle: c2VhbGVkLWJ1bmRsZQ==", "bundle: ''", "spec.signer.restore.bundle"},
+		"no authorisation":            {`authorisation: '{"signed":"restore"}'`, "authorisation: ''", "spec.signer.restore.authorisation"},
+		"a relative recovery key":     {"recoveryKey: /run/harness/recovery.key", "recoveryKey: recovery.key", "spec.signer.restore.recoveryKey"},
+		"an unclean passphrase path":  {"passphraseFile: /run/harness/recovery.pass", "passphraseFile: /run/harness/../recovery.pass", "spec.signer.restore.passphraseFile"},
+		"a restore beside a replica":  {"    restore:\n", "    replica: {}\n    restore:\n", "spec.signer.restore"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			require.Contains(t, doc, c.from)
+			_, err := config.Parse([]byte(strings.Replace(doc, c.from, c.to, 1)))
+			require.Error(t, err)
+			assert.Contains(t, fields(t, err), c.field)
+		})
+	}
+	_, err = config.Parse([]byte(strings.Replace(daemonsDoc(t), "    bootstrap:\n", "    restore: {bundle: c2VhbGVk, authorisation: x, recoveryKey: /k, passphraseFile: /p}\n    bootstrap:\n", 1)))
+	require.Error(t, err)
+	assert.Contains(t, fields(t, err), "spec.signer.restore", "a restore beside a bootstrap")
+}
+
 func TestParse_ASignerReplicaJoinRefuses(t *testing.T) {
 	doc := replicaDoc(t, true)
 	_, err := config.Parse([]byte(doc))

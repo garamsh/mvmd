@@ -17,7 +17,7 @@ import (
 
 // awaitRebootAndRestart waits for the Node's QEMU process to end by itself, starts it again and
 // waits for its API.
-func awaitRebootAndRestart(t *testing.T, nd *node.Node, admin string) {
+func awaitRebootAndRestart(t *testing.T, nd *node.Node, admin reach) {
 	t.Helper()
 	select {
 	case <-nd.Done():

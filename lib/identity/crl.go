@@ -21,7 +21,8 @@ var (
 )
 
 // CRL lists the serials, in lowercase hexadecimal, that are no longer trusted, the nonces of the
-// once-only requests the signers took, each with the expiry of its request, and the callers revoked
+// once-only requests the signers took and of the restores they made (a record, ADR 0127), each with
+// the expiry of its request, and the callers revoked
 // by name (ADR 0116), each with the NotBefore a certificate the signer issued at the revocation
 // carries: every caller certificate of that name whose NotBefore is at or before it is no longer
 // trusted, whichever signer issued it, and one issued later is. People are revoked by name the same

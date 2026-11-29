@@ -155,37 +155,43 @@ func signerBundle(fs *pflag.FlagSet) runner {
 	}
 }
 
+// maxRestoreRequestTTL is the longest --ttl of signer restore: an hour under identity.MaxRestoreTTL,
+// which the signer counts from the request's notBefore.
+const maxRestoreRequestTTL = identity.MaxRestoreTTL - time.Hour
+
 func signerRestore(fs *pflag.FlagSet) runner {
 	admin := fs.String("admin", "", "root's encrypted person file")
 	pass := fs.String("passphrase-file", "", "file holding the person file's passphrase")
 	bundleFile := fs.String("bundle", "", "the sealed bundle signer bundle wrote")
-	recKey := fs.String("recovery-key", "", "the recovery key file, as a path on the signer's host")
-	recPass := fs.String("recovery-passphrase-file", "", "the file holding its passphrase, as a path on the signer's host")
-	sg := addSignerFlags(fs, "admin", admin, pass)
+	hostID := fs.String("host-id", "", "the host ID, metadata.name, of the Node whose signer restores itself")
+	ttl := fs.Duration("ttl", time.Hour, "how long the request is valid, at most 23h; the signer refuses one that lives longer than a day from when it was signed")
+	out := fs.String("out", "", "the file the signed restore request is written to, for gen node --signer-restore-authorisation")
 	return func(args []string, stdout, stderr io.Writer) error {
-		if err := sg.check(fs); err != nil {
+		if err := require(fs, "admin", "passphrase-file", "bundle", "host-id", "out"); err != nil {
 			return err
 		}
-		if err := require(fs, "admin", "passphrase-file", "bundle", "recovery-key", "recovery-passphrase-file"); err != nil {
-			return err
+		if *ttl <= 0 || *ttl > maxRestoreRequestTTL {
+			return fmt.Errorf("--ttl must be more than 0 and at most %s, got %s", maxRestoreRequestTTL, *ttl)
 		}
 		bundle, err := os.ReadFile(*bundleFile)
 		if err != nil {
 			return err
 		}
+		nonce, err := identity.NewNonce()
+		if err != nil {
+			return err
+		}
 		sum := sha256.Sum256(bundle)
-		signed, err := signAs(*admin, *pass, identity.ActionRestore, identity.RestoreRequest{BundleSHA256: hex.EncodeToString(sum[:])})
+		now := time.Now()
+		req := identity.RestoreRequest{BundleSHA256: hex.EncodeToString(sum[:]), HostID: *hostID, Nonce: nonce, NotBefore: now}
+		signed, err := signUntil(*admin, *pass, identity.ActionRestore, req, now.Add(*ttl))
 		if err != nil {
 			return err
 		}
-		body, err := json.Marshal(identity.RestoreBody{Bundle: bundle, Authorisation: signed, RecoveryKey: *recKey, PassphraseFile: *recPass})
-		if err != nil {
+		if err := os.WriteFile(*out, signed, 0o600); err != nil {
 			return err
 		}
-		if _, err := signerCall(sg, http.MethodPost, "/v1/restore", body); err != nil {
-			return err
-		}
-		_, _ = fmt.Fprintf(stdout, "naructl: the signer restored the authorities from %s\n", *bundleFile)
+		_, _ = fmt.Fprintf(stdout, "naructl: wrote root's restore request for %s on %s to %s; it restores a blank signer of that host until it expires in %s, so remove spec.signer.restore once the signer is restored\n", *bundleFile, *hostID, *out, *ttl)
 		return nil
 	}
 }

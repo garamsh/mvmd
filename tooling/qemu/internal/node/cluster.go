@@ -37,16 +37,23 @@ type ClusterSpec struct {
 	GenNode bool
 	// Naructl is the naructl binary, which GenNode requires.
 	Naructl naructl.Tool
-	// NodeAPI, with GenNode, has `naructl gen api-ca` write the Node API's authority, so that every Node's
-	// user-data carries spec.api, and node-1's API is reachable from the host through a forward.
+	// NodeAPI, with GenNode, has node-1 run the signer from the naru-orch extension, bootstrapped from
+	// a root request and a recovery key the cluster makes (signer.go): the signer issues its own Node
+	// the certificate node-1's Node API serves (ADR 0125), and node-1's API is reachable from the host
+	// through a forward. Cluster.Bootstrap reads root from the signer's console and makes the people
+	// the test host reaches the APIs as.
 	NodeAPI bool
-	// Host, with GenNode, has `naructl gen host-ca` write the host API's authority, so that node-1's
-	// user-data carries spec.host (region HostRegion, labels HostLabels) and runs naru-hostd, and
-	// node-1's host API is reachable from the host through a forward. node-1 also runs naru-mvmdlist,
-	// which prints the Machines its mvmd holds (ADR 0028).
+	// SignerExtension is the gen node --extension value node-1's signer runs from: the Inputs' naru-orch
+	// image by its SHA-256 when empty.
+	SignerExtension string
+	// Host, with NodeAPI, has node-1's user-data carry spec.host (region HostRegion, labels HostLabels)
+	// and run naru-hostd, which serves the certificate node-1's signer issued, and node-1's host API
+	// reachable from the host through a forward. node-1 also runs naru-mvmdlist, which prints the
+	// Machines its mvmd holds (ADR 0028).
 	Host bool
 	// Hosts, with Host, are the numbers of the Nodes that run naru-hostd, each with a host API of its
-	// own, the same host authority, a route and a second NIC with forwards. Empty is Node 1 alone.
+	// own, a route and a second NIC with forwards. Empty is Node 1 alone. A host other than node-1 runs
+	// no signer, and its pair is from the cluster's test-only host authority (testHostAuthority).
 	Hosts []int
 	// Forward, with GenNode, is guest ports of the second NIC that every Node has forwarded from a
 	// loopback port of the test host (Cluster.Forwards): orchd's 7500, a socket proxy, the metrics.
@@ -97,14 +104,18 @@ type ClusterSpec struct {
 // Cluster is the Nodes of one network.
 type Cluster struct {
 	Nodes []*Node
-	// API is set when the cluster has NodeAPI.
+	// API is set when the cluster has NodeAPI; its people once Bootstrap has returned.
 	API *NodeAPI
+	// Root is root of node-1's signer, set by Bootstrap.
+	Root   *Root
+	signer *signerFiles
 	// Host is set when the cluster has Host: node-1's, or nil when node-1 is no host.
 	Host *HostAPI
 	// Hosts is the host API of each Node that runs naru-hostd, in the order of ClusterSpec.Hosts.
 	Hosts []*HostAPI
-	// HostCA is the certificate file of the authority the hosts' API certificates chain to, which orch
-	// trusts for them (spec.orch.hostCA). It is set when the cluster has hosts.
+	// HostCA is the certificate file of the cluster's test-only host authority, which the API
+	// certificates of the hosts other than node-1 chain to and which orch trusts for them
+	// (spec.orch.hostCA). It is set when the cluster has such hosts.
 	HostCA string
 	// Mcast is the multicast group, "230.78.0.1:port", the Nodes' NICs are on: what a Node or a server
 	// started beside the cluster joins to be on its network.
@@ -119,32 +130,30 @@ const HostRegion = "eu-1"
 // HostLabels are the labels of node-1's spec.host before a test changes them.
 var HostLabels = []string{"disk=ssd"}
 
-// HostAPI is how the test host reaches node-1's host API: the address of the forward and naructl
-// client files, each naructl's own format (ADR 0028).
+// HostAPI is how the test host reaches a host's API: the address of the forward and the people it
+// is reached as (ADR 0028), set by Bootstrap.
 type HostAPI struct {
 	// Node is the name of the Node that runs it, and Index its number.
 	Node  string
 	Index int
 	// Addr is "127.0.0.1:port", the host side of the forward to node-1's host API.
 	Addr string
-	// Provisioner and Reader are client files with the certificate of that role from the cluster's
-	// host authority. Foreign is Provisioner's file with the certificate and key of a provisioner of
-	// another authority: the server's certificate is still trusted, and the client's is not.
-	Provisioner, Reader, Foreign string
+	// Provisioner is root and Reader a reader, both issued by node-1's signer. Foreign is a person of
+	// an authority of its own: the server's certificate is still trusted, and the client's is not.
+	Provisioner, Reader, Foreign Person
 	// Route is "127.0.0.1:port", the host side of the forward to node-1's naru-mvmroute: the route
 	// to the addresses of the microVMs on node-1's Machine prefix (see Cluster.RouteTo).
 	Route string
 }
 
-// NodeAPI is how the test host reaches node-1's Node API: the address of the forward and naructl
-// client files, each naructl's own format (ADR 0017).
+// NodeAPI is how the test host reaches node-1's Node API: the address of the forward and the people
+// it is reached as (ADR 0017, 0125), set by Bootstrap.
 type NodeAPI struct {
 	// Addr is "127.0.0.1:port", the host side of the forward to node-1's Node API.
 	Addr string
-	// Admin and Reader are client files with the certificate of that role from the cluster's Node API
-	// authority. Foreign is Admin's file with the certificate and key of an admin of another
-	// authority: the server's certificate is still trusted, and the client's is not.
-	Admin, Reader, Foreign string
+	// Admin is root and Reader a reader, both issued by node-1's signer. Foreign is a person of an
+	// authority of its own: the server's certificate is still trusted, and the client's is not.
+	Admin, Reader, Foreign Person
 }
 
 // StartCluster boots N Nodes that share a network and returns them as soon as
@@ -153,11 +162,11 @@ func StartCluster(spec ClusterSpec) (*Cluster, error) {
 	if spec.N < 1 {
 		return nil, errors.New("a cluster needs at least one Node")
 	}
-	if spec.Host && !spec.GenNode {
-		return nil, errors.New("Host needs GenNode: the user-data with spec.host is naructl's")
+	if spec.Host && !spec.NodeAPI {
+		return nil, errors.New("Host needs NodeAPI: the hosts are reached as people node-1's signer issues")
 	}
 	if spec.NodeAPI && !spec.GenNode {
-		return nil, errors.New("NodeAPI needs GenNode: the user-data with spec.api is naructl's")
+		return nil, errors.New("NodeAPI needs GenNode: the user-data with spec.signer is naructl's")
 	}
 	// The Nodes of one cluster meet on a multicast group and port of their own, so that
 	// clusters running side by side on one host do not share a network.
@@ -172,18 +181,7 @@ func StartCluster(spec ClusterSpec) (*Cluster, error) {
 		// The authorities' keys stay on disk only while naructl needs them, whichever way
 		// StartCluster returns.
 		defer func() { _ = gen.dropCA() }()
-		c.API, c.Hosts, c.Forwards = gen.api, gen.hostList, gen.forwarded
-		if len(gen.hostList) > 0 {
-			// The authority's directory goes when StartCluster returns; the certificate stays.
-			c.HostCA = filepath.Join(spec.Dir, "host-ca.pem")
-			ca, err := os.ReadFile(filepath.Join(gen.caDir, "host", "ca.pem"))
-			if err != nil {
-				return nil, fmt.Errorf("read the host authority's certificate: %w", err)
-			}
-			if err := os.WriteFile(c.HostCA, ca, 0o644); err != nil {
-				return nil, err
-			}
-		}
+		c.API, c.Hosts, c.Forwards, c.signer, c.HostCA = gen.api, gen.hostList, gen.forwarded, gen.signer, gen.hostCA
 		if h := gen.hosts[1]; h != nil {
 			c.Host = h.api
 		}
@@ -301,9 +299,13 @@ func freePort() (int, error) {
 // host's client files.
 type genFiles struct {
 	caDir string
-	// api and apiPort are set when the cluster has a Node API.
+	// api and apiPort are set when the cluster has a Node API, and signer is what node-1's signer is
+	// bootstrapped from.
 	api     *NodeAPI
 	apiPort int
+	signer  *signerFiles
+	// hostCA is the certificate file of the test-only host authority, when hosts other than node-1 need it.
+	hostCA string
 	// hosts is the host API of each host Node by number, and hostList the same in order.
 	hosts    map[int]*hostFiles
 	hostList []*HostAPI
@@ -383,6 +385,13 @@ func (g *genFiles) node(c Config, spec ClusterSpec) (userData, networkConfig []b
 	if a.Registries == nil {
 		a.Registries = []string{"host=" + fixture.RegistryAddr + ",ca=" + filepath.Join(spec.Inputs.Dir, "registry", "ca.pem")}
 	}
+	if c.Index == 1 && g.signer != nil {
+		ext := g.signer.flags(c, spec.Inputs.Extension)
+		if spec.SignerExtension != "" {
+			ext[1] = spec.SignerExtension
+		}
+		a.Extra = append(a.Extra, ext...)
+	}
 	for i, s := range c.Storage {
 		// naructl mounts the first disk where mvmd keeps its disks and the others under its own directory.
 		if i == 0 && s.MountPoint != "" && s.MountPoint != wire.MvmdStorageMount {
@@ -395,7 +404,7 @@ func (g *genFiles) node(c Config, spec ClusterSpec) (userData, networkConfig []b
 		a.Storage = append(a.Storage, s.Name+"="+value)
 	}
 	if spec.GenFlags != nil {
-		a.Extra = spec.GenFlags(c)
+		a.Extra = append(a.Extra, spec.GenFlags(c)...)
 	}
 	if err := spec.Naructl.GenNode(a); err != nil {
 		return nil, nil, err
@@ -442,73 +451,17 @@ func (g *genFiles) node(c Config, spec ClusterSpec) (userData, networkConfig []b
 	return userData, networkConfig, err
 }
 
-// nodeAPIFiles has naructl write the Node API's authority into the authorities' directory, so that the Nodes'
-// user-data carries spec.api, and the client files of the host: an admin's, a reader's, and an
-// admin's whose certificate is from another authority. The other authority lives only in its own
-// directory, removed here.
+// nodeAPIFiles makes what node-1's signer is bootstrapped from and picks the host port of the
+// forward to node-1's Node API.
 func (g *genFiles) nodeAPIFiles(spec ClusterSpec) error {
 	port, err := freePort()
 	if err != nil {
 		return fmt.Errorf("pick a host port for the Node API: %w", err)
 	}
 	g.apiPort = port
-	addr := "127.0.0.1:" + strconv.Itoa(port)
-	dir := filepath.Join(spec.Dir, "api-client")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	api := &NodeAPI{Addr: addr, Admin: filepath.Join(dir, "admin.yaml"), Reader: filepath.Join(dir, "reader.yaml"), Foreign: filepath.Join(dir, "foreign.yaml")}
-	if err := spec.Naructl.GenAPICA(g.caDir); err != nil {
-		return err
-	}
-	for role, out := range map[string]string{"admin": api.Admin, "reader": api.Reader} {
-		if err := spec.Naructl.GenAPIClient(g.caDir, role, addr, out); err != nil {
-			return err
-		}
-	}
-	other := filepath.Join(spec.Dir, "ca-foreign")
-	defer func() { _ = os.RemoveAll(other) }()
-	foreign := filepath.Join(dir, "foreign-own.yaml")
-	if err := spec.Naructl.GenAPICA(other); err != nil {
-		return err
-	}
-	if err := spec.Naructl.GenAPIClient(other, "admin", addr, foreign); err != nil {
-		return err
-	}
-	if err := swapPair(api.Admin, foreign, api.Foreign); err != nil {
-		return err
-	}
-	if err := os.Remove(foreign); err != nil {
-		return err
-	}
-	g.api = api
-	return nil
-}
-
-// swapPair writes to out the client file base with the certificate and key of the file from.
-func swapPair(base, from, out string) error {
-	read := func(p string) (map[string]any, error) {
-		b, err := os.ReadFile(p)
-		if err != nil {
-			return nil, err
-		}
-		var m map[string]any
-		return m, yaml.Unmarshal(b, &m)
-	}
-	f, err := read(base)
-	if err != nil {
-		return err
-	}
-	other, err := read(from)
-	if err != nil {
-		return err
-	}
-	f["certificate"], f["key"] = other["certificate"], other["key"]
-	b, err := yaml.Marshal(f)
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(out, b, 0o600)
+	g.api = &NodeAPI{Addr: "127.0.0.1:" + strconv.Itoa(port)}
+	g.signer, err = newSignerFiles(spec)
+	return err
 }
 
 func yamlField(m *yaml.Node, key string) *yaml.Node {
@@ -523,29 +476,26 @@ func yamlField(m *yaml.Node, key string) *yaml.Node {
 	return nil
 }
 
-// hostAPIFiles has naructl write the host API's authority into the authorities' directory, so that the hosts'
-// user-data carries spec.host, and, for each host Node, the client files of the test host: a
-// provisioner's, a reader's, and a provisioner's whose certificate is from another authority. The
-// other authority lives only in its own directory, removed here.
+// hostAPIFiles picks the host ports of each host Node's forwards and, when a host other than node-1
+// runs naru-hostd, writes the cluster's test-only host authority into the authorities' directory, so
+// that gen node gives those hosts a pair of it.
 func (g *genFiles) hostAPIFiles(spec ClusterSpec) error {
-	if err := spec.Naructl.GenHostCA(g.caDir); err != nil {
-		return err
-	}
-	other := filepath.Join(spec.Dir, "host-ca-foreign")
-	defer func() { _ = os.RemoveAll(other) }()
-	if err := spec.Naructl.GenHostCA(other); err != nil {
-		return err
-	}
 	for _, i := range spec.hostNodes() {
-		if err := g.hostAPIFilesOf(spec, i, other); err != nil {
+		if i != 1 && g.hostCA == "" {
+			var err error
+			if g.hostCA, err = testHostAuthority(g.caDir, spec.Dir); err != nil {
+				return err
+			}
+		}
+		if err := g.hostAPIFilesOf(i); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// hostAPIFilesOf makes the files of host Node i; the foreign authority is in other.
-func (g *genFiles) hostAPIFilesOf(spec ClusterSpec, i int, other string) error {
+// hostAPIFilesOf picks the host ports of host Node i's forwards; Bootstrap names its people.
+func (g *genFiles) hostAPIFilesOf(i int) error {
 	f := &hostFiles{}
 	var err error
 	if f.port, err = freePort(); err != nil {
@@ -554,38 +504,12 @@ func (g *genFiles) hostAPIFilesOf(spec ClusterSpec, i int, other string) error {
 	if f.routePort, err = freePort(); err != nil {
 		return fmt.Errorf("pick a host port for the route: %w", err)
 	}
-	addr := "127.0.0.1:" + strconv.Itoa(f.port)
-	suffix := ""
-	if i != 1 {
-		suffix = fmt.Sprintf("-%d", i) // node-1's directory keeps its name
-	}
-	dir := filepath.Join(spec.Dir, "host-client"+suffix)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	h := &HostAPI{
-		Node: fmt.Sprintf("node-%d", i), Index: i, Addr: addr,
-		Provisioner: filepath.Join(dir, "provisioner.yaml"), Reader: filepath.Join(dir, "reader.yaml"), Foreign: filepath.Join(dir, "foreign.yaml"),
+	f.api = &HostAPI{
+		Node: fmt.Sprintf("node-%d", i), Index: i, Addr: "127.0.0.1:" + strconv.Itoa(f.port),
 		Route: "127.0.0.1:" + strconv.Itoa(f.routePort),
 	}
-	for role, out := range map[string]string{"provisioner": h.Provisioner, "reader": h.Reader} {
-		if err := spec.Naructl.GenHostClient(g.caDir, role, addr, out); err != nil {
-			return err
-		}
-	}
-	foreign := filepath.Join(dir, "foreign-own.yaml")
-	if err := spec.Naructl.GenHostClient(other, "provisioner", addr, foreign); err != nil {
-		return err
-	}
-	if err := swapPair(h.Provisioner, foreign, h.Foreign); err != nil {
-		return err
-	}
-	if err := os.Remove(foreign); err != nil {
-		return err
-	}
-	f.api = h
 	g.hosts[i] = f
-	g.hostList = append(g.hostList, h)
+	g.hostList = append(g.hostList, f.api)
 	return nil
 }
 

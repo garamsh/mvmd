@@ -100,7 +100,7 @@ func consolesOf(t *testing.T, nd *node.Node) string {
 // pinOldDigests replaces mvmd's stored configuration with the one the image the Node runs renders, so
 // it holds that image's digests as a configuration stored by an earlier naructl does. A Node that
 // booted its base has no store until the first apply, so an apply of an idle service makes one.
-func pinOldDigests(t *testing.T, nd *node.Node, admin string) {
+func pinOldDigests(t *testing.T, nd *node.Node, admin reach) {
 	t.Helper()
 	first := ctl(admin, "apply", "-f", patchFile(t, idle("1m")))
 	require.NoError(t, first.Err, first.refusal())
@@ -144,7 +144,7 @@ func TestFleet_AJoinedHostUpgradesAcrossAChangedGuestManifestWithNoHandMadeConfi
 	operator := f.operator("ops-1", "operator")
 	bundle, sums := bundleFor(t, "guest", changed)
 	call := func(words ...string) result {
-		args := append(append([]string{}, words...), "--identity", operator.file, "--passphrase-file", f.pass, "--host-ca", f.c.HostCA, "--endpoint", api, "--server-name", id)
+		args := append(append([]string{}, words...), "--identity", operator.file, "--passphrase-file", f.pass, "--host-ca", f.c.Root.HostCA, "--endpoint", api, "--server-name", id)
 		return nrun(args...)
 	}
 
