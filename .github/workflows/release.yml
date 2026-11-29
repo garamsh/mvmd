@@ -13,6 +13,10 @@ name: release
 # signs SHA256SUMS with cosign, keyless through this workflow's OIDC identity, and attests the
 # provenance of every asset in it.
 #
+# The Go modules an outside consumer imports are tagged beside the release: lib/machineapi/<tag>
+# points at the commit the release was built from (the MODULES list in the step "Tag the Go
+# modules"). The step runs on every run for a tag, so a run repeated for a tag that lacks one adds it.
+#
 # Moved by (every pin below): the PM, in a pull request that reads the action's current release and
 # the GitHub Advisory Database (ci.md), when an advisory is published for it and at each Go minor
 # release. No bot proposes the bumps (.github/ holds no dependabot.yml).
@@ -290,3 +294,25 @@ jobs:
           # shellcheck disable=SC2086
           gh release create "$TAG" release/* --verify-tag --title "$TAG" --notes-file notes.md $kind
           gh release view "$TAG" --json tagName,url,assets --jq '.tagName, .url, (.assets[] | "\(.name) \(.size)")'
+
+      # Go resolves a module in a subdirectory by the tag <directory>/<version>. Only a module whose
+      # go.mod requires no other module of this repository can be fetched from outside: a sibling
+      # required at v0.0.0-00010101000000-000000000000 under a replace resolves only in the workspace.
+      # A tag that exists is left alone when it names this commit and fails the run when it names another.
+      - name: Tag the Go modules
+        env:
+          MODULES: lib/machineapi
+        run: |
+          for dir in $MODULES; do
+            ref="refs/tags/$dir/$TAG"
+            have=$(gh api "repos/$GH_REPO/git/$ref" --jq '.object.sha' 2>/dev/null || true)
+            if [ -z "$have" ]; then
+              gh api "repos/$GH_REPO/git/refs" -f ref="$ref" -f sha="$COMMIT" --jq '.ref'
+              echo "release: tagged $dir/$TAG at $COMMIT"
+            elif [ "$have" = "$COMMIT" ]; then
+              echo "release: $dir/$TAG already names $COMMIT"
+            else
+              echo "release: $dir/$TAG names $have, not $COMMIT" >&2
+              exit 1
+            fi
+          done
