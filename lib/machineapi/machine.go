@@ -236,7 +236,8 @@ type EventPage struct {
 
 // ExecRequest is the body of POST .../machines/{name}/exec: the command, run without input (a
 // caller with input writes it as a guest file first), and the seconds it may run, at most
-// MaxExecSeconds; 0 is MaxExecSeconds.
+// MaxExecSeconds; 0 is MaxExecSeconds. It names no environment: the command runs with the
+// Machine's Spec.Env.
 type ExecRequest struct {
 	Command        []string `json:"command"`
 	TimeoutSeconds uint32   `json:"timeoutSeconds,omitempty"`

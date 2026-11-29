@@ -75,6 +75,18 @@ func TestExec_RunsTheCommandAndAnswersItsOutputAndExitCode(t *testing.T) {
 	assert.Equal(t, hostapi.ExecResult{ExitCode: 127, Stdout: []byte{}, Stderr: []byte("absent: no such file")}, execOf(t, body), "a command that did not start is 127 with the reason")
 }
 
+func TestExec_RunsTheCommandWithTheEnvironmentTheRequestSends(t *testing.T) {
+	e, p := running(t)
+	code, body := e.do(t, p, "POST", "/v1/microvms/web/exec", map[string]any{"command": []string{"cat"}, "env": map[string]string{"TOKEN": "s3cret"}})
+	require.Equal(t, 200, code, string(body))
+	code, body = e.do(t, p, "POST", "/v1/microvms/web/exec", map[string]any{"command": []string{"cat"}, "env": map[string]string{"A=B": "x"}})
+	assert.Equal(t, 422, code, string(body))
+	require.Len(t, e.rt.execs, 1, "the invalid name started nothing")
+	for _, x := range e.rt.execs {
+		assert.Equal(t, map[string]string{"TOKEN": "s3cret"}, x.env, "mvmd's guest runs a command with exactly the environment it is sent")
+	}
+}
+
 func TestExec_EndsACommandAtItsTimeoutWithSIGKILLAndSaysSo(t *testing.T) {
 	e, p := running(t)
 	began := time.Now()

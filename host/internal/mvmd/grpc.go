@@ -597,10 +597,10 @@ func (g *GRPC) RemoveBootSet(ctx context.Context, name string) error {
 // fileChunk is the size of one message of a WriteFile stream.
 const fileChunk = 1 << 20
 
-func (g *GRPC) Exec(ctx context.Context, machineID, execID string, command []string) (ExecRecord, error) {
+func (g *GRPC) Exec(ctx context.Context, machineID, execID string, command []string, env map[string]string) (ExecRecord, error) {
 	resp, err := call(ctx, g, func(c v1alpha2.RuntimeServiceClient) (*v1alpha2.ExecResponse, error) {
 		// The exec's own ID is its request ID: hostd never runs one twice.
-		return c.Exec(ctx, &v1alpha2.ExecRequest{ExecId: execID, RequestId: execID, MachineId: machineID, Command: command})
+		return c.Exec(ctx, &v1alpha2.ExecRequest{ExecId: execID, RequestId: execID, MachineId: machineID, Command: command, Env: env})
 	})
 	if err != nil {
 		return ExecRecord{}, err

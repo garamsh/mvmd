@@ -336,7 +336,7 @@ type Runtime interface {
 
 	// Exec starts command in the Running Machine under execID, once: the same ID again is the same
 	// record. A Machine that is not Running is ErrPrecondition.
-	Exec(ctx context.Context, machineID, execID string, command []string) (ExecRecord, error)
+	Exec(ctx context.Context, machineID, execID string, command []string, env map[string]string) (ExecRecord, error)
 	// ReadExecOutput passes each chunk of the exec's output after the offset to sink, in order,
 	// and returns the record once the command ended. A read the channel to the guest cut is read
 	// again from the last chunk passed; sink's error ends the read and is returned as it is.

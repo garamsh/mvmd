@@ -67,3 +67,13 @@ func TestExecRequest_CheckRefusesAnEmptyCommandAndATimeoutAboveTheMost(t *testin
 	assert.Equal(t, uint32(hostapi.DefaultExecSeconds), hostapi.ExecRequest{}.Timeout(), "0 is the default")
 	assert.Equal(t, uint32(5), hostapi.ExecRequest{TimeoutSeconds: 5}.Timeout())
 }
+
+func TestExecRequest_CheckRefusesAnEnvVariableWithNoNameOrAnEquals(t *testing.T) {
+	for _, name := range []string{"", "A=B"} {
+		field, err := hostapi.ExecRequest{Command: []string{"cat"}, Env: map[string]string{name: "x"}}.Check()
+		require.Error(t, err, name)
+		assert.Equal(t, "env", field)
+	}
+	_, err := hostapi.ExecRequest{Command: []string{"cat"}, Env: map[string]string{"TOKEN": "x"}}.Check()
+	require.NoError(t, err)
+}

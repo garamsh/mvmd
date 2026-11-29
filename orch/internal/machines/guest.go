@@ -10,29 +10,32 @@ import (
 
 // guest returns the host and microVM of the caller's Machine when it runs. The member that took
 // the call reaches the host itself: a guest call is no state, and does not pass through the leader.
-func (s *service) guest(ctx context.Context, caller, name string) (host, microVM string, err error) {
+// It also returns the Machine's spec, which an exec takes its environment from.
+func (s *service) guest(ctx context.Context, caller, name string) (host, microVM string, spec machineapi.Spec, err error) {
 	r, _, err := s.store.Machine(ctx, caller, name)
 	if err != nil {
-		return "", "", notFound(err, "Machine", name)
+		return "", "", machineapi.Spec{}, notFound(err, "Machine", name)
 	}
 	if r.Status.Phase != machineapi.PhaseRunning || r.Binding == nil {
-		return "", "", fmt.Errorf("%w: %s is %s", ErrNotRunning, name, r.Status.Phase)
+		return "", "", machineapi.Spec{}, fmt.Errorf("%w: %s is %s", ErrNotRunning, name, r.Status.Phase)
 	}
 	if s.guests == nil {
-		return "", "", fmt.Errorf("%w: this member reaches no host", ErrHostUnavailable)
+		return "", "", machineapi.Spec{}, fmt.Errorf("%w: this member reaches no host", ErrHostUnavailable)
 	}
-	return r.Binding.Host, r.Binding.MicroVM(r.ID), nil
+	return r.Binding.Host, r.Binding.MicroVM(r.ID), r.Spec, nil
 }
 
 func (s *service) Exec(ctx context.Context, caller, name string, req machineapi.ExecRequest) (machineapi.ExecResult, error) {
 	if err := req.Check(); err != nil {
 		return machineapi.ExecResult{}, err
 	}
-	host, vm, err := s.guest(ctx, caller, name)
+	host, vm, spec, err := s.guest(ctx, caller, name)
 	if err != nil {
 		return machineapi.ExecResult{}, err
 	}
-	out, err := s.guests.Exec(ctx, host, vm, hostapi.ExecRequest{Command: req.Command, TimeoutSeconds: req.TimeoutSeconds})
+	// mvmd's guest runs a command with exactly the environment it is sent, so the Machine's own
+	// is sent with each exec: an exec inherits it and takes none of its own.
+	out, err := s.guests.Exec(ctx, host, vm, hostapi.ExecRequest{Command: req.Command, TimeoutSeconds: req.TimeoutSeconds, Env: spec.Env})
 	if err != nil {
 		return machineapi.ExecResult{}, err
 	}
@@ -43,7 +46,7 @@ func (s *service) ReadFile(ctx context.Context, caller, name, path string) ([]by
 	if err := machineapi.CheckPath(path); err != nil {
 		return nil, err
 	}
-	host, vm, err := s.guest(ctx, caller, name)
+	host, vm, _, err := s.guest(ctx, caller, name)
 	if err != nil {
 		return nil, err
 	}
@@ -57,7 +60,7 @@ func (s *service) WriteFile(ctx context.Context, caller, name, path string, cont
 	if len(content) > machineapi.MaxGuestBytes {
 		return ErrTooLarge
 	}
-	host, vm, err := s.guest(ctx, caller, name)
+	host, vm, _, err := s.guest(ctx, caller, name)
 	if err != nil {
 		return err
 	}

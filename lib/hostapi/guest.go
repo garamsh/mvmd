@@ -25,19 +25,28 @@ const (
 )
 
 // ExecRequest is the body of POST /v1/microvms/{name}/exec: the command, run in the guest without
-// input, and the seconds it may run before it is ended with SIGKILL.
+// input, the seconds it may run before it is ended with SIGKILL, and Env, the command's whole
+// environment. mvmd's guest gives a command exactly the environment it is sent, so a caller that
+// wants the microVM's environment sends it.
 type ExecRequest struct {
-	Command        []string `json:"command"`
-	TimeoutSeconds uint32   `json:"timeoutSeconds,omitempty"`
+	Command        []string          `json:"command"`
+	TimeoutSeconds uint32            `json:"timeoutSeconds,omitempty"`
+	Env            map[string]string `json:"env,omitempty"`
 }
 
-// Check refuses an empty command and a timeout above MaxExecSeconds, naming the field.
+// Check refuses an empty command, a timeout above MaxExecSeconds and an invalid variable name,
+// naming the field.
 func (r ExecRequest) Check() (field string, err error) {
 	switch {
 	case len(r.Command) == 0 || r.Command[0] == "":
 		return "command", errors.New("command is empty")
 	case r.TimeoutSeconds > MaxExecSeconds:
 		return "timeoutSeconds", fmt.Errorf("timeoutSeconds is %d; at most %d", r.TimeoutSeconds, MaxExecSeconds)
+	}
+	for name := range r.Env {
+		if name == "" || strings.Contains(name, "=") {
+			return "env", errors.New("env names a variable with an empty name or an =")
+		}
 	}
 	return "", nil
 }
