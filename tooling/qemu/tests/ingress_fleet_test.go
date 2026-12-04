@@ -113,6 +113,9 @@ func TestFleet_OnlyAProxyHostsMeshAddressReachesAMachineAndOnlyOnItsServicePorts
 		return answer(proxyHost, open) == "open"
 	})
 	assert.Equal(t, "fail", answer(proxyHost, closed), "the second microVM's ingress admits another port")
+	// The host that runs no proxy prints its first answers once it has its mesh address, which can be
+	// after the proxy host's.
+	eventually(t, "the host that runs no proxy reports its answers", func() bool { return answer(plainHost, open) != "" })
 	assert.Equal(t, "fail", answer(plainHost, open), "a host that runs no proxy does not reach the port mvmd admits for the mesh pool")
 	assert.Equal(t, "fail", answer(plainHost, closed))
 

@@ -144,6 +144,29 @@ func TestHasLine(t *testing.T) {
 	assert.False(t, hasLine(console, []string{"configuration accepted", "started"}), "fragments must share a line")
 }
 
+func TestWrittenAfter_LeavesOutTheLinesAReprintCarriesAgain(t *testing.T) {
+	before := "boot\nmsg=removed member=orch-1\n"
+	console := before +
+		"NARU-LOG-BEGIN seq=3 lines=2 dropped=0\nboot\nmsg=removed member=orch-1\nNARU-LOG-END seq=3\n" +
+		"msg=defragmented member=orch-2\n"
+
+	after := writtenAfter(console, len(before))
+
+	assert.False(t, hasLine(after, []string{"removed", "orch-1"}), "a line re-printed after the offset was written before it")
+	assert.True(t, hasLine(after, []string{"defragmented", "orch-2"}), "a line written after the offset is kept")
+	assert.True(t, hasLine(writtenAfter(console, 0), []string{"removed", "orch-1"}), "a line written live after the offset is kept")
+}
+
+func TestWrittenAfter_AnOffsetInsideAReprintStartsAfterItsEnd(t *testing.T) {
+	console := "NARU-LOG-BEGIN seq=3 lines=2 dropped=0\nboot\nmsg=removed member=orch-1\nNARU-LOG-END seq=3\nmsg=defragmented member=orch-2\n"
+	from := strings.Index(console, "boot")
+
+	after := writtenAfter(console, from)
+
+	assert.False(t, hasLine(after, []string{"removed", "orch-1"}))
+	assert.True(t, hasLine(after, []string{"defragmented", "orch-2"}))
+}
+
 func argsOf(t *testing.T, spec Spec) string {
 	t.Helper()
 	spec.Dir = t.TempDir()

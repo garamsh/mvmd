@@ -92,3 +92,14 @@ func TestQemuArgs_ARTCBaseStartsTheNodesClockAtThatDate(t *testing.T) {
 	assert.NotContains(t, qemuLine(t, cfg(1, 1, false)), "-rtc")
 	assert.NotContains(t, qemuLine(t, cfg(1, 1, false)), "kvmclock")
 }
+
+func TestFreePort_NeverReturnsAPortTwiceAndDrawsBelowTheEphemeralRange(t *testing.T) {
+	seen := map[int]bool{}
+	for range 2000 {
+		port, err := freePort()
+		require.NoError(t, err)
+		require.False(t, seen[port], "port %d returned twice", port)
+		require.Less(t, port, belowEphemeral, "a port of the ephemeral range")
+		seen[port] = true
+	}
+}

@@ -99,7 +99,7 @@ func (f *fleet) bloatedProfile(via, n int) result {
 	f.t.Helper()
 	certs, err := fixture.ServerCerts(net.ParseIP(nodeIP(1)))
 	require.NoError(f.t, err)
-	bundle := strings.Repeat(string(certs.CA), 400)
+	bundle := strings.Repeat(string(certs.CA), (400<<10)/len(certs.CA))
 	profile := filepath.Join(f.dir, fmt.Sprintf("bloated-%d.yaml", n))
 	orchURL := "https://" + nodeIP(1) + ":" + orchPort
 	f.must(nrun("gen", "host-profile", "--firecracker-sha256", inputs.FirecrackerSHA256,
@@ -226,8 +226,15 @@ func TestFleet_AMemberThatWasOutWhileTheQuotaWasSpentIsRemovedAndRejoinsAfterThe
 
 	var leader int
 	eventually(t, "a member that answers leads", func() bool { leader = f.leader(alive); return leader != 0 })
+	// A write in the seconds after the stop may time out while etcd still waits on the member; the
+	// alarm is judged by the first answer that is a success or a refusal.
+	var r result
+	eventually(t, "the leader answers a write while the member is out", func() bool {
+		r = f.orchAs(f.root, leader, "enroll-key", "create")
+		return r.Err == nil || refusedForSpace(r) || f.node(leader).Has(removedMember, orchName(out))
+	})
 	if !f.node(leader).Has(removedMember, orchName(out)) {
-		assert.True(t, refusedForSpace(f.orchAs(f.root, leader, "enroll-key", "create")), "the alarm holds while the member is out")
+		assert.True(t, refusedForSpace(r), "the alarm holds while the member is out: %s", r.Stdout+r.Stderr)
 	}
 	eventually(t, "the leader removes the member although the alarm is armed", func() bool {
 		return f.node(leader).Has(removedMember, orchName(out))
@@ -242,5 +249,9 @@ func TestFleet_AMemberThatWasOutWhileTheQuotaWasSpentIsRemovedAndRejoinsAfterThe
 	eventually(t, "the member serves again as a member of the cluster", func() bool {
 		return f.orchAs(f.root, out, "host", "pending").Err == nil
 	})
-	f.must(f.orchAs(f.root, out, "enroll-key", "create"), "the rejoined member takes a write through the cluster")
+	// The member rejoins empty and applies the log it missed, which can fill its own database over the
+	// quota before the compactions in it free anything; its alarm is then the housekeeper's to disarm.
+	eventually(t, "the rejoined member takes a write through the cluster", func() bool {
+		return f.orchAs(f.root, out, "enroll-key", "create").Err == nil
+	})
 }

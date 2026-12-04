@@ -82,10 +82,14 @@ func (p people) person(name, key, certFile string) (string, error) {
 }
 
 // add has root add name with the role through the signer that via reaches, and returns its person file.
+// A retry after a refused add sends the request the first call made, since naructl writes no key
+// over one that is there (#466).
 func (p people) add(root Person, name, role string) (string, error) {
-	key, csr, err := p.request(name)
-	if err != nil {
-		return "", err
+	key, csr := filepath.Join(p.dir, name+".key"), filepath.Join(p.dir, name+".csr")
+	if _, err := os.Stat(key); err != nil {
+		if key, csr, err = p.request(name); err != nil {
+			return "", err
+		}
 	}
 	crt := filepath.Join(p.dir, name+".crt")
 	args := append([]string{"operator", "add", "--admin", root.File, "--passphrase-file", root.Passphrase, "--csr", csr, "--name", name, "--role", role,

@@ -45,12 +45,23 @@ const (
 var lanClientBinary = path.Join(fixture.GuestRoot, "bin/naru-lanclient")
 
 // lanLine is the latest line the Node printed under key, without the key.
-func lanLine(nd *node.Node, key string) string {
-	lines := regexp.MustCompile(`(?m)naru94-`+key+`: (.*)$`).FindAllStringSubmatch(nd.Console(), -1)
+func lanLine(nd *node.Node, key string) string { return latestLine(nd.Console(), key) }
+
+// latestLine is the latest complete line of console under key, without the key. A line QEMU is still
+// writing is left out: read part-way, it names less than the line will (#466).
+func latestLine(console, key string) string {
+	lines := regexp.MustCompile(`naru94-`+regexp.QuoteMeta(key)+`: ([^\r\n]*)\r?\n`).FindAllStringSubmatch(console, -1)
 	if len(lines) == 0 {
 		return ""
 	}
 	return lines[len(lines)-1][1]
+}
+
+func TestLatestLine_LeavesOutALineQEMUIsStillWriting(t *testing.T) {
+	console := "naru94-lan: 10.78.0.80:80=src=10.77.2.1\r\nnaru94-lan-addr: eth0=10.78.0.4/24\r\nnaru94-lan: 10.78.0.80:80=sr"
+	assert.Equal(t, "10.78.0.80:80=src=10.77.2.1", latestLine(console, "lan"), "the line being written is left out")
+	assert.Equal(t, "eth0=10.78.0.4/24", latestLine(console, "lan-addr"), "the control: another key's complete line is read")
+	assert.Empty(t, latestLine("naru94-lan: 10.78.0.80:80=sr", "lan"), "with no complete line there is none")
 }
 
 // answerOf is what the client printed for target, or "" before it printed any.
@@ -103,16 +114,23 @@ func withLANInterface(_ node.Config, file string) error {
 
 func TestFleet_AClientOnTheLANReachesAMicroVMThroughALeasedAddressAndNotOnceTheLeaseEnds(t *testing.T) {
 	targets := []string{forwardAddr + ":80", proxyAddr + ":443", forwardAddr + ":81"}
-	f := newFleet(t, fleetOpts{harnessHosts: true, controls: 1, hosts: 2, vmMiB: 1024, capture: true, userData: withLANInterface,
+	f := newFleet(t, fleetOpts{harnessHosts: true, controls: 1, hosts: 3, vmMiB: 1024, capture: true, userData: withLANInterface,
 		services: []node.ExtraService{
 			{Name: "naru94-nftprobe", Binary: nftProbe, Env: map[string]string{"PATH": "/bin"}},
 			{Name: "naru94-lanclient", Binary: lanClientBinary, Args: targets, Env: map[string]string{"PATH": "/bin"}},
 		}})
 	f.startOrch()
 	f.enrollAndAdmit("eu-1", "disk=ssd")
-	h1, h2 := 2, 3
+	// Node 1 is the control Node, 2 and 3 are the hosts that run the microVMs, and 4 is the client
+	// outside the network: a third host that runs no microVM and holds no lease. The control Node
+	// was the client, and is stopped below, so the client is a Node that stays up.
+	h1, h2, outside := 2, 3, 4
 	f.must(f.orch("network", "apply", "-f", f.networkFile(netA, prefixA)), "network apply "+netA)
 	vm1, vm2 := f.netVMOn(h1, "a1", netA), f.netVMOn(h2, "a2", netA)
+	// The leases below are the test's own, which no exposure of orch's holds, so orch's reconciler
+	// would delete them; node 1, the only Node that runs it, is stopped, and the hosts keep their
+	// network without it.
+	f.node(1).Stop()
 
 	ctx := context.Background()
 	prov := func(i int) *hostapi.Client {
@@ -129,7 +147,7 @@ func TestFleet_AClientOnTheLANReachesAMicroVMThroughALeasedAddressAndNotOnceTheL
 		return hostapi.ExposureRequest{Network: netA, Backends: []string{vm.ip}, LeaseSeconds: 15, ProxyProtocol: "v2",
 			Ports: []hostapi.ExposurePort{{Port: 443, Protocol: wire.ProtocolTCP, BackendPort: proxyBackend}}}
 	}
-	client := f.node(lanClient)
+	client := f.node(outside)
 	answer := func(target string) func() string { return func() string { return answerOf(client, target) } }
 	reaches := func(target, prefix string) bool { return strings.HasPrefix(answerOf(client, target), prefix) }
 	host1 := f.node(h1)
@@ -145,7 +163,7 @@ func TestFleet_AClientOnTheLANReachesAMicroVMThroughALeasedAddressAndNotOnceTheL
 	// the PROXY header carries.
 	eventually(t, "the client reaches the forwarded port", func() bool { return reaches(forwardAddr+":80", "src=10.") })
 	eventually(t, "the client reaches the proxied port and the microVM names the client", func() bool {
-		return reaches(proxyAddr+":443", "proxy-src="+nodeIP(lanClient)+":")
+		return reaches(proxyAddr+":443", "proxy-src="+nodeIP(outside)+":")
 	})
 	assert.Equal(t, "fail", answerOf(client, forwardAddr+":81"), "the control: a port the lease does not name is not forwarded")
 
@@ -273,7 +291,8 @@ func TestFleet_TheOperatorsExposureGetsALANAddressThatMovesWithItsHostAndIsFreed
 	require.NotZero(t, holderNode, "the announcing host is one of the two")
 	otherNode := h1 + h2 - holderNode
 	eventually(t, "the client outside the network reaches a microVM through the address", reaches)
-	assert.True(t, holds(holderNode), "the announcing host holds the address on its LAN interface")
+	// The probe prints the addresses every few seconds, so its line can lag the client's answer.
+	eventually(t, "the announcing host holds the address on its LAN interface", func() bool { return holds(holderNode) })
 	assert.False(t, holds(otherNode), "the other host does not: one host answers an address at a time")
 
 	wild := spec

@@ -461,6 +461,12 @@ func (n *Node) Console() string {
 	return string(b)
 }
 
+// QEMULog is what the QEMU process of the Node's latest boot wrote to its stdout and stderr.
+func (n *Node) QEMULog() string {
+	b, _ := os.ReadFile(filepath.Join(n.dir, "qemu.log"))
+	return string(b)
+}
+
 // WaitFor returns once the console contains every line-fragment of want in
 // order on one line, or an error when the timeout passes or QEMU exits first.
 func (n *Node) WaitFor(ctx context.Context, timeout time.Duration, want ...string) error {

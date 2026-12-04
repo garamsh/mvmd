@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"sync"
 
 	"go.yaml.in/yaml/v3"
 
@@ -282,14 +283,37 @@ func (c *Cluster) Stop() {
 	}
 }
 
-// freePort returns a TCP port on the loopback that nothing listens on now.
+// belowEphemeral is the first port of Linux's default ephemeral range (net.ipv4.ip_local_port_range,
+// 32768 to 60999), which the kernel hands out for a bind to port 0 and for an outgoing connection.
+const belowEphemeral = 32768
+
+// picked holds the ports freePort has returned, which QEMU binds only once the cluster starts.
+var picked = struct {
+	sync.Mutex
+	ports map[int]bool
+}{ports: map[int]bool{}}
+
+// freePort returns a TCP port on the loopback that nothing listens on now and that it has not
+// returned before. A port is free only until QEMU binds it, so it is drawn from below the ephemeral
+// range, where the kernel gives no port to another bind or connection in the meantime: a port of
+// that range, closed again, went to another of a cluster's forwards (#466).
 func freePort() (int, error) {
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		return 0, err
+	picked.Lock()
+	defer picked.Unlock()
+	for range 1000 {
+		port := 1024 + rand.IntN(belowEphemeral-1024)
+		if picked.ports[port] {
+			continue
+		}
+		l, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(port))
+		if err != nil {
+			continue
+		}
+		_ = l.Close()
+		picked.ports[port] = true
+		return port, nil
 	}
-	defer func() { _ = l.Close() }()
-	return l.Addr().(*net.TCPAddr).Port, nil
+	return 0, errors.New("no free TCP port below the ephemeral range on the loopback")
 }
 
 // genFiles are what a GenNode cluster's user-data is written with: what node-1's signer is

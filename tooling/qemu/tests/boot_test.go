@@ -86,6 +86,9 @@ func start(t *testing.T, spec node.ClusterSpec) *node.Cluster {
 		c.Stop()
 		for _, nd := range c.Nodes {
 			t.Logf("console of %s:\n%s", nd.Name, nd.Console())
+			if q := nd.QEMULog(); q != "" {
+				t.Logf("QEMU output of %s:\n%s", nd.Name, q)
+			}
 		}
 	})
 	// A cluster with a Node API reads root from node-1's signer and makes its people before a test

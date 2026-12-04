@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -491,24 +492,48 @@ func (f *fleet) startOrch() {
 	})
 }
 
-var leadingLine = regexp.MustCompile(`"msg":"leading","member":"([^"]+)"`)
+var leadingLine = regexp.MustCompile(`"time":"([^"]+)"[^\n]*"msg":"leading","member":"([^"]+)"`)
 
 // leader is the number of the control Node among alive whose console shows the latest "leading" line
 // of its own member: orchd logs it when its member starts to lead. It is 0 when none does.
 func (f *fleet) leader(alive []int) int {
-	best, bestAt := 0, -1
+	consoles := make(map[int]string, len(alive))
 	for _, i := range alive {
-		cons := f.node(i).Console()
-		all := leadingLine.FindAllStringSubmatchIndex(cons, -1)
-		if len(all) == 0 {
-			continue
-		}
-		last := all[len(all)-1]
-		if cons[last[2]:last[3]] == orchName(i) && last[0] > bestAt {
-			best, bestAt = i, last[0]
+		consoles[i] = f.node(i).Console()
+	}
+	return latestLeader(consoles)
+}
+
+// latestLeader is the control Node of consoles whose own member's "leading" line is the latest by the
+// time on the line. Its place in the console says nothing: consoles of different lengths share no
+// offsets, and init's re-print repeats old lines after newer ones.
+func latestLeader(consoles map[int]string) int {
+	best, bestAt := 0, time.Time{}
+	for i, cons := range consoles {
+		for _, m := range leadingLine.FindAllStringSubmatch(cons, -1) {
+			at, err := time.Parse(time.RFC3339Nano, m[1])
+			if err == nil && m[2] == orchName(i) && at.After(bestAt) {
+				best, bestAt = i, at
+			}
 		}
 	}
 	return best
+}
+
+func TestLatestLeader_GoesByTheTimeOnTheLineNotItsPlaceInTheConsole(t *testing.T) {
+	leading := func(at, member string) string {
+		return `{"time":"2026-11-29T` + at + `Z","level":"INFO","msg":"leading","member":"` + member + `"}` + "\n"
+	}
+	// orch-2 led while orch-1 was out; orch-1 leads since it rejoined. Node 2's console is the longer one
+	// and its re-print repeats its old line after orch-1's.
+	consoles := map[int]string{
+		1: "boot\n" + leading("05:24:37.858520307", "orch-1"),
+		2: strings.Repeat("a warning\n", 50) + leading("05:22:39.950237753", "orch-2") + strings.Repeat("a warning\n", 50) +
+			"NARU-LOG-BEGIN seq=3 lines=1 dropped=0\n" + leading("05:22:39.950237753", "orch-2") + "NARU-LOG-END seq=3\n",
+	}
+
+	require.Equal(t, 1, latestLeader(consoles))
+	require.Equal(t, 0, latestLeader(map[int]string{3: leading("05:24:37.858520307", "orch-1")}), "a console's line for another member is no lead of its own")
 }
 
 // operator has root add an operator of the role, and returns its person file.
