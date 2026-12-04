@@ -105,5 +105,6 @@ Decisions:
 - [ADR 0071](./adr/0071-a-start-reconciles-what-it-finds-and-leaves-a-supervisor-no-record-holds-running-as-an-orphan.md) — a start reconciles what it finds, and leaves a supervisor no record holds running as an orphan (it amends ADR 0003's and ADR 0033's end of an unclaimed supervisor)
 - [ADR 0072](./adr/0072-a-client-reads-a-disk-no-machine-is-running-or-a-disk-snapshot-as-a-stream-and-creates-a-disk-from-one.md) — a client reads a disk no Machine is running, or a disk snapshot, as a stream, and creates a disk from one (it adds to ADR 0060's Create disk and ADR 0056's snapshots)
 - [ADR 0073](./adr/0073-a-machine-carries-the-annotations-its-client-sets-at-create-and-mvmd-keeps-them-opaque-and-unchanged.md) — a Machine carries the annotations its client sets at create, and mvmd keeps them opaque and unchanged (it adds to Create Machine in ADR 0062's list of fields, and to a snapshot's record, ADR 0041)
+- [ADR 0074](./adr/0074-the-guest-agents-write-and-patch-follow-no-link-and-a-write-creates-the-missing-directories-of-its-path.md) — the Guest Agent's write and patch follow no link, and a write creates the missing directories of its path (a read, a listing and a search still follow links)
 
 The template for a new ADR is [adr/0000-template.md](./adr/0000-template.md).

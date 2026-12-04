@@ -1,18 +1,24 @@
 //! The guest's files: read in chunks, replace whole, patch by digest, list and search.
 //!
-//! Every operation acts on the file its path names after following symbolic links. A write or a
-//! patch replaces the regular file the path resolves to, in that file's own directory, and refuses
-//! a target that is anything else.
+//! A read, a listing and a search act on what their path names after following symbolic links.
+//! A write and a patch follow no link at any component of their path, since code in the guest can
+//! plant one where a client writes: a link at the final component is replaced as a rename over it
+//! replaces it, and one at any other component refuses the call before anything is written.
 
 use std::collections::HashMap;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io;
-use std::os::unix::fs::MetadataExt;
-use std::path::{Path, PathBuf};
+use std::os::fd::OwnedFd;
+use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
 
 use globset::{GlobBuilder, GlobMatcher};
+use nix::errno::Errno;
+use nix::fcntl::{AtFlags, OFlag, OpenHow, ResolveFlag};
+use nix::sys::stat::{FileStat, Mode, SFlag};
+use nix::unistd::UnlinkatFlags;
 use tokio::fs::File;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::{Mutex, OwnedMutexGuard};
@@ -63,41 +69,162 @@ async fn open_regular(path: &Path) -> Result<File, Error> {
     }
 }
 
-/// The regular file `path` names after following links, or `None` when nothing is there.
-async fn existing(path: &Path) -> Result<Option<PathBuf>, Error> {
-    match tokio::fs::metadata(path).await {
-        Ok(metadata) if metadata.is_file() => tokio::fs::canonicalize(path)
-            .await
-            .map(Some)
-            .map_err(|e| Error::from_io("resolve", path, e)),
-        Ok(_) => Err(not_regular(path)),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {
-            // A link to nothing names no file to replace and must not be replaced itself.
-            if tokio::fs::symlink_metadata(path).await.is_ok() {
-                return Err(Error::Invalid(format!(
-                    "{} is a link to nothing",
-                    path.display()
-                )));
-            }
-            Ok(None)
-        }
-        Err(e) => Err(Error::from_io("stat", path, e)),
+fn from_errno(context: &str, path: &Path, errno: Errno) -> Error {
+    Error::from_io(context, path, io::Error::from(errno))
+}
+
+/// A component that is a link or anything but a directory, where the path needs a directory.
+fn not_directory(path: &Path) -> Error {
+    Error::WrongKind {
+        path: path.display().to_string(),
+        expected: Expected::Directory,
     }
 }
 
-/// Where a write to `path` lands: the file it resolves to, or a new file in its directory.
-async fn write_target(path: &str) -> Result<PathBuf, Error> {
+/// Opens a directory for the walk. Reading, not `O_PATH`, so the last one can be synced.
+const DIRECTORY: OFlag = OFlag::O_RDONLY
+    .union(OFlag::O_DIRECTORY)
+    .union(OFlag::O_CLOEXEC);
+
+/// The directory a write or a patch puts its file in, opened without following a link, and the
+/// file's name in it.
+struct Place {
+    dir: Arc<OwnedFd>,
+    name: OsString,
+    /// The path the request named, with no `.` and no repeated `/`: what messages and the lock
+    /// name.
+    path: PathBuf,
+}
+
+/// Whether a missing directory of the path is created or refused as not found.
+#[derive(Clone, Copy)]
+enum Parents {
+    Create,
+    Existing,
+}
+
+/// Opens the directory `path` names its file in, following no link at any component. A component
+/// that is a link or anything but a directory is refused; one that is missing is created with
+/// `Parents::Create`, as a directory of mode 0700 owned by the agent's user, and is not found
+/// otherwise. Every refusal comes before the first directory is created: below a missing one,
+/// everything is missing too.
+fn place(path: &str, parents: Parents) -> Result<Place, Error> {
     let path = absolute(path)?;
-    if let Some(found) = existing(path).await? {
-        return Ok(found);
+    let mut names = Vec::new();
+    for component in path.components() {
+        match component {
+            Component::RootDir | Component::CurDir => {}
+            Component::Normal(name) => names.push(name),
+            Component::ParentDir | Component::Prefix(_) => {
+                return Err(Error::Invalid(format!(
+                    "path {} is not clean",
+                    path.display()
+                )));
+            }
+        }
     }
-    let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
+    let Some((name, inner)) = names.split_last() else {
         return Err(Error::Invalid(format!("{} names no file", path.display())));
     };
-    let dir = tokio::fs::canonicalize(dir)
-        .await
-        .map_err(|e| Error::from_io("resolve", dir, e))?;
-    Ok(dir.join(name))
+    let named: PathBuf = Path::new("/").join(names.iter().collect::<PathBuf>());
+    let root = nix::fcntl::open("/", DIRECTORY, Mode::empty())
+        .map_err(|e| from_errno("open", Path::new("/"), e))?;
+    let inner: PathBuf = inner.iter().collect();
+    let dir = match beneath(&root, &inner) {
+        Some(dir) => dir,
+        None => walk(root, &inner, parents)?,
+    };
+    Ok(Place {
+        dir: Arc::new(dir),
+        name: name.to_os_string(),
+        path: named,
+    })
+}
+
+/// The directory `inner` names under `root` in one `openat2` that follows no link and stays
+/// beneath the root, or `None` when that does not open it: a component is missing, a link or not
+/// a directory, or the kernel has no `openat2` (before Linux 5.6). The walk then decides.
+fn beneath(root: &OwnedFd, inner: &Path) -> Option<OwnedFd> {
+    let inner = if inner.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        inner
+    };
+    let how = OpenHow::new().flags(DIRECTORY).resolve(
+        ResolveFlag::RESOLVE_NO_SYMLINKS
+            | ResolveFlag::RESOLVE_NO_MAGICLINKS
+            | ResolveFlag::RESOLVE_BENEATH,
+    );
+    nix::fcntl::openat2(root, inner, how).ok()
+}
+
+/// Opens `inner` under `root` one component at a time, each with `O_NOFOLLOW`.
+fn walk(root: OwnedFd, inner: &Path, parents: Parents) -> Result<OwnedFd, Error> {
+    let mut dir = root;
+    let mut walked = PathBuf::from("/");
+    for name in inner.iter() {
+        walked.push(name);
+        dir = match enter(&dir, name) {
+            Ok(next) => next,
+            Err(Errno::ENOENT) => match parents {
+                Parents::Create => make(&dir, name, &walked)?,
+                Parents::Existing => return Err(Error::NotFound(walked.display().to_string())),
+            },
+            // A link opened with O_NOFOLLOW and O_DIRECTORY is ENOTDIR or ELOOP.
+            Err(Errno::ENOTDIR | Errno::ELOOP) => return Err(not_directory(&walked)),
+            Err(e) => return Err(from_errno("open", &walked, e)),
+        };
+    }
+    Ok(dir)
+}
+
+fn enter(dir: &OwnedFd, name: &OsStr) -> Result<OwnedFd, Errno> {
+    nix::fcntl::openat(dir, name, DIRECTORY | OFlag::O_NOFOLLOW, Mode::empty())
+}
+
+/// Creates the directory `name` in `dir`, mode 0700 and owned by the agent's user, and opens it.
+/// A directory another process made there first is entered as it is.
+fn make(dir: &OwnedFd, name: &OsStr, path: &Path) -> Result<OwnedFd, Error> {
+    let made = match nix::sys::stat::mkdirat(dir, name, Mode::S_IRWXU) {
+        Ok(()) => true,
+        Err(Errno::EEXIST) => false,
+        Err(e) => return Err(from_errno("create the directory", path, e)),
+    };
+    let opened = enter(dir, name).map_err(|e| match e {
+        Errno::ENOTDIR | Errno::ELOOP => not_directory(path),
+        e => from_errno("open", path, e),
+    })?;
+    if made {
+        // A set-group-ID parent gives the directory its group and its set-group-ID bit; the
+        // owner first, since changing it clears that bit, then the mode.
+        nix::unistd::fchown(
+            &opened,
+            Some(nix::unistd::geteuid()),
+            Some(nix::unistd::getegid()),
+        )
+        .map_err(|e| from_errno("set the owner of", path, e))?;
+        nix::sys::stat::fchmod(&opened, Mode::S_IRWXU)
+            .map_err(|e| from_errno("set the mode of", path, e))?;
+    }
+    Ok(opened)
+}
+
+/// What the place's name holds, without following a link: `None` for nothing or a link, which a
+/// write replaces; a regular file's status; and a refusal for anything else.
+fn current(place: &Place) -> Result<Option<FileStat>, Error> {
+    match nix::sys::stat::fstatat(
+        place.dir.as_ref(),
+        place.name.as_os_str(),
+        AtFlags::AT_SYMLINK_NOFOLLOW,
+    ) {
+        Ok(stat) => match SFlag::from_bits_truncate(stat.st_mode & SFlag::S_IFMT.bits()) {
+            SFlag::S_IFREG => Ok(Some(stat)),
+            SFlag::S_IFLNK => Ok(None),
+            _ => Err(not_regular(&place.path)),
+        },
+        Err(Errno::ENOENT) => Ok(None),
+        Err(e) => Err(from_errno("stat", &place.path, e)),
+    }
 }
 
 /// One lock per path being replaced, so a patch's read, check and commit are not interleaved
@@ -156,55 +283,50 @@ impl Reader {
 /// it removes what it wrote, so the path holds the old content or the whole new one.
 struct Replacement {
     file: File,
-    temp: PathBuf,
-    target: PathBuf,
+    temp: OsString,
+    place: Place,
     committed: bool,
 }
 
 impl Replacement {
-    /// Start a replacement of `target`, which `write_target` resolved. A file that exists keeps
-    /// its owner, group and mode, set before any content is written; a new file gets the mode a
-    /// plain create gives.
-    async fn create(target: PathBuf) -> Result<Self, Error> {
+    /// Start a replacement of the place's file. A regular file that is there keeps its owner,
+    /// group and mode, set before any content is written; a link there is replaced, and a new
+    /// file gets the mode a plain create gives.
+    fn create(place: Place) -> Result<Self, Error> {
         static COUNTER: AtomicU64 = AtomicU64::new(0);
-        let (Some(dir), true) = (target.parent(), target.file_name().is_some()) else {
-            return Err(Error::Invalid(format!(
-                "{} names no file",
-                target.display()
-            )));
-        };
-        let old = match tokio::fs::metadata(&target).await {
-            Ok(metadata) => Some(metadata),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => None,
-            Err(e) => return Err(Error::from_io("stat", &target, e)),
-        };
-        let temp = dir.join(format!(
+        let old = current(&place)?;
+        let temp = OsString::from(format!(
             ".mvmd-{:x}-{:x}",
             std::process::id(),
             COUNTER.fetch_add(1, Ordering::Relaxed)
         ));
-        let file = tokio::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(if old.is_some() { 0o600 } else { 0o666 })
-            .open(&temp)
-            .await
-            .map_err(|e| Error::from_io("create", &temp, e))?;
+        let fd = nix::fcntl::openat(
+            place.dir.as_ref(),
+            temp.as_os_str(),
+            OFlag::O_WRONLY | OFlag::O_CREAT | OFlag::O_EXCL | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC,
+            Mode::from_bits_truncate(if old.is_some() { 0o600 } else { 0o666 }),
+        )
+        .map_err(|e| from_errno("create", &place.path.with_file_name(&temp), e))?;
         let replacement = Self {
-            file,
+            file: File::from_std(std::fs::File::from(fd)),
             temp,
-            target,
+            place,
             committed: false,
         };
         if let Some(old) = old {
             // The owner first: changing it clears set-id bits, which the mode then restores.
-            std::os::unix::fs::fchown(&replacement.file, Some(old.uid()), Some(old.gid()))
-                .map_err(|e| Error::from_io("set the owner of", &replacement.temp, e))?;
-            replacement
-                .file
-                .set_permissions(old.permissions())
-                .await
-                .map_err(|e| Error::from_io("set the mode of", &replacement.temp, e))?;
+            let temp = replacement.place.path.with_file_name(&replacement.temp);
+            nix::unistd::fchown(
+                &replacement.file,
+                Some(nix::unistd::Uid::from_raw(old.st_uid)),
+                Some(nix::unistd::Gid::from_raw(old.st_gid)),
+            )
+            .map_err(|e| from_errno("set the owner of", &temp, e))?;
+            nix::sys::stat::fchmod(
+                &replacement.file,
+                Mode::from_bits_truncate(old.st_mode & 0o7777),
+            )
+            .map_err(|e| from_errno("set the mode of", &temp, e))?;
         }
         Ok(replacement)
     }
@@ -213,25 +335,37 @@ impl Replacement {
         self.file
             .write_all(piece)
             .await
-            .map_err(|e| Error::from_io("write", &self.temp, e))
+            .map_err(|e| Error::from_io("write", &self.place.path, e))
     }
 
     async fn commit(mut self) -> Result<(), Error> {
         self.file
             .sync_all()
             .await
-            .map_err(|e| Error::from_io("sync", &self.temp, e))?;
-        tokio::fs::rename(&self.temp, &self.target)
-            .await
-            .map_err(|e| Error::from_io("replace", &self.target, e))?;
-        self.committed = true;
-        if let Some(dir) = self.target.parent() {
+            .map_err(|e| Error::from_io("sync", &self.place.path, e))?;
+        let (dir, temp, name, path) = (
+            Arc::clone(&self.place.dir),
+            self.temp.clone(),
+            self.place.name.clone(),
+            self.place.path.clone(),
+        );
+        blocking(move || {
+            // Renamed in the directory the walk opened, so a link planted on the path since
+            // redirects nothing, and a link at the name is replaced, never followed.
+            nix::fcntl::renameat(
+                dir.as_ref(),
+                temp.as_os_str(),
+                dir.as_ref(),
+                name.as_os_str(),
+            )
+            .map_err(|e| from_errno("replace", &path, e))?;
             // The new content is in place. Syncing the directory only makes the rename durable, so
             // a failure there is not reported as a failed write.
-            if let Ok(dir) = File::open(dir).await {
-                let _ = dir.sync_all().await;
-            }
-        }
+            let _ = nix::unistd::fsync(dir.as_ref());
+            Ok(())
+        })
+        .await?;
+        self.committed = true;
         Ok(())
     }
 }
@@ -240,7 +374,11 @@ impl Drop for Replacement {
     fn drop(&mut self) {
         if !self.committed {
             // Nothing to report to: the temporary file is the only thing left behind.
-            let _ = fs::remove_file(&self.temp);
+            let _ = nix::unistd::unlinkat(
+                self.place.dir.as_ref(),
+                self.temp.as_os_str(),
+                UnlinkatFlags::NoRemoveDir,
+            );
         }
     }
 }
@@ -252,10 +390,14 @@ pub(crate) struct Upload {
 }
 
 impl Upload {
-    /// Begin a write to `path`; the file holds its old content until `finish`.
+    /// Begin a write to `path`, creating the directories of it that are missing; the file holds
+    /// its old content until `finish`.
     pub(crate) async fn begin(path: &str) -> Result<Self, Error> {
+        let path = path.to_owned();
+        let replacement =
+            blocking(move || Replacement::create(place(&path, Parents::Create)?)).await?;
         Ok(Self {
-            replacement: Replacement::create(write_target(path).await?).await?,
+            replacement,
             hasher: Hasher::new(),
         })
     }
@@ -277,7 +419,7 @@ impl Upload {
                 received.as_str()
             )));
         }
-        let _held = locks.acquire(&self.replacement.target).await;
+        let _held = locks.acquire(&self.replacement.place.path).await;
         self.replacement.commit().await
     }
 }
@@ -292,18 +434,38 @@ pub(crate) async fn patch(
     diff: &[u8],
 ) -> Result<PatchOutcome, Error> {
     let (base, expected) = (Digest::parse(base)?, Digest::parse(expected)?);
-    let path = absolute(path)?;
-    let target = existing(path)
-        .await?
-        .ok_or_else(|| Error::NotFound(path.display().to_string()))?;
+    let path = path.to_owned();
+    let target = blocking(move || place(&path, Parents::Existing)).await?;
     // Held from the read to the commit: the file cannot change between the check and the rename.
-    let _held = locks.acquire(&target).await;
+    let _held = locks.acquire(&target.path).await;
+    let (target, file) = blocking(move || {
+        // A link at the name is not followed: it is no regular file to patch.
+        let fd = nix::fcntl::openat(
+            target.dir.as_ref(),
+            target.name.as_os_str(),
+            OFlag::O_RDONLY | OFlag::O_NOFOLLOW | OFlag::O_NONBLOCK | OFlag::O_CLOEXEC,
+            Mode::empty(),
+        )
+        .map_err(|e| match e {
+            Errno::ELOOP => not_regular(&target.path),
+            e => from_errno("open", &target.path, e),
+        })?;
+        let file = std::fs::File::from(fd);
+        let metadata = file
+            .metadata()
+            .map_err(|e| Error::from_io("stat", &target.path, e))?;
+        if metadata.is_file() {
+            Ok((target, File::from_std(file)))
+        } else {
+            Err(not_regular(&target.path))
+        }
+    })
+    .await?;
     let mut current = Vec::new();
-    open_regular(&target)
-        .await?
-        .read_to_end(&mut current)
+    let mut file = file;
+    file.read_to_end(&mut current)
         .await
-        .map_err(|e| Error::from_io("read", &target, e))?;
+        .map_err(|e| Error::from_io("read", &target.path, e))?;
     let found = Digest::of(&current);
     if found == expected {
         return Ok(PatchOutcome::AlreadyApplied);
@@ -311,7 +473,7 @@ pub(crate) async fn patch(
     if found != base {
         return Err(Error::PreconditionFailed(format!(
             "{} is at {}, neither the base {} nor the expected {}",
-            target.display(),
+            target.path.display(),
             found.as_str(),
             base.as_str(),
             expected.as_str()
@@ -329,7 +491,7 @@ pub(crate) async fn patch(
             expected.as_str()
         )));
     }
-    let mut replacement = Replacement::create(target).await?;
+    let mut replacement = blocking(move || Replacement::create(target)).await?;
     replacement.write(&patched).await?;
     replacement.commit().await?;
     Ok(PatchOutcome::Applied)
