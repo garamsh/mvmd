@@ -44,6 +44,8 @@ type fakeOrch struct {
 	// drains are the calls "drain <id>" and "undrain <id>", in order, and grants "grant <id>" and
 	// "revoke <id>".
 	drains, grants []string
+	// callers are the grants PUT /v1/callers/{name} carried, in order.
+	callers []orchapi.Caller
 	// machines are what the Machine reads answer, and moves each move sent: "move <caller>/<name>"
 	// with its request, or "cancel <caller>/<name>".
 	machines []orchapi.Machine
@@ -370,6 +372,18 @@ func newFakeOrch(t *testing.T, pending ...orchapi.Pending) *fakeOrch {
 			_ = json.NewEncoder(w).Encode(orchapi.Host{ID: r.PathValue("id"), Proxy: verb == "grant"})
 		})
 	}
+	mux.HandleFunc("PUT /v1/callers/{name}", func(w http.ResponseWriter, r *http.Request) {
+		var spec orchapi.CallerSpec
+		if err := json.NewDecoder(r.Body).Decode(&spec); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		c := orchapi.Caller{Name: r.PathValue("name"), AliasDomains: spec.AliasDomains}
+		f.mu.Lock()
+		f.callers = append(f.callers, c)
+		f.mu.Unlock()
+		_ = json.NewEncoder(w).Encode(c)
+	})
 	mux.HandleFunc("GET /v1/machines", func(w http.ResponseWriter, _ *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
