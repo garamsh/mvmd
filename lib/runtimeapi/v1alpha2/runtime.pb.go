@@ -2255,11 +2255,15 @@ type CreateMachineRequest struct {
 	// Optional (ADR 0073). Text the client keeps with the Machine, opaque to
 	// mvmd: it is written here, never changed, and reported by Inspect and List
 	// in every state, so a client can read back what it created. A key and a
-	// value hold any text but NUL, and a key is not empty. The keys and values
-	// together are at most 16384 bytes; a request outside that is REJECTED,
-	// naming the key. Both forms accept it. A Machine restored from a snapshot
-	// of this one carries the same annotations. A repeat of the request with
-	// other annotations is CONFLICT, as with any other changed parameter.
+	// value are valid UTF-8 with no NUL, and a key is not empty. The keys and
+	// values together are at most 16384 bytes, counted in bytes and not in
+	// characters; a request outside that is REJECTED, naming the key. A string
+	// that is not valid UTF-8 never reaches the daemon's handler: the Go client
+	// fails at its own marshal, and bytes sent raw are refused by gRPC's
+	// decoding as Internal, not INVALID_ARGUMENT. Both forms accept it. A
+	// Machine restored from a snapshot of this one carries the same annotations.
+	// A repeat of the request with other annotations is CONFLICT, as with any
+	// other changed parameter.
 	Annotations   map[string]string `protobuf:"bytes,23,rep,name=annotations,proto3" json:"annotations,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

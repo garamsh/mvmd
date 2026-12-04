@@ -60,6 +60,10 @@ func TestCreateMachine_AnnotationsOutsideTheBoundsAreInvalidArgument(t *testing.
 		{"at the bound", map[string]string{"k": strings.Repeat("x", machine.MaxAnnotationBytes-1)}, ""},
 		{"one byte over the bound", map[string]string{"k": strings.Repeat("x", machine.MaxAnnotationBytes)}, "at most 16384"},
 		{"an empty key", map[string]string{"": "v"}, "key is empty"},
+		{"a key not valid UTF-8", map[string]string{"a\xff": "v"}, "not valid UTF-8"},
+		{"a value not valid UTF-8", map[string]string{"a": "\xc3("}, "not valid UTF-8"},
+		{"4096 four-byte runes at the bound", map[string]string{"\U0001F4A9": strings.Repeat("\U0001F4A9", 4095)}, ""},
+		{"4096 four-byte runes and a byte", map[string]string{"\U0001F4A9": strings.Repeat("\U0001F4A9", 4095) + "x"}, "at most 16384"},
 		{"a NUL in a key", map[string]string{"a\x00": "v"}, "NUL"},
 		{"a NUL in a value", map[string]string{"a": "\x00"}, "NUL"},
 	}

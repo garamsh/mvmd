@@ -77,7 +77,17 @@ func TestCreate_AnnotationsWithinTheBoundAreAcceptedAndOutsideAreRefused(t *test
 		{"an empty key", map[string]string{"": "v"}, "a key is empty"},
 		{"a NUL in a key", map[string]string{"a\x00b": "v"}, "holds a NUL"},
 		{"a NUL in a value", map[string]string{"a": "v\x00"}, "holds a NUL"},
+		{"a key not valid UTF-8", map[string]string{"a\xffb": "v"}, "is not valid UTF-8"},
+		{"a value not valid UTF-8", map[string]string{"a": "v\xc3"}, "is not valid UTF-8"},
 		{"an empty value", map[string]string{"a": ""}, ""},
+		// The bound is bytes: 4096 runes of four bytes are 16384 bytes, and a
+		// count of runes would take 16384 of them.
+		{"4096 four-byte runes exactly at the bound", map[string]string{"\U0001F4A9": strings.Repeat("\U0001F4A9", 4095)}, ""},
+		{"4096 four-byte runes and a byte", map[string]string{"\U0001F4A9": strings.Repeat("\U0001F4A9", 4095) + "x"}, "annotations"},
+		{"four-byte runes exactly at the bound", map[string]string{"k": strings.Repeat("\U0001F4A9", (machine.MaxAnnotationBytes-1)/4) + "xxx"}, ""},
+		{"four-byte runes one byte over", map[string]string{"k": strings.Repeat("\U0001F4A9", (machine.MaxAnnotationBytes-1)/4) + "xxxx"}, "annotations"},
+		{"a key of four-byte runes counts its bytes", map[string]string{strings.Repeat("\U0001F4A9", machine.MaxAnnotationBytes/4+1): ""}, "annotations"},
+		{"two-byte runes in keys and values", map[string]string{strings.Repeat("ж", 4096): strings.Repeat("ж", 4097)}, "annotations"},
 		{"a key of one byte", map[string]string{"a": "v"}, ""},
 	}
 	for _, tt := range tests {
@@ -94,6 +104,18 @@ func TestCreate_AnnotationsWithinTheBoundAreAcceptedAndOutsideAreRefused(t *test
 			e.requireNoMachine(t, "m")
 		})
 	}
+}
+
+// Annotations are kept through Pause and Resume.
+func TestPauseAndResume_KeepTheAnnotations(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv()
+	require.NoError(t, e.svc.Create(ctx, "m", "r", annotated(odd)))
+	require.NoError(t, e.svc.Start(ctx, "m"))
+	require.NoError(t, e.svc.Pause(ctx, "m"))
+	assert.Equal(t, odd, e.requireState(t, "m", machine.StatePaused).Annotations)
+	require.NoError(t, e.svc.Resume(ctx, "m"))
+	assert.Equal(t, odd, e.requireState(t, "m", machine.StateRunning).Annotations)
 }
 
 // A refusal names the key and not the value, which may be secret.

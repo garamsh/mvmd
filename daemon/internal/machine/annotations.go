@@ -3,6 +3,7 @@ package machine
 import (
 	"maps"
 	"strings"
+	"unicode/utf8"
 )
 
 // MaxAnnotationBytes is the most the keys and values of a Machine's
@@ -10,8 +11,9 @@ import (
 const MaxAnnotationBytes = 16 << 10
 
 // validateAnnotations refuses annotations outside what the runtime API states:
-// a key that is empty, a key or a value holding a NUL, and keys and values of
-// more than MaxAnnotationBytes in all. A message names the key, never a value.
+// a key that is empty, a key or a value holding a NUL or bytes that are not
+// UTF-8, and keys and values of more than MaxAnnotationBytes in all, counted in
+// bytes and not in runes. A message names the key, never a value.
 func validateAnnotations(annotations map[string]string) error {
 	// The size is checked first, so a key named below is at most that long.
 	total := 0
@@ -25,6 +27,10 @@ func validateAnnotations(annotations map[string]string) error {
 		switch {
 		case key == "":
 			return fail(ErrInvalid, "annotations: a key is empty")
+		case !utf8.ValidString(key):
+			return fail(ErrInvalid, "annotations: key %q is not valid UTF-8", key)
+		case !utf8.ValidString(value):
+			return fail(ErrInvalid, "annotations: the value of key %q is not valid UTF-8", key)
 		case strings.ContainsRune(key, 0):
 			return fail(ErrInvalid, "annotations: key %q holds a NUL", key)
 		case strings.ContainsRune(value, 0):
