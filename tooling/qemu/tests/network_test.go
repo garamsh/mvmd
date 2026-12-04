@@ -243,9 +243,11 @@ func TestFleet_NetworksAreSeparateMembershipSetsAndOnlyWireGuardCrossesBetweenTh
 	}
 	assert.False(t, a2.dials(t, b1.ip+":"+probePort), "nor a2 reaches b1")
 	assert.True(t, b1.dials(t, b2.ip+":"+probePort), "the control: B reaches B across the hosts")
+	// A connection from a tap to the host is counted by the tap's rule, which comes before the
+	// network's; the network's counts a member that arrives by the tunnel.
 	hostNode := f.node(h1)
 	eventually(t, "the host counts the drops", func() bool {
-		return counter(hostNode, netA+"_to_another_network") > 0 && counter(hostNode, netA+"_to_the_host") > 0 && counter(hostNode, netA+"_to_management") > 0
+		return counter(hostNode, netA+"_to_another_network") > 0 && counter(hostNode, "microVM_to_the_host") > 0 && counter(hostNode, netA+"_to_management") > 0
 	})
 
 	// A forged source is dropped: an address outside every network and the address of a member of the

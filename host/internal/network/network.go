@@ -69,7 +69,7 @@ type Config struct {
 	// Management is the prefix of the management plane: nothing from a network reaches it, and it
 	// reaches only a network's API endpoint.
 	Management netip.Prefix
-	// TapPrefix is the name prefix of the microVMs' tap devices, such as "tap". A packet from one of
+	// TapPrefix is the name prefix of the microVMs' tap devices, "mvmd" for mvmd's. A packet from one of
 	// them whose source is no local member's is forged and is dropped and counted, and so is a new
 	// connection from one to any address of the host. Empty turns both rules off.
 	TapPrefix string

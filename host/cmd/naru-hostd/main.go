@@ -26,6 +26,10 @@ import (
 	"github.com/garamsh/naru/lib/wire"
 )
 
+// defaultTapPrefix is the name prefix mvmd gives a microVM's tap device, followed by 11 hex digits,
+// which the rules keyed on a tap match.
+const defaultTapPrefix = "mvmd"
+
 func main() {
 	var (
 		listen   = flag.String("listen", "0.0.0.0:7443", "address of the host API")
@@ -67,7 +71,7 @@ func main() {
 		metricsAddr = flag.String("metrics-addr", "", "address that serves /metrics over plain HTTP; empty serves none")
 
 		management = flag.String("management-prefix", "", "prefix of the management plane; set, it turns the virtual networks on")
-		tapPrefix  = flag.String("tap-prefix", "tap", "name prefix of the microVMs' tap devices, for the forged-source rule")
+		tapPrefix  = flag.String("tap-prefix", defaultTapPrefix, "name prefix of the microVMs' tap devices, which mvmd names mvmd and 11 hex digits, for the rules keyed on a tap")
 		egress     = flag.String("egress-interface", "", "interface the networks' egress leaves by; empty gives them none")
 		tunnel     = flag.String("tunnel", "wg-naru", "name of the WireGuard interface, which hostd creates; empty turns the tunnel off")
 		tunnelKey  = flag.String("tunnel-key", "/var/lib/naru/hostd/wg.key", "the tunnel's private key, generated 0600 on first start")
