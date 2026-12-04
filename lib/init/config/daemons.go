@@ -282,6 +282,9 @@ type HostNetwork struct {
 	ManagementPrefix netip.Prefix `yaml:"managementPrefix"`
 	// EgressInterface is the interface the networks' egress leaves by. Networks have none when empty.
 	EgressInterface string `yaml:"egressInterface,omitempty"`
+	// LANInterface is the interface the host announces exposed LAN addresses on (ADR 0085). The
+	// host holds none when empty.
+	LANInterface string `yaml:"lanInterface,omitempty"`
 	// TunnelPort is the UDP port of the WireGuard tunnel. It is 51820 when 0.
 	TunnelPort int `yaml:"tunnelPort,omitempty"`
 }
@@ -675,8 +678,10 @@ func (v *validation) hostNetwork(spec Spec) {
 	} else if n.ManagementPrefix != n.ManagementPrefix.Masked() {
 		v.fail("spec.host.network.managementPrefix", "has host bits set: %s", n.ManagementPrefix)
 	}
-	if e := n.EgressInterface; len(e) > 15 || strings.ContainsAny(e, "/ \x00") {
-		v.fail("spec.host.network.egressInterface", "must be an interface name of at most 15 characters, got %q", e)
+	for _, i := range []struct{ field, name string }{{"egressInterface", n.EgressInterface}, {"lanInterface", n.LANInterface}} {
+		if len(i.name) > 15 || strings.ContainsAny(i.name, "/ \x00") {
+			v.fail("spec.host.network."+i.field, "must be an interface name of at most 15 characters, got %q", i.name)
+		}
 	}
 	if n.TunnelPort < 0 || n.TunnelPort > 65535 {
 		v.fail("spec.host.network.tunnelPort", "must be a port, 1 to 65535, or 0 for %d, got %d", defaultTunnel, n.TunnelPort)
@@ -716,7 +721,7 @@ func hostdSignerArgs(s *SignerSection, node string) []string {
 	return args
 }
 
-var hostdOwned = []string{"signer-node", "signer-restore", "signer-restore-bundle", "signer-unknown", "management-prefix", "egress-interface", "tunnel-port", "metrics-addr", "orch-url", "orch-ca-sha256", "enroll-key-file", "client-ca-store", "revocation-public-key", "revocation-max-age", "revocation-signer-socket", "revocation-seed", "proxy-health-addr", "proxy-tls-port", "proxy-route-max-age"}
+var hostdOwned = []string{"signer-node", "signer-restore", "signer-restore-bundle", "signer-unknown", "management-prefix", "egress-interface", "lan-interface", "tunnel-port", "metrics-addr", "orch-url", "orch-ca-sha256", "enroll-key-file", "client-ca-store", "revocation-public-key", "revocation-max-age", "revocation-signer-socket", "revocation-seed", "proxy-health-addr", "proxy-tls-port", "proxy-route-max-age"}
 
 func (v *validation) hostdArgs(services []Service) {
 	for i, s := range services {
@@ -763,6 +768,9 @@ func derive(cfg NodeConfig) NodeConfig {
 				s.Args = append(s.Args, "--management-prefix="+n.ManagementPrefix.String(), "--tunnel-port="+strconv.Itoa(n.port()))
 				if n.EgressInterface != "" {
 					s.Args = append(s.Args, "--egress-interface="+n.EgressInterface)
+				}
+				if n.LANInterface != "" {
+					s.Args = append(s.Args, "--lan-interface="+n.LANInterface)
 				}
 			}
 			if h := spec.Host; h != nil && h.Orch != nil {

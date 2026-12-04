@@ -67,6 +67,7 @@ spec:
     network:
       managementPrefix: 192.168.0.0/24
       egressInterface: eth0
+      lanInterface: eth1
       tunnelPort: 51821
     orch:
       url: https://192.168.0.40:7500
@@ -129,7 +130,7 @@ func TestParse_SectionsBecomeServicesAndFlags(t *testing.T) {
 	hostd := service(t, cfg, "naru-hostd")
 	assert.Equal(t, []string{
 		"--listen=0.0.0.0:7443", "--signer-node=host-1", "--management-prefix=192.168.0.0/24",
-		"--tunnel-port=51821", "--egress-interface=eth0",
+		"--tunnel-port=51821", "--egress-interface=eth0", "--lan-interface=eth1",
 		"--orch-url=https://192.168.0.40:7500", "--orch-ca-sha256=abababababababababababababababababababababababababababababababab", "--enroll-key-file=/run/naru-hostd/enroll.key",
 		"--client-ca-store=/var/lib/naru/hostd/client-ca.pem", "--metrics-addr=192.168.0.40:9101",
 	}, hostd.Args)
@@ -288,6 +289,8 @@ func TestParse_DaemonSectionsRefuse(t *testing.T) {
 		{"management prefix with host bits", "managementPrefix: 192.168.0.0/24", "managementPrefix: 192.168.0.1/24", "spec.host.network.managementPrefix"},
 		{"egress interface too long", "egressInterface: eth0", "egressInterface: abcdefghijklmnopq", "spec.host.network.egressInterface"},
 		{"tunnel port out of range", "tunnelPort: 51821", "tunnelPort: 70000", "spec.host.network.tunnelPort"},
+		{"LAN interface without a management prefix", "managementPrefix: 192.168.0.0/24\n      egressInterface: eth0\n      ", "", "spec.host.network.managementPrefix"},
+		{"LAN interface with a slash", "lanInterface: eth1", "lanInterface: eth/1", "spec.host.network.lanInterface"},
 		{"unknown network field", "egressInterface: eth0", "egressInterface: eth0\n      mtu: 1400", "spec.host.network.mtu"},
 		{"host addresses are no longer a field", "egressInterface: eth0", "egressInterface: eth0\n      hostAddrs: [192.168.0.40]", "spec.host.network.hostAddrs"},
 		{"peer names without peer listener", "    peerListen: 192.168.0.40:7600\n", "", "spec.signer.peerNames"},

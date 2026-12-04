@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"path"
 	"regexp"
 	"strings"
@@ -15,7 +14,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"go.yaml.in/yaml/v3"
 
 	"github.com/garamsh/naru/lib/hostapi"
 	"github.com/garamsh/naru/lib/orchapi"
@@ -23,6 +21,7 @@ import (
 	"github.com/garamsh/naru/tooling/qemu/internal/fixture"
 	"github.com/garamsh/naru/tooling/qemu/internal/hostcli"
 	"github.com/garamsh/naru/tooling/qemu/internal/node"
+	"github.com/garamsh/naru/tooling/qemu/internal/seed"
 )
 
 // The exposure scenario (#275): a client on the LAN reaches a microVM of a network through a leased
@@ -73,43 +72,13 @@ func answerOf(nd *node.Node, target string) string {
 	return m[1]
 }
 
-// withLANInterface gives naru-hostd the flag --lan-interface in the user-data: init writes no flag for it.
-func withLANInterface(_ node.Config, file string) error {
-	b, err := os.ReadFile(file)
-	if err != nil {
-		return err
+// withLANInterface sets spec.host.network.lanInterface in the user-data of every host: the client's Node
+// is the control Node, which has no spec.host.network.
+func withLANInterface(c node.Config, file string) error {
+	if c.Index == lanClient {
+		return nil
 	}
-	var doc yaml.Node
-	if err := yaml.Unmarshal(b, &doc); err != nil {
-		return err
-	}
-	var visit func(n *yaml.Node)
-	visit = func(n *yaml.Node) {
-		if n.Kind == yaml.MappingNode {
-			var isHostd bool
-			var args *yaml.Node
-			for i := 0; i+1 < len(n.Content); i += 2 {
-				switch n.Content[i].Value {
-				case "name":
-					isHostd = n.Content[i+1].Value == "naru-hostd"
-				case "args":
-					args = n.Content[i+1]
-				}
-			}
-			if isHostd && args != nil && args.Kind == yaml.SequenceNode {
-				args.Content = append(args.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "--lan-interface=" + lanInterface})
-			}
-		}
-		for _, c := range n.Content {
-			visit(c)
-		}
-	}
-	visit(&doc)
-	out, err := yaml.Marshal(&doc)
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(file, out, 0o600)
+	return seed.Set(file, lanInterface, "spec", "host", "network", "lanInterface")
 }
 
 func TestFleet_AClientOnTheLANReachesAMicroVMThroughALeasedAddressAndNotOnceTheLeaseEnds(t *testing.T) {

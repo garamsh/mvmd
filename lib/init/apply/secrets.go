@@ -64,6 +64,7 @@ var shown = map[string]bool{
 	".spec.host.region":                        true,
 	".spec.host.labels{}":                      true,
 	".spec.host.network.egressInterface":       true,
+	".spec.host.network.lanInterface":          true,
 	".spec.host.orch.url":                      true,
 	".spec.host.orch.caSHA256":                 true,
 	".spec.host.revocationPublicKey":           true,
