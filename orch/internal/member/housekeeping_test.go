@@ -5,13 +5,16 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.etcd.io/etcd/api/v3/etcdserverpb"
+	"go.etcd.io/etcd/api/v3/v3rpc/rpctypes"
 	clientv3 "go.etcd.io/etcd/client/v3"
 
 	"github.com/garamsh/naru/orch/internal/member"
@@ -368,6 +371,25 @@ func TestHousekeeper_ReportsOnceAndLogsAnErrorWhenTheLiveDataIsOverTheLineTheAla
 	}
 }
 
+func TestHousekeeper_JudgesTheLiveDataOfAnArmedMemberOnlyFromTheCountOfADefragmentation(t *testing.T) {
+	const quota = 512 << 20
+	cl := fakeMembers(3, 2)
+	cl.dbSize, cl.inUse = quota, quota
+	cl.alarms = []*etcdserverpb.AlarmMember{{MemberID: 1, Alarm: etcdserverpb.AlarmType_NOSPACE}}
+	var reports []string
+	var logged strings.Builder
+	h := &member.Housekeeper{Client: cl, Quota: quota, Now: time.Now, Log: slog.New(slog.NewTextHandler(&logged, nil)),
+		Report: func(_ context.Context, name string, _ map[string]string) error {
+			reports = append(reports, name)
+			return nil
+		}}
+
+	require.NoError(t, h.Pass(t.Context()))
+
+	assert.Empty(t, cl.defragged, "the setup: a member is out, so none is defragmented")
+	assert.Equal(t, []string{"m2"}, reports, "the armed member's count is as of its last write; the control: the member with no alarm is judged")
+}
+
 func TestHousekeeper_ARefusedReportIsLoggedAndTriedAtTheNextPass(t *testing.T) {
 	const quota = 512 << 20
 	cl := fakeMembers(3)
@@ -457,7 +479,50 @@ func TestHousekeeper_ANotYetStartedMemberInsideItsWindowDoesNotBlockRemovalOfADe
 	assert.Equal(t, []uint64{3}, cl.removed, "the unstarted member is inside its own window, so it is not a second member out")
 }
 
-func TestHousekeeper_DefragmentsAMemberWhoseAlarmItsFreePagesKeepArmed(t *testing.T) {
+func TestHousekeeper_DefragmentsAnArmedMemberWhoseDataIsOverTheLineOnceInTheCooldownNotAtEveryPass(t *testing.T) {
+	const quota = 512 << 20
+	line := int64(quota / member.DisarmShare)
+	cl := fakeMembers(3)
+	cl.dbSize, cl.inUse = line+10<<20, line+5<<20
+	cl.alarms = []*etcdserverpb.AlarmMember{{MemberID: 1, Alarm: etcdserverpb.AlarmType_NOSPACE}}
+	now := time.Now()
+	h := &member.Housekeeper{Client: cl, Quota: quota, Now: func() time.Time { return now }, Log: slog.New(slog.DiscardHandler)}
+
+	require.NoError(t, h.Pass(t.Context()))
+	now = now.Add(time.Minute)
+	require.NoError(t, h.Pass(t.Context()))
+	now = now.Add(time.Minute)
+	require.NoError(t, h.Pass(t.Context()))
+	assert.Len(t, cl.defragged, 1, "its data is over the line, so the alarm stays armed and a second defragmentation frees nothing")
+
+	now = now.Add(31 * time.Minute)
+	require.NoError(t, h.Pass(t.Context()))
+	assert.Len(t, cl.defragged, 2, "after the cooldown it is tried again, for a compaction may have freed pages since")
+
+	h.Forget()
+	require.NoError(t, h.Pass(t.Context()))
+	assert.Len(t, cl.defragged, 3, "a new term starts its own count")
+}
+
+func TestHousekeeper_RetriesAFailedDefragmentationOfAnArmedMemberAtTheNextPass(t *testing.T) {
+	const quota = 512 << 20
+	line := int64(quota / member.DisarmShare)
+	cl := fakeMembers(3)
+	cl.dbSize, cl.inUse = line+10<<20, line+5<<20
+	cl.alarms = []*etcdserverpb.AlarmMember{{MemberID: 1, Alarm: etcdserverpb.AlarmType_NOSPACE}}
+	cl.failDefrag = map[string]bool{cl.members[0].ClientURLs[0]: true}
+	now := time.Now()
+	h := &member.Housekeeper{Client: cl, Quota: quota, Now: func() time.Time { return now }, Log: slog.New(slog.DiscardHandler)}
+
+	require.ErrorContains(t, h.Pass(t.Context()), "defragment m1")
+	delete(cl.failDefrag, cl.members[0].ClientURLs[0])
+	now = now.Add(time.Minute)
+	require.NoError(t, h.Pass(t.Context()))
+
+	assert.Len(t, cl.defragged, 2, "a defragmentation that failed freed nothing and starts no cooldown")
+}
+
+func TestHousekeeper_DefragmentsAnArmedMemberOverTheLineWhateverItCountsInUse(t *testing.T) {
 	const quota = 512 << 20
 	line := int64(quota / member.DisarmShare)
 	tests := []struct {
@@ -468,7 +533,7 @@ func TestHousekeeper_DefragmentsAMemberWhoseAlarmItsFreePagesKeepArmed(t *testin
 	}{
 		{"armed, over the line but its data under it, with few free pages", line + 10<<20, line - 10<<20, true, true},
 		{"the same database with no alarm armed", line + 10<<20, line - 10<<20, false, false},
-		{"armed, and its data over the line, which a defragmentation cannot free", line + 10<<20, line + 5<<20, true, false},
+		{"armed, and its data counted over the line, a count from before any compaction since", line + 10<<20, line + 5<<20, true, true},
 		{"armed, and the database already under the line", line - 1, line - 1, true, false},
 	}
 	for _, tt := range tests {
@@ -486,4 +551,122 @@ func TestHousekeeper_DefragmentsAMemberWhoseAlarmItsFreePagesKeepArmed(t *testin
 			assert.Equal(t, tt.defragged, len(cl.defragged) > 0)
 		})
 	}
+}
+
+// startThree starts a cluster of three members with the quota given and returns them once each has
+// joined the quorum.
+func startThree(t *testing.T, quota int64) []*member.Member {
+	t.Helper()
+	ca := orchtest.NewCA(t)
+	for range 5 {
+		var peers, clients []string
+		var initial []string
+		for i := range 3 {
+			peers = append(peers, fmt.Sprintf("https://127.0.0.1:%d", freePort(t)))
+			clients = append(clients, fmt.Sprintf("https://127.0.0.1:%d", freePort(t)))
+			initial = append(initial, fmt.Sprintf("m%d=%s", i+1, peers[i]))
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		ms, errs := make([]*member.Member, 3), make([]error, 3)
+		done := make(chan int, 3)
+		for i := range 3 {
+			go func() {
+				dir := t.TempDir()
+				files := ca.IssueFiles(t, dir, fmt.Sprintf("m%d", i+1))
+				ms[i], errs[i] = member.Start(ctx, member.Config{
+					Name: fmt.Sprintf("m%d", i+1), DataDir: dir + "/etcd", PeerURL: peers[i], ClientURL: clients[i],
+					InitialCluster: strings.Join(initial, ","), State: member.StateNew,
+					Cert: files.Cert, Key: files.Key, CA: files.CA, QuotaBytes: quota,
+				})
+				if errs[i] != nil {
+					cancel()
+				}
+				done <- i
+			}()
+		}
+		for range 3 {
+			<-done
+		}
+		cancel()
+		err := errors.Join(errs...)
+		for _, m := range ms {
+			if m != nil {
+				if err != nil {
+					m.Close()
+				} else {
+					t.Cleanup(m.Close)
+				}
+			}
+		}
+		// Another test's socket may take a port between its choice and etcd's bind: choose again.
+		if err == nil || !errors.Is(err, syscall.EADDRINUSE) {
+			require.NoError(t, err)
+			return ms
+		}
+	}
+	t.Fatal("no free ports in five tries")
+	return nil
+}
+
+func TestHousekeeper_DisarmsTheNoSpaceAlarmOnceAHistoryThatFilledTheQuotaIsCompactedWithNoFurtherWrite(t *testing.T) {
+	const quota = 8 << 20
+	ms := startThree(t, quota)
+	cl := ms[0].Client()
+	// Values of 16 KiB take runs of pages short enough for bbolt to reuse, so few pages are left free
+	// beside the history and ShouldDefrag alone does not fire; and the history holds fewer revisions
+	// than etcd deletes in one compaction batch (1000), whose next batch would begin a write that
+	// counts again. Sixty-four of them a transaction stay under etcd's request limit.
+	value := strings.Repeat("x", 16<<10)
+	puts := make([]clientv3.Op, 64)
+	for i := range puts {
+		puts[i] = clientv3.OpPut(fmt.Sprintf("/churn/%d", i), value)
+	}
+	var rev int64
+	for {
+		resp, err := cl.Txn(t.Context()).Then(puts...).Commit()
+		if errors.Is(err, rpctypes.ErrNoSpace) {
+			break
+		}
+		require.NoError(t, err)
+		rev = resp.Header.Revision
+	}
+	alarms, err := cl.AlarmList(t.Context())
+	require.NoError(t, err)
+	require.NotEmpty(t, alarms.Alarms, "the setup: the history filled the quota")
+	ids := make([]uint64, len(ms))
+	for i, m := range ms {
+		st, err := cl.Status(t.Context(), m.Client().Endpoints()[0])
+		require.NoError(t, err)
+		ids[i] = st.Header.MemberId
+	}
+	armed := func(id uint64) bool {
+		return slices.ContainsFunc(alarms.Alarms, func(a *etcdserverpb.AlarmMember) bool { return a.MemberID == id })
+	}
+	// The member that serves the compaction counts again: the history is compacted through one
+	// whose alarm is not armed where there is one.
+	by := max(slices.IndexFunc(ids, func(id uint64) bool { return !armed(id) }), 0)
+	_, err = ms[by].Client().Compact(t.Context(), rev, clientv3.WithCompactPhysical())
+	require.NoError(t, err)
+	// etcd counts the pages in use as it begins a write after a commit, and the pages the
+	// compaction's commit freed are pending then, not free: under the alarm no write follows to count
+	// them again.
+	stale := 0
+	for i, id := range ids {
+		st, err := cl.Status(t.Context(), ms[i].Client().Endpoints()[0])
+		require.NoError(t, err)
+		if armed(id) && st.DbSizeInUse >= quota/member.DisarmShare {
+			stale++
+			require.False(t, member.ShouldDefrag(quota, st.DbSize, st.DbSizeInUse), "the setup: ShouldDefrag alone does not defragment it")
+		}
+	}
+	require.NotZero(t, stale, "the setup: an armed member counts in use what the compaction freed")
+
+	h := &member.Housekeeper{Client: cl, Quota: quota, Now: time.Now, Log: slog.New(slog.DiscardHandler)}
+	assert.Eventually(t, func() bool {
+		if h.Pass(t.Context()) != nil {
+			return false
+		}
+		alarms, err := cl.AlarmList(t.Context())
+		return err == nil && len(alarms.Alarms) == 0
+	}, 30*time.Second, time.Second, "the housekeeper disarms every member's alarm with no write since the compaction")
 }

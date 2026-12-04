@@ -1,6 +1,6 @@
 # ADR 0088: orch compacts, defragments and bounds its etcd by a share of the data disk, drops events by age, removes a member that stays out for it to rejoin empty, and init grows the data file system to its disk
 
-> Status: accepted
+> Status: accepted; item 4's condition that an armed member's live data be under half the quota for it to be defragmented, and its judgment of an armed member's live data from any status, superseded in part (an armed member over half its quota is defragmented whatever it counts in use) by [ADR 0131](./0131-the-housekeeper-defragments-an-armed-member-over-half-its-quota-whatever-it-counts-in-use-and-judges-an-armed-members-live-data-only-from-a-defragmentations-count-superseding-adr-0088-and-0104-in-part.md)
 > Date: 2026-11-21
 
 Append-only: once merged, the body below is not rewritten. A fact later found wrong is corrected in an appended note, not edited out; a revised decision is a new ADR that supersedes this one.
