@@ -153,10 +153,19 @@ type probe struct {
 }
 
 // Pass looks at every member, defragments those whose database is mostly free pages one at a time
-// while all of them answer, disarms the no-space alarm of a member that is below its quota, and
-// removes the member that has stayed unreachable for the departure time when the cluster can spare
-// it, and the member that was added and has stayed unstarted for it.
+// while all of them answer, disarms the no-space alarm of a member that is below its quota and of a
+// member no longer listed, and removes the member that has stayed unreachable for the departure
+// time when the cluster can spare it, and the member that was added and has stayed unstarted for it.
 func (h *Housekeeper) Pass(ctx context.Context) error {
+	var errs []error
+	// The alarms are read before the members, so that a member missing from the list whose alarm is
+	// read is one that left after the alarm was raised, as a removed member is. Read the other way,
+	// a member added between the two reads would raise its alarm and be taken for removed.
+	alarms, err := h.Client.AlarmList(ctx)
+	if err != nil {
+		errs = append(errs, fmt.Errorf("list the alarms: %w", err))
+		alarms = &clientv3.AlarmResponse{}
+	}
 	list, err := h.Client.MemberList(ctx)
 	if err != nil {
 		return fmt.Errorf("list members: %w", err)
@@ -183,12 +192,6 @@ func (h *Housekeeper) Pass(ctx context.Context) error {
 	}
 	h.note(list.Members, down, unstarted)
 
-	var errs []error
-	alarms, err := h.Client.AlarmList(ctx)
-	if err != nil {
-		errs = append(errs, fmt.Errorf("list the alarms: %w", err))
-		alarms = &clientv3.AlarmResponse{}
-	}
 	// A defragmentation blocks its member, so it runs only while every member answers. Clearing an
 	// alarm does not, and is the one thing a cluster with a member out needs from a member that
 	// answers.
@@ -203,6 +206,18 @@ func (h *Housekeeper) Pass(ctx context.Context) error {
 			errs = append(errs, h.disarm(ctx, p, alarms.Alarms[armed]))
 		}
 		h.checkFit(ctx, p)
+	}
+	// etcd keeps the alarm of a member it removed, and it holds the cluster read-only as any other
+	// does, though no database of that member is left to free.
+	for _, a := range alarms.Alarms {
+		if a.Alarm != etcdserverpb.AlarmType_NOSPACE || slices.ContainsFunc(list.Members, func(m *etcdserverpb.Member) bool { return m.ID == a.MemberID }) {
+			continue
+		}
+		if _, err := h.Client.AlarmDisarm(ctx, (*clientv3.AlarmMember)(a)); err != nil {
+			errs = append(errs, fmt.Errorf("disarm the no-space alarm of removed member %x: %w", a.MemberID, err))
+			continue
+		}
+		h.Log.Info("disarmed the no-space alarm of a removed member", "memberID", fmt.Sprintf("%x", a.MemberID))
 	}
 	if len(down) > 0 || len(unstarted) > 0 {
 		errs = append(errs, h.depart(ctx, list.Members, down, unstarted))

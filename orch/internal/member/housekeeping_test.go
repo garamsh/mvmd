@@ -153,6 +153,8 @@ type fakeCluster struct {
 	removed    []uint64
 	defragged  []string
 	disarmed   []uint64
+	// onAlarmList runs when the alarms are read, for a change the cluster makes meanwhile.
+	onAlarmList func()
 }
 
 func (f *fakeCluster) MemberList(context.Context, ...clientv3.OpOption) (*clientv3.MemberListResponse, error) {
@@ -184,6 +186,9 @@ func (f *fakeCluster) Defragment(_ context.Context, endpoint string) (*clientv3.
 }
 
 func (f *fakeCluster) AlarmList(context.Context) (*clientv3.AlarmResponse, error) {
+	if f.onAlarmList != nil {
+		f.onAlarmList()
+	}
 	return &clientv3.AlarmResponse{Alarms: f.alarms}, nil
 }
 
@@ -258,6 +263,38 @@ func TestHousekeeper_DisarmsTheNoSpaceAlarmOfAMemberOnlyOnceItsDatabaseIsWellUnd
 			assert.Equal(t, tt.want, cl.disarmed)
 		})
 	}
+}
+
+func TestHousekeeper_DisarmsTheNoSpaceAlarmOfARemovedMemberWhateverTheDatabasesOfTheOthers(t *testing.T) {
+	const quota = 512 << 20
+	cl := fakeMembers(3)
+	cl.dbSize, cl.inUse = quota, quota
+	cl.alarms = []*etcdserverpb.AlarmMember{
+		{MemberID: 1, Alarm: etcdserverpb.AlarmType_NOSPACE},
+		{MemberID: 9, Alarm: etcdserverpb.AlarmType_NOSPACE},
+		{MemberID: 8, Alarm: etcdserverpb.AlarmType_CORRUPT},
+	}
+	h := &member.Housekeeper{Client: cl, Quota: quota, Now: time.Now, Log: slog.New(slog.DiscardHandler)}
+
+	require.NoError(t, h.Pass(t.Context()))
+
+	assert.Equal(t, []uint64{9}, cl.disarmed, "the removed member's alarm is disarmed; the control: a member's own, over the quota, is not, nor another kind of alarm")
+}
+
+func TestHousekeeper_DoesNotDisarmTheAlarmOfAMemberAddedWhileThePassReadsTheCluster(t *testing.T) {
+	const quota = 512 << 20
+	cl := fakeMembers(3)
+	cl.dbSize, cl.inUse = quota, quota
+	// A member joins and raises its alarm before the alarms are read; the members are read after.
+	cl.onAlarmList = func() {
+		cl.members = append(cl.members, &etcdserverpb.Member{ID: 4, Name: "m4", ClientURLs: []string{"https://10.0.0.4:2379"}})
+		cl.alarms = []*etcdserverpb.AlarmMember{{MemberID: 4, Alarm: etcdserverpb.AlarmType_NOSPACE}}
+	}
+	h := &member.Housekeeper{Client: cl, Quota: quota, Now: time.Now, Log: slog.New(slog.DiscardHandler)}
+
+	require.NoError(t, h.Pass(t.Context()))
+
+	assert.Empty(t, cl.disarmed, "a member that is listed is not taken for a removed one because it joined during the pass")
 }
 
 func TestHousekeeper_DefragmentsNoMemberWhileOneIsOutAndTriesTheRestAfterOneFails(t *testing.T) {
