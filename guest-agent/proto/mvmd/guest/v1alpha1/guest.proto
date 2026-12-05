@@ -454,7 +454,8 @@ message WriteFileStart {
   string path = 1;
   // The owner and group the file is given. Unset keeps the owner of the file
   // it replaces, and gives a new file the agent's. Neither may be 4294967295,
-  // which chown reads as no change; a request with it is invalid.
+  // which chown reads as no change; a request with it is invalid. Set, a
+  // replaced file loses its set-user-ID and set-group-ID bits.
   Ids owner = 2;
 }
 

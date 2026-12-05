@@ -1028,6 +1028,40 @@ async fn a_write_and_a_patch_that_name_an_owner_give_the_file_that_owner() -> Re
 }
 
 #[tokio::test]
+async fn a_write_or_patch_that_names_an_owner_drops_the_old_files_set_id_bits() -> Result {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let mut h = Harness::start().await?;
+    let (uid, gid) = another_group()?;
+    let owner = Some(Ids { uid, gid });
+    let set_id = || std::fs::Permissions::from_mode(0o6755);
+    let mode = |path: &Path| std::fs::metadata(path).map(|meta| meta.mode() & 0o7777);
+
+    let written = h.path("written");
+    let patched = h.path("patched");
+    let unnamed = h.path("unnamed");
+    for file in [&written, &patched, &unnamed] {
+        h.write(file, BEFORE).await?;
+        std::fs::set_permissions(file, set_id())?;
+        assert_eq!(mode(file)?, 0o6755, "setup: {}", file.display());
+    }
+
+    // Empty content, because writing any clears the bits for a process without CAP_FSETID. The
+    // agent is root and has it, and this test need not.
+    const EMPTIED: &str = "--- a\n+++ b\n@@ -1,3 +0,0 @@\n-a\n-b\n-c\n";
+    h.write_as(&written, b"", &digest_of(b""), owner).await?;
+    assert_eq!(mode(&written)?, 0o755, "a write that names an owner");
+    assert_eq!(
+        h.patch_as(&patched, BEFORE, b"", EMPTIED, owner).await?,
+        PatchOutcome::Applied
+    );
+    assert_eq!(mode(&patched)?, 0o755, "a patch that names an owner");
+    // Control: a write that names none keeps the bits with the owner they were set for.
+    h.write(&unnamed, b"").await?;
+    assert_eq!(mode(&unnamed)?, 0o6755, "a write that names no owner");
+    Ok(())
+}
+
+#[tokio::test]
 async fn an_owner_that_names_the_no_change_id_is_refused_and_writes_nothing() -> Result {
     let mut h = Harness::start().await?;
     let (uid, gid) = another_group()?;

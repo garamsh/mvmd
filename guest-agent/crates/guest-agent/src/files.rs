@@ -317,11 +317,13 @@ struct Replacement {
 impl Replacement {
     /// Start a replacement of the place's file. The new content gets `owner` when it is given;
     /// otherwise a regular file that is there keeps its owner and group. Such a file keeps its
-    /// mode, and both are set on the open file before any content is written; a link there is
-    /// replaced, and a new file gets the mode a plain create gives.
+    /// mode, without the set-user-ID and set-group-ID bits when `owner` is given: they were set
+    /// for the old owner. Both are set on the open file before any content is written; a link
+    /// there is replaced, and a new file gets the mode a plain create gives.
     fn create(place: Place, owner: Option<Owner>) -> Result<Self, Error> {
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let old = current(&place)?;
+        let kept = if owner.is_some() { 0o1777 } else { 0o7777 };
         let temp = OsString::from(format!(
             ".mvmd-{:x}-{:x}",
             std::process::id(),
@@ -347,7 +349,7 @@ impl Replacement {
             })
         });
         if let Some(Owner { uid, gid }) = owner {
-            // The owner first: changing it clears set-id bits, which the mode then restores.
+            // The owner first: changing it clears set-id bits, which the mode then sets.
             let temp = replacement.place.path.with_file_name(&replacement.temp);
             nix::unistd::fchown(
                 &replacement.file,
@@ -360,7 +362,7 @@ impl Replacement {
             let temp = replacement.place.path.with_file_name(&replacement.temp);
             nix::sys::stat::fchmod(
                 &replacement.file,
-                Mode::from_bits_truncate(old.st_mode & 0o7777),
+                Mode::from_bits_truncate(old.st_mode & kept),
             )
             .map_err(|e| from_errno("set the mode of", &temp, e))?;
         }

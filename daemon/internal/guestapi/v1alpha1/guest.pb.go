@@ -2299,7 +2299,8 @@ type WriteFileStart struct {
 	Path string `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
 	// The owner and group the file is given. Unset keeps the owner of the file
 	// it replaces, and gives a new file the agent's. Neither may be 4294967295,
-	// which chown reads as no change; a request with it is invalid.
+	// which chown reads as no change; a request with it is invalid. Set, a
+	// replaced file loses its set-user-ID and set-group-ID bits.
 	Owner         *Ids `protobuf:"bytes,2,opt,name=owner,proto3" json:"owner,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
