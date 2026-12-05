@@ -990,7 +990,7 @@ func (h *handler) enroll(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		src = r.RemoteAddr
 	}
-	out, err := h.Inventory.Enroll(r.Context(), src, req)
+	out, err := h.Inventory.Enroll(r.Context(), src, req, r.Header.Get(orchapi.HeaderTime), r.Header.Get(orchapi.HeaderSignature))
 	reply(w, r, out, err)
 }
 

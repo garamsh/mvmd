@@ -321,7 +321,7 @@ func (a *Agent) enroll(ctx context.Context, key *ecdsa.PrivateKey) (*tls.Certifi
 
 	var st orchapi.EnrollStatus
 	for {
-		if st, err = cl.Enroll(ctx, req); err == nil {
+		if st, err = cl.Enroll(ctx, req, key, a.c.Now()); err == nil {
 			break
 		}
 		if refused(err) {

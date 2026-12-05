@@ -1,8 +1,12 @@
 package orchd_test
 
 import (
+	"bytes"
+	"crypto"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -70,7 +74,7 @@ func TestEightHostsPresentingOneFreshKeyAtOnceLeaveOnePendingAndTheRestRefused(t
 	for i := range hosts {
 		wg.Go(func() {
 			<-start
-			_, errs[i] = o.anon.Enroll(t.Context(), hosts[i].request(k.Secret))
+			_, errs[i] = o.anon.Enroll(t.Context(), hosts[i].request(k.Secret), hosts[i].key, o.c.Clock.Now())
 		})
 	}
 	close(start)
@@ -101,24 +105,24 @@ func TestEightHostsPresentingOneFreshKeyAtOnceLeaveOnePendingAndTheRestRefused(t
 func TestEveryRefusalOfAKeyGetsTheBodyAnUnknownKeyGetsAndAStoredKeysIsAnEvent(t *testing.T) {
 	o := startOne(t, orchtest.Options{})
 	a, b, c := newHost(t, "host-a"), newHost(t, "host-b"), newHost(t, "host-c")
-	_, err := o.anon.Enroll(t.Context(), a.request("naru-ek-"+fmt.Sprintf("%064x", 1)))
+	_, err := o.anon.Enroll(t.Context(), a.request("naru-ek-"+fmt.Sprintf("%064x", 1)), a.key, o.c.Clock.Now())
 	require.Equal(t, http.StatusForbidden, status(err))
 	unknown := body(t, err)
 	assert.Equal(t, inventory.ErrKeyRefused.Error(), unknown)
 
 	ka := o.keyOf(t, a.id)
-	_, err = o.anon.Enroll(t.Context(), a.request(ka))
+	_, err = o.anon.Enroll(t.Context(), a.request(ka), a.key, o.c.Clock.Now())
 	require.NoError(t, err, "control: the key enrolls its first host")
-	_, err = o.anon.Enroll(t.Context(), b.request(ka))
+	_, err = o.anon.Enroll(t.Context(), b.request(ka), b.key, o.c.Clock.Now())
 	require.Equal(t, http.StatusForbidden, status(err))
 	assert.Equal(t, unknown, body(t, err), "a key bound to another host")
 
 	_, err = o.op.Admit(t.Context(), orchapi.AdmitRequest{HostID: a.id, Code: identity.PairingCode(a.pub), Statement: orchtest.Statement(t, o.operator, a.id, a.pub)})
 	require.NoError(t, err)
-	_, err = o.anon.Enroll(t.Context(), a.request(ka))
+	_, err = o.anon.Enroll(t.Context(), a.request(ka), a.key, o.c.Clock.Now())
 	require.Equal(t, http.StatusForbidden, status(err))
 	assert.Equal(t, unknown, body(t, err), "a spent key, presented by its own host")
-	_, err = o.anon.Enroll(t.Context(), c.request(ka))
+	_, err = o.anon.Enroll(t.Context(), c.request(ka), c.key, o.c.Clock.Now())
 	require.Equal(t, http.StatusForbidden, status(err))
 	assert.Equal(t, unknown, body(t, err), "a spent key, presented by another host")
 
@@ -148,27 +152,87 @@ func TestAKeyMadeForLongerThanADayLapsesADayAfterItWasMade(t *testing.T) {
 	put(old, now.Add(-25*time.Hour), now.AddDate(0, 0, 300))
 	put(fresh, now.Add(-time.Hour), now.AddDate(0, 0, 300))
 
-	_, err := o.anon.Enroll(t.Context(), newHost(t, "host-a").request(fresh))
+	live := newHost(t, "host-a")
+	_, err := o.anon.Enroll(t.Context(), live.request(fresh), live.key, o.c.Clock.Now())
 	require.NoError(t, err, "control: a key made an hour ago enrolls, whatever expiry it was stored with")
-	_, err = o.anon.Enroll(t.Context(), newHost(t, "host-b").request(old))
+	lapsed := newHost(t, "host-b")
+	_, err = o.anon.Enroll(t.Context(), lapsed.request(old), lapsed.key, o.c.Clock.Now())
 	require.Equal(t, http.StatusForbidden, status(err), "a key made before the upgrade with a life of 300 days lapsed a day after it was made")
 }
 
 func TestAFreshKeyAnAdmittedHostPresentsIsSpentWithIt(t *testing.T) {
 	o := startOne(t, orchtest.Options{})
 	a, b := newHost(t, "host-a"), newHost(t, "host-b")
-	_, err := o.anon.Enroll(t.Context(), a.request(o.keyOf(t, a.id)))
+	_, err := o.anon.Enroll(t.Context(), a.request(o.keyOf(t, a.id)), a.key, o.c.Clock.Now())
 	require.NoError(t, err)
 	_, err = o.op.Admit(t.Context(), orchapi.AdmitRequest{HostID: a.id, Code: identity.PairingCode(a.pub), Statement: orchtest.Statement(t, o.operator, a.id, a.pub)})
 	require.NoError(t, err)
 
 	k, err := o.op.CreateEnrollmentKey(t.Context(), o.c.Clock.Now().Add(time.Hour))
 	require.NoError(t, err)
-	st, err := o.anon.Enroll(t.Context(), a.request(k.Secret))
+	st, err := o.anon.Enroll(t.Context(), a.request(k.Secret), a.key, o.c.Clock.Now())
 	require.NoError(t, err)
 	assert.Equal(t, orchapi.StateAdmitted, st.State, "the admitted host is answered admitted")
 	stored := storedKey(t, o, k.ID)
 	assert.Equal(t, []any{a.id, true}, []any{stored.Host, stored.Spent}, "and the key it presented is spent with it")
-	_, err = o.anon.Enroll(t.Context(), b.request(k.Secret))
+	_, err = o.anon.Enroll(t.Context(), b.request(k.Secret), b.key, o.c.Clock.Now())
 	require.Equal(t, http.StatusForbidden, status(err), "so it enrolls no other host")
+}
+
+func TestEnrollmentWithoutAFreshProofOfTheHostKeyIsRefused(t *testing.T) {
+	o := startOne(t, orchtest.Options{})
+	h, other := newHost(t, "host-a"), newHost(t, "host-a")
+	k := o.keyOf(t, h.id)
+	now := o.c.Clock.Now()
+	req := h.request(k)
+
+	hc := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13, RootCAs: o.c.CA.Pool()}}}
+	b, err := json.Marshal(req)
+	require.NoError(t, err)
+	resp, err := hc.Post("https://"+o.c.Members[0].Addr()+"/v1/enroll", "application/json", bytes.NewReader(b))
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	var unproved orchapi.Error
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&unproved))
+	assert.Equal(t, http.StatusForbidden, resp.StatusCode, "no proof")
+	assert.Equal(t, inventory.ErrKeyRefused.Error(), unproved.Message, "no proof")
+
+	// A proof the host's key made for a poll is no proof of an enrollment, and the reverse.
+	send := func(method, path string, purpose orchapi.ProofPurpose) int {
+		tv, sig, err := orchapi.SignProof(h.key, purpose, h.id, now)
+		require.NoError(t, err)
+		r, err := http.NewRequestWithContext(t.Context(), method, "https://"+o.c.Members[0].Addr()+path, bytes.NewReader(b))
+		require.NoError(t, err)
+		r.Header.Set(orchapi.HeaderTime, tv)
+		r.Header.Set(orchapi.HeaderSignature, sig)
+		res, err := hc.Do(r)
+		require.NoError(t, err)
+		require.NoError(t, res.Body.Close())
+		return res.StatusCode
+	}
+	assert.Equal(t, http.StatusForbidden, send(http.MethodPost, "/v1/enroll", orchapi.ProofPoll), "a poll's proof")
+	for what, try := range map[string]struct {
+		key crypto.Signer
+		at  time.Time
+	}{
+		"another key's signature": {other.key, now},
+		"a time before the skew":  {h.key, now.Add(-orchapi.ProofSkew - time.Second)},
+		"a time after the skew":   {h.key, now.Add(orchapi.ProofSkew + time.Second)},
+	} {
+		_, err := o.anon.Enroll(t.Context(), req, try.key, try.at)
+		require.Equal(t, http.StatusForbidden, status(err), what)
+		assert.Equal(t, inventory.ErrKeyRefused.Error(), body(t, err), what)
+	}
+	pending, err := o.op.Pending(t.Context())
+	require.NoError(t, err)
+	require.Empty(t, pending, "a refused enrollment leaves nothing waiting")
+	assert.Empty(t, storedKey(t, o, sha256Hex(k)[:16]).Host, "nor binds the key")
+	events := refusedEvents(t, o, sha256Hex(k)[:16])
+	require.NotEmpty(t, events)
+	assert.Contains(t, events[0].Detail["reason"], "update naru-hostd")
+
+	_, err = o.anon.Enroll(t.Context(), req, h.key, now.Add(-orchapi.ProofSkew+time.Second))
+	require.NoError(t, err, "control: the host's key and a time inside the skew")
+	assert.Equal(t, http.StatusNotFound, send(http.MethodGet, "/v1/enroll/"+h.id, orchapi.ProofEnroll), "an enrollment's proof on a poll")
+	assert.Equal(t, http.StatusOK, send(http.MethodGet, "/v1/enroll/"+h.id, orchapi.ProofPoll), "control: a poll's proof on a poll")
 }

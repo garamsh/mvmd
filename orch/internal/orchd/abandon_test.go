@@ -36,7 +36,7 @@ func admitted(t *testing.T, c *orchtest.Cluster, operator orchtest.Identity, id 
 	k, err := op.CreateEnrollmentKey(t.Context(), c.Clock.Now().Add(time.Hour))
 	require.NoError(t, err)
 	h := newHost(t, id)
-	_, err = anon.Enroll(t.Context(), h.request(k.Secret))
+	_, err = anon.Enroll(t.Context(), h.request(k.Secret), h.key, c.Clock.Now())
 	require.NoError(t, err)
 	_, err = op.Admit(t.Context(), orchapi.AdmitRequest{HostID: id, Code: identity.PairingCode(h.pub), Statement: orchtest.Statement(t, operator, id, h.pub), Region: "kr-seoul"})
 	require.NoError(t, err)

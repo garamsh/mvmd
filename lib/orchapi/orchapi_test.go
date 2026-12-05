@@ -9,6 +9,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/base64"
 	"encoding/hex"
 	"math/big"
 	"net"
@@ -28,18 +29,30 @@ func TestProofOfAKey(t *testing.T) {
 	require.NoError(t, err)
 	pub, err := x509.MarshalPKIXPublicKey(&key.PublicKey)
 	require.NoError(t, err)
-	tv, sig, err := orchapi.SignProof(key, "host-a", now)
+	tv, sig, err := orchapi.SignProof(key, orchapi.ProofPoll, "host-a", now)
 	require.NoError(t, err)
 
-	require.NoError(t, orchapi.VerifyProof(pub, "host-a", tv, sig, now), "control: the matching proof holds")
+	require.NoError(t, orchapi.VerifyProof(pub, orchapi.ProofPoll, "host-a", tv, sig, now), "control: the matching proof holds")
 
 	other, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	require.NoError(t, err)
 	otherPub, err := x509.MarshalPKIXPublicKey(&other.PublicKey)
 	require.NoError(t, err)
-	require.ErrorIs(t, orchapi.VerifyProof(otherPub, "host-a", tv, sig, now), orchapi.ErrBadProof, "another key")
-	require.ErrorIs(t, orchapi.VerifyProof(pub, "host-b", tv, sig, now), orchapi.ErrBadProof, "another host")
-	require.ErrorIs(t, orchapi.VerifyProof(pub, "host-a", tv, sig, now.Add(time.Hour)), orchapi.ErrBadProof, "a stale proof")
+	require.ErrorIs(t, orchapi.VerifyProof(otherPub, orchapi.ProofPoll, "host-a", tv, sig, now), orchapi.ErrBadProof, "another key")
+	require.ErrorIs(t, orchapi.VerifyProof(pub, orchapi.ProofPoll, "host-b", tv, sig, now), orchapi.ErrBadProof, "another host")
+	require.ErrorIs(t, orchapi.VerifyProof(pub, orchapi.ProofPoll, "host-a", tv, sig, now.Add(time.Hour)), orchapi.ErrBadProof, "a stale proof")
+	require.ErrorIs(t, orchapi.VerifyProof(pub, orchapi.ProofEnroll, "host-a", tv, sig, now), orchapi.ErrBadProof, "a poll's proof for an enrollment")
+}
+
+// A host of an earlier release signs these bytes for its poll.
+func TestAPollProofOfAnEarlierReleaseStillHolds(t *testing.T) {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	der, err := x509.MarshalPKIXPublicKey(pub)
+	require.NoError(t, err)
+	now := time.Unix(1700000000, 0)
+	sig := base64.StdEncoding.EncodeToString(ed25519.Sign(priv, []byte("naru-enroll-poll\nhost-a\n1700000000")))
+	require.NoError(t, orchapi.VerifyProof(der, orchapi.ProofPoll, "host-a", "1700000000", sig, now))
 }
 
 func TestProofOfAnEd25519Key(t *testing.T) {
@@ -48,9 +61,9 @@ func TestProofOfAnEd25519Key(t *testing.T) {
 	require.NoError(t, err)
 	pub, err := x509.MarshalPKIXPublicKey(pubKey)
 	require.NoError(t, err)
-	tv, sig, err := orchapi.SignProof(priv, "host-a", now)
+	tv, sig, err := orchapi.SignProof(priv, orchapi.ProofPoll, "host-a", now)
 	require.NoError(t, err)
-	require.NoError(t, orchapi.VerifyProof(pub, "host-a", tv, sig, now))
+	require.NoError(t, orchapi.VerifyProof(pub, orchapi.ProofPoll, "host-a", tv, sig, now))
 }
 
 type authority struct {

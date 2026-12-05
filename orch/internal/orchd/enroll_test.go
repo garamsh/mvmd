@@ -106,7 +106,7 @@ func TestEnrollThenAdmitIssuesTheHostItsCertificate(t *testing.T) {
 	o := startOne(t, orchtest.Options{})
 	h := newHost(t, "host-a")
 
-	st, err := o.anon.Enroll(t.Context(), h.request(o.secret))
+	st, err := o.anon.Enroll(t.Context(), h.request(o.secret), h.key, o.c.Clock.Now())
 	require.NoError(t, err)
 	require.Equal(t, orchapi.StatePending, st.State)
 	require.Equal(t, identity.PairingCode(h.pub), st.Code)
@@ -151,7 +151,7 @@ func TestEnrollThenAdmitIssuesTheHostItsCertificate(t *testing.T) {
 func TestPollWithoutProofOfTheKeyAnswersNothing(t *testing.T) {
 	o := startOne(t, orchtest.Options{})
 	h := newHost(t, "host-a")
-	_, err := o.anon.Enroll(t.Context(), h.request(o.secret))
+	_, err := o.anon.Enroll(t.Context(), h.request(o.secret), h.key, o.c.Clock.Now())
 	require.NoError(t, err)
 
 	_, err = o.anon.PollEnrollment(t.Context(), h.id, h.key, o.c.Clock.Now())
@@ -165,7 +165,7 @@ func TestPollWithoutProofOfTheKeyAnswersNothing(t *testing.T) {
 func TestAMismatchedPairingCodeIsRefusedAndNothingIsSigned(t *testing.T) {
 	o := startOne(t, orchtest.Options{})
 	h := newHost(t, "host-a")
-	_, err := o.anon.Enroll(t.Context(), h.request(o.secret))
+	_, err := o.anon.Enroll(t.Context(), h.request(o.secret), h.key, o.c.Clock.Now())
 	require.NoError(t, err)
 
 	wrong := identity.PairingCode(newHost(t, "x").pub)
@@ -194,7 +194,7 @@ func TestTwoHostsShowDifferentCodes(t *testing.T) {
 	o := startOne(t, orchtest.Options{})
 	a, b := newHost(t, "host-a"), newHost(t, "host-b")
 	for _, h := range []host{a, b} {
-		_, err := o.anon.Enroll(t.Context(), h.request(o.key(t)))
+		_, err := o.anon.Enroll(t.Context(), h.request(o.key(t)), h.key, o.c.Clock.Now())
 		require.NoError(t, err)
 	}
 	pending, err := o.op.Pending(t.Context())
@@ -208,32 +208,34 @@ func TestEnrollmentIsRateLimited(t *testing.T) {
 		o := startOne(t, orchtest.Options{Limits: inventory.Config{SourceRate: 0.001, SourceBurst: 2, KeyBurst: 1000, KeyRate: 1000}})
 		keys := []string{o.key(t), o.key(t), o.key(t)}
 		for i := range 2 {
-			_, err := o.anon.Enroll(t.Context(), newHost(t, hostName(i)).request(keys[i]))
+			early := newHost(t, hostName(i))
+			_, err := o.anon.Enroll(t.Context(), early.request(keys[i]), early.key, o.c.Clock.Now())
 			require.NoError(t, err, "within the burst")
 		}
 		late := newHost(t, hostName(2))
-		_, err := o.anon.Enroll(t.Context(), late.request(keys[2]))
+		_, err := o.anon.Enroll(t.Context(), late.request(keys[2]), late.key, o.c.Clock.Now())
 		require.Equal(t, http.StatusTooManyRequests, status(err))
 
 		// The bucket refills with time.
 		o.c.Clock.Advance(20 * time.Minute)
-		_, err = o.anon.Enroll(t.Context(), late.request(keys[2]))
+		_, err = o.anon.Enroll(t.Context(), late.request(keys[2]), late.key, o.c.Clock.Now())
 		require.NoError(t, err)
 	})
 	t.Run("per key", func(t *testing.T) {
 		o := startOne(t, orchtest.Options{Limits: inventory.Config{KeyRate: 0.001, KeyBurst: 2, SourceBurst: 1000, SourceRate: 1000}})
 		h := newHost(t, hostName(0))
 		for range 2 {
-			_, err := o.anon.Enroll(t.Context(), h.request(o.secret))
+			_, err := o.anon.Enroll(t.Context(), h.request(o.secret), h.key, o.c.Clock.Now())
 			require.NoError(t, err, "within the burst, the key's host repeats its enrollment")
 		}
-		_, err := o.anon.Enroll(t.Context(), h.request(o.secret))
+		_, err := o.anon.Enroll(t.Context(), h.request(o.secret), h.key, o.c.Clock.Now())
 		require.Equal(t, http.StatusTooManyRequests, status(err))
 
 		// Control: the limit belongs to the key, not to the source, so another key still enrolls.
 		k, err := o.op.CreateEnrollmentKey(t.Context(), o.c.Clock.Now().Add(time.Hour))
 		require.NoError(t, err)
-		_, err = o.anon.Enroll(t.Context(), newHost(t, hostName(3)).request(k.Secret))
+		another := newHost(t, hostName(3))
+		_, err = o.anon.Enroll(t.Context(), another.request(k.Secret), another.key, o.c.Clock.Now())
 		require.NoError(t, err)
 	})
 }
@@ -242,31 +244,33 @@ func hostName(i int) string { return "host-" + string(rune('a'+i)) }
 
 func TestExpiredAndRevokedKeysAreRefused(t *testing.T) {
 	o := startOne(t, orchtest.Options{})
-	_, err := o.anon.Enroll(t.Context(), newHost(t, "host-a").request(o.secret))
+	first := newHost(t, "host-a")
+	_, err := o.anon.Enroll(t.Context(), first.request(o.secret), first.key, o.c.Clock.Now())
 	require.NoError(t, err, "control: a live key enrolls")
 
 	t.Run("expired", func(t *testing.T) {
 		k, err := o.op.CreateEnrollmentKey(t.Context(), o.c.Clock.Now().Add(time.Minute))
 		require.NoError(t, err)
 		h := newHost(t, "host-b")
-		_, err = o.anon.Enroll(t.Context(), h.request(k.Secret))
+		_, err = o.anon.Enroll(t.Context(), h.request(k.Secret), h.key, o.c.Clock.Now())
 		require.NoError(t, err, "control: the key works before it expires")
 		o.c.Clock.Advance(2 * time.Minute)
-		_, err = o.anon.Enroll(t.Context(), h.request(k.Secret))
+		_, err = o.anon.Enroll(t.Context(), h.request(k.Secret), h.key, o.c.Clock.Now())
 		require.Equal(t, http.StatusForbidden, status(err))
 	})
 	t.Run("revoked", func(t *testing.T) {
 		k, err := o.op.CreateEnrollmentKey(t.Context(), o.c.Clock.Now().Add(time.Hour))
 		require.NoError(t, err)
 		h := newHost(t, "host-d")
-		_, err = o.anon.Enroll(t.Context(), h.request(k.Secret))
+		_, err = o.anon.Enroll(t.Context(), h.request(k.Secret), h.key, o.c.Clock.Now())
 		require.NoError(t, err, "control: the key works before it is revoked")
 		require.NoError(t, o.op.RevokeEnrollmentKey(t.Context(), k.ID))
-		_, err = o.anon.Enroll(t.Context(), h.request(k.Secret))
+		_, err = o.anon.Enroll(t.Context(), h.request(k.Secret), h.key, o.c.Clock.Now())
 		require.Equal(t, http.StatusForbidden, status(err))
 	})
 	t.Run("unknown", func(t *testing.T) {
-		_, err := o.anon.Enroll(t.Context(), newHost(t, "host-f").request("naru-ek-not-a-key"))
+		unknown := newHost(t, "host-f")
+		_, err := o.anon.Enroll(t.Context(), unknown.request("naru-ek-not-a-key"), unknown.key, o.c.Clock.Now())
 		require.Equal(t, http.StatusForbidden, status(err))
 	})
 }
@@ -275,15 +279,16 @@ func TestAnEnrollmentKeyEnrollsTheFirstHostThatPresentsItAndNoOther(t *testing.T
 	o := startOne(t, orchtest.Options{})
 	h := newHost(t, "host-a")
 	for range 2 {
-		st, err := o.anon.Enroll(t.Context(), h.request(o.secret))
+		st, err := o.anon.Enroll(t.Context(), h.request(o.secret), h.key, o.c.Clock.Now())
 		require.NoError(t, err, "the key's host repeats its enrollment while it waits")
 		require.Equal(t, orchapi.StatePending, st.State)
 	}
 	for what, other := range map[string]host{"another host": newHost(t, "host-b"), "the host with another key": newHost(t, "host-a")} {
-		_, err := o.anon.Enroll(t.Context(), other.request(o.secret))
+		_, err := o.anon.Enroll(t.Context(), other.request(o.secret), other.key, o.c.Clock.Now())
 		require.Equal(t, http.StatusForbidden, status(err), what)
 	}
-	_, err := o.anon.Enroll(t.Context(), newHost(t, "host-c").request("naru-ek-not-a-key"))
+	stranger := newHost(t, "host-c")
+	_, err := o.anon.Enroll(t.Context(), stranger.request("naru-ek-not-a-key"), stranger.key, o.c.Clock.Now())
 	require.Equal(t, http.StatusForbidden, status(err), "the same answer as an unknown key")
 	pending, err := o.op.Pending(t.Context())
 	require.NoError(t, err)
@@ -293,12 +298,12 @@ func TestAnEnrollmentKeyEnrollsTheFirstHostThatPresentsItAndNoOther(t *testing.T
 func TestAnAdmittedHostsKeyEnrollsNothingMore(t *testing.T) {
 	o := startOne(t, orchtest.Options{})
 	h := newHost(t, "host-a")
-	_, err := o.anon.Enroll(t.Context(), h.request(o.secret))
+	_, err := o.anon.Enroll(t.Context(), h.request(o.secret), h.key, o.c.Clock.Now())
 	require.NoError(t, err)
 	_, err = o.op.Admit(t.Context(), orchapi.AdmitRequest{HostID: h.id, Code: identity.PairingCode(h.pub), Statement: orchtest.Statement(t, o.operator, h.id, h.pub), Region: "kr-seoul"})
 	require.NoError(t, err)
 
-	_, err = o.anon.Enroll(t.Context(), h.request(o.secret))
+	_, err = o.anon.Enroll(t.Context(), h.request(o.secret), h.key, o.c.Clock.Now())
 	require.Equal(t, http.StatusForbidden, status(err), "the key is spent, even for its own host")
 	st, err := o.anon.PollEnrollment(t.Context(), h.id, h.key, o.c.Clock.Now())
 	require.NoError(t, err, "control: the admitted host's poll answers")
@@ -321,7 +326,7 @@ func TestAnEnrollmentKeyLivesADayAtMost(t *testing.T) {
 func TestAdmissionNeedsAnOperatorWhoIsNotRevoked(t *testing.T) {
 	o := startOne(t, orchtest.Options{})
 	h := newHost(t, "host-a")
-	_, err := o.anon.Enroll(t.Context(), h.request(o.secret))
+	_, err := o.anon.Enroll(t.Context(), h.request(o.secret), h.key, o.c.Clock.Now())
 	require.NoError(t, err)
 	req := orchapi.AdmitRequest{HostID: h.id, Code: identity.PairingCode(h.pub), Statement: orchtest.Statement(t, o.operator, h.id, h.pub), Region: "kr-seoul"}
 
@@ -344,7 +349,7 @@ func TestAdmissionNeedsAnOperatorWhoIsNotRevoked(t *testing.T) {
 func TestRegionAndLabelsAreSetAndListed(t *testing.T) {
 	o := startOne(t, orchtest.Options{})
 	h := newHost(t, "host-a")
-	_, err := o.anon.Enroll(t.Context(), h.request(o.secret))
+	_, err := o.anon.Enroll(t.Context(), h.request(o.secret), h.key, o.c.Clock.Now())
 	require.NoError(t, err)
 	_, err = o.op.Admit(t.Context(), orchapi.AdmitRequest{HostID: h.id, Code: identity.PairingCode(h.pub), Statement: orchtest.Statement(t, o.operator, h.id, h.pub), Region: "kr-seoul"})
 	require.NoError(t, err)

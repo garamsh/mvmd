@@ -15,7 +15,7 @@ import (
 type Service interface {
 	// Enroll takes a host's request, which carries an enrollment key and nothing else that
 	// authenticates it, and leaves the host pending. source names where it came from.
-	Enroll(ctx context.Context, source string, req orchapi.EnrollRequest) (orchapi.EnrollStatus, error)
+	Enroll(ctx context.Context, source string, req orchapi.EnrollRequest, timeValue, signature string) (orchapi.EnrollStatus, error)
 	// Poll answers an enrolling host that proves it holds the key it enrolled with. source names
 	// where it came from. An unknown host and a bad proof both answer ErrNotFound, and a source over
 	// its limit ErrRateLimited.

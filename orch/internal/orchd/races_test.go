@@ -51,7 +51,7 @@ func TestConcurrentAdmissionsAgainstASmallPoolGiveEachHostItsOwnPrefixAndIssueNo
 	for _, id := range []string{"h-a", "h-b", "h-c", "h-d", "h-e"} {
 		h := newHost(t, id)
 		hosts = append(hosts, h)
-		_, err := o.anon.Enroll(t.Context(), h.seeded(o.keyOf(t, h.id)))
+		_, err := o.anon.Enroll(t.Context(), h.seeded(o.keyOf(t, h.id)), h.key, o.c.Clock.Now())
 		require.NoError(t, err)
 	}
 	var wg sync.WaitGroup
@@ -96,7 +96,7 @@ func TestASignerFailureDropsTheReservationAndTheNextAdmissionGetsTheSamePrefix(t
 	o := startOne(t, orchtest.Options{})
 	require.NoError(t, o.op.SetProfile(t.Context(), profileYAML(t, "10.200.0.0/16")))
 	h := newHost(t, "h-a")
-	_, err := o.anon.Enroll(t.Context(), h.seeded(o.keyOf(t, h.id)))
+	_, err := o.anon.Enroll(t.Context(), h.seeded(o.keyOf(t, h.id)), h.key, o.c.Clock.Now())
 	require.NoError(t, err)
 
 	o.c.Signer.Fail(errors.New("the signer is down"))
@@ -126,7 +126,7 @@ func TestAReservationLeftByACrashedAdmissionIsTakenOverOnlyOnceItHasExpired(t *t
 	// An admission that is still inside its reservation holds the prefix.
 	o.putReservation(t, "ghost", "10.200.1.0/24", now.Add(time.Minute))
 	a := newHost(t, "h-a")
-	_, err := o.anon.Enroll(t.Context(), a.seeded(o.keyOf(t, a.id)))
+	_, err := o.anon.Enroll(t.Context(), a.seeded(o.keyOf(t, a.id)), a.key, o.c.Clock.Now())
 	require.NoError(t, err)
 	got, err := o.tryAdmit(t, a)
 	require.NoError(t, err)
@@ -135,7 +135,7 @@ func TestAReservationLeftByACrashedAdmissionIsTakenOverOnlyOnceItHasExpired(t *t
 	// One that ran out is taken over, and the prefix is the lowest free one again.
 	o.putReservation(t, "ghost", "10.200.1.0/24", now.Add(-time.Second))
 	b := newHost(t, "h-b")
-	_, err = o.anon.Enroll(t.Context(), b.seeded(o.keyOf(t, b.id)))
+	_, err = o.anon.Enroll(t.Context(), b.seeded(o.keyOf(t, b.id)), b.key, o.c.Clock.Now())
 	require.NoError(t, err)
 	got, err = o.tryAdmit(t, b)
 	require.NoError(t, err)
@@ -149,7 +149,7 @@ func TestAReEnrollmentRacingTheAdmissionLeavesNoPendingRecordNextToTheHost(t *te
 		require.NoError(t, o.op.SetProfile(t.Context(), profileYAML(t, "10.200.0.0/16")))
 		h := newHost(t, "h-a")
 		key := o.keyOf(t, h.id)
-		_, err := o.anon.Enroll(t.Context(), h.seeded(key))
+		_, err := o.anon.Enroll(t.Context(), h.seeded(key), h.key, o.c.Clock.Now())
 		require.NoError(t, err)
 
 		var wg sync.WaitGroup
@@ -159,7 +159,7 @@ func TestAReEnrollmentRacingTheAdmissionLeavesNoPendingRecordNextToTheHost(t *te
 				defer wg.Done()
 				for range 25 {
 					// Once the host is admitted its key is spent, and a repeat is refused.
-					if _, err := o.anon.Enroll(t.Context(), h.seeded(key)); err != nil && status(err) != http.StatusForbidden {
+					if _, err := o.anon.Enroll(t.Context(), h.seeded(key), h.key, o.c.Clock.Now()); err != nil && status(err) != http.StatusForbidden {
 						t.Error(err)
 						return
 					}
@@ -173,7 +173,7 @@ func TestAReEnrollmentRacingTheAdmissionLeavesNoPendingRecordNextToTheHost(t *te
 		pending, err := o.op.Pending(t.Context())
 		require.NoError(t, err)
 		require.Empty(t, pending, "an admitted host is not pending again")
-		_, err = o.anon.Enroll(t.Context(), h.seeded(key))
+		_, err = o.anon.Enroll(t.Context(), h.seeded(key), h.key, o.c.Clock.Now())
 		require.Equal(t, http.StatusForbidden, status(err), "the admitted host's key is spent")
 	}
 }
@@ -181,7 +181,7 @@ func TestAReEnrollmentRacingTheAdmissionLeavesNoPendingRecordNextToTheHost(t *te
 func TestPollAnswersTheSame404ForAnUnknownHostAndABadProofAndLimitsASource(t *testing.T) {
 	o := startOne(t, orchtest.Options{Limits: inventory.Config{PollRate: 0.001, PollBurst: 5}})
 	h := newHost(t, "host-a")
-	_, err := o.anon.Enroll(t.Context(), h.request(o.keyOf(t, h.id)))
+	_, err := o.anon.Enroll(t.Context(), h.request(o.keyOf(t, h.id)), h.key, o.c.Clock.Now())
 	require.NoError(t, err)
 
 	st, err := o.anon.PollEnrollment(t.Context(), h.id, h.key, o.c.Clock.Now())

@@ -136,7 +136,7 @@ func startDrainFleet(t *testing.T) *drainFleet {
 		h := newHost(t, id)
 		req := h.request(d.keyOf(t, h.id))
 		req.Address = d.apis.serve(t, id)
-		_, err := d.anon.Enroll(t.Context(), req)
+		_, err := d.anon.Enroll(t.Context(), req, h.key, d.c.Clock.Now())
 		require.NoError(t, err)
 		_, err = d.op.Admit(t.Context(), orchapi.AdmitRequest{HostID: id, Code: identity.PairingCode(h.pub), Statement: orchtest.Statement(t, d.operator, id, h.pub), Region: "kr-seoul"})
 		require.NoError(t, err)
