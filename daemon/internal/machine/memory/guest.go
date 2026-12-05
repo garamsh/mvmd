@@ -10,6 +10,7 @@ import (
 	"io"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -29,6 +30,7 @@ type Guest struct {
 
 	mu         sync.Mutex
 	files      map[machine.MachineID]map[string][]byte
+	owners     map[machine.MachineID]map[string]machine.IDs
 	special    map[machine.MachineID]map[string]bool
 	execs      map[machine.ExecID]*guestExec
 	signals    map[machine.ExecID][]int32
@@ -64,6 +66,7 @@ type guestExec struct {
 func NewGuest(retention int) *Guest {
 	return &Guest{
 		files:      make(map[machine.MachineID]map[string][]byte),
+		owners:     make(map[machine.MachineID]map[string]machine.IDs),
 		special:    make(map[machine.MachineID]map[string]bool),
 		execs:      make(map[machine.ExecID]*guestExec),
 		signals:    make(map[machine.ExecID][]int32),
@@ -114,18 +117,19 @@ func (g *Guest) Health(_ context.Context, _ machine.MachineID) error { return g.
 
 // Boot implements machine.Guest. A step failed with a *machine.BootStepError
 // is the agent answering that a boot step failed, and is returned as it is.
-func (g *Guest) Boot(ctx context.Context, id machine.MachineID, boot machine.GuestBoot) error {
+// It reports the entrypoint's user as resolvedUser resolves it.
+func (g *Guest) Boot(ctx context.Context, id machine.MachineID, boot machine.GuestBoot) (*machine.IDs, error) {
 	if err := g.Enter("boot"); err != nil {
 		var step *machine.BootStepError
 		if errors.As(err, &step) {
-			return err
+			return nil, err
 		}
-		return errors.Join(machine.ErrGuestUnreachable, err)
+		return nil, errors.Join(machine.ErrGuestUnreachable, err)
 	}
 	// A call whose context has ended did not reach the guest, as the real
 	// channel's would not.
 	if err := ctx.Err(); err != nil {
-		return errors.Join(machine.ErrGuestUnreachable, err)
+		return nil, errors.Join(machine.ErrGuestUnreachable, err)
 	}
 	g.mu.Lock()
 	g.boots[id] = append(g.boots[id], boot)
@@ -135,7 +139,26 @@ func (g *Guest) Boot(ctx context.Context, id machine.MachineID, boot machine.Gue
 	}
 	g.bootTimes[id] = append(g.bootTimes[id], sent)
 	g.mu.Unlock()
-	return nil
+	return resolvedUser(boot.User), nil
+}
+
+// resolvedUser is the user the substitute reports for an entrypoint user: 0:0
+// for none and the numbers of a "uid:gid". It resolves no names, and reports
+// nil for any other user, as a guest that did not report one.
+func resolvedUser(user string) *machine.IDs {
+	if user == "" {
+		return &machine.IDs{}
+	}
+	uid, gid, ok := strings.Cut(user, ":")
+	if !ok {
+		return nil
+	}
+	u, uErr := strconv.ParseUint(uid, 10, 32)
+	gr, gErr := strconv.ParseUint(gid, 10, 32)
+	if uErr != nil || gErr != nil {
+		return nil
+	}
+	return &machine.IDs{UID: uint32(u), GID: uint32(gr)}
 }
 
 // BootTimes returns the host time, in nanoseconds since the Unix epoch, that
@@ -350,6 +373,26 @@ func (g *Guest) File(id machine.MachineID, path string) (string, bool) {
 	return string(c), ok
 }
 
+// Owner returns the owner the last write or patch that named one gave the
+// file, and whether one did.
+func (g *Guest) Owner(id machine.MachineID, path string) (machine.IDs, bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	o, ok := g.owners[id][path]
+	return o, ok
+}
+
+// own records the owner a write named, if it named one. The caller holds mu.
+func (g *Guest) own(id machine.MachineID, path string, owner *machine.IDs) {
+	if owner == nil {
+		return
+	}
+	if g.owners[id] == nil {
+		g.owners[id] = make(map[string]machine.IDs)
+	}
+	g.owners[id][path] = *owner
+}
+
 // read returns the file's content or why it cannot be read.
 func (g *Guest) read(id machine.MachineID, path string) ([]byte, error) {
 	if g.special[id][path] {
@@ -384,7 +427,7 @@ func (g *Guest) ReadFile(_ context.Context, id machine.MachineID, path string, s
 }
 
 // WriteFile implements machine.Guest.
-func (g *Guest) WriteFile(_ context.Context, id machine.MachineID, path string, content io.Reader) error {
+func (g *Guest) WriteFile(_ context.Context, id machine.MachineID, path string, owner *machine.IDs, content io.Reader) error {
 	if err := g.enter("write-file"); err != nil {
 		return err
 	}
@@ -401,12 +444,13 @@ func (g *Guest) WriteFile(_ context.Context, id machine.MachineID, path string, 
 		g.files[id] = make(map[string][]byte)
 	}
 	g.files[id][path] = buf.Bytes()
+	g.own(id, path, owner)
 	return nil
 }
 
 // PatchFile implements machine.Guest. A patch is the new content, which keeps
 // the substitute from modelling a patch format.
-func (g *Guest) PatchFile(_ context.Context, id machine.MachineID, path, base, expected string, patch []byte) (machine.PatchOutcome, error) {
+func (g *Guest) PatchFile(_ context.Context, id machine.MachineID, path, base, expected string, owner *machine.IDs, patch []byte) (machine.PatchOutcome, error) {
 	if err := g.enter("patch-file"); err != nil {
 		return 0, err
 	}
@@ -421,6 +465,7 @@ func (g *Guest) PatchFile(_ context.Context, id machine.MachineID, path, base, e
 		return machine.PatchAlreadyApplied, nil
 	case base:
 		g.files[id][path] = slices.Clone(patch)
+		g.own(id, path, owner)
 		return machine.PatchApplied, nil
 	}
 	return 0, machine.ErrPatchPrecondition

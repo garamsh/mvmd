@@ -14,7 +14,7 @@ use crate::boot::Boot;
 use crate::description::{BootDescription, CatchUp, NetworkConfig, boot_time};
 use crate::error::{BootStep, Error, Expected, Unbooted};
 use crate::exec::Execs;
-use crate::files::{self, Locks, Reader, Upload};
+use crate::files::{self, Locks, Owner, Reader, Upload};
 use crate::system::{DiskError, DiskMount};
 use crate::user::UserSpec;
 use crate::v1alpha1::guest_service_server::GuestService;
@@ -22,7 +22,7 @@ use crate::v1alpha1::{
     BootFailed, BootRequest, BootResponse, BootState, BootStep as ProtoStep, CatchUpRequest,
     CatchUpResponse, DiskInUse, EntryKind, ExecOutputGone, ExecRequest, ExecResponse, FileEntry,
     FindDiskRequest, FindDiskResponse, GrowDiskRequest, GrowDiskResponse, HealthRequest,
-    HealthResponse, InfoRequest, InfoResponse, ListFilesRequest, ListFilesResponse, NotBooted,
+    HealthResponse, Ids, InfoRequest, InfoResponse, ListFilesRequest, ListFilesResponse, NotBooted,
     OnlineVcpusRequest, OnlineVcpusResponse, PatchFileRequest, PatchFileResponse,
     ReadExecOutputRequest, ReadExecOutputResponse, ReadFileRequest, ReadFileResponse,
     ReleaseDiskRequest, ReleaseDiskResponse, SearchFilesRequest, SearchFilesResponse,
@@ -191,8 +191,10 @@ impl GuestService for Guest {
         let request = request.into_inner();
         let time = boot_time(&request)?;
         let description = BootDescription::try_from(request)?;
-        self.boot.boot(description, time).await?;
-        Ok(Response::new(BootResponse {}))
+        let (uid, gid) = self.boot.boot(description, time).await?;
+        Ok(Response::new(BootResponse {
+            entrypoint_user: Some(Ids { uid, gid }),
+        }))
     }
 
     async fn update_network(
@@ -367,7 +369,7 @@ impl GuestService for Guest {
         while let Some(message) = stream.message().await? {
             match (message.part, upload.as_mut()) {
                 (Some(write_file_request::Part::Start(start)), None) => {
-                    upload = Some(Upload::begin(&start.path).await?);
+                    upload = Some(Upload::begin(&start.path, Owner::of(start.owner)?).await?);
                 }
                 (Some(write_file_request::Part::Chunk(chunk)), Some(upload)) => {
                     upload.chunk(&chunk).await?;
@@ -401,6 +403,7 @@ impl GuestService for Guest {
             &request.base_digest,
             &request.expected_digest,
             &request.patch,
+            Owner::of(request.owner)?,
         )
         .await?;
         Ok(Response::new(PatchFileResponse {

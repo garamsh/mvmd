@@ -30,6 +30,9 @@ import (
 
 var errBoom = errors.New("injected failure")
 
+// booted is the error of a Boot, whose user these tests do not read.
+func booted(_ *machine.IDs, err error) error { return err }
+
 // state is what one Machine's fake Guest Agent holds and was sent. Its
 // connections are numbered from one, in the order the adapter opened them.
 type state struct {
@@ -47,6 +50,7 @@ type state struct {
 	apiVersions []string
 
 	boot       *guestv1alpha1.BootRequest
+	entrypoint *guestv1alpha1.Ids // the user Boot answers it resolved, none when nil
 	catchUp    *guestv1alpha1.CatchUpRequest
 	terminates int
 	disks      []string                         // "find:<id>" and "release:<id>", in the order they arrived
@@ -82,6 +86,8 @@ type state struct {
 	// written is what WriteFile received, and the digest it came with.
 	written []byte
 	digest  string
+	// writeStart is the start message of the last WriteFile.
+	writeStart *guestv1alpha1.WriteFileStart
 	// writeGate holds a WriteFile of connection 1 after its first chunk.
 	holdWrite bool
 }
@@ -181,11 +187,12 @@ func (a *agent) Info(context.Context, *guestv1alpha1.InfoRequest) (*guestv1alpha
 func (a *agent) Boot(_ context.Context, r *guestv1alpha1.BootRequest) (*guestv1alpha1.BootResponse, error) {
 	a.mu.Lock()
 	a.boot = r
+	entrypoint := a.entrypoint
 	a.mu.Unlock()
 	if err := a.failure("Boot"); err != nil {
 		return nil, err
 	}
-	return &guestv1alpha1.BootResponse{}, nil
+	return &guestv1alpha1.BootResponse{EntrypointUser: entrypoint}, nil
 }
 
 func (a *agent) CatchUp(_ context.Context, r *guestv1alpha1.CatchUpRequest) (*guestv1alpha1.CatchUpResponse, error) {
@@ -333,6 +340,11 @@ func (a *agent) WriteFile(srv grpc.ClientStreamingServer[guestv1alpha1.WriteFile
 				<-srv.Context().Done()
 				return srv.Context().Err()
 			}
+		}
+		if st := m.GetStart(); st != nil {
+			a.mu.Lock()
+			a.writeStart = st
+			a.mu.Unlock()
 		}
 		if e := m.GetEnd(); e != nil {
 			digest = e.GetDigest()
@@ -485,7 +497,7 @@ func TestBoot_SendsTheWholeDescriptionToTheMachineNamed(t *testing.T) {
 		Network:      machine.GuestNetwork{Addresses: []netip.Addr{addr4, addr6}, Gateways: []netip.Addr{gw4, gw6}, Resolvers: []netip.Addr{res4, res6}},
 	}
 
-	require.NoError(t, h.guest.Boot(context.Background(), "a", boot))
+	require.NoError(t, booted(h.guest.Boot(context.Background(), "a", boot)))
 
 	req := a.boot
 	require.NotNil(t, req)
@@ -503,7 +515,7 @@ func TestBoot_SendsTheWholeDescriptionToTheMachineNamed(t *testing.T) {
 
 	// Control: a node that serves one family tells the guest of that one.
 	boot.Network = machine.GuestNetwork{Addresses: []netip.Addr{addr4}, Gateways: []netip.Addr{gw4}, Resolvers: []netip.Addr{res4}}
-	require.NoError(t, h.guest.Boot(context.Background(), "b", boot))
+	require.NoError(t, booted(h.guest.Boot(context.Background(), "b", boot)))
 	assert.Equal(t, "10.0.0.5/32", b.boot.GetNetwork().GetIpv4().GetAddress())
 	assert.Nil(t, b.boot.GetNetwork().GetIpv6(), "a family not served gets nothing")
 }
@@ -516,10 +528,10 @@ func TestBoot_RefusesAnAgentThatDoesNotServeTheDaemonsVersion(t *testing.T) {
 	serving, other := h.agentOf(t, "serving"), h.agentOf(t, "other")
 	other.apiVersions = []string{"v1beta1"}
 
-	require.NoError(t, h.guest.Boot(ctx, "serving", machine.GuestBoot{}))
+	require.NoError(t, booted(h.guest.Boot(ctx, "serving", machine.GuestBoot{})))
 	assert.NotNil(t, serving.boot, "the control: an agent serving v1alpha1 is sent the description")
 
-	err := h.guest.Boot(ctx, "other", machine.GuestBoot{})
+	err := booted(h.guest.Boot(ctx, "other", machine.GuestBoot{}))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "v1alpha1", "the version the daemon speaks")
 	assert.Contains(t, err.Error(), "v1beta1", "the version the agent serves")
@@ -533,13 +545,13 @@ func TestBoot_AcceptsAnAgentServingSeveralVersions(t *testing.T) {
 	a := h.agentOf(t, "m")
 	a.apiVersions = []string{"v1alpha0", "v1alpha1", "v1beta1"}
 
-	require.NoError(t, h.guest.Boot(context.Background(), "m", machine.GuestBoot{}))
+	require.NoError(t, booted(h.guest.Boot(context.Background(), "m", machine.GuestBoot{})))
 	assert.NotNil(t, a.boot)
 
 	// Control: the same list without the daemon's version is refused.
 	b := h.agentOf(t, "n")
 	b.apiVersions = []string{"v1alpha0", "v1beta1"}
-	require.Error(t, h.guest.Boot(context.Background(), "n", machine.GuestBoot{}))
+	require.Error(t, booted(h.guest.Boot(context.Background(), "n", machine.GuestBoot{})))
 	assert.Nil(t, b.boot)
 }
 
@@ -669,6 +681,49 @@ func TestReadExecOutput_MapsStreamsAndTheRecord(t *testing.T) {
 	}
 }
 
+// ADR 0075: Boot returns the user the agent resolved the entrypoint's to, and
+// nothing when the agent reports none.
+func TestBoot_ReturnsTheUserTheAgentReports(t *testing.T) {
+	h := newHarness(t)
+	h.agentOf(t, "a").entrypoint = &guestv1alpha1.Ids{Uid: 1000, Gid: 2000}
+
+	got, err := h.guest.Boot(context.Background(), "a", machine.GuestBoot{})
+	require.NoError(t, err)
+	assert.Equal(t, &machine.IDs{UID: 1000, GID: 2000}, got)
+
+	// Control: an agent that reports no user, as one older than the field.
+	h.agentOf(t, "b")
+	got, err = h.guest.Boot(context.Background(), "b", machine.GuestBoot{})
+	require.NoError(t, err)
+	assert.Nil(t, got, "an agent that reports no user gives none, not root")
+}
+
+// ADR 0075: a write and a patch carry the owner they were given, and none
+// when they were given none.
+func TestWriteFileAndPatchFile_SendTheOwner(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	a := h.agentOf(t, "m")
+	a.patchOut = guestv1alpha1.PatchOutcome_PATCH_OUTCOME_APPLIED
+	owner := &machine.IDs{UID: 1000, GID: 2000}
+
+	require.NoError(t, h.guest.WriteFile(ctx, "m", "/f", owner, strings.NewReader("c")))
+	assert.Equal(t, uint32(1000), a.writeStart.GetOwner().GetUid())
+	assert.Equal(t, uint32(2000), a.writeStart.GetOwner().GetGid())
+	_, err := h.guest.PatchFile(ctx, "m", "/f", "sha256:b", "sha256:e", owner, []byte("p"))
+	require.NoError(t, err)
+	assert.Equal(t, uint32(1000), a.patch.GetOwner().GetUid())
+	assert.Equal(t, uint32(2000), a.patch.GetOwner().GetGid())
+
+	// Control: no owner sends none, which the agent reads as keeping the
+	// file's.
+	require.NoError(t, h.guest.WriteFile(ctx, "m", "/f", nil, strings.NewReader("c")))
+	assert.Nil(t, a.writeStart.GetOwner())
+	_, err = h.guest.PatchFile(ctx, "m", "/f", "sha256:b", "sha256:e", nil, []byte("p"))
+	require.NoError(t, err)
+	assert.Nil(t, a.patch.GetOwner())
+}
+
 func TestPatchFile_MapsEachOutcome(t *testing.T) {
 	for _, tt := range []struct {
 		sent guestv1alpha1.PatchOutcome
@@ -683,7 +738,7 @@ func TestPatchFile_MapsEachOutcome(t *testing.T) {
 			h := newHarness(t)
 			a := h.agentOf(t, "m")
 			a.patchOut = tt.sent
-			got, err := h.guest.PatchFile(context.Background(), "m", "/f", "sha256:b", "sha256:e", []byte("p"))
+			got, err := h.guest.PatchFile(context.Background(), "m", "/f", "sha256:b", "sha256:e", nil, []byte("p"))
 			if tt.bad {
 				require.Error(t, err)
 				return
@@ -801,7 +856,7 @@ func TestErrors_AreMappedToThePortsErrors(t *testing.T) {
 	calls := map[string]func(h *harness) error{
 		"Health": func(h *harness) error { return h.guest.Health(ctx, "m") },
 		"Boot": func(h *harness) error {
-			return h.guest.Boot(ctx, "m", machine.GuestBoot{})
+			return booted(h.guest.Boot(ctx, "m", machine.GuestBoot{}))
 		},
 		"CatchUp":     func(h *harness) error { return h.guest.CatchUp(ctx, "m", machine.CatchUp{}) },
 		"Terminate":   func(h *harness) error { return h.guest.Terminate(ctx, "m") },
@@ -822,9 +877,9 @@ func TestErrors_AreMappedToThePortsErrors(t *testing.T) {
 		"ReadFile": func(h *harness) error {
 			return h.guest.ReadFile(ctx, "m", "/f", func([]byte) error { return nil })
 		},
-		"WriteFile": func(h *harness) error { return h.guest.WriteFile(ctx, "m", "/f", strings.NewReader("c")) },
+		"WriteFile": func(h *harness) error { return h.guest.WriteFile(ctx, "m", "/f", nil, strings.NewReader("c")) },
 		"PatchFile": func(h *harness) error {
-			_, err := h.guest.PatchFile(ctx, "m", "/f", "b", "e", nil)
+			_, err := h.guest.PatchFile(ctx, "m", "/f", "b", "e", nil, nil)
 			return err
 		},
 		"Signal": func(h *harness) error { return h.guest.Signal(ctx, "m", "x", 15) },
@@ -973,7 +1028,7 @@ func TestUnreachable_WhenTheDriverCannotOpenAStream(t *testing.T) {
 		h := newHarness(t)
 		h.driver.ServeGuest("m", machine.GuestAgentPort+1, func(c net.Conn) { _ = c.Close() })
 		require.ErrorIs(t, h.guest.Health(ctx, "m"), machine.ErrGuestUnreachable)
-		bootErr := h.guest.Boot(ctx, "m", machine.GuestBoot{})
+		bootErr := booted(h.guest.Boot(ctx, "m", machine.GuestBoot{}))
 		require.ErrorIs(t, bootErr, machine.ErrGuestUnreachable)
 		require.ErrorIs(t, bootErr, machine.ErrVMMEnded)
 		_, err := h.guest.Exec(ctx, "m", "x", machine.ExecSpec{})
@@ -1169,7 +1224,7 @@ func TestWriteFile_SendsTheDigestAndIsNotRepeatedOnceRead(t *testing.T) {
 	t.Run("the digest of the whole content", func(t *testing.T) {
 		h := newHarness(t)
 		a := h.agentOf(t, "m")
-		require.NoError(t, h.guest.WriteFile(ctx, "m", "/f", strings.NewReader(content)))
+		require.NoError(t, h.guest.WriteFile(ctx, "m", "/f", nil, strings.NewReader(content)))
 		assert.Equal(t, content, string(a.written))
 		assert.Equal(t, "sha256:"+hex.EncodeToString(sum[:]), a.digest)
 	})
@@ -1178,7 +1233,7 @@ func TestWriteFile_SendsTheDigestAndIsNotRepeatedOnceRead(t *testing.T) {
 		h := newHarness(t)
 		a := h.agentOf(t, "m")
 		a.dropOnConnect = func(n int) bool { return n == 1 }
-		require.NoError(t, h.guest.WriteFile(ctx, "m", "/f", strings.NewReader(content)))
+		require.NoError(t, h.guest.WriteFile(ctx, "m", "/f", nil, strings.NewReader(content)))
 		assert.Equal(t, content, string(a.written))
 	})
 
@@ -1187,7 +1242,7 @@ func TestWriteFile_SendsTheDigestAndIsNotRepeatedOnceRead(t *testing.T) {
 		a := h.agentOf(t, "m")
 		a.holdWrite = true
 		done := make(chan error, 1)
-		go func() { done <- h.guest.WriteFile(ctx, "m", "/f", strings.NewReader(content)) }()
+		go func() { done <- h.guest.WriteFile(ctx, "m", "/f", nil, strings.NewReader(content)) }()
 		require.Eventually(t, func() bool { return a.connections() == 1 }, 5*time.Second, time.Millisecond)
 		time.Sleep(50 * time.Millisecond) // the agent has the first chunk and holds
 		a.closeConn(1)
@@ -1352,7 +1407,7 @@ func TestCalls_AreBoundedOnlyByTheCallersContext(t *testing.T) {
 			time.Sleep(300 * time.Millisecond)
 			a.serve(c)
 		})
-		require.NoError(t, h.guest.Boot(context.Background(), "m", machine.GuestBoot{}))
+		require.NoError(t, booted(h.guest.Boot(context.Background(), "m", machine.GuestBoot{})))
 	})
 
 	t.Run("the caller's deadline ends the call", func(t *testing.T) {
@@ -1360,7 +1415,7 @@ func TestCalls_AreBoundedOnlyByTheCallersContext(t *testing.T) {
 		h.driver.ServeGuest("m", machine.GuestAgentPort, func(c net.Conn) { <-time.After(5 * time.Second); _ = c.Close() })
 		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 		defer cancel()
-		err := h.guest.Boot(ctx, "m", machine.GuestBoot{})
+		err := booted(h.guest.Boot(ctx, "m", machine.GuestBoot{}))
 		require.ErrorIs(t, err, context.DeadlineExceeded)
 		assert.NotErrorIs(t, err, machine.ErrGuestUnreachable)
 	})
@@ -1407,7 +1462,7 @@ func TestBoot_WaitsForTheAgent(t *testing.T) {
 		h.agentOf(t, "m")
 		conn := notListeningThenDriver(h.driver, 3)
 
-		require.NoError(t, guestchannel.NewGuest(conn).Boot(context.Background(), "m", machine.GuestBoot{}))
+		require.NoError(t, booted(guestchannel.NewGuest(conn).Boot(context.Background(), "m", machine.GuestBoot{})))
 		assert.Equal(t, 4, conn.Dials())
 	})
 
@@ -1417,13 +1472,13 @@ func TestBoot_WaitsForTheAgent(t *testing.T) {
 		conn := notListeningThenDriver(h.driver, 3)
 		clock := &dialCountingClock{conn: conn, at: time.Unix(1_700_000_000, 7)}
 
-		require.NoError(t, guestchannel.NewGuest(conn).Boot(context.Background(), "m", machine.GuestBoot{Clock: clock}))
+		require.NoError(t, booted(guestchannel.NewGuest(conn).Boot(context.Background(), "m", machine.GuestBoot{Clock: clock})))
 		require.NotNil(t, a.boot)
 		assert.Equal(t, clock.at.UnixNano(), a.boot.GetHostUnixNanos())
 		assert.Equal(t, 4, clock.dialsWhenRead, "the agent had been reached when the clock was read")
 
 		// The control: a description with no clock carries 0.
-		require.NoError(t, guestchannel.NewGuest(h.driver).Boot(context.Background(), "m", machine.GuestBoot{}))
+		require.NoError(t, booted(guestchannel.NewGuest(h.driver).Boot(context.Background(), "m", machine.GuestBoot{})))
 		assert.Zero(t, a.boot.GetHostUnixNanos())
 	})
 
@@ -1434,7 +1489,7 @@ func TestBoot_WaitsForTheAgent(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		start := time.Now()
-		err := guestchannel.NewGuest(ended).Boot(ctx, "m", machine.GuestBoot{})
+		err := booted(guestchannel.NewGuest(ended).Boot(ctx, "m", machine.GuestBoot{}))
 		require.ErrorIs(t, err, machine.ErrVMMEnded)
 		require.ErrorIs(t, err, machine.ErrGuestUnreachable)
 		assert.Equal(t, 1, ended.Dials())
@@ -1443,7 +1498,7 @@ func TestBoot_WaitsForTheAgent(t *testing.T) {
 		h := newHarness(t)
 		h.agentOf(t, "m")
 		control := notListeningThenDriver(h.driver, 3)
-		require.NoError(t, guestchannel.NewGuest(control).Boot(ctx, "m", machine.GuestBoot{}))
+		require.NoError(t, booted(guestchannel.NewGuest(control).Boot(ctx, "m", machine.GuestBoot{})))
 		assert.Equal(t, 4, control.Dials(), "the control: the same failure without the ended VMM is waited for")
 	})
 
@@ -1452,7 +1507,7 @@ func TestBoot_WaitsForTheAgent(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
 		defer cancel()
 
-		err := guestchannel.NewGuest(never).Boot(ctx, "m", machine.GuestBoot{})
+		err := booted(guestchannel.NewGuest(never).Boot(ctx, "m", machine.GuestBoot{}))
 		require.ErrorIs(t, err, machine.ErrGuestUnreachable)
 		assert.NotErrorIs(t, err, machine.ErrVMMEnded)
 		assert.Contains(t, err.Error(), "did not listen")
@@ -1465,14 +1520,14 @@ func TestBoot_WaitsForTheAgent(t *testing.T) {
 		time.AfterFunc(200*time.Millisecond, cancel)
 		defer cancel()
 
-		err := guestchannel.NewGuest(never).Boot(ctx, "m", machine.GuestBoot{})
+		err := booted(guestchannel.NewGuest(never).Boot(ctx, "m", machine.GuestBoot{}))
 		require.ErrorIs(t, err, context.Canceled)
 		assert.NotErrorIs(t, err, machine.ErrGuestUnreachable)
 		assert.NotContains(t, err.Error(), "did not listen")
 
 		dctx, dcancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 		defer dcancel()
-		err = guestchannel.NewGuest(never).Boot(dctx, "m", machine.GuestBoot{})
+		err = booted(guestchannel.NewGuest(never).Boot(dctx, "m", machine.GuestBoot{}))
 		require.ErrorIs(t, err, machine.ErrGuestUnreachable)
 		assert.Contains(t, err.Error(), "did not listen", "the control: the same connector under a deadline")
 	})

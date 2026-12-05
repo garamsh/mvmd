@@ -158,27 +158,33 @@ func (s *service) ReadFile(ctx context.Context, id MachineID, path string, send 
 	return nil
 }
 
-func (s *service) WriteFile(ctx context.Context, id MachineID, path string, content io.Reader) error {
+func (s *service) WriteFile(ctx context.Context, id MachineID, path string, owner *IDs, content io.Reader) error {
 	if err := requireFilePath(path); err != nil {
+		return err
+	}
+	if err := checkOwner(owner); err != nil {
 		return err
 	}
 	if err := s.requireRunning(id, "write file"); err != nil {
 		return err
 	}
-	if err := s.guest.WriteFile(ctx, id, path, content); err != nil {
+	if err := s.guest.WriteFile(ctx, id, path, owner, content); err != nil {
 		return guestFailure(err, "write file")
 	}
 	return nil
 }
 
-func (s *service) PatchFile(ctx context.Context, id MachineID, path, baseDigest, expectedDigest string, patch []byte) error {
+func (s *service) PatchFile(ctx context.Context, id MachineID, path, baseDigest, expectedDigest string, owner *IDs, patch []byte) error {
 	if err := requireFilePath(path); err != nil {
+		return err
+	}
+	if err := checkOwner(owner); err != nil {
 		return err
 	}
 	if err := s.requireRunning(id, "patch file"); err != nil {
 		return err
 	}
-	if _, err := s.guest.PatchFile(ctx, id, path, baseDigest, expectedDigest, patch); err != nil {
+	if _, err := s.guest.PatchFile(ctx, id, path, baseDigest, expectedDigest, owner, patch); err != nil {
 		return guestFailure(err, "patch file")
 	}
 	return nil

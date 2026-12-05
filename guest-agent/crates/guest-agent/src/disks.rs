@@ -85,11 +85,11 @@ fn grow_ext4(target: &Path, device_bytes: u64) -> io::Result<()> {
         .map_err(io::Error::from)
 }
 
-/// Whether the root of the mounted filesystem is as `mkfs.ext4` leaves it: owned by 0:0, mode
-/// 0755, holding only `lost+found`.
-fn is_fresh(target: &Path) -> io::Result<bool> {
-    let root = fs::metadata(target)?;
-    if root.uid() != 0 || root.gid() != 0 || root.mode() & 0o7777 != 0o755 {
+/// Whether the root of the mounted filesystem, open as `root`, is as `mkfs.ext4` leaves it: owned
+/// by 0:0, mode 0755, holding only `lost+found`.
+fn is_fresh(root: &File, target: &Path) -> io::Result<bool> {
+    let metadata = root.metadata()?;
+    if metadata.uid() != 0 || metadata.gid() != 0 || metadata.mode() & 0o7777 != 0o755 {
         return Ok(false);
     }
     let names = fs::read_dir(target)?
@@ -99,10 +99,15 @@ fn is_fresh(target: &Path) -> io::Result<bool> {
 }
 
 /// Makes `uid` and `gid` the owner of the root directory of the filesystem mounted at `target`
-/// when it is fresh, and changes nothing else.
+/// when it is fresh, and changes nothing else. The owner is set on the directory held open, which
+/// was opened without following a link, so it never goes through one.
 fn own_fresh_root(target: &Path, uid: u32, gid: u32) -> io::Result<()> {
-    if is_fresh(target)? {
-        std::os::unix::fs::chown(target, Some(uid), Some(gid))?;
+    let root = OpenOptions::new()
+        .read(true)
+        .custom_flags(nix::libc::O_DIRECTORY | nix::libc::O_NOFOLLOW)
+        .open(target)?;
+    if is_fresh(&root, target)? {
+        std::os::unix::fs::fchown(&root, Some(uid), Some(gid))?;
     }
     Ok(())
 }

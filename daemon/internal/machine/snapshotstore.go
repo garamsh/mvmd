@@ -82,8 +82,12 @@ type Snapshot struct {
 	// running on, which a restored guest still expects.
 	RootDiskUUID string
 	// MAC is the guest's MAC, which a restored guest keeps (ADR 0011).
-	MAC    string
-	Compat SnapshotCompat
+	MAC string
+	// Entrypoint is the uid and gid the Machine's entrypoint ran as, which a
+	// restored Machine reports (ADR 0075). It is nil when the Machine had none,
+	// and in a record written before it existed.
+	Entrypoint *IDs
+	Compat     SnapshotCompat
 	// Disks are the disks the Machine had attached, in the order it listed
 	// them. A snapshot made before they were recorded has none.
 	Disks []SnapshotDisk

@@ -149,7 +149,18 @@ message BootRequest {
   int64 host_unix_nanos = 5;
 }
 
-message BootResponse {}
+message BootResponse {
+  // The uid and gid the entrypoint runs as, RunConfig.user as the step
+  // BOOT_STEP_APPLY_USER resolved it; 0:0 for an empty user. A repeat answers
+  // the same.
+  Ids entrypoint_user = 1;
+}
+
+// A user and a group as the guest's kernel numbers them.
+message Ids {
+  uint32 uid = 1;
+  uint32 gid = 2;
+}
 
 message RunConfig {
   // The program and its arguments; the first element is the program.
@@ -441,6 +452,10 @@ message ReadFileResponse {
 message WriteFileStart {
   // An absolute path.
   string path = 1;
+  // The owner and group the file is given. Unset keeps the owner of the file
+  // it replaces, and gives a new file the agent's. Neither may be 4294967295,
+  // which chown reads as no change; a request with it is invalid.
+  Ids owner = 2;
 }
 
 message WriteFileEnd {
@@ -467,6 +482,9 @@ message PatchFileRequest {
   string expected_digest = 3;
   // A unified diff.
   bytes patch = 4;
+  // The owner and group the patched file is given, as WriteFileStart.owner.
+  // A file already at the expected digest is left as it is.
+  Ids owner = 5;
 }
 
 enum PatchOutcome {

@@ -44,6 +44,7 @@ func records() []machine.Record {
 		FailureReason: "boot failed: boom",
 		// Differs from the resources, so a reading that defaulted it would show.
 		BootMemoryBytes: 512 << 20,
+		Entrypoint:      &machine.IDs{UID: 1000, GID: 2000},
 	}
 	return []machine.Record{
 		{ID: "m", Machine: &m, Request: machine.Request{ID: "r1", Snapshot: "snap-1", Spec: spec()}},

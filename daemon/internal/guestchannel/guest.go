@@ -327,7 +327,7 @@ func (g *Guest) Health(ctx context.Context, id machine.MachineID) error {
 // Boot implements machine.Guest. It first reads the agent's Info and sends
 // nothing to an agent that does not serve apiVersion. A boot step that failed
 // is a *machine.BootStepError.
-func (g *Guest) Boot(ctx context.Context, id machine.MachineID, boot machine.GuestBoot) error {
+func (g *Guest) Boot(ctx context.Context, id machine.MachineID, boot machine.GuestBoot) (*machine.IDs, error) {
 	req := &guestv1alpha1.BootRequest{
 		ImageUuid:    boot.ImageUUID,
 		RootDiskUuid: boot.RootDiskUUID,
@@ -341,7 +341,8 @@ func (g *Guest) Boot(ctx context.Context, id machine.MachineID, boot machine.Gue
 		},
 		Network: networkConfig(boot.Network),
 	}
-	return g.run(ctx, id, opBoot, func(c guestv1alpha1.GuestServiceClient) error {
+	var entrypoint *machine.IDs
+	err := g.run(ctx, id, opBoot, func(c guestv1alpha1.GuestServiceClient) error {
 		info, err := c.Info(ctx, &guestv1alpha1.InfoRequest{}, grpc.WaitForReady(true))
 		if err != nil {
 			return err
@@ -353,9 +354,30 @@ func (g *Guest) Boot(ctx context.Context, id machine.MachineID, boot machine.Gue
 		// The time is read here, after the agent has answered: the agent
 		// listens some time after the VMM starts.
 		req.HostUnixNanos = hostUnixNanos(boot.Clock)
-		_, err = c.Boot(ctx, req, grpc.WaitForReady(true))
-		return err
+		resp, err := c.Boot(ctx, req, grpc.WaitForReady(true))
+		if err != nil {
+			return err
+		}
+		entrypoint = idsFromWire(resp.GetEntrypointUser())
+		return nil
 	})
+	return entrypoint, err
+}
+
+// idsFromWire is what the agent's ids are, nil for none.
+func idsFromWire(ids *guestv1alpha1.Ids) *machine.IDs {
+	if ids == nil {
+		return nil
+	}
+	return &machine.IDs{UID: ids.GetUid(), GID: ids.GetGid()}
+}
+
+// idsToWire is the ids as the agent takes them, nil for none.
+func idsToWire(ids *machine.IDs) *guestv1alpha1.Ids {
+	if ids == nil {
+		return nil
+	}
+	return &guestv1alpha1.Ids{Uid: ids.UID, Gid: ids.GID}
 }
 
 // runFiles is the files as the Boot call carries them.
@@ -497,7 +519,7 @@ func (g *Guest) ReadFile(ctx context.Context, id machine.MachineID, path string,
 // the agent keeps the old file unless every byte arrived. A reader is
 // consumed once: a connection that breaks after the first read is not
 // repeated, and the caller, who holds the content, repeats the call.
-func (g *Guest) WriteFile(ctx context.Context, id machine.MachineID, path string, content io.Reader) error {
+func (g *Guest) WriteFile(ctx context.Context, id machine.MachineID, path string, owner *machine.IDs, content io.Reader) error {
 	consumed := false
 	err := g.run(ctx, id, opFile, func(c guestv1alpha1.GuestServiceClient) error {
 		if consumed {
@@ -507,7 +529,7 @@ func (g *Guest) WriteFile(ctx context.Context, id machine.MachineID, path string
 		if err != nil {
 			return err
 		}
-		if err := stream.Send(&guestv1alpha1.WriteFileRequest{Part: &guestv1alpha1.WriteFileRequest_Start{Start: &guestv1alpha1.WriteFileStart{Path: path}}}); err != nil {
+		if err := stream.Send(&guestv1alpha1.WriteFileRequest{Part: &guestv1alpha1.WriteFileRequest_Start{Start: &guestv1alpha1.WriteFileStart{Path: path, Owner: idsToWire(owner)}}}); err != nil {
 			return sendFailure(stream, err)
 		}
 		hash := sha256.New()
@@ -557,7 +579,7 @@ func sendFailure(stream grpc.ClientStreamingClient[guestv1alpha1.WriteFileReques
 }
 
 // PatchFile implements machine.Guest.
-func (g *Guest) PatchFile(ctx context.Context, id machine.MachineID, path, baseDigest, expectedDigest string, patch []byte) (machine.PatchOutcome, error) {
+func (g *Guest) PatchFile(ctx context.Context, id machine.MachineID, path, baseDigest, expectedDigest string, owner *machine.IDs, patch []byte) (machine.PatchOutcome, error) {
 	var outcome machine.PatchOutcome
 	err := g.run(ctx, id, opPatch, func(c guestv1alpha1.GuestServiceClient) error {
 		resp, err := c.PatchFile(ctx, &guestv1alpha1.PatchFileRequest{
@@ -565,6 +587,7 @@ func (g *Guest) PatchFile(ctx context.Context, id machine.MachineID, path, baseD
 			BaseDigest:     baseDigest,
 			ExpectedDigest: expectedDigest,
 			Patch:          patch,
+			Owner:          idsToWire(owner),
 		})
 		if err != nil {
 			return err

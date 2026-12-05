@@ -19,11 +19,11 @@ use guest_agent::v1alpha1::guest_service_client::GuestServiceClient;
 use guest_agent::v1alpha1::{
     BootFailed, BootRequest, BootState, BootStep as WireStep, CatchUpRequest, DiskInUse,
     ExecRecord, ExecRequest, ExecStatus, File as WireFile, FindDiskRequest, GrowDiskRequest,
-    HealthRequest, Ipv4Config, Ipv6Config, ListFilesRequest, NetworkConfig as WireNetworkConfig,
-    NotBooted, OnlineVcpusRequest, PatchFileRequest, ReadExecOutputRequest, ReadFileRequest,
-    ReleaseDiskRequest, RunConfig, SearchFilesRequest, SignalRequest, TerminateRequest,
-    UpdateNetworkRequest, WatchProbesRequest, WatchProbesResponse, WriteFileRequest,
-    WriteFileStart, read_exec_output_response, write_file_request,
+    HealthRequest, Ids, Ipv4Config, Ipv6Config, ListFilesRequest,
+    NetworkConfig as WireNetworkConfig, NotBooted, OnlineVcpusRequest, PatchFileRequest,
+    ReadExecOutputRequest, ReadFileRequest, ReleaseDiskRequest, RunConfig, SearchFilesRequest,
+    SignalRequest, TerminateRequest, UpdateNetworkRequest, WatchProbesRequest, WatchProbesResponse,
+    WriteFileRequest, WriteFileStart, read_exec_output_response, write_file_request,
 };
 use guest_agent::{
     Accounts, BootFile, BootStep, Clock, Console, DiskDevice, DiskError, DiskMount, Disks, Entropy,
@@ -1311,6 +1311,7 @@ async fn gated_calls(client: &mut GuestServiceClient<Channel>) -> Vec<(&'static 
     let write = vec![WriteFileRequest {
         part: Some(write_file_request::Part::Start(WriteFileStart {
             path: "/no/such/dir/file".into(),
+            owner: None,
         })),
     }];
     vec![
@@ -1786,6 +1787,7 @@ async fn a_client_that_never_finishes_cannot_keep_the_machine_on() -> Result {
         .send(WriteFileRequest {
             part: Some(write_file_request::Part::Start(WriteFileStart {
                 path: target.display().to_string(),
+                owner: None,
             })),
         })
         .await?;
@@ -2809,6 +2811,37 @@ async fn an_exec_without_a_user_runs_as_the_entrypoints_and_a_named_one_as_that(
             identity(0, 0, &[], Some("/root")),
         ]
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn boot_answers_the_user_it_resolved_for_the_entrypoint_and_the_same_on_a_repeat() -> Result {
+    let mut agent = Agent::start_with(with_accounts()).await?;
+    let request = user_request(&agent, "app:staff");
+
+    let first = agent.client.boot(request.clone()).await?.into_inner();
+    let repeat = agent.client.boot(request).await?.into_inner();
+
+    let resolved = Some(Ids {
+        uid: 1000,
+        gid: 2000,
+    });
+    assert_eq!(first.entrypoint_user, resolved);
+    assert_eq!(
+        repeat.entrypoint_user, resolved,
+        "a repeat answers the same"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn boot_answers_root_for_an_entrypoint_that_names_no_user() -> Result {
+    let mut agent = Agent::start().await?;
+    let request = agent.boot_request("sleep 30");
+
+    let answer = agent.client.boot(request).await?.into_inner();
+
+    assert_eq!(answer.entrypoint_user, Some(Ids { uid: 0, gid: 0 }));
     Ok(())
 }
 

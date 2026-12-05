@@ -44,6 +44,9 @@ type storedMachine struct {
 	// FenceLapsedAt is absent from a record written before it existed (ADR
 	// 0064), and from one whose Machine's fence has not ended its VMM.
 	FenceLapsedAt time.Time `json:"FenceLapsedAt,omitzero"`
+	// Entrypoint is absent from a record written before it existed (ADR 0075),
+	// and from one whose Machine's guest has not reported it.
+	Entrypoint *storedUser `json:"Entrypoint,omitempty"`
 }
 
 type storedSpec struct {
@@ -491,7 +494,16 @@ func storeMachine(m *machine.Machine) (*storedMachine, error) {
 		FailureReason: m.FailureReason, BootMemoryBytes: m.BootMemoryBytes, KernelDigest: m.KernelDigest,
 		StartedInBoot: m.StartedInBoot, RestartPending: m.RestartPending,
 		FenceLapsedAt: m.FenceLapsedAt,
+		Entrypoint:    storeIDs(m.Entrypoint),
 	}, nil
+}
+
+// storeIDs is the stored form of ids, nil for none.
+func storeIDs(ids *machine.IDs) *storedUser {
+	if ids == nil {
+		return nil
+	}
+	return &storedUser{UID: ids.UID, GID: ids.GID}
 }
 
 func (s *storedMachine) load() (*machine.Machine, error) {
@@ -523,7 +535,16 @@ func (s *storedMachine) load() (*machine.Machine, error) {
 		KernelDigest:  s.KernelDigest,
 		StartedInBoot: s.StartedInBoot, RestartPending: s.RestartPending,
 		FenceLapsedAt: s.FenceLapsedAt,
+		Entrypoint:    s.Entrypoint.ids(),
 	}, nil
+}
+
+// ids is what the stored ids are, nil for none.
+func (u *storedUser) ids() *machine.IDs {
+	if u == nil {
+		return nil
+	}
+	return &machine.IDs{UID: u.UID, GID: u.GID}
 }
 
 func storeExec(e machine.ExecEntry) (storedExec, error) {

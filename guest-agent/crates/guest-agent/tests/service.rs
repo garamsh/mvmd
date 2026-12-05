@@ -8,7 +8,7 @@ use std::time::SystemTime;
 
 use guest_agent::v1alpha1::guest_service_client::GuestServiceClient;
 use guest_agent::v1alpha1::{
-    EntryKind, ExecOutputGone, ExecRecord, ExecRequest, ExecStatus, FileEntry, HealthRequest,
+    EntryKind, ExecOutputGone, ExecRecord, ExecRequest, ExecStatus, FileEntry, HealthRequest, Ids,
     InfoRequest, ListFilesRequest, OutputChunk, OutputStream, PatchFileRequest, PatchOutcome,
     ReadExecOutputRequest, ReadExecOutputResponse, ReadFileRequest, SearchFilesRequest,
     SignalRequest, WriteFileEnd, WriteFileRequest, WriteFileStart, WrongFileKind,
@@ -135,9 +135,21 @@ impl Harness {
     }
 
     async fn write_parts(&mut self, path: &Path, content: &[u8], digest: &str) -> Result {
+        Ok(self.write_as(path, content, digest, None).await?)
+    }
+
+    /// A write that names the owner of what it creates.
+    async fn write_as(
+        &mut self,
+        path: &Path,
+        content: &[u8],
+        digest: &str,
+        owner: Option<Ids>,
+    ) -> std::result::Result<(), tonic::Status> {
         let mut parts = vec![WriteFileRequest {
             part: Some(write_file_request::Part::Start(WriteFileStart {
-                path: path.to_str().ok_or("path")?.into(),
+                path: path.to_str().unwrap_or_default().into(),
+                owner,
             })),
         }];
         parts.extend(content.chunks(10).map(|chunk| WriteFileRequest {
@@ -174,6 +186,18 @@ impl Harness {
         expected: &[u8],
         diff: &str,
     ) -> std::result::Result<PatchOutcome, tonic::Status> {
+        self.patch_as(path, base, expected, diff, None).await
+    }
+
+    /// A patch that names the owner of the file it writes.
+    async fn patch_as(
+        &mut self,
+        path: &Path,
+        base: &[u8],
+        expected: &[u8],
+        diff: &str,
+        owner: Option<Ids>,
+    ) -> std::result::Result<PatchOutcome, tonic::Status> {
         let response = self
             .client
             .patch_file(PatchFileRequest {
@@ -181,6 +205,7 @@ impl Harness {
                 base_digest: digest_of(base),
                 expected_digest: digest_of(expected),
                 patch: diff.as_bytes().to_vec(),
+                owner,
             })
             .await?;
         Ok(response.into_inner().outcome())
@@ -858,6 +883,7 @@ async fn a_write_stream_that_ends_before_its_end_message_leaves_the_old_content(
         WriteFileRequest {
             part: Some(write_file_request::Part::Start(WriteFileStart {
                 path: file.to_str().ok_or("path")?.into(),
+                owner: None,
             })),
         },
         WriteFileRequest {
@@ -929,6 +955,82 @@ async fn a_replaced_file_keeps_its_mode_and_group_and_a_new_file_gets_the_defaul
     let fresh = h.path("fresh");
     h.write(&fresh, b"new").await?;
     assert_eq!(std::fs::metadata(&fresh)?.mode() & 0o7777, 0o666 & !umask);
+    Ok(())
+}
+
+/// This process's effective uid and a group of its other than its effective one, which a write may
+/// give a file without privilege, or any group when it runs as root.
+fn another_group() -> Result<(u32, u32)> {
+    let (euid, egid) = (status_field("Uid:", 10)?[1], status_field("Gid:", 10)?[1]);
+    let gid = status_field("Groups:", 10)?
+        .into_iter()
+        .find(|gid| *gid != egid)
+        .or((euid == 0).then_some(4242))
+        .ok_or("setup: this process belongs to no group but its effective one, so an owner it gives would not show")?;
+    Ok((euid, gid))
+}
+
+#[tokio::test]
+async fn a_write_and_a_patch_that_name_an_owner_give_the_file_that_owner() -> Result {
+    use std::os::unix::fs::MetadataExt;
+    let mut h = Harness::start().await?;
+    let (uid, gid) = another_group()?;
+    let owner = Some(Ids { uid, gid });
+
+    let fresh = h.path("fresh");
+    h.write_as(&fresh, BEFORE, &digest_of(BEFORE), owner)
+        .await?;
+    let created = std::fs::metadata(&fresh)?;
+    assert_eq!((created.uid(), created.gid()), (uid, gid), "a created file");
+
+    let replaced = h.path("replaced");
+    h.write(&replaced, b"old").await?;
+    h.write_as(&replaced, BEFORE, &digest_of(BEFORE), owner)
+        .await?;
+    let written = std::fs::metadata(&replaced)?;
+    assert_eq!(
+        (written.uid(), written.gid()),
+        (uid, gid),
+        "a replaced file"
+    );
+
+    let patched = h.path("patched");
+    h.write(&patched, BEFORE).await?;
+    assert_eq!(
+        h.patch_as(&patched, BEFORE, AFTER, DIFF, owner).await?,
+        PatchOutcome::Applied
+    );
+    let after = std::fs::metadata(&patched)?;
+    assert_eq!((after.uid(), after.gid()), (uid, gid), "a patched file");
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_owner_that_names_the_no_change_id_is_refused_and_writes_nothing() -> Result {
+    let mut h = Harness::start().await?;
+    let (uid, gid) = another_group()?;
+    let file = h.path("f");
+    h.write(&file, BEFORE).await?;
+
+    for owner in [Ids { uid: u32::MAX, gid }, Ids { uid, gid: u32::MAX }] {
+        let write = h
+            .write_as(&file, b"new", &digest_of(b"new"), Some(owner))
+            .await
+            .err()
+            .ok_or("a write naming the no-change id was accepted")?;
+        assert_eq!(write.code(), Code::InvalidArgument, "write {owner:?}");
+        let patch = h
+            .patch_as(&file, BEFORE, AFTER, DIFF, Some(owner))
+            .await
+            .err()
+            .ok_or("a patch naming the no-change id was accepted")?;
+        assert_eq!(patch.code(), Code::InvalidArgument, "patch {owner:?}");
+        assert_eq!(std::fs::read(&file)?, BEFORE);
+    }
+    // Control: the same write naming ids this process may give is accepted.
+    h.write_as(&file, b"new", &digest_of(b"new"), Some(Ids { uid, gid }))
+        .await?;
+    assert_eq!(std::fs::read(&file)?, b"new");
     Ok(())
 }
 
@@ -1025,6 +1127,7 @@ async fn two_patches_from_one_base_apply_once_and_the_other_is_refused() -> Resu
             base_digest: digest_of(BEFORE),
             expected_digest: digest_of(expected),
             patch: diff.as_bytes().to_vec(),
+            owner: None,
         };
         let (a, b) = tokio::join!(
             first.patch_file(request(AFTER, DIFF)),
@@ -1520,6 +1623,7 @@ async fn a_request_over_the_size_limit_is_refused_and_one_under_it_is_served() -
         base_digest: digest_of(BEFORE),
         expected_digest: digest_of(AFTER),
         patch: vec![b'x'; size],
+        owner: None,
     };
 
     let over = h
