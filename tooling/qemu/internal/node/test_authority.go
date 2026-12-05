@@ -57,9 +57,11 @@ func NewTestAuthority(name string) (*TestAuthority, error) {
 	return &TestAuthority{CertPEM: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), cert: cert, key: key}, nil
 }
 
-// Serving signs a serving pair with CN cn for the addresses ips, PEM.
+// Serving signs a serving pair with CN cn, named cn as the signer names a Node's pair by its host ID,
+// for the addresses ips, PEM. A host checks a peer's pair by that name when it fetches a volume from
+// it over the mesh.
 func (a *TestAuthority) Serving(cn string, ips ...net.IP) (certPEM, keyPEM []byte, err error) {
-	return a.sign(&x509.Certificate{Subject: pkix.Name{CommonName: cn}, IPAddresses: ips,
+	return a.sign(&x509.Certificate{Subject: pkix.Name{CommonName: cn}, DNSNames: []string{cn}, IPAddresses: ips,
 		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}})
 }
 

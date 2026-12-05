@@ -275,6 +275,27 @@ func (n *Node) RebootGracefully(timeout time.Duration) error {
 	return n.launch()
 }
 
+// SetLink takes the link of the Node's NIC on the shared network down or up (the monitor's set_link),
+// as a pulled cable does: the Node keeps running and its second NIC, which the test host reaches it
+// by, keeps its link.
+func (n *Node) SetLink(up bool) error {
+	state := "off"
+	if up {
+		state = "on"
+	}
+	conn, err := net.DialTimeout("unix", MonitorSocketPath(n.dir), 5*time.Second)
+	if err != nil {
+		return fmt.Errorf("connect to the QEMU monitor: %w", err)
+	}
+	defer func() { _ = conn.Close() }()
+	if _, err := conn.Write([]byte("set_link net0 " + state + "\n")); err != nil {
+		return fmt.Errorf("set the link %s: %w", state, err)
+	}
+	// The monitor acts on the command when it reads it; give it a moment before the close.
+	time.Sleep(500 * time.Millisecond)
+	return nil
+}
+
 // ReplaceUserData writes a new NoCloud drive with the user-data and network-config, which the Node's
 // next boot reads: an operator who edits spec in the hypervisor's console and restarts the machine.
 // The instance ID is the same, so the data disk is kept. A Node that started from an installation seed

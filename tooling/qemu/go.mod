@@ -6,13 +6,13 @@ require github.com/stretchr/testify v1.12.1
 
 require (
 	github.com/garamsh/mvmd/lib/runtimeapi v0.0.0-20261129020040-1bdd26773e83
+	github.com/garamsh/naru/lib/machineapi v0.0.0-00010101000000-000000000000
 	github.com/garamsh/naru/lib/orchapi v0.0.0-00010101000000-000000000000
 	go.yaml.in/yaml/v3 v3.0.5
 )
 
 require (
 	github.com/garamsh/naru/lib/atomicfile v0.0.0-00010101000000-000000000000 // indirect
-	github.com/garamsh/naru/lib/machineapi v0.0.0-00010101000000-000000000000 // indirect
 	go.yaml.in/yaml/v4 v4.0.0 // indirect
 	golang.org/x/crypto v0.58.0 // indirect
 )

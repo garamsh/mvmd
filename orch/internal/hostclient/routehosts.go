@@ -17,7 +17,8 @@ type RouteAPI interface {
 	PutRoutes(ctx context.Context, r hostapi.RoutesRequest) (hostapi.RoutesAnswer, error)
 }
 
-// RouteHosts implements routes.Hosts over the admitted hosts' APIs.
+// RouteHosts implements routes.Hosts over the APIs of the admitted hosts orch reaches: an abandoned
+// host is probed, pushed and waited on no more (ADR 0109 item 6).
 type RouteHosts struct {
 	inv  Inventory
 	dial func(id, addr string) RouteAPI
@@ -43,7 +44,7 @@ func DialRouteAPI(hc *http.Client, revocations *identity.RevocationList) func(id
 // that stops it), is a proxy, with the max age it reports; one that reports a proxy without the
 // grant is ungranted; one that answers otherwise runs no proxy the push serves.
 func (h *RouteHosts) Proxies(ctx context.Context) (routes.Probe, error) {
-	admitted, err := h.inv.Hosts(ctx)
+	admitted, err := reached(ctx, h.inv)
 	if err != nil {
 		return routes.Probe{}, err
 	}
@@ -71,7 +72,7 @@ func (h *RouteHosts) Proxies(ctx context.Context) (routes.Probe, error) {
 
 // Admitted are the admitted hosts' IDs.
 func (h *RouteHosts) Admitted(ctx context.Context) ([]string, error) {
-	admitted, err := h.inv.Hosts(ctx)
+	admitted, err := reached(ctx, h.inv)
 	if err != nil {
 		return nil, err
 	}
@@ -85,7 +86,7 @@ func (h *RouteHosts) Admitted(ctx context.Context) ([]string, error) {
 // Push puts the table to the host, within ctx's deadline, and returns the revision its proxy has
 // loaded.
 func (h *RouteHosts) Push(ctx context.Context, hostID string, t hostapi.RoutesRequest) (int64, error) {
-	admitted, err := h.inv.Hosts(ctx)
+	admitted, err := reached(ctx, h.inv)
 	if err != nil {
 		return 0, err
 	}

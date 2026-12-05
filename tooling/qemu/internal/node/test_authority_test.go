@@ -74,6 +74,7 @@ func TestPlaceTestHostPair_InitTakesAHostThatServesTheTestAuthoritysPair(t *test
 	_, err = cert.Verify(x509.VerifyOptions{Roots: pool, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}})
 	require.NoError(t, err, "the pair is the test authority's")
 	assert.Equal(t, c.net().IP, cert.IPAddresses[0].String())
+	assert.NoError(t, cert.VerifyHostname(c.Name), "it names the host, as a peer fetching a volume from it checks")
 	assert.NotEmpty(t, files[testHostKey])
 }
 
