@@ -107,5 +107,6 @@ Decisions:
 - [ADR 0073](./adr/0073-a-machine-carries-the-annotations-its-client-sets-at-create-and-mvmd-keeps-them-opaque-and-unchanged.md) — a Machine carries the annotations its client sets at create, and mvmd keeps them opaque and unchanged (it adds to Create Machine in ADR 0062's list of fields, and to a snapshot's record, ADR 0041)
 - [ADR 0074](./adr/0074-the-guest-agents-write-and-patch-follow-no-link-and-a-write-creates-the-missing-directories-of-its-path.md) — the Guest Agent's write and patch follow no link, and a write creates the missing directories of its path (a read, a listing and a search still follow links)
 - [ADR 0075](./adr/0075-a-fresh-disks-root-is-given-to-the-entrypoints-user-a-machine-reports-that-user-and-a-write-names-the-owner-of-what-it-creates.md) — a fresh disk's root is given to the entrypoint's user, a Machine reports that user, and a write names the owner of what it creates (it adds to ADR 0050's mount and ADR 0048's user, and to the file access of Write file and Patch file)
+- [ADR 0076](./adr/0076-any-user-in-the-guest-may-bind-a-port-below-1024.md) — any user in the guest may bind a port below 1024
 
 The template for a new ADR is [adr/0000-template.md](./adr/0000-template.md).
