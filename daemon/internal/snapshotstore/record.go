@@ -62,6 +62,15 @@ type record struct {
 	// Annotations is absent from a record written before they existed (ADR
 	// 0073), and from one whose Machine had none.
 	Annotations map[string]string `json:"annotations,omitempty"`
+	// Entrypoint is absent from a record written before it existed (ADR 0075),
+	// and from one whose Machine's guest had not reported it.
+	Entrypoint *recordIDs `json:"entrypoint,omitempty"`
+}
+
+// recordIDs is a uid and a gid as the record holds them.
+type recordIDs struct {
+	UID uint32 `json:"uid"`
+	GID uint32 `json:"gid"`
 }
 
 // recordProbe is a probe as the record holds it: the kind by name, the
@@ -148,6 +157,10 @@ func encodeRecord(s machine.Snapshot, state []string) ([]byte, error) {
 	for _, f := range s.Spec.Files {
 		files = append(files, recordFile{Path: f.Path, Content: f.Content, Mode: f.Mode, UID: f.UID, GID: f.GID})
 	}
+	var entrypoint *recordIDs
+	if e := s.Entrypoint; e != nil {
+		entrypoint = &recordIDs{UID: e.UID, GID: e.GID}
+	}
 	var probes []recordProbe
 	for _, p := range s.Spec.Probes {
 		probe, err := encodeProbe(p)
@@ -190,6 +203,7 @@ func encodeRecord(s machine.Snapshot, state []string) ([]byte, error) {
 		WorkingDir:         s.Spec.WorkingDir,
 		Probes:             probes,
 		Annotations:        s.Spec.Annotations,
+		Entrypoint:         entrypoint,
 	})
 }
 
@@ -207,6 +221,10 @@ func decodeRecord(raw []byte) (machine.Snapshot, []string, error) {
 		if err := checkName(name); err != nil {
 			return machine.Snapshot{}, nil, err
 		}
+	}
+	var entrypoint *machine.IDs
+	if e := r.Entrypoint; e != nil {
+		entrypoint = &machine.IDs{UID: e.UID, GID: e.GID}
 	}
 	resources := machine.Resources{VCPUs: r.VCPUs, MemoryBytes: r.MemoryBytes}
 	ceiling := machine.Resources{VCPUs: r.CeilingVCPUs, MemoryBytes: r.CeilingMemoryBytes}.OrElse(resources)
@@ -259,6 +277,7 @@ func decodeRecord(raw []byte) (machine.Snapshot, []string, error) {
 		},
 		RootDiskUUID: r.RootDiskUUID,
 		MAC:          r.MAC,
+		Entrypoint:   entrypoint,
 		Compat: machine.SnapshotCompat{
 			Driver: r.Driver, Version: r.DriverVersion, CPUModel: r.CPUModel, KernelDigest: r.KernelDigest, KernelName: r.KernelName,
 		},

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/netip"
 	"time"
 )
@@ -201,6 +202,25 @@ type GuestBoot struct {
 	Clock WallClock
 }
 
+// IDs are a uid and a gid as a guest numbers them: the user a Machine's
+// entrypoint runs as, or the owner a write gives a file (ADR 0075).
+type IDs struct {
+	UID uint32
+	GID uint32
+}
+
+// noChange is the id chown reads as leaving the owner or the group as it was,
+// so no owner may name it.
+const noChange = math.MaxUint32
+
+// checkOwner refuses an owner that names noChange. A nil owner is none.
+func checkOwner(owner *IDs) error {
+	if owner != nil && (owner.UID == noChange || owner.GID == noChange) {
+		return fail(ErrInvalid, "the owner %d:%d names %d, which chown reads as no change", owner.UID, owner.GID, uint32(noChange))
+	}
+	return nil
+}
+
 // GuestSize is what a guest reports of its size: the vCPUs online and the
 // memory its kernel holds, in bytes.
 type GuestSize struct {
@@ -215,10 +235,11 @@ type GuestSize struct {
 type Guest interface {
 	// Health returns nil when the agent answers.
 	Health(ctx context.Context, id MachineID) error
-	// Boot sends the boot description and returns when the entrypoint runs.
-	// Repeating it is safe, and a repeat does not move the guest's clock
-	// again.
-	Boot(ctx context.Context, id MachineID, boot GuestBoot) error
+	// Boot sends the boot description and returns when the entrypoint runs,
+	// with the uid and gid the guest resolved the entrypoint's user to, or nil
+	// when the guest did not report them. Repeating it is safe, and a repeat
+	// does not move the guest's clock again.
+	Boot(ctx context.Context, id MachineID, boot GuestBoot) (*IDs, error)
 	// CatchUp brings a restored guest up to date and returns when it has caught
 	// up. Repeating it with the same restore ID is safe (ADR 0016).
 	CatchUp(ctx context.Context, id MachineID, catchUp CatchUp) error
@@ -248,12 +269,13 @@ type Guest interface {
 	// ReadFile sends the file's content in chunks.
 	ReadFile(ctx context.Context, id MachineID, path string, send func(chunk []byte) error) error
 	// WriteFile replaces the file with what content yields until io.EOF. Any
-	// other error from content leaves the old content whole.
-	WriteFile(ctx context.Context, id MachineID, path string, content io.Reader) error
-	// PatchFile applies the patch to a file at the base digest, and leaves a
-	// file at the expected digest as it is. Any other digest is
-	// ErrPatchPrecondition.
-	PatchFile(ctx context.Context, id MachineID, path, baseDigest, expectedDigest string, patch []byte) (PatchOutcome, error)
+	// other error from content leaves the old content whole. A non-nil owner
+	// is given the file; nil keeps the owner of the file it replaces.
+	WriteFile(ctx context.Context, id MachineID, path string, owner *IDs, content io.Reader) error
+	// PatchFile applies the patch to a file at the base digest, giving it a
+	// non-nil owner, and leaves a file at the expected digest as it is. Any
+	// other digest is ErrPatchPrecondition.
+	PatchFile(ctx context.Context, id MachineID, path, baseDigest, expectedDigest string, owner *IDs, patch []byte) (PatchOutcome, error)
 	// ListFiles sends the entries of the directory in runs, one run to a
 	// message of the guest's, sorted by path across the runs. send is not
 	// called with an empty run.

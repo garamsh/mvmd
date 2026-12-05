@@ -19,11 +19,11 @@ use guest_agent::v1alpha1::guest_service_client::GuestServiceClient;
 use guest_agent::v1alpha1::{
     BootFailed, BootRequest, BootState, BootStep as WireStep, CatchUpRequest, DiskInUse,
     ExecRecord, ExecRequest, ExecStatus, File as WireFile, FindDiskRequest, GrowDiskRequest,
-    HealthRequest, Ipv4Config, Ipv6Config, ListFilesRequest, NetworkConfig as WireNetworkConfig,
-    NotBooted, OnlineVcpusRequest, PatchFileRequest, ReadExecOutputRequest, ReadFileRequest,
-    ReleaseDiskRequest, RunConfig, SearchFilesRequest, SignalRequest, TerminateRequest,
-    UpdateNetworkRequest, WatchProbesRequest, WatchProbesResponse, WriteFileRequest,
-    WriteFileStart, read_exec_output_response, write_file_request,
+    HealthRequest, Ids, Ipv4Config, Ipv6Config, ListFilesRequest,
+    NetworkConfig as WireNetworkConfig, NotBooted, OnlineVcpusRequest, PatchFileRequest,
+    ReadExecOutputRequest, ReadFileRequest, ReleaseDiskRequest, RunConfig, SearchFilesRequest,
+    SignalRequest, TerminateRequest, UpdateNetworkRequest, WatchProbesRequest, WatchProbesResponse,
+    WriteFileRequest, WriteFileStart, read_exec_output_response, write_file_request,
 };
 use guest_agent::{
     Accounts, BootFile, BootStep, Clock, Console, DiskDevice, DiskError, DiskMount, Disks, Entropy,
@@ -327,6 +327,7 @@ struct TestDisks {
     no_device: AtomicBool,
     fail_account: bool,
     fail_mount: AtomicBool,
+    fail_owner: AtomicBool,
 }
 
 impl TestDisks {
@@ -382,6 +383,14 @@ impl Disks for TestDisks {
         let wanted: Vec<_> = lock(&self.wanted).drain(..).collect();
         for (disk_id, mount) in wanted {
             self.mount(&disk_id, mount)?;
+        }
+        Ok(())
+    }
+
+    fn set_owner(&self, uid: u32, gid: u32) -> std::result::Result<(), DiskError> {
+        self.log.push(format!("disk set_owner {uid}:{gid}"));
+        if self.fail_owner.load(Ordering::SeqCst) {
+            return Err(DiskError::Failed(io::Error::other("injected failure")));
         }
         Ok(())
     }
@@ -529,6 +538,7 @@ impl Agent {
             no_device: AtomicBool::new(false),
             fail_account: setup.fail_account,
             fail_mount: AtomicBool::new(false),
+            fail_owner: AtomicBool::new(false),
         });
         let resources = Arc::new(TestResources {
             log: log.clone(),
@@ -1301,6 +1311,7 @@ async fn gated_calls(client: &mut GuestServiceClient<Channel>) -> Vec<(&'static 
     let write = vec![WriteFileRequest {
         part: Some(write_file_request::Part::Start(WriteFileStart {
             path: "/no/such/dir/file".into(),
+            owner: None,
         })),
     }];
     vec![
@@ -1776,6 +1787,7 @@ async fn a_client_that_never_finishes_cannot_keep_the_machine_on() -> Result {
         .send(WriteFileRequest {
             part: Some(write_file_request::Part::Start(WriteFileStart {
                 path: target.display().to_string(),
+                owner: None,
             })),
         })
         .await?;
@@ -2546,6 +2558,47 @@ async fn a_named_user_runs_the_entrypoint_with_its_ids_groups_and_home() -> Resu
 }
 
 #[tokio::test]
+async fn the_disks_are_given_to_the_resolved_user_after_they_are_mounted_and_before_the_entrypoint()
+-> Result {
+    for (user, owner) in [
+        ("app", "1000:2000"),
+        ("1000:3000", "1000:3000"),
+        ("4242", "4242:0"),
+    ] {
+        let mut agent = Agent::start_with(with_accounts()).await?;
+        let request = user_request(&agent, user);
+
+        agent.client.boot(request).await?;
+        entrypoint_home(&agent).await?;
+
+        let steps = agent.log.entries();
+        let position = |entry: &str| steps.iter().position(|step| step == entry);
+        let mounted = position("disk mount_recorded").ok_or("the disks were not mounted")?;
+        let given = position(&format!("disk set_owner {owner}"))
+            .ok_or_else(|| format!("{user}: no set_owner {owner} in {steps:?}"))?;
+        assert!(mounted < given, "{user}: {steps:?}");
+        assert_eq!(agent.log.count("disk set_owner"), 1, "{user}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_disk_that_cannot_be_given_to_the_user_fails_the_boot_at_apply_the_user() -> Result {
+    let mut agent = Agent::start_with(with_accounts()).await?;
+    agent.disks.fail_owner.store(true, Ordering::SeqCst);
+    let request = user_request(&agent, "app");
+
+    let failure = agent.client.boot(request).await.unwrap_err();
+
+    let failed: BootFailed = details::detail(&failure).ok_or("no BootFailed detail")?;
+    assert_eq!(failed.step(), WireStep::ApplyUser);
+    // The entrypoint never started.
+    assert!(lock(&agent.users.ran_as).is_empty());
+    assert!(!agent.dir.path().join("home").exists());
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_uid_with_a_gid_runs_as_exactly_those_and_takes_no_groups() -> Result {
     for (user, expected, home) in [
         (
@@ -2601,6 +2654,11 @@ async fn an_empty_user_runs_the_entrypoint_as_root_and_looks_nothing_up() -> Res
 
     assert!(lock(&agent.users.ran_as).is_empty());
     assert_eq!(agent.log.count("users"), 0);
+    assert_eq!(
+        agent.log.count("disk set_owner"),
+        0,
+        "root owns what it mounts"
+    );
     // Nothing sets HOME for root: the description's environment is the whole environment.
     assert_eq!(entrypoint_home(&agent).await?, "unset");
     Ok(())
@@ -2757,6 +2815,37 @@ async fn an_exec_without_a_user_runs_as_the_entrypoints_and_a_named_one_as_that(
 }
 
 #[tokio::test]
+async fn boot_answers_the_user_it_resolved_for_the_entrypoint_and_the_same_on_a_repeat() -> Result {
+    let mut agent = Agent::start_with(with_accounts()).await?;
+    let request = user_request(&agent, "app:staff");
+
+    let first = agent.client.boot(request.clone()).await?.into_inner();
+    let repeat = agent.client.boot(request).await?.into_inner();
+
+    let resolved = Some(Ids {
+        uid: 1000,
+        gid: 2000,
+    });
+    assert_eq!(first.entrypoint_user, resolved);
+    assert_eq!(
+        repeat.entrypoint_user, resolved,
+        "a repeat answers the same"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn boot_answers_root_for_an_entrypoint_that_names_no_user() -> Result {
+    let mut agent = Agent::start().await?;
+    let request = agent.boot_request("sleep 30");
+
+    let answer = agent.client.boot(request).await?.into_inner();
+
+    assert_eq!(answer.entrypoint_user, Some(Ids { uid: 0, gid: 0 }));
+    Ok(())
+}
+
+#[tokio::test]
 async fn an_exec_with_a_name_that_does_not_resolve_is_not_found_and_does_not_start() -> Result {
     let mut agent = Agent::start_with(with_accounts()).await?;
     agent.boot("sleep 30").await?;
@@ -2830,13 +2919,14 @@ async fn files_are_placed_after_the_network_and_before_the_user_and_the_entrypoi
         .skip_while(|entry| entry != "switch_root")
         .collect();
     assert_eq!(
-        steps[..6],
+        steps[..7],
         [
             "switch_root".to_owned(),
             "network".to_owned(),
             "place_files /etc/app/config,/var/secret".to_owned(),
             "disk mount_recorded".to_owned(),
             "users accounts".to_owned(),
+            "disk set_owner 1000:2000".to_owned(),
             "users run_as".to_owned(),
         ]
     );

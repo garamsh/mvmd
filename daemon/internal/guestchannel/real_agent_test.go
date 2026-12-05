@@ -312,19 +312,19 @@ func TestRealAgent_FileCalls(t *testing.T) {
 	path := filepath.Join(dir, "f.txt")
 	content := strings.Repeat("0123456789abcdef", 20000) // several chunks
 
-	require.NoError(t, g.WriteFile(ctx, "m", path, strings.NewReader(content)))
+	require.NoError(t, g.WriteFile(ctx, "m", path, nil, strings.NewReader(content)))
 	var got bytes.Buffer
 	require.NoError(t, g.ReadFile(ctx, "m", path, func(c []byte) error { got.Write(c); return nil }))
 	assert.Equal(t, content, got.String())
 
 	// A patch applies at the base digest, and a repeat is already applied.
 	digest := func(s string) string { sum := sha256.Sum256([]byte(s)); return "sha256:" + hex.EncodeToString(sum[:]) }
-	require.NoError(t, g.WriteFile(ctx, "m", path, strings.NewReader("one\ntwo\n")))
+	require.NoError(t, g.WriteFile(ctx, "m", path, nil, strings.NewReader("one\ntwo\n")))
 	patch := "--- a\n+++ b\n@@ -1,2 +1,2 @@\n one\n-two\n+three\n"
-	outcome, err := g.PatchFile(ctx, "m", path, digest("one\ntwo\n"), digest("one\nthree\n"), []byte(patch))
+	outcome, err := g.PatchFile(ctx, "m", path, digest("one\ntwo\n"), digest("one\nthree\n"), nil, []byte(patch))
 	require.NoError(t, err)
 	assert.Equal(t, machine.PatchApplied, outcome)
-	outcome, err = g.PatchFile(ctx, "m", path, digest("one\ntwo\n"), digest("one\nthree\n"), []byte(patch))
+	outcome, err = g.PatchFile(ctx, "m", path, digest("one\ntwo\n"), digest("one\nthree\n"), nil, []byte(patch))
 	require.NoError(t, err)
 	assert.Equal(t, machine.PatchAlreadyApplied, outcome)
 	disk, err := os.ReadFile(path)
@@ -433,15 +433,15 @@ func TestRealAgent_StatusesMapToThePortsErrors(t *testing.T) {
 	})
 
 	t.Run("a patch whose file is at neither digest", func(t *testing.T) {
-		_, err := g.PatchFile(ctx, "m", file, "sha256:"+strings.Repeat("1", 64), "sha256:"+strings.Repeat("2", 64), []byte("p"))
+		_, err := g.PatchFile(ctx, "m", file, "sha256:"+strings.Repeat("1", 64), "sha256:"+strings.Repeat("2", 64), nil, []byte("p"))
 		require.ErrorIs(t, err, machine.ErrPatchPrecondition)
 	})
 
 	t.Run("NotBooted: Boot is refused and is not a failed boot step", func(t *testing.T) {
-		err := g.Boot(ctx, "m", machine.GuestBoot{
+		err := booted(g.Boot(ctx, "m", machine.GuestBoot{
 			ImageUUID: "11111111-1111-1111-1111-111111111111", RootDiskUUID: "22222222-2222-2222-2222-222222222222",
 			Run: machine.ExecSpec{Command: []string{"/bin/true"}},
-		})
+		}))
 		require.Error(t, err)
 		var step *machine.BootStepError
 		assert.False(t, errors.As(err, &step), "this agent boots nothing, so no step failed")

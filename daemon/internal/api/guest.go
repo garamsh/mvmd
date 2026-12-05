@@ -131,7 +131,7 @@ func (s *Server) WriteFile(stream grpc.ClientStreamingServer[v1alpha2.WriteFileR
 	if err != nil {
 		return err
 	}
-	if err := s.machines.WriteFile(stream.Context(), id, start.GetPath(), &chunkReader{stream: stream}); err != nil {
+	if err := s.machines.WriteFile(stream.Context(), id, start.GetPath(), ownerFromWire(start.GetOwner()), &chunkReader{stream: stream}); err != nil {
 		return status(err)
 	}
 	return stream.SendAndClose(&v1alpha2.WriteFileResponse{})
@@ -217,10 +217,18 @@ func (s *Server) PatchFile(ctx context.Context, req *v1alpha2.PatchFileRequest) 
 	if err != nil {
 		return nil, err
 	}
-	if err := s.machines.PatchFile(ctx, id, req.GetPath(), req.GetBaseDigest(), req.GetExpectedDigest(), req.GetPatch()); err != nil {
+	if err := s.machines.PatchFile(ctx, id, req.GetPath(), req.GetBaseDigest(), req.GetExpectedDigest(), ownerFromWire(req.GetOwner()), req.GetPatch()); err != nil {
 		return nil, status(err)
 	}
 	return &v1alpha2.PatchFileResponse{}, nil
+}
+
+// ownerFromWire is the owner a write names, nil for none.
+func ownerFromWire(owner *v1alpha2.FileOwner) *machine.IDs {
+	if owner == nil {
+		return nil
+	}
+	return &machine.IDs{UID: owner.GetUid(), GID: owner.GetGid()}
 }
 
 var entryKinds = map[machine.EntryKind]v1alpha2.EntryKind{

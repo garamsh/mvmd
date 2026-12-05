@@ -101,9 +101,10 @@ type Service interface {
 	// for a command that has ended: ErrPreconditionFailed.
 	SignalExec(ctx context.Context, id MachineID, exec ExecID, signal int32) error
 	ReadFile(ctx context.Context, id MachineID, path string, send func(chunk []byte) error) error
-	// WriteFile commits the whole content or leaves the old.
-	WriteFile(ctx context.Context, id MachineID, path string, content io.Reader) error
-	PatchFile(ctx context.Context, id MachineID, path, baseDigest, expectedDigest string, patch []byte) error
+	// WriteFile commits the whole content or leaves the old. A non-nil owner
+	// is given the file, and one that names math.MaxUint32 is ErrInvalid.
+	WriteFile(ctx context.Context, id MachineID, path string, owner *IDs, content io.Reader) error
+	PatchFile(ctx context.Context, id MachineID, path, baseDigest, expectedDigest string, owner *IDs, patch []byte) error
 	// ListFiles and SearchFiles send their result in runs as the guest sends
 	// them and hold none of it, so no result is bounded by a message.
 	ListFiles(ctx context.Context, id MachineID, path string, send func(entries []FileEntry) error) error

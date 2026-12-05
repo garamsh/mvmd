@@ -218,6 +218,12 @@ type Machine struct {
 	KernelDigest string
 	// User is the UID and GID allocated for this Machine's VMM (ADR 0015).
 	User User
+	// Entrypoint is the uid and gid the guest resolved the entrypoint's user
+	// to at the Machine's last start, or the one the snapshot it was restored
+	// from recorded (ADR 0075). It is nil for a Machine that has never booted,
+	// an OS-form Machine, a guest that did not report it, and a record written
+	// before it existed.
+	Entrypoint *IDs
 	// Network is the identity mvmd assigned for the Machine's life.
 	Network NetworkIdentity
 	// FailureReason is the reason for the last failure, empty if none.
@@ -306,6 +312,10 @@ func (m Machine) clone() Machine {
 	m.Network.Gateways = slices.Clone(m.Network.Gateways)
 	m.Network.Resolvers = slices.Clone(m.Network.Resolvers)
 	m.Network.RoutedPrefixes = slices.Clone(m.Network.RoutedPrefixes)
+	if m.Entrypoint != nil {
+		entrypoint := *m.Entrypoint
+		m.Entrypoint = &entrypoint
+	}
 	return m
 }
 

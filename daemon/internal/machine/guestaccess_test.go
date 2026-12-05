@@ -396,39 +396,39 @@ func TestReadFile(t *testing.T) {
 func TestWriteFile(t *testing.T) {
 	ctx := context.Background()
 	refusedUnlessRunning(t, func(e *env) error {
-		return e.svc.WriteFile(ctx, "m", "/f", bytes.NewReader([]byte("new")))
+		return e.svc.WriteFile(ctx, "m", "/f", nil, bytes.NewReader([]byte("new")))
 	})
 
 	e := newEnv()
 	e.inState(t, "m", machine.StateRunning)
 	e.guest.PutFile("m", "/f", "old")
 
-	require.NoError(t, e.svc.WriteFile(ctx, "m", "/f", bytes.NewReader([]byte("new content"))))
+	require.NoError(t, e.svc.WriteFile(ctx, "m", "/f", nil, bytes.NewReader([]byte("new content"))))
 	got, _ := e.guest.File("m", "/f")
 	assert.Equal(t, "new content", got, "the whole new content")
-	require.NoError(t, e.svc.WriteFile(ctx, "m", "/f", bytes.NewReader([]byte("new content"))), "the same content: success")
+	require.NoError(t, e.svc.WriteFile(ctx, "m", "/f", nil, bytes.NewReader([]byte("new content"))), "the same content: success")
 
 	t.Run("a stream that breaks leaves the old content", func(t *testing.T) {
 		broken := io.MultiReader(bytes.NewReader([]byte("part")), iotest.ErrReader(errBoom))
-		require.Error(t, e.svc.WriteFile(ctx, "m", "/f", broken))
+		require.Error(t, e.svc.WriteFile(ctx, "m", "/f", nil, broken))
 		got, _ := e.guest.File("m", "/f")
 		assert.Equal(t, "new content", got, "whole old content, never part of the new")
 
 		// Control: the same content over a stream that ends cleanly is committed.
-		require.NoError(t, e.svc.WriteFile(ctx, "m", "/f", bytes.NewReader([]byte("part"))))
+		require.NoError(t, e.svc.WriteFile(ctx, "m", "/f", nil, bytes.NewReader([]byte("part"))))
 		got, _ = e.guest.File("m", "/f")
 		assert.Equal(t, "part", got)
 	})
 	t.Run("a guest that cannot be reached leaves the old content", func(t *testing.T) {
 		e.guest.FailAt("write-file", errBoom)
-		requireKind(t, e.svc.WriteFile(ctx, "m", "/f", bytes.NewReader([]byte("lost"))), machine.ErrFailed)
+		requireKind(t, e.svc.WriteFile(ctx, "m", "/f", nil, bytes.NewReader([]byte("lost"))), machine.ErrFailed)
 		got, _ := e.guest.File("m", "/f")
 		assert.Equal(t, "part", got)
 	})
 	t.Run("a path that is not a regular file", func(t *testing.T) {
 		e.guest.Heal("write-file")
 		e.guest.PutSpecial("m", "/dev/x")
-		requireKind(t, e.svc.WriteFile(ctx, "m", "/dev/x", bytes.NewReader([]byte("x"))), machine.ErrInvalid)
+		requireKind(t, e.svc.WriteFile(ctx, "m", "/dev/x", nil, bytes.NewReader([]byte("x"))), machine.ErrInvalid)
 	})
 }
 
@@ -436,7 +436,7 @@ func TestWriteFile(t *testing.T) {
 func TestPatchFile(t *testing.T) {
 	ctx := context.Background()
 	refusedUnlessRunning(t, func(e *env) error {
-		return e.svc.PatchFile(ctx, "m", "/f", memory.Digest([]byte("old")), memory.Digest([]byte("new")), []byte("new"))
+		return e.svc.PatchFile(ctx, "m", "/f", memory.Digest([]byte("old")), memory.Digest([]byte("new")), nil, []byte("new"))
 	})
 
 	base, expected := memory.Digest([]byte("old")), memory.Digest([]byte("new"))
@@ -444,22 +444,22 @@ func TestPatchFile(t *testing.T) {
 	e.inState(t, "m", machine.StateRunning)
 	e.guest.PutFile("m", "/f", "old")
 
-	require.NoError(t, e.svc.PatchFile(ctx, "m", "/f", base, expected, []byte("new")), "at the base digest: applied")
+	require.NoError(t, e.svc.PatchFile(ctx, "m", "/f", base, expected, nil, []byte("new")), "at the base digest: applied")
 	got, _ := e.guest.File("m", "/f")
 	assert.Equal(t, "new", got)
 
 	before := e.guest.Calls("patch-file")
-	require.NoError(t, e.svc.PatchFile(ctx, "m", "/f", base, expected, []byte("something else")), "at the expected digest: success, unchanged")
+	require.NoError(t, e.svc.PatchFile(ctx, "m", "/f", base, expected, nil, []byte("something else")), "at the expected digest: success, unchanged")
 	got, _ = e.guest.File("m", "/f")
 	assert.Equal(t, "new", got, "an already applied patch changes nothing")
 	assert.Equal(t, before+1, e.guest.Calls("patch-file"))
 
 	e.guest.PutFile("m", "/f", "elsewhere")
-	requireKind(t, e.svc.PatchFile(ctx, "m", "/f", base, expected, []byte("new")), machine.ErrPreconditionFailed)
+	requireKind(t, e.svc.PatchFile(ctx, "m", "/f", base, expected, nil, []byte("new")), machine.ErrPreconditionFailed)
 	got, _ = e.guest.File("m", "/f")
 	assert.Equal(t, "elsewhere", got, "the old content")
 
-	requireKind(t, e.svc.PatchFile(ctx, "m", "/missing", base, expected, nil), machine.ErrNotFound)
+	requireKind(t, e.svc.PatchFile(ctx, "m", "/missing", base, expected, nil, nil), machine.ErrNotFound)
 }
 
 // Row "Search".
@@ -581,10 +581,10 @@ func TestGuestFileOperations_RejectAPathThatIsNotAbsolute(t *testing.T) {
 	ops := map[string]func(e *env, path string) error{
 		"read file": func(e *env, path string) error { return e.svc.ReadFile(ctx, "m", path, noop) },
 		"write file": func(e *env, path string) error {
-			return e.svc.WriteFile(ctx, "m", path, bytes.NewReader([]byte("new")))
+			return e.svc.WriteFile(ctx, "m", path, nil, bytes.NewReader([]byte("new")))
 		},
 		"patch file": func(e *env, path string) error {
-			return e.svc.PatchFile(ctx, "m", path, base, expected, []byte("new"))
+			return e.svc.PatchFile(ctx, "m", path, base, expected, nil, []byte("new"))
 		},
 		"list files": func(e *env, path string) error { _, err := listEntries(ctx, e.svc, path); return err },
 		"search files": func(e *env, path string) error {
@@ -624,10 +624,10 @@ func TestWriteAndPatch_RejectAPathThatNamesNoFile(t *testing.T) {
 	base, expected := memory.Digest([]byte("old")), memory.Digest([]byte("new"))
 	ops := map[string]func(e *env, path string) error{
 		"write file": func(e *env, path string) error {
-			return e.svc.WriteFile(ctx, "m", path, bytes.NewReader([]byte("new")))
+			return e.svc.WriteFile(ctx, "m", path, nil, bytes.NewReader([]byte("new")))
 		},
 		"patch file": func(e *env, path string) error {
-			return e.svc.PatchFile(ctx, "m", path, base, expected, []byte("new"))
+			return e.svc.PatchFile(ctx, "m", path, base, expected, nil, []byte("new"))
 		},
 	}
 	for name, op := range ops {

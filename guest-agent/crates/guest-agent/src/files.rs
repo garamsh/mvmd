@@ -25,7 +25,7 @@ use tokio::sync::{Mutex, OwnedMutexGuard};
 
 use crate::digest::{Digest, Hasher};
 use crate::error::{Error, Expected};
-use crate::v1alpha1::{EntryKind, FileEntry, PatchOutcome};
+use crate::v1alpha1::{EntryKind, FileEntry, Ids, PatchOutcome};
 
 const READ_SIZE: usize = 64 * 1024;
 
@@ -99,13 +99,15 @@ struct Place {
 /// Whether a missing directory of the path is created or refused as not found.
 #[derive(Clone, Copy)]
 enum Parents {
-    Create,
+    /// Created, given to the owner when there is one.
+    Create(Option<Owner>),
     Existing,
 }
 
 /// Opens the directory `path` names its file in, following no link at any component. A component
 /// that is a link or anything but a directory is refused; one that is missing is created with
-/// `Parents::Create`, as a directory of mode 0700 owned by the agent's user, and is not found
+/// `Parents::Create`, as a directory of mode 0700 owned by the owner it names or else the agent's
+/// user, and is not found
 /// otherwise. Every refusal comes before the first directory is created: below a missing one,
 /// everything is missing too.
 fn place(path: &str, parents: Parents) -> Result<Place, Error> {
@@ -141,6 +143,19 @@ fn place(path: &str, parents: Parents) -> Result<Place, Error> {
     })
 }
 
+/// Opens the directory at the absolute `path`, following no link at any component.
+pub(crate) fn open_directory(path: &Path) -> Result<OwnedFd, Error> {
+    let root = nix::fcntl::open("/", DIRECTORY, Mode::empty())
+        .map_err(|e| from_errno("open", Path::new("/"), e))?;
+    let inner = path
+        .strip_prefix("/")
+        .map_err(|_| Error::Invalid(format!("path {} is not absolute", path.display())))?;
+    match beneath(&root, inner) {
+        Some(dir) => Ok(dir),
+        None => walk(root, inner, Parents::Existing),
+    }
+}
+
 /// The directory `inner` names under `root` in one `openat2` that follows no link and stays
 /// beneath the root, or `None` when that does not open it: a component is missing, a link or not
 /// a directory, or the kernel has no `openat2` (before Linux 5.6). The walk then decides.
@@ -167,7 +182,7 @@ fn walk(root: OwnedFd, inner: &Path, parents: Parents) -> Result<OwnedFd, Error>
         dir = match enter(&dir, name) {
             Ok(next) => next,
             Err(Errno::ENOENT) => match parents {
-                Parents::Create => make(&dir, name, &walked)?,
+                Parents::Create(owner) => make(&dir, name, &walked, owner)?,
                 Parents::Existing => return Err(Error::NotFound(walked.display().to_string())),
             },
             // A link opened with O_NOFOLLOW and O_DIRECTORY is ENOTDIR or ELOOP.
@@ -182,9 +197,9 @@ fn enter(dir: &OwnedFd, name: &OsStr) -> Result<OwnedFd, Errno> {
     nix::fcntl::openat(dir, name, DIRECTORY | OFlag::O_NOFOLLOW, Mode::empty())
 }
 
-/// Creates the directory `name` in `dir`, mode 0700 and owned by the agent's user, and opens it.
-/// A directory another process made there first is entered as it is.
-fn make(dir: &OwnedFd, name: &OsStr, path: &Path) -> Result<OwnedFd, Error> {
+/// Creates the directory `name` in `dir`, mode 0700 and owned by `owner` or else the agent's user,
+/// and opens it. A directory another process made there first is entered as it is.
+fn make(dir: &OwnedFd, name: &OsStr, path: &Path, owner: Option<Owner>) -> Result<OwnedFd, Error> {
     let made = match nix::sys::stat::mkdirat(dir, name, Mode::S_IRWXU) {
         Ok(()) => true,
         Err(Errno::EEXIST) => false,
@@ -197,12 +212,15 @@ fn make(dir: &OwnedFd, name: &OsStr, path: &Path) -> Result<OwnedFd, Error> {
     if made {
         // A set-group-ID parent gives the directory its group and its set-group-ID bit, so both
         // are set again.
-        nix::unistd::fchown(
-            &opened,
-            Some(nix::unistd::geteuid()),
-            Some(nix::unistd::getegid()),
-        )
-        .map_err(|e| from_errno("set the owner of", path, e))?;
+        let (uid, gid) = match owner {
+            Some(Owner { uid, gid }) => (
+                nix::unistd::Uid::from_raw(uid),
+                nix::unistd::Gid::from_raw(gid),
+            ),
+            None => (nix::unistd::geteuid(), nix::unistd::getegid()),
+        };
+        nix::unistd::fchown(&opened, Some(uid), Some(gid))
+            .map_err(|e| from_errno("set the owner of", path, e))?;
         nix::sys::stat::fchmod(&opened, Mode::S_IRWXU)
             .map_err(|e| from_errno("set the mode of", path, e))?;
     }
@@ -279,6 +297,27 @@ impl Reader {
     }
 }
 
+/// The owner and group a write gives the file it writes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Owner {
+    uid: u32,
+    gid: u32,
+}
+
+impl Owner {
+    /// The owner a request names, if it names one. `u32::MAX` is what chown reads as no change,
+    /// so a request that names it is refused rather than leaving the owner as it was.
+    pub(crate) fn of(ids: Option<Ids>) -> Result<Option<Self>, Error> {
+        match ids {
+            None => Ok(None),
+            Some(Ids { uid, gid }) if uid == u32::MAX || gid == u32::MAX => Err(Error::Invalid(
+                format!("the owner {uid}:{gid} names {}, which is no id", u32::MAX),
+            )),
+            Some(Ids { uid, gid }) => Ok(Some(Self { uid, gid })),
+        }
+    }
+}
+
 /// New content for a file, written beside it and renamed over it on commit. Dropped uncommitted,
 /// it removes what it wrote, so the path holds the old content or the whole new one.
 struct Replacement {
@@ -289,12 +328,15 @@ struct Replacement {
 }
 
 impl Replacement {
-    /// Start a replacement of the place's file. A regular file that is there keeps its owner,
-    /// group and mode, set before any content is written; a link there is replaced, and a new
-    /// file gets the mode a plain create gives.
-    fn create(place: Place) -> Result<Self, Error> {
+    /// Start a replacement of the place's file. The new content gets `owner` when it is given;
+    /// otherwise a regular file that is there keeps its owner and group. Such a file keeps its
+    /// mode, without the set-user-ID and set-group-ID bits when `owner` is given: they were set
+    /// for the old owner. Both are set on the open file before any content is written; a link
+    /// there is replaced, and a new file gets the mode a plain create gives.
+    fn create(place: Place, owner: Option<Owner>) -> Result<Self, Error> {
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let old = current(&place)?;
+        let kept = if owner.is_some() { 0o1777 } else { 0o7777 };
         let temp = OsString::from(format!(
             ".mvmd-{:x}-{:x}",
             std::process::id(),
@@ -313,18 +355,27 @@ impl Replacement {
             place,
             committed: false,
         };
-        if let Some(old) = old {
-            // The owner first: changing it clears set-id bits, which the mode then restores.
+        let owner = owner.or_else(|| {
+            old.as_ref().map(|old| Owner {
+                uid: old.st_uid,
+                gid: old.st_gid,
+            })
+        });
+        if let Some(Owner { uid, gid }) = owner {
+            // The owner first: changing it clears set-id bits, which the mode then sets.
             let temp = replacement.place.path.with_file_name(&replacement.temp);
             nix::unistd::fchown(
                 &replacement.file,
-                Some(nix::unistd::Uid::from_raw(old.st_uid)),
-                Some(nix::unistd::Gid::from_raw(old.st_gid)),
+                Some(nix::unistd::Uid::from_raw(uid)),
+                Some(nix::unistd::Gid::from_raw(gid)),
             )
             .map_err(|e| from_errno("set the owner of", &temp, e))?;
+        }
+        if let Some(old) = old {
+            let temp = replacement.place.path.with_file_name(&replacement.temp);
             nix::sys::stat::fchmod(
                 &replacement.file,
-                Mode::from_bits_truncate(old.st_mode & 0o7777),
+                Mode::from_bits_truncate(old.st_mode & kept),
             )
             .map_err(|e| from_errno("set the mode of", &temp, e))?;
         }
@@ -390,12 +441,13 @@ pub(crate) struct Upload {
 }
 
 impl Upload {
-    /// Begin a write to `path`, creating the directories of it that are missing; the file holds
-    /// its old content until `finish`.
-    pub(crate) async fn begin(path: &str) -> Result<Self, Error> {
+    /// Begin a write to `path`, creating the directories of it that are missing, given to `owner`
+    /// as the file is when there is one; the file holds its old content until `finish`.
+    pub(crate) async fn begin(path: &str, owner: Option<Owner>) -> Result<Self, Error> {
         let path = path.to_owned();
         let replacement =
-            blocking(move || Replacement::create(place(&path, Parents::Create)?)).await?;
+            blocking(move || Replacement::create(place(&path, Parents::Create(owner))?, owner))
+                .await?;
         Ok(Self {
             replacement,
             hasher: Hasher::new(),
@@ -424,14 +476,15 @@ impl Upload {
     }
 }
 
-/// Apply a unified diff to the file if it is at `base`; succeed without a change if it is at
-/// `expected` already.
+/// Apply a unified diff to the file if it is at `base`, giving it to `owner` when there is one;
+/// succeed without a change if it is at `expected` already.
 pub(crate) async fn patch(
     locks: &Locks,
     path: &str,
     base: &str,
     expected: &str,
     diff: &[u8],
+    owner: Option<Owner>,
 ) -> Result<PatchOutcome, Error> {
     let (base, expected) = (Digest::parse(base)?, Digest::parse(expected)?);
     let path = path.to_owned();
@@ -491,7 +544,7 @@ pub(crate) async fn patch(
             expected.as_str()
         )));
     }
-    let mut replacement = blocking(move || Replacement::create(target)).await?;
+    let mut replacement = blocking(move || Replacement::create(target, owner)).await?;
     replacement.write(&patched).await?;
     replacement.commit().await?;
     Ok(PatchOutcome::Applied)

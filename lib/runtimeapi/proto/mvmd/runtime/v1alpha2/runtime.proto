@@ -254,6 +254,14 @@ message Machine {
   // The annotations the request set, byte for byte, in every state (ADR 0073).
   // Empty when it set none.
   map<string, string> annotations = 23;
+  // The uid and gid the Machine's entrypoint runs as, as its guest resolved
+  // the user at the Machine's last start, or as the snapshot a restored
+  // Machine came from recorded them (ADR 0075); 0 and 0 for an entrypoint
+  // that runs as root. Kept through Stop and a restart of the daemon. Unset
+  // for a Machine that has never booted, an OS-form Machine, and a guest that
+  // did not report them.
+  optional uint32 entrypoint_uid = 24;
+  optional uint32 entrypoint_gid = 25;
 }
 
 // OsBoot is the OS form of a Machine (ADR 0058): the guest boots a whole
@@ -1133,6 +1141,20 @@ message ReadFileResponse {
 message WriteFileStart {
   string machine_id = 1;
   string path = 2;
+  // The owner and group the written file is given (ADR 0075). Unset keeps the
+  // owner of the file it replaces and gives a new file root's. Set, a replaced
+  // file loses its set-user-ID and set-group-ID bits, and a Machine that
+  // reports no entrypoint_uid refuses the call as PRECONDITION_FAILED: its
+  // guest may not know the field.
+  FileOwner owner = 3;
+}
+
+// FileOwner is a uid and a gid as the guest numbers them, for example the
+// Machine's entrypoint_uid and entrypoint_gid. Either at 4294967295, which
+// chown reads as no change, is REJECTED, and the call reaches no guest.
+message FileOwner {
+  uint32 uid = 1;
+  uint32 gid = 2;
 }
 
 // WriteFileRequest is the first message of a stream carrying start, then
@@ -1154,6 +1176,9 @@ message PatchFileRequest {
   string base_digest = 3;
   string expected_digest = 4;
   bytes patch = 5;
+  // The owner and group the patched file is given, as WriteFileStart.owner. A
+  // file already at the expected digest is left as it is.
+  FileOwner owner = 6;
 }
 
 message PatchFileResponse {}

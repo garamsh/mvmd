@@ -59,8 +59,8 @@ enum Phase {
     Pending,
     /// A description arrived and its steps are running.
     Booting,
-    /// Every step succeeded.
-    Booted(Arc<BootDescription>),
+    /// Every step succeeded, and the entrypoint runs as the uid and gid it holds.
+    Booted(Arc<BootDescription>, (u32, u32)),
     /// A step failed; the guest stays as that step left it.
     Failed(Failure),
 }
@@ -115,7 +115,7 @@ impl Boot {
     /// does not boot the guest. Called after `ready`, so a guest still booting has none.
     pub(crate) fn run_config(&self) -> Option<RunConfig> {
         match &*self.phase.borrow() {
-            Phase::Booted(description) => Some(description.run.clone()),
+            Phase::Booted(description, _) => Some(description.run.clone()),
             _ => None,
         }
     }
@@ -123,7 +123,7 @@ impl Boot {
     /// Whether the calls that act on the guest may be served.
     pub(crate) fn ready(&self) -> Result<(), Error> {
         match &*self.phase.borrow() {
-            Phase::Disabled | Phase::Booted(_) => Ok(()),
+            Phase::Disabled | Phase::Booted(..) => Ok(()),
             Phase::Pending | Phase::Booting => Err(Error::NotBooted {
                 state: Unbooted::Pending,
                 reason: "the guest has not booted: Boot has not succeeded".into(),
@@ -163,7 +163,7 @@ impl Boot {
     /// The refusal of a call that needs a booted guest, or `None` when the guest has booted.
     fn unbooted(&self, reason: &str) -> Option<Error> {
         let state = match &*self.phase.borrow() {
-            Phase::Booted(_) => return None,
+            Phase::Booted(..) => return None,
             Phase::Failed(_) => Unbooted::Failed,
             Phase::Disabled | Phase::Pending | Phase::Booting => Unbooted::Pending,
         };
@@ -178,13 +178,14 @@ impl Boot {
         let mut phase = self.phase.subscribe();
         // The sender lives as long as `self`, so the wait ends only on success.
         let _ = phase
-            .wait_for(|phase| matches!(phase, Phase::Booted(_)))
+            .wait_for(|phase| matches!(phase, Phase::Booted(..)))
             .await;
     }
 
     /// Start the boot for `description`, or find what an earlier call to it came to, and wait
     /// for it to settle. A boot that starts sets the clock to `host_unix_nanos` first; a repeat
-    /// carries a time that is ignored.
+    /// carries a time that is ignored. It returns the uid and gid the entrypoint runs as, 0:0 for
+    /// a description with no user.
     ///
     /// The steps run in a task of their own, which settles the phase whatever becomes of this
     /// call: a client that gives up, or a connection that resets, leaves the boot running and a
@@ -193,7 +194,7 @@ impl Boot {
         self: &Arc<Self>,
         description: BootDescription,
         host_unix_nanos: Option<i64>,
-    ) -> Result<(), Error> {
+    ) -> Result<(u32, u32), Error> {
         let Some(system) = self.system.clone() else {
             return Err(Error::PreconditionFailed(
                 "this agent does not boot the guest".into(),
@@ -211,7 +212,7 @@ impl Boot {
             let description = description.clone();
             tokio::spawn(async move {
                 let settled = match boot.steps(&system, &description, host_unix_nanos).await {
-                    Ok(()) => Phase::Booted(Arc::new(description)),
+                    Ok(ids) => Phase::Booted(Arc::new(description), ids),
                     Err(failure) => {
                         system.console.line(&failure.console_line());
                         Phase::Failed(failure)
@@ -228,8 +229,8 @@ impl Boot {
             .map(|phase| phase.clone())
             .map_err(|_| Error::PreconditionFailed("the boot was dropped".into()))?;
         match settled {
-            Phase::Booted(done) if *done == description => Ok(()),
-            Phase::Booted(_) => Err(Error::PreconditionFailed(
+            Phase::Booted(done, ids) if *done == description => Ok(ids),
+            Phase::Booted(..) => Err(Error::PreconditionFailed(
                 "the guest booted with a different description".into(),
             )),
             Phase::Failed(failure) => Err(failure.into()),
@@ -295,7 +296,7 @@ impl Boot {
         system: &System,
         description: &BootDescription,
         host_unix_nanos: Option<i64>,
-    ) -> Result<(), Failure> {
+    ) -> Result<(u32, u32), Failure> {
         if let Some(nanos) = host_unix_nanos {
             let clock = system.clock.clone();
             blocking(BootStep::Clock, move || clock.set_realtime(nanos)).await?;
@@ -345,7 +346,17 @@ impl Boot {
         let identity = match run.user.clone() {
             Some(spec) => {
                 let execs = self.execs.clone();
-                Some(blocking(BootStep::ApplyUser, move || execs.identity(&spec)).await?)
+                let disks = system.disks.clone();
+                Some(
+                    blocking(BootStep::ApplyUser, move || {
+                        let identity = execs.identity(&spec)?;
+                        disks
+                            .set_owner(identity.uid, identity.gid)
+                            .map_err(io::Error::other)?;
+                        Ok(identity)
+                    })
+                    .await?,
+                )
             }
             None => None,
         };
@@ -365,6 +376,9 @@ impl Boot {
         if record.status() == ExecStatus::NotStarted {
             return Err(Failure::new(BootStep::Entrypoint, record.reason));
         }
+        let ids = identity
+            .as_ref()
+            .map_or((0, 0), |identity| (identity.uid, identity.gid));
         let probes = probes::start(
             run.probes.clone(),
             probes::Context {
@@ -377,7 +391,7 @@ impl Boot {
         );
         // Only the one boot that claimed the phase gets here, so the cell is empty.
         let _ = self.probes.set(probes);
-        Ok(())
+        Ok(ids)
     }
 }
 

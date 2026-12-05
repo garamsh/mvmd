@@ -210,6 +210,9 @@ func machineToWire(m machine.Machine) *v1alpha2.Machine {
 	if m.OS != nil {
 		out.OsBoot = &v1alpha2.OsBoot{BootSet: m.OS.BootSet, KernelCmdline: m.OS.CommandLine}
 	}
+	if e := m.Entrypoint; e != nil {
+		out.EntrypointUid, out.EntrypointGid = &e.UID, &e.GID
+	}
 	for _, d := range m.Disks {
 		out.Disks = append(out.Disks, &v1alpha2.DiskAttachment{DiskId: string(d.Disk), ReadOnly: d.ReadOnly, MountPath: d.MountPath})
 	}
