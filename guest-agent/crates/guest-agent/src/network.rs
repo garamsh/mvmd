@@ -50,6 +50,7 @@ const CLASS_NET: &str = "/sys/class/net";
 /// The driver of the Machine's network device.
 const NET_DRIVER: &str = "virtio_net";
 const RESOLV_CONF: &str = "/etc/resolv.conf";
+const PROC_SYS: &str = "/proc/sys";
 
 /// Configures the Machine's one interface through rtnetlink, `/proc/sys` and `/etc`.
 #[derive(Debug, Default)]
@@ -138,6 +139,12 @@ fn plan(before: Option<&NetworkConfig>, after: &NetworkConfig, index: u32) -> io
     })
 }
 
+/// Let any user bind a port below 1024, as a container runtime does, so an entrypoint that is not
+/// root can listen on one. The Machine is its own kernel, so this reaches no further than it.
+fn open_low_ports(proc_sys: &Path) -> io::Result<()> {
+    fs::write(proc_sys.join("net/ipv4/ip_unprivileged_port_start"), "0")
+}
+
 impl Network for LinuxNetwork {
     fn apply(&self, config: &NetworkConfig) -> io::Result<()> {
         let mut applied = self
@@ -156,6 +163,8 @@ impl Network for LinuxNetwork {
                 fs::write(format!("{ipv6_conf}/{setting}"), "0")?;
             }
         }
+
+        open_low_ports(Path::new(PROC_SYS))?;
 
         let plan = plan(applied.as_ref(), config, index)?;
         for request in &plan.removals {
@@ -410,6 +419,17 @@ mod tests {
     use crate::description::Addressing;
 
     type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+    #[test]
+    fn any_user_may_bind_a_port_below_1024() -> Result {
+        let proc_sys = tempfile::tempdir()?;
+        let setting = proc_sys.path().join("net/ipv4/ip_unprivileged_port_start");
+        fs::create_dir_all(setting.parent().ok_or("no parent")?)?;
+        fs::write(&setting, "1024")?;
+        open_low_ports(proc_sys.path())?;
+        assert_eq!(fs::read_to_string(&setting)?, "0");
+        Ok(())
+    }
 
     fn header(len: u32, kind: u16, flags: u16) -> Vec<u8> {
         let mut header = len.to_ne_bytes().to_vec();

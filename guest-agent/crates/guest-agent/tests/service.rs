@@ -1002,6 +1002,28 @@ async fn a_write_and_a_patch_that_name_an_owner_give_the_file_that_owner() -> Re
     );
     let after = std::fs::metadata(&patched)?;
     assert_eq!((after.uid(), after.gid()), (uid, gid), "a patched file");
+
+    let made = h.path("made");
+    let nested = made.join("inner").join("file");
+    h.write_as(&nested, BEFORE, &digest_of(BEFORE), owner)
+        .await?;
+    for created in [&made, &made.join("inner"), &nested] {
+        let created_meta = std::fs::metadata(created)?;
+        assert_eq!(
+            (created_meta.uid(), created_meta.gid()),
+            (uid, gid),
+            "{} was created by the write",
+            created.display()
+        );
+    }
+    // Control: the directory that was there before keeps its owner.
+    let existing = std::fs::metadata(made.parent().ok_or("setup: no parent")?)?;
+    assert_ne!(
+        existing.gid(),
+        gid,
+        "the parent of {}, which was there before, keeps its group",
+        made.display()
+    );
     Ok(())
 }
 
