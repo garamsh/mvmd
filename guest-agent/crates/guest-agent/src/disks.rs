@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
 use std::io;
-use std::os::fd::AsRawFd;
+use std::os::fd::{AsRawFd, OwnedFd};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -16,8 +16,9 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use nix::dir::Dir;
-use nix::mount::{MsFlags, mount, umount};
+use nix::mount::{MntFlags, MsFlags, mount, umount2};
 
+use crate::files::open_directory;
 use crate::mounts::{create_parents, resolve_target};
 use crate::system::{DiskDevice, DiskError, DiskMount, Disks};
 
@@ -60,8 +61,23 @@ fn mount_ext4(device: &Path, target: &Path, read_only: bool) -> io::Result<()> {
     mount(Some(device), target, Some("ext4"), flags, None::<&str>).map_err(io::Error::from)
 }
 
+/// Opens the directory at `path` as a write does, following no link at any component.
+fn open_unfollowed(path: &Path) -> io::Result<OwnedFd> {
+    open_directory(path).map_err(io::Error::other)
+}
+
+/// Unmounts what is mounted at `target`, following no link, so one the workload has since put on
+/// the path names no other mount: the parent is opened component by component and the name in it
+/// is unmounted through that descriptor.
 fn unmount_fs(target: &Path) -> io::Result<()> {
-    umount(target).map_err(io::Error::from)
+    let (Some(parent), Some(name)) = (target.parent(), target.file_name()) else {
+        return Err(io::Error::from(io::ErrorKind::InvalidInput));
+    };
+    let parent = open_unfollowed(parent)?;
+    let held = Path::new("/proc/self/fd")
+        .join(parent.as_raw_fd().to_string())
+        .join(name);
+    umount2(&held, MntFlags::UMOUNT_NOFOLLOW).map_err(io::Error::from)
 }
 
 nix::ioctl_write_ptr!(ext4_resize_fs, b'f', 16, u64);
@@ -105,12 +121,9 @@ fn is_fresh(root: &File) -> io::Result<bool> {
 
 /// Makes `uid` and `gid` the owner of the root directory of the filesystem mounted at `target`
 /// when it is fresh, and changes nothing else. The owner is set on the directory held open, which
-/// was opened without following a link, so it never goes through one.
+/// was opened without following a link at any component, so it never goes through one.
 fn own_fresh_root(target: &Path, uid: u32, gid: u32) -> io::Result<()> {
-    let root = OpenOptions::new()
-        .read(true)
-        .custom_flags(nix::libc::O_DIRECTORY | nix::libc::O_NOFOLLOW)
-        .open(target)?;
+    let root = File::from(open_unfollowed(target)?);
     if is_fresh(&root)? {
         std::os::unix::fs::fchown(&root, Some(uid), Some(gid))?;
     }
@@ -1759,6 +1772,42 @@ mod tests {
                 mounted_by_the_agent(&other, other_root.path(), None)?;
             assert_eq!(owner_and_mode(&untouched)?, (0, 0, 0o755));
             assert!(!can_create_in(&untouched, 1000, 2000)?);
+            Ok(())
+        }
+
+        #[test]
+        fn an_unmount_and_an_ownership_follow_no_link_on_the_path() -> io::Result<()> {
+            if !root_or_rerun("an_unmount_and_an_ownership_follow_no_link_on_the_path")? {
+                return Ok(());
+            }
+            let dir = tempfile::tempdir()?;
+            let base = fs::canonicalize(dir.path())?;
+            let target = base.join("real/data");
+            fs::create_dir_all(&target)?;
+            mount(
+                Some("tmpfs"),
+                &target,
+                Some("tmpfs"),
+                MsFlags::empty(),
+                None::<&str>,
+            )?;
+            let _mounted = Mounted(target.clone());
+            fs::write(target.join("marker"), "x")?;
+            symlink(base.join("real"), base.join("linked"))?;
+            symlink(&target, base.join("last"))?;
+
+            for through in [base.join("linked/data"), base.join("last")] {
+                assert!(unmount_fs(&through).is_err(), "{}", through.display());
+                assert!(target.join("marker").exists(), "{}", through.display());
+                assert!(
+                    own_fresh_root(&through, 1000, 2000).is_err(),
+                    "{}",
+                    through.display()
+                );
+            }
+            // The control: the path with no link on it is unmounted.
+            unmount_fs(&target)?;
+            assert!(!target.join("marker").exists());
             Ok(())
         }
 

@@ -143,6 +143,19 @@ fn place(path: &str, parents: Parents) -> Result<Place, Error> {
     })
 }
 
+/// Opens the directory at the absolute `path`, following no link at any component.
+pub(crate) fn open_directory(path: &Path) -> Result<OwnedFd, Error> {
+    let root = nix::fcntl::open("/", DIRECTORY, Mode::empty())
+        .map_err(|e| from_errno("open", Path::new("/"), e))?;
+    let inner = path
+        .strip_prefix("/")
+        .map_err(|_| Error::Invalid(format!("path {} is not absolute", path.display())))?;
+    match beneath(&root, inner) {
+        Some(dir) => Ok(dir),
+        None => walk(root, inner, Parents::Existing),
+    }
+}
+
 /// The directory `inner` names under `root` in one `openat2` that follows no link and stays
 /// beneath the root, or `None` when that does not open it: a component is missing, a link or not
 /// a directory, or the kernel has no `openat2` (before Linux 5.6). The walk then decides.
