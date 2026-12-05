@@ -1,0 +1,67 @@
+# Machine API Conformance
+
+Which `machineapitest` scenario checks each numbered requirement of `machines/v1alpha1`, spec release 1, and what no scenario checks. The requirements are `docs/architecture/machines.md` §The API; a number here is its `[MA-<n>]` tag there.
+
+A scenario is the exported function of that name in `lib/machineapi/machineapitest`, which `Run` runs. The "Not checked" column was read from the scenarios' assertions; an implementation answers for it by its own tests.
+
+| ID | Requirement | Scenario | Not checked |
+| --- | --- | --- | --- |
+| MA-1 | `info` answers the version, the spec release and every capability | `Info` | `gpu` and `resize` values beyond those the one created Machine reports |
+| MA-2 | A deprecated element works as before while the version is served | none | All of it; release 1 deprecates nothing |
+| MA-3 | HTTPS with mutual TLS 1.3 under `/machines/v1alpha1/` | `Info` and every other, by the path only | The TLS version, the port and every member serving |
+| MA-4 | One machine zone for the cluster | `Create` (a Machine's name is in `Config.Zone`) | A member started with another zone or none |
+| MA-5 | A caller certificate: OrganizationalUnit `caller`, CommonName a DNS label | `Credentials` | A CommonName that is not a DNS label |
+| MA-6 | Registration with a one-time token | `Credentials` | The token's lifetime, a token spent by a failed registration |
+| MA-7 | Renewal, once per certificate, for a new key | `Credentials` | The 90-day life, a revoked or expired certificate |
+| MA-8 | A caller reaches only its own Machines, snapshots and aliases | `Isolation` | Revocation by name |
+| MA-9 | Any other role is 403 | `OtherRole` (list, read, events, snapshots, create), `Info`, `Credentials` (renew) | Start, stop, delete, exec, files, aliases, snapshot writes |
+| MA-10 | What a Machine, a snapshot and an alias are named by and hold | `Create`, `Snapshots`, `Restore`, `Aliases` | A snapshot's consistency, the host it stays on |
+| MA-11 | What survives a restore is on a volume | `Restore` (a volume's file survives) | The root disk being made again, a move |
+| MA-12 | Create is idempotent by name and restores from a snapshot | `Create`, `Restore` | None found |
+| MA-13 | Reads answer spec and status | `Create`, `Secrets` (one Machine) | The list's order |
+| MA-14 | Start and stop set the desired state, grace at most 240 | `StartStop` | That the guest is given the grace |
+| MA-15 | Delete is 202, the name held, snapshots stay | `Delete` | The status 202 |
+| MA-16 | Snapshots are idempotent by name | `Snapshots` | The list's order |
+| MA-17 | Exec | `RunningOnly` (exit 0, stdout, the timeout's bound) | `signal`, `timedOut`, exit 127, output above 16 MiB, `env`, `user`, `workingDir` |
+| MA-18 | One guest file, whole, at most 16 MiB, running only; a read follows links, a write follows none and creates missing directories | `RunningOnly`, `Secrets`, `FileWrites` | A path under `/proc`, `/sys`, `/dev` or `/run/mvmd`, a path not absolute, a FIFO, socket or device, the made directories' mode and owner, that they stay after a failed write |
+| MA-19 | Events after a cursor | `Events`, `CursorExpired` | The 20000-event and 7-day bounds |
+| MA-20 | Aliases, as ADR 0112 | `Aliases`, `Isolation` | The status 204 of a delete, routing |
+| MA-21 | `register` and its rate limit | `Credentials` | 429 `rate-limited` |
+| MA-22 | `renew` and its refusals | `Credentials` | A revoked or expired certificate, a revoked caller |
+| MA-23 | Exec and files on a Machine that does not run, or a host that does not answer | `RunningOnly` | A Machine that stops during the call, 503 `unavailable` |
+| MA-24 | Errors are `{"error", "code"}` | Every scenario that refuses, by the code | None found |
+| MA-25 | The codes and their statuses; a client keeps an unknown one | The scenarios that refuse | 429 `rate-limited`, 500 `internal`, 501 `unimplemented`, 503 `unavailable`; a client's unknown code |
+| MA-26 | The library's rules apply in every implementation | `Create`, `Aliases` | Most of the spec's checks, the GPU Machine's |
+| MA-27 | Secrets are never read back | `Secrets`, `Aliases` | A snapshot's spec |
+| MA-28 | An unknown request field is 400 `invalid` | `UnknownField` (a create, in the spec and in a volume) | The other requests |
+| MA-29 | Event types; a cursor the log never gave is 400 | `Events` | None found |
+| MA-30 | A snapshot's phases; a client reads an unknown one as `unknown` | `Snapshots` (`ready`) | `failed`, the client's rule |
+| MA-31 | A create's phase is `pending` | `Create`, `Events` | None found |
+| MA-32 | The Machine's phases | `StartStop`, `Delete`, `Events` | `moving`, `failed`, `lost`, `unknown`, the client's rule |
+| MA-33 | `reason` names no figure of capacity | none | All of it: a reason is free text and the API answers no figure of the fleet's capacity to compare it with |
+| MA-34 | `address` is the stable name, never the private address | `Create` | That a move keeps it |
+| MA-35 | `generation` and `observedGeneration` | `Create`, `StartStop` (`generation`) | `observedGeneration` |
+| MA-36 | No host field; a silent host shows `unknown` | `NoHost` (no field of a running Machine, its status or its address is named for a host) | A silent host: `Config` has no hook that stops a server's host answering, and the API has no operation that does |
+| MA-37 | A `lost` Machine | none | All of it: a Machine is `lost` only after an operator abandons its host, which the API has no operation and `Config` no hook for |
+| MA-38 | The capabilities a Machine reports | `Create`, `Info` (`volumes`, `cold`) | `gpu`; `resize`, which orch does not report: not built |
+| MA-39 | A call the capabilities exclude is 409 | none | All of it: release 1 has no operation a capability excludes |
+| MA-40 | The form of a renewal's `signed` | `Credentials` (the client's signing renews) | An Ed25519 key, the exact bytes signed beyond what the client sends; `lib/machineapi/signedrequest` tests an envelope built by hand |
+| MA-41 | Open enums: a client takes a value it does not know; a server refuses one in a request | `UnknownEnum` (the server's refusal of a `state`, a service `protocol` and `proxyProtocol`, and an egress `protocol`) | The client's taking of an unknown value in an answer: a server of release 1 sends none, and `Config` has no hook that makes one send it |
+| MA-42 | At most 64 aliases a Machine | `Aliases` | None found |
+| MA-43 | No client certificate is 403; an unknown path is 404 | `UnknownPath`, `Credentials` | An unknown path with no client certificate |
+| MA-44 | 503 without a usable revocation list or with a full database | none | All of it: `Config` has no hook that takes the list away or fills the database |
+| MA-45 | The 204 answers; a deleted snapshot's name is free | `Snapshots` (the name taken again), `Aliases`, `FileWrites` (that they succeed) | The status 204 and the empty body |
+| MA-46 | `machine-not-found` for a snapshot or an alias of no Machine | `Aliases`, `Snapshots` | An alias of a Machine being deleted |
+| MA-47 | Calls on a Machine being deleted | `Delete` (a create) | Start, stop, a snapshot, a second delete, exec and files: a deletion can end before the call arrives |
+| MA-48 | Events with no `since` | `Events` | That it is not 410 after the log has dropped events |
+| MA-49 | The release is the answering member's | none | All of it: it needs members of two releases, and release 1 is the first |
+
+The client's own rules (an unknown phase, capability, field or code) are tested in `lib/machineapi`, not by a scenario, since a scenario drives a server.
+
+## What an implementation supplies
+
+`Config` in `lib/machineapi/machineapitest` is what the scenarios need beside the API, and its fields' comments say what each is. Three of them are for what the Go client cannot do, which an implementation outside this repository supplies as the fake and orch do (garamsh/naru#511):
+
+- `HTTP`: an HTTP client that presents `Caller`'s certificate, for the requests the Go client cannot send (`UnknownField`, `NoHost`, `UnknownPath`).
+- `URL`: the base URL of the server `HTTP` reaches.
+- `Symlink`: makes a symbolic link in a Machine's guest, which the API has no operation for (`FileWrites`).

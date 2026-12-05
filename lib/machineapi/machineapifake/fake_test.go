@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -37,6 +38,8 @@ func TestFake_PassesTheConformanceTest(t *testing.T) {
 	caller, key, cert := s.ClientWithPair("garam", machineapifake.CallerRole)
 	machineapitest.Run(t, machineapitest.Config{
 		Caller:      caller,
+		HTTP:        s.HTTPClient(key, cert),
+		URL:         s.URL,
 		CallerKey:   key,
 		CallerCert:  cert,
 		Anonymous:   s.AnonymousClient(),
@@ -61,6 +64,23 @@ func TestFake_AnswersAPathItDoesNotServeWithTheErrorBody(t *testing.T) {
 	require.True(t, errors.As(err, &e), "refused: %v", err)
 	assert.Equal(t, http.StatusNotFound, e.Status)
 	assert.Equal(t, machineapi.CodeNotFound, e.Code, "with a code")
+}
+
+func TestFake_RefusesABodyThatIsNotOneValueWithinTheLimit(t *testing.T) {
+	s := machineapifake.Start(t, machineapifake.Options{Zone: zone})
+	_, key, cert := s.ClientWithPair("garam", machineapifake.CallerRole)
+	hc := s.HTTPClient(key, cert)
+	for body, want := range map[string]int{
+		"": http.StatusNotFound, "{}": http.StatusNotFound,
+		"{} {}": http.StatusBadRequest, `{"graceSeconds":1}]`: http.StatusBadRequest,
+		strings.Repeat(" ", 4<<20) + "{}": http.StatusRequestEntityTooLarge,
+	} {
+		// A stop of no Machine: 404 is a body the server took.
+		resp, err := hc.Post(s.URL+machineapi.PathPrefix+"machines/none/stop", "application/json", strings.NewReader(body))
+		require.NoError(t, err)
+		require.NoError(t, resp.Body.Close())
+		assert.Equal(t, want, resp.StatusCode, "a body of %d bytes beginning %.20q", len(body), body)
+	}
 }
 
 func TestFake_RefusesACursorOlderThanTheLogKeeps(t *testing.T) {

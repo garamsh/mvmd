@@ -90,7 +90,9 @@ func TestOrch_PassesTheMachineAPIConformanceScenarios(t *testing.T) {
 		_, err := o.c.Client(t, 0, &alice).ApplyCaller(t.Context(), caller, orchapi.CallerSpec{AliasDomains: domains})
 		require.NoError(t, err)
 	}
+	hc, base := o.c.MachineHTTP(t, 0, o.garamID)
 	cfg := machineapitest.Config{
+		HTTP: hc, URL: base,
 		AliasDomain: aliasDomain, SharedAliasDomain: sharedAliasDomain,
 		Caller: o.garam, Other: o.functions, OtherRole: o.op, Zone: machineZone, Spec: machineSpec(), Timeout: 10 * time.Second,
 		Anonymous: o.c.MachineClient(t, 0, orchtest.Identity{}), Token: func(_ *testing.T, name string) string { return o.c.Signer.CallerToken(name) },

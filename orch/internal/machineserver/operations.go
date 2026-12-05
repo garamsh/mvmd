@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/garamsh/naru/lib/machineapi"
+	"github.com/garamsh/naru/orch/internal/machines"
 )
 
 func createdOr(created bool) int {
@@ -11,6 +12,10 @@ func createdOr(created bool) int {
 		return http.StatusCreated
 	}
 	return http.StatusOK
+}
+
+func (h *handler) info(*http.Request, string) (int, any, error) {
+	return http.StatusOK, machineapi.Info{Version: machineapi.Version, SpecRelease: machineapi.SpecRelease, Capabilities: machines.Offered()}, nil
 }
 
 func (h *handler) create(r *http.Request, caller string) (int, any, error) {

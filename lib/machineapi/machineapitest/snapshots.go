@@ -54,6 +54,7 @@ func Snapshots(t *testing.T, c Config) {
 	require.NoError(t, c.Caller.DeleteSnapshot(ctx, name))
 	_, err = c.Caller.Snapshot(ctx, name)
 	refused(t, err, http.StatusNotFound, machineapi.CodeNotFound, "a deleted snapshot")
+	snapshot(t, c, c.Caller, name, b)
 }
 
 // Restore checks that a create from a snapshot is taken when its volumes match the snapshot's by

@@ -1,0 +1,1007 @@
+openapi: 3.1.0
+info:
+  title: naru Machine API
+  version: machines/v1alpha1
+  x-spec-release: 1
+  description: The Machine API of naru. The requirements are docs/architecture/machines.md §The API, numbered
+    and mapped to their checks in conformance.md. A server refuses a request field it does not name; a
+    client ignores one in an answer. A later release may add a value to an enumeration
+    (x-extensible-enum), which a client does not refuse (MA-41). A JSON request body is at most 4 MiB (4194304
+    bytes). An operation but register without a client certificate is 403 forbidden, and an unknown path
+    404 not-found (MA-43). A server with no usable revocation list, or a write to a full database, is 503
+    unavailable (MA-44). info answers the release of the member asked (MA-49). The rules a schema cannot
+    state are in MA-26.
+servers:
+- url: https://{member}/machines/v1alpha1
+  variables:
+    member:
+      default: localhost:7600
+      description: An orch member.
+security:
+- callerCertificate: []
+paths:
+  /info:
+    get:
+      operationId: info
+      summary: The server's version, spec release and capabilities
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Info'
+        default:
+          $ref: '#/components/responses/Refusal'
+  /machines:
+    get:
+      operationId: listMachines
+      summary: The caller's Machines
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MachineList'
+        default:
+          $ref: '#/components/responses/Refusal'
+  /machines/{name}:
+    parameters:
+    - name: name
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'
+    put:
+      operationId: createMachine
+      summary: Create or restore a Machine
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Spec'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Machine'
+        '200':
+          description: The same request had made it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Machine'
+        default:
+          $ref: '#/components/responses/Refusal'
+    get:
+      operationId: getMachine
+      summary: A Machine
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Machine'
+        default:
+          $ref: '#/components/responses/Refusal'
+    delete:
+      operationId: deleteMachine
+      summary: Delete a Machine and its volumes
+      description: Of a Machine being deleted it is 202 again; start, stop, a create under its name and a new
+        snapshot are 409 deleting (MA-47).
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Machine'
+        default:
+          $ref: '#/components/responses/Refusal'
+  /machines/{name}/start:
+    parameters:
+    - name: name
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'
+    post:
+      operationId: startMachine
+      summary: Set the desired state to running
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Machine'
+        default:
+          $ref: '#/components/responses/Refusal'
+  /machines/{name}/stop:
+    parameters:
+    - name: name
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'
+    post:
+      operationId: stopMachine
+      summary: Set the desired state to stopped
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StopRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Machine'
+        default:
+          $ref: '#/components/responses/Refusal'
+  /machines/{name}/exec:
+    parameters:
+    - name: name
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'
+    post:
+      operationId: exec
+      summary: Run a command in the running Machine
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExecRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExecResult'
+        default:
+          $ref: '#/components/responses/Refusal'
+  /machines/{name}/files:
+    parameters:
+    - name: name
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'
+    - name: path
+      in: query
+      required: true
+      schema:
+        type: string
+    get:
+      operationId: readFile
+      summary: Read a guest file whole
+      responses:
+        '200':
+          description: OK
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Refusal'
+    put:
+      operationId: writeFile
+      summary: Replace a guest file whole
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '204':
+          description: Done
+        default:
+          $ref: '#/components/responses/Refusal'
+  /events:
+    get:
+      operationId: listEvents
+      summary: Changes after a cursor
+      description: With no since, every event the log still keeps, never 410 (MA-48).
+      parameters:
+      - name: since
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventPage'
+        default:
+          $ref: '#/components/responses/Refusal'
+  /snapshots:
+    get:
+      operationId: listSnapshots
+      summary: The caller's snapshots
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SnapshotList'
+        default:
+          $ref: '#/components/responses/Refusal'
+  /snapshots/{name}:
+    parameters:
+    - name: name
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'
+    put:
+      operationId: putSnapshot
+      summary: Snapshot a Machine's volumes
+      description: Of a Machine the caller does not have it is 422 machine-not-found (MA-46).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SnapshotRequest'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Snapshot'
+        '200':
+          description: The same request had made it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Snapshot'
+        default:
+          $ref: '#/components/responses/Refusal'
+    get:
+      operationId: getSnapshot
+      summary: A snapshot
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Snapshot'
+        default:
+          $ref: '#/components/responses/Refusal'
+    delete:
+      operationId: deleteSnapshot
+      summary: Delete a snapshot
+      responses:
+        '204':
+          description: Done
+        default:
+          $ref: '#/components/responses/Refusal'
+  /aliases/{hostname}:
+    parameters:
+    - name: hostname
+      in: path
+      required: true
+      schema:
+        type: string
+        maxLength: 253
+        pattern: '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$'
+    put:
+      operationId: putAlias
+      summary: Publish a hostname for a Machine
+      description: A Machine holds at most 64 aliases; one more is 422 invalid (MA-42).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AliasRequest'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Alias'
+        '200':
+          description: The same request had made it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Alias'
+        default:
+          $ref: '#/components/responses/Refusal'
+    get:
+      operationId: getAlias
+      summary: An alias
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Alias'
+        default:
+          $ref: '#/components/responses/Refusal'
+    delete:
+      operationId: deleteAlias
+      summary: Remove an alias
+      responses:
+        '204':
+          description: Done
+        default:
+          $ref: '#/components/responses/Refusal'
+  /register:
+    post:
+      operationId: register
+      summary: Spend a registration token for a caller certificate
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Credential'
+        default:
+          $ref: '#/components/responses/Refusal'
+  /renew:
+    post:
+      operationId: renew
+      summary: Renew the caller certificate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RenewRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Credential'
+        default:
+          $ref: '#/components/responses/Refusal'
+components:
+  securitySchemes:
+    callerCertificate:
+      type: mutualTLS
+      description: A client certificate of the role caller over TLS 1.3.
+  responses:
+    Refusal:
+      description: A refusal or failure.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorBody'
+  schemas:
+    State:
+      type: string
+      description: A reader keeps a value it does not name.
+      x-extensible-enum:
+      - running
+      - stopped
+    Phase:
+      type: string
+      description: A reader takes a value it does not name as unknown.
+      x-extensible-enum:
+      - pending
+      - starting
+      - running
+      - stopping
+      - stopped
+      - moving
+      - failed
+      - deleting
+      - lost
+      - unknown
+    SnapshotPhase:
+      type: string
+      description: A reader takes a value it does not name as unknown.
+      x-extensible-enum:
+      - pending
+      - ready
+      - failed
+      - unknown
+    ServiceProtocol:
+      type: string
+      description: A reader keeps a value it does not name.
+      x-extensible-enum:
+      - http
+      - tcp
+    SnapshotKind:
+      type: string
+      description: A reader takes a value it does not name as absent.
+      x-extensible-enum:
+      - volumes
+      - memory
+    MoveKind:
+      type: string
+      description: A reader takes a value it does not name as absent.
+      x-extensible-enum:
+      - cold
+      - snapshot
+      - live
+    ResizeKind:
+      type: string
+      description: A reader takes a value it does not name as absent.
+      x-extensible-enum:
+      - cpu
+      - memory
+    EventType:
+      type: string
+      description: A reader skips a type it does not know.
+      x-extensible-enum:
+      - status
+      - deleted
+    Code:
+      type: string
+      description: A reader keeps a code it does not know.
+      x-extensible-enum:
+      - invalid
+      - forbidden
+      - not-found
+      - conflict
+      - deleting
+      - file-not-found
+      - not-running
+      - cursor-expired
+      - machine-not-found
+      - snapshot-not-found
+      - snapshot-mismatch
+      - alias-taken
+      - alias-domain-not-granted
+      - token-refused
+      - not-due
+      - rate-limited
+      - internal
+      - unimplemented
+      - unavailable
+    Info:
+      type: object
+      required:
+      - version
+      - specRelease
+      - capabilities
+      properties:
+        version:
+          type: string
+        specRelease:
+          type: integer
+          minimum: 0
+        capabilities:
+          $ref: '#/components/schemas/Capabilities'
+    Capabilities:
+      type: object
+      required:
+      - snapshot
+      - move
+      properties:
+        snapshot:
+          type: array
+          items:
+            $ref: '#/components/schemas/SnapshotKind'
+        move:
+          type: array
+          items:
+            $ref: '#/components/schemas/MoveKind'
+        resize:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResizeKind'
+        gpu:
+          $ref: '#/components/schemas/GPU'
+    Machine:
+      type: object
+      required:
+      - name
+      - id
+      - spec
+      - status
+      properties:
+        name:
+          pattern: '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'
+          type: string
+        id:
+          pattern: '^[0-9a-f]{16}$'
+          type: string
+        spec:
+          $ref: '#/components/schemas/Spec'
+        status:
+          $ref: '#/components/schemas/Status'
+    Spec:
+      type: object
+      required:
+      - image
+      - cpu
+      - memoryBytes
+      - rootDiskBytes
+      properties:
+        image:
+          pattern: '^[^@\s]+@sha256:[0-9a-f]{64}$'
+          type: string
+          description: repository@sha256:<64 hex digits>
+        cpu:
+          type: integer
+          minimum: 1
+        memoryBytes:
+          type: integer
+          format: int64
+          minimum: 1
+        rootDiskBytes:
+          type: integer
+          format: int64
+          minimum: 1
+        volumes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Volume'
+        command:
+          type: array
+          items:
+            type: string
+        args:
+          type: array
+          items:
+            type: string
+        env:
+          propertyNames:
+            pattern: '^[^=]+$'
+          type: object
+          additionalProperties:
+            type: string
+          description: A read answers each value as <set>.
+        user:
+          type: string
+        workingDir:
+          pattern: '^(/|(/[^/]+)+)?$'
+          description: Empty, or absolute and clean.
+          type: string
+        files:
+          maxItems: 64
+          description: At most 1 MiB (1048576 bytes) of content together, each path once.
+          type: array
+          items:
+            $ref: '#/components/schemas/File'
+        services:
+          type: array
+          items:
+            $ref: '#/components/schemas/Service'
+        networkPolicy:
+          $ref: '#/components/schemas/NetworkPolicy'
+        shape:
+          $ref: '#/components/schemas/Shape'
+        state:
+          $ref: '#/components/schemas/State'
+        fromSnapshot:
+          $ref: '#/components/schemas/SnapshotSource'
+    Volume:
+      type: object
+      required:
+      - name
+      - sizeBytes
+      - mountPath
+      properties:
+        name:
+          pattern: '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'
+          type: string
+        sizeBytes:
+          type: integer
+          format: int64
+          minimum: 1
+        mountPath:
+          pattern: '^(/[^/]+)+$'
+          description: Absolute and clean, not /, and not at or under /proc, /sys, /dev or /run/mvmd; unique in its list.
+          type: string
+    File:
+      type: object
+      required:
+      - path
+      - mode
+      properties:
+        path:
+          pattern: '^(/[^/]+)+$'
+          description: Absolute and clean, not /, and not at or under /proc, /sys, /dev or /run/mvmd; unique in its list.
+          type: string
+        mode:
+          maximum: 4095
+          type: integer
+          minimum: 0
+        content:
+          type: string
+          format: byte
+          description: Absent from a read.
+        sizeBytes:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Answered by a read; a create does not take it.
+    Service:
+      type: object
+      required:
+      - name
+      - port
+      - protocol
+      properties:
+        name:
+          pattern: '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'
+          maxLength: 43
+          description: Holds no "--"; unique among the services.
+          type: string
+        port:
+          maximum: 65535
+          type: integer
+          minimum: 1
+        protocol:
+          $ref: '#/components/schemas/ServiceProtocol'
+        proxyProtocol:
+          type: string
+          description: Absent, empty or v2.
+          x-extensible-enum:
+          - ''
+          - v2
+    NetworkPolicy:
+      type: object
+      properties:
+        egress:
+          type: array
+          items:
+            $ref: '#/components/schemas/Rule'
+    Rule:
+      type: object
+      required:
+      - prefix
+      - protocol
+      properties:
+        prefix:
+          description: A CIDR prefix whose host bits are zero.
+          type: string
+        protocol:
+          type: string
+          description: icmp takes an IPv4 prefix and icmpv6 an IPv6 one.
+          x-extensible-enum:
+          - tcp
+          - udp
+          - icmp
+          - icmpv6
+          - any
+        ports:
+          description: Only with tcp or udp.
+          type: array
+          items:
+            $ref: '#/components/schemas/PortRange'
+    PortRange:
+      type: object
+      required:
+      - first
+      - last
+      properties:
+        first:
+          maximum: 65535
+          type: integer
+          minimum: 1
+        last:
+          maximum: 65535
+          description: At least first.
+          type: integer
+          minimum: 1
+    Shape:
+      type: object
+      properties:
+        region:
+          type: string
+        labels:
+          type: object
+          additionalProperties:
+            type: string
+        gpu:
+          description: A GPU Machine's cpu is at least 8 per GPU and its memoryBytes a whole number of GiB.
+          $ref: '#/components/schemas/GPU'
+    GPU:
+      type: object
+      required:
+      - model
+      - count
+      properties:
+        model:
+          minLength: 1
+          type: string
+        count:
+          type: integer
+          minimum: 1
+    SnapshotSource:
+      type: object
+      required:
+      - snapshot
+      properties:
+        snapshot:
+          pattern: '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'
+          type: string
+    Status:
+      type: object
+      required:
+      - phase
+      - address
+      - generation
+      - observedGeneration
+      - capabilities
+      properties:
+        phase:
+          $ref: '#/components/schemas/Phase'
+        reason:
+          type: string
+        address:
+          $ref: '#/components/schemas/Address'
+        generation:
+          type: integer
+          format: int64
+          minimum: 0
+        observedGeneration:
+          type: integer
+          format: int64
+          minimum: 0
+        capabilities:
+          $ref: '#/components/schemas/Capabilities'
+    Address:
+      type: object
+      required:
+      - name
+      properties:
+        name:
+          type: string
+    StopRequest:
+      type: object
+      properties:
+        graceSeconds:
+          type: integer
+          minimum: 0
+          maximum: 240
+    MachineList:
+      type: object
+      required:
+      - machines
+      - cursor
+      properties:
+        machines:
+          type: array
+          items:
+            $ref: '#/components/schemas/Machine'
+        cursor:
+          type: string
+    Event:
+      type: object
+      required:
+      - type
+      - machine
+      - id
+      - status
+      - time
+      properties:
+        type:
+          $ref: '#/components/schemas/EventType'
+        machine:
+          type: string
+        id:
+          type: string
+        status:
+          $ref: '#/components/schemas/Status'
+        time:
+          type: string
+          format: date-time
+    EventPage:
+      type: object
+      required:
+      - events
+      - cursor
+      properties:
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/Event'
+        cursor:
+          type: string
+    ExecRequest:
+      type: object
+      required:
+      - command
+      properties:
+        command:
+          minItems: 1
+          description: The first element is not empty.
+          type: array
+          items:
+            type: string
+        timeoutSeconds:
+          type: integer
+          minimum: 0
+          maximum: 600
+    ExecResult:
+      type: object
+      required:
+      - exitCode
+      - stdout
+      - stderr
+      properties:
+        exitCode:
+          type: integer
+          format: int32
+        signal:
+          type: integer
+          format: int32
+        timedOut:
+          type: boolean
+        stdout:
+          type: string
+          format: byte
+        stderr:
+          type: string
+          format: byte
+    SnapshotRequest:
+      type: object
+      required:
+      - machine
+      properties:
+        machine:
+          pattern: '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'
+          type: string
+    Snapshot:
+      type: object
+      required:
+      - name
+      - machine
+      - machineId
+      - spec
+      - phase
+      - createdAt
+      properties:
+        name:
+          type: string
+        machine:
+          type: string
+        machineId:
+          type: string
+        spec:
+          $ref: '#/components/schemas/Spec'
+        phase:
+          $ref: '#/components/schemas/SnapshotPhase'
+        reason:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    SnapshotList:
+      type: object
+      required:
+      - snapshots
+      properties:
+        snapshots:
+          type: array
+          items:
+            $ref: '#/components/schemas/Snapshot'
+    AliasRequest:
+      type: object
+      required:
+      - machine
+      properties:
+        machine:
+          pattern: '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'
+          type: string
+        service:
+          type: string
+        certificate:
+          description: A PEM certificate whose subject alternative names cover the hostname, valid now.
+          type: string
+        key:
+          description: The certificate's PEM private key.
+          type: string
+    Alias:
+      type: object
+      required:
+      - hostname
+      - machine
+      - service
+      properties:
+        hostname:
+          type: string
+        machine:
+          type: string
+        service:
+          type: string
+        certificate:
+          $ref: '#/components/schemas/AliasCertificate'
+        key:
+          type: string
+          description: <set> when the alias has a key.
+    AliasCertificate:
+      type: object
+      required:
+      - names
+      - notAfter
+      properties:
+        names:
+          type: array
+          items:
+            type: string
+        notAfter:
+          type: string
+          format: date-time
+    RegisterRequest:
+      type: object
+      required:
+      - token
+      - csr
+      properties:
+        token:
+          type: string
+        csr:
+          type: string
+          format: byte
+    RenewRequest:
+      type: object
+      required:
+      - signed
+      properties:
+        signed:
+          description: |-
+            Base64 of the UTF-8 JSON {"request":R,"signature":S,"certificate":C}. R is
+            {"action":"renew-caller","expiresAt":RFC 3339 time,"body":{"csr":base64 DER PKCS#10 of the new key}}.
+            S is base64 of the ASN.1 DER ECDSA signature, by the current certificate's key, of the SHA-256
+            of R's bytes as they stand in the envelope. C is base64 of the current certificate's DER.
+          type: string
+          format: byte
+    Credential:
+      type: object
+      required:
+      - certificate
+      - notAfter
+      properties:
+        certificate:
+          type: string
+          format: byte
+        notAfter:
+          type: string
+          format: date-time
+    ErrorBody:
+      type: object
+      required:
+      - error
+      - code
+      properties:
+        error:
+          type: string
+        code:
+          $ref: '#/components/schemas/Code'

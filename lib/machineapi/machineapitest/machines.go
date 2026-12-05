@@ -155,6 +155,11 @@ func Events(t *testing.T, c Config) {
 
 	_, err = c.Caller.Events(ctx, "not-a-cursor")
 	refused(t, err, http.StatusBadRequest, machineapi.CodeInvalid, "a cursor the log never gave")
+
+	whole := of(t, c.Caller, "", m.ID)
+	require.NotEmpty(t, whole.Events, "events with no cursor are the whole log")
+	assert.Equal(t, machineapi.PhasePending, whole.Events[0].Status.Phase, "from the create")
+	assert.Equal(t, machineapi.EventDeleted, last(whole).Type, "to the end")
 }
 
 // of returns the events after since of the Machine id, with the page's cursor.

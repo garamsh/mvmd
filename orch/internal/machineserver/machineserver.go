@@ -71,6 +71,7 @@ var anonymous = "POST " + machineapi.PathPrefix + "register"
 func (h *handler) routes() []route {
 	p := machineapi.PathPrefix
 	rs := []route{
+		{"GET " + p + "info", h.serve(h.info)},
 		{"PUT " + p + "machines/{name}", h.serve(h.create)},
 		{"GET " + p + "machines", h.serve(h.list)},
 		{"GET " + p + "machines/{name}", h.serve(h.get)},

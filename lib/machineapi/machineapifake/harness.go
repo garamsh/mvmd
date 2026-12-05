@@ -77,17 +77,27 @@ func (s *Server) AnonymousClient() *machineapi.Client { return s.client(nil) }
 
 func (s *Server) client(pair *tls.Certificate) *machineapi.Client {
 	s.t.Helper()
+	c, err := machineapi.New(s.URL, s.httpClient(pair))
+	if err != nil {
+		s.t.Fatalf("machineapifake: %v", err)
+	}
+	return c
+}
+
+// HTTPClient returns an HTTP client of the Fake at URL presenting cert and its key, as
+// ClientWithPair returned them.
+func (s *Server) HTTPClient(key *ecdsa.PrivateKey, cert *x509.Certificate) *http.Client {
+	return s.httpClient(&tls.Certificate{Certificate: [][]byte{cert.Raw}, PrivateKey: key, Leaf: cert})
+}
+
+func (s *Server) httpClient(pair *tls.Certificate) *http.Client {
 	roots := x509.NewCertPool()
 	roots.AddCert(s.srv.Certificate())
 	conf := &tls.Config{MinVersion: tls.VersionTLS13, RootCAs: roots}
 	if pair != nil {
 		conf.Certificates = []tls.Certificate{*pair}
 	}
-	c, err := machineapi.New(s.URL, &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: conf}})
-	if err != nil {
-		s.t.Fatalf("machineapifake: %v", err)
-	}
-	return c
+	return &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: conf}}
 }
 
 // signCaller signs a caller certificate named name for pub under the Server's authority.

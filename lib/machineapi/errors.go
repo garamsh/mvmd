@@ -17,7 +17,7 @@ const (
 	// alias is answered so.
 	CodeNotFound Code = "not-found"
 	// CodeConflict: 409, the name holds another spec, a snapshot of another Machine, or an alias of
-	// another Machine or service.
+	// another Machine, service or certificate, or the Machine's capabilities exclude the call.
 	CodeConflict Code = "conflict"
 	// CodeDeleting: 409, the name is held by a Machine being deleted until its volumes are gone.
 	CodeDeleting Code = "deleting"

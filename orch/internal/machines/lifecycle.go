@@ -20,11 +20,17 @@ func newID() string {
 	return hex.EncodeToString(b)
 }
 
+// Offered are the capabilities every Machine of this implementation has, which GET .../info
+// answers.
+func Offered() machineapi.Capabilities {
+	return machineapi.Capabilities{Snapshot: []machineapi.SnapshotKind{machineapi.SnapshotVolumes}, Move: []machineapi.MoveKind{machineapi.MoveCold}}
+}
+
 // capabilities are what v1alpha1's implementation offers before the Machine is placed: volume
 // snapshots and cold moves always, and the GPUs the shape asks for. Resize comes from the host's
 // Driver once the Machine is bound (ADR 0108 item 8).
 func capabilities(s machineapi.Spec) machineapi.Capabilities {
-	c := machineapi.Capabilities{Snapshot: []machineapi.SnapshotKind{machineapi.SnapshotVolumes}, Move: []machineapi.MoveKind{machineapi.MoveCold}}
+	c := Offered()
 	if g := s.Shape.GPU; g != nil {
 		gpu := *g
 		c.GPU = &gpu

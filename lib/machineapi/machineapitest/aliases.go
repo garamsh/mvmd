@@ -53,7 +53,8 @@ func Aliases(t *testing.T, c Config) {
 	assert.False(t, created, "answers 200")
 	_, _, err = put(c.Other, host, theirs, "")
 	refused(t, err, http.StatusConflict, machineapi.CodeAliasTaken, "another caller's hostname")
-	_, created, err = put(c.Other, unique("alias")+"."+c.SharedAliasDomain, theirs, "")
+	othersHost := unique("alias") + "." + c.SharedAliasDomain
+	_, created, err = put(c.Other, othersHost, theirs, "")
 	require.NoError(t, err, "the other caller's own hostname")
 	assert.True(t, created)
 
@@ -93,6 +94,24 @@ func Aliases(t *testing.T, c Config) {
 		assert.Equal(t, []string{outside}, al.Certificate.Names, "%s shows its names", what)
 	}
 
+	full := unique("aliases-full")
+	create(t, c.Caller, full, c.Spec)
+	var held []string
+	for range maxAliases {
+		h := unique("alias") + "." + c.SharedAliasDomain
+		_, created, err = put(c.Caller, h, full, "")
+		require.NoError(t, err, "alias %d of one Machine", len(held)+1)
+		require.True(t, created)
+		held = append(held, h)
+	}
+	_, _, err = put(c.Caller, unique("alias")+"."+c.SharedAliasDomain, full, "")
+	refused(t, err, http.StatusUnprocessableEntity, machineapi.CodeInvalid, "an alias above the Machine's limit")
+	_, _, err = put(c.Caller, othersHost, full, "")
+	refused(t, err, http.StatusUnprocessableEntity, machineapi.CodeInvalid, "the limit is judged before who holds the hostname")
+	_, created, err = put(c.Caller, held[maxAliases-1], full, "")
+	require.NoError(t, err, "a repeat of an alias the full Machine holds")
+	assert.False(t, created)
+
 	require.NoError(t, c.Caller.DeleteMachine(ctx, name))
 	waitGone(t, c, c.Caller, name)
 	for _, h := range []string{host, outside} {
@@ -103,6 +122,9 @@ func Aliases(t *testing.T, c Config) {
 	require.NoError(t, err, "a hostname freed by its Machine's delete")
 	assert.True(t, created)
 }
+
+// maxAliases is the most aliases a Machine holds (MA-42).
+const maxAliases = 64
 
 // certificate returns a self-signed PEM certificate for host, valid now, and its PEM key.
 func certificate(t *testing.T, host string) (string, string) {

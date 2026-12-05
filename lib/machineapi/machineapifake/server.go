@@ -19,6 +19,9 @@ const maxBody = 4 << 20
 func (f *Fake) routes() {
 	m := http.NewServeMux()
 	p := machineapi.PathPrefix
+	m.HandleFunc("GET "+p+"info", f.handle(func(string, *http.Request) (int, any, error) {
+		return http.StatusOK, machineapi.Info{Version: machineapi.Version, SpecRelease: machineapi.SpecRelease, Capabilities: offered()}, nil
+	}))
 	m.HandleFunc("PUT "+p+"machines/{name}", f.handle(func(c string, r *http.Request) (int, any, error) {
 		var spec machineapi.Spec
 		if err := decode(r, &spec); err != nil {
@@ -183,14 +186,24 @@ func callerOf(r *http.Request) (string, error) {
 	return leaf.Subject.CommonName, nil
 }
 
-// decode reads the JSON body into v, refusing a body that is not that JSON.
-func decode(r *http.Request, v any) error {
+// decode reads the request's body, one JSON value of out's fields or nothing, into out.
+func decode(r *http.Request, out any) error {
 	d := json.NewDecoder(http.MaxBytesReader(nil, r.Body, maxBody))
 	d.DisallowUnknownFields()
-	if err := d.Decode(v); err != nil && !errors.Is(err, io.EOF) {
-		return refuse(http.StatusBadRequest, machineapi.CodeInvalid, "the body is not the operation's JSON: %v", err)
+	err := d.Decode(out)
+	if err == nil {
+		if _, err = d.Token(); err == nil {
+			err = errors.New("data after the value")
+		}
 	}
-	return nil
+	var big *http.MaxBytesError
+	switch {
+	case errors.As(err, &big):
+		return refuse(http.StatusRequestEntityTooLarge, machineapi.CodeInvalid, "the body is above %d bytes", maxBody)
+	case errors.Is(err, io.EOF):
+		return nil
+	}
+	return refuse(http.StatusBadRequest, machineapi.CodeInvalid, "the body is not the operation's JSON: %v", err)
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

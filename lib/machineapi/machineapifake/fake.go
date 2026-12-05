@@ -174,14 +174,21 @@ func (f *Fake) address(id string) machineapi.Address {
 
 // capabilities are what v1alpha1's implementation offers every Machine (ADR 0108 item 8).
 func capabilities(s machineapi.Spec) machineapi.Capabilities {
-	c := machineapi.Capabilities{Snapshot: []machineapi.SnapshotKind{machineapi.SnapshotVolumes}, Move: []machineapi.MoveKind{machineapi.MoveCold}}
+	c := offered()
 	if s.Shape.GPU != nil {
 		g := *s.Shape.GPU
-		c.GPU = &g
-	} else {
-		c.Resize = []machineapi.ResizeKind{machineapi.ResizeCPU, machineapi.ResizeMemory}
+		c.GPU, c.Resize = &g, nil
 	}
 	return c
+}
+
+// offered are the capabilities the Fake's Machines can report.
+func offered() machineapi.Capabilities {
+	return machineapi.Capabilities{
+		Snapshot: []machineapi.SnapshotKind{machineapi.SnapshotVolumes},
+		Move:     []machineapi.MoveKind{machineapi.MoveCold},
+		Resize:   []machineapi.ResizeKind{machineapi.ResizeCPU, machineapi.ResizeMemory},
+	}
 }
 
 // settleAfter has the Machine id reach the phase its desired state asks for after the latency.
@@ -531,6 +538,9 @@ func (f *Fake) deleteSnapshot(caller, name string) error {
 	return nil
 }
 
+// maxAliasesPerMachine is the most aliases a Machine holds (MA-42).
+const maxAliasesPerMachine = 64
+
 func (f *Fake) putAlias(caller, hostname string, r machineapi.AliasRequest) (machineapi.Alias, bool, error) {
 	if err := machineapi.CheckAliasHostname(hostname, f.o.Zone); err != nil {
 		return machineapi.Alias{}, false, refuse(http.StatusUnprocessableEntity, machineapi.CodeInvalid, "%v", err)
@@ -546,9 +556,6 @@ func (f *Fake) putAlias(caller, hostname string, r machineapi.AliasRequest) (mac
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	held := f.aliases[hostname]
-	if held != nil && held.caller != caller {
-		return machineapi.Alias{}, false, refuse(http.StatusConflict, machineapi.CodeAliasTaken, "another caller holds %s", hostname)
-	}
 	_, mc, err := f.owned(caller, r.Machine)
 	if err != nil || mc.m.Status.Phase == machineapi.PhaseDeleting {
 		return machineapi.Alias{}, false, refuse(http.StatusUnprocessableEntity, machineapi.CodeMachineNotFound, "no Machine %s", r.Machine)
@@ -559,6 +566,18 @@ func (f *Fake) putAlias(caller, hostname string, r machineapi.AliasRequest) (mac
 	}
 	if !slices.ContainsFunc(svc, func(s machineapi.Service) bool { return s.Name == read.Service }) {
 		return machineapi.Alias{}, false, refuse(http.StatusUnprocessableEntity, machineapi.CodeInvalid, "service: the Machine %s has no service %q", r.Machine, read.Service)
+	}
+	others := 0
+	for h, al := range f.aliases {
+		if h != hostname && al.caller == caller && al.req.Machine == r.Machine {
+			others++
+		}
+	}
+	if others >= maxAliasesPerMachine {
+		return machineapi.Alias{}, false, refuse(http.StatusUnprocessableEntity, machineapi.CodeInvalid, "the Machine %s has %d aliases, the most it holds", r.Machine, others)
+	}
+	if held != nil && held.caller != caller {
+		return machineapi.Alias{}, false, refuse(http.StatusConflict, machineapi.CodeAliasTaken, "another caller holds %s", hostname)
 	}
 	if held != nil {
 		if held.req != r {

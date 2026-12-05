@@ -339,6 +339,17 @@ func (c *Cluster) Client(t testing.TB, i int, id *Identity) *orchapi.Client {
 // presents no certificate.
 func (c *Cluster) MachineClient(t testing.TB, i int, id Identity) *machineapi.Client {
 	t.Helper()
+	hc, base := c.MachineHTTP(t, i, id)
+	cl, err := machineapi.New(base, hc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cl
+}
+
+// MachineHTTP is the HTTP client MachineClient uses and member i's Machine API base URL.
+func (c *Cluster) MachineHTTP(t testing.TB, i int, id Identity) (*http.Client, string) {
+	t.Helper()
 	addr := c.Members[i].MachineAPIAddr()
 	if addr == "" {
 		t.Fatal("the member serves no Machine API: set Options.MachineZone")
@@ -347,11 +358,7 @@ func (c *Cluster) MachineClient(t testing.TB, i int, id Identity) *machineapi.Cl
 	if len(id.TLS.Certificate) > 0 {
 		conf.Certificates = []tls.Certificate{id.TLS}
 	}
-	cl, err := machineapi.New("https://"+addr, &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: conf}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return cl
+	return &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: conf}}, "https://" + addr
 }
 
 // Leader waits until exactly one live member among those given leads and returns its index.
