@@ -5,7 +5,6 @@
 //! filesystem mounted in the booted root, and grown online when the disk grows (ADR 0050).
 
 use std::collections::HashMap;
-use std::ffi::OsStr;
 use std::fs::{self, File, OpenOptions};
 use std::io;
 use std::os::fd::AsRawFd;
@@ -16,6 +15,7 @@ use std::sync::{Mutex, OnceLock};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
+use nix::dir::Dir;
 use nix::mount::{MsFlags, mount, umount};
 
 use crate::mounts::{create_parents, resolve_target};
@@ -87,15 +87,20 @@ fn grow_ext4(target: &Path, device_bytes: u64) -> io::Result<()> {
 
 /// Whether the root of the mounted filesystem, open as `root`, is as `mkfs.ext4` leaves it: owned
 /// by 0:0, mode 0755, holding only `lost+found`.
-fn is_fresh(root: &File, target: &Path) -> io::Result<bool> {
+/// It reads only the directory held, so a path changed meanwhile has no say.
+fn is_fresh(root: &File) -> io::Result<bool> {
     let metadata = root.metadata()?;
     if metadata.uid() != 0 || metadata.gid() != 0 || metadata.mode() & 0o7777 != 0o755 {
         return Ok(false);
     }
-    let names = fs::read_dir(target)?
-        .map(|entry| entry.map(|entry| entry.file_name()))
-        .collect::<io::Result<Vec<_>>>()?;
-    Ok(names == [OsStr::new("lost+found")])
+    let mut names = Vec::new();
+    for entry in Dir::from_fd(root.try_clone()?.into())?.iter() {
+        let name = entry?.file_name().to_bytes().to_vec();
+        if name != b"." && name != b".." {
+            names.push(name);
+        }
+    }
+    Ok(names == [b"lost+found".to_vec()])
 }
 
 /// Makes `uid` and `gid` the owner of the root directory of the filesystem mounted at `target`
@@ -106,7 +111,7 @@ fn own_fresh_root(target: &Path, uid: u32, gid: u32) -> io::Result<()> {
         .read(true)
         .custom_flags(nix::libc::O_DIRECTORY | nix::libc::O_NOFOLLOW)
         .open(target)?;
-    if is_fresh(&root, target)? {
+    if is_fresh(&root)? {
         std::os::unix::fs::fchown(&root, Some(uid), Some(gid))?;
     }
     Ok(())
@@ -283,8 +288,17 @@ impl LinuxDisks {
         let read_only = wanted.read_only || self.describe(&record.name).map_err(at_path)?.read_only;
         (self.mount)(&self.dev.join(&record.name), &target, read_only).map_err(at_path)?;
         record.writable = !read_only;
-        if let (Some(&(uid, gid)), true) = (self.owner.get(), record.writable) {
-            (self.own_fs)(&target, uid, gid).map_err(at_path)?;
+        if let (Some(&(uid, gid)), true) = (self.owner.get(), record.writable)
+            && let Err(error) = (self.own_fs)(&target, uid, gid)
+        {
+            // Nothing records this mount yet, so left in place no release would undo it.
+            return Err(at_path(match (self.unmount)(&target) {
+                Ok(()) => error,
+                Err(left) => io::Error::new(
+                    error.kind(),
+                    format!("{error}; and it stays mounted: {left}"),
+                ),
+            }));
         }
         record.mounted = Some(target);
         Ok(())
@@ -1251,6 +1265,33 @@ mod tests {
         ok(disks.mount_recorded())?;
 
         assert_eq!(given(root.path(), "mnt/data").as_deref(), Some("1000:2000"));
+        Ok(())
+    }
+
+    #[test]
+    fn a_mount_whose_owner_cannot_be_set_is_unmounted_and_refused() -> io::Result<()> {
+        fn failing_own(_target: &Path, _uid: u32, _gid: u32) -> io::Result<()> {
+            Err(io::Error::from_raw_os_error(nix::libc::EIO))
+        }
+        let tree = Tree::new()?;
+        let root = tempfile::tempdir()?;
+        let disks = Arc::new(
+            tree.disks()
+                .under(root.path())
+                .mounting_with(fake_mount, fake_unmount, fake_grow)
+                .owning_with(failing_own),
+        );
+        ok(disks.mount_recorded())?;
+        ok(disks.set_owner(1000, 2000))?;
+        appear_writable(tree.sys(), "vdb", "0000:00:05.0");
+
+        let refused = disks.find("data", Some(&mount_at("/mnt/data", false)));
+
+        assert!(refused.is_err(), "the mount was accepted");
+        assert!(
+            !root.path().join("mnt/data/.mounted").exists(),
+            "the filesystem is left mounted"
+        );
         Ok(())
     }
 

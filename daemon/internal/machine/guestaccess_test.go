@@ -624,10 +624,10 @@ func TestWriteAndPatch_RejectAPathThatNamesNoFile(t *testing.T) {
 	base, expected := memory.Digest([]byte("old")), memory.Digest([]byte("new"))
 	ops := map[string]func(e *env, path string) error{
 		"write file": func(e *env, path string) error {
-			return e.svc.WriteFile(ctx, "m", path, bytes.NewReader([]byte("new")))
+			return e.svc.WriteFile(ctx, "m", path, nil, bytes.NewReader([]byte("new")))
 		},
 		"patch file": func(e *env, path string) error {
-			return e.svc.PatchFile(ctx, "m", path, base, expected, []byte("new"))
+			return e.svc.PatchFile(ctx, "m", path, base, expected, nil, []byte("new"))
 		},
 	}
 	for name, op := range ops {
