@@ -1132,31 +1132,270 @@ async fn read_file_refuses_a_fifo_promptly_beside_a_regular_file() -> Result {
     Ok(())
 }
 
+/// The status a write that must be refused answers with.
+async fn refused_write(h: &mut Harness, path: &Path) -> Result<tonic::Status> {
+    let error = h
+        .write(path, b"redirected")
+        .await
+        .err()
+        .ok_or_else(|| format!("a write to {} was accepted", path.display()))?;
+    Ok(error
+        .downcast_ref::<tonic::Status>()
+        .ok_or("not a status")?
+        .clone())
+}
+
+/// The kind a refusal's `WrongFileKind` detail says the call needed.
+fn expected_kind(status: &tonic::Status) -> Result<EntryKind> {
+    let wrong: WrongFileKind = details::detail(status).ok_or("no WrongFileKind detail")?;
+    Ok(wrong.expected())
+}
+
+/// Every entry under `dir`, as paths relative to it, sorted.
+fn tree(dir: &Path) -> Result<Vec<PathBuf>> {
+    let mut found = Vec::new();
+    let mut pending = vec![dir.to_path_buf()];
+    while let Some(next) = pending.pop() {
+        for entry in std::fs::read_dir(&next)? {
+            let entry = entry?;
+            if entry.file_type()?.is_dir() {
+                pending.push(entry.path());
+            }
+            found.push(entry.path().strip_prefix(dir)?.to_path_buf());
+        }
+    }
+    found.sort();
+    Ok(found)
+}
+
 #[tokio::test]
-async fn a_symlink_is_followed_by_read_write_and_patch_and_stays_a_link() -> Result {
+async fn a_read_follows_a_link_and_a_write_replaces_the_link_at_the_final_component() -> Result {
+    let mut h = Harness::start().await?;
+    let real = h.path("real");
+    let link = h.path("link");
+    std::fs::write(&real, BEFORE)?;
+    std::os::unix::fs::symlink(&real, &link)?;
+    assert!(std::fs::symlink_metadata(&link)?.is_symlink());
+
+    assert_eq!(h.read(&link).await?.concat(), BEFORE);
+    h.write(&link, b"written at the link").await?;
+
+    assert!(
+        std::fs::symlink_metadata(&link)?.is_file(),
+        "the link is now a regular file"
+    );
+    assert_eq!(std::fs::read(&link)?, b"written at the link");
+    assert_eq!(
+        std::fs::read(&real)?,
+        BEFORE,
+        "the link's target is untouched"
+    );
+    // Control: a write to the target itself replaces it.
+    h.write(&real, b"written at the target").await?;
+    assert_eq!(std::fs::read(&real)?, b"written at the target");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_patch_refuses_a_link_at_the_final_component() -> Result {
     let mut h = Harness::start().await?;
     let real = h.path("real");
     let link = h.path("link");
     std::fs::write(&real, BEFORE)?;
     std::os::unix::fs::symlink(&real, &link)?;
 
-    assert_eq!(h.read(&link).await?.concat(), BEFORE);
+    let refused = h
+        .patch(&link, BEFORE, AFTER, DIFF)
+        .await
+        .err()
+        .ok_or("a patch through a link was accepted")?;
+
+    assert_eq!(refused.code(), Code::InvalidArgument);
+    assert_eq!(expected_kind(&refused)?, EntryKind::File);
+    assert_eq!(std::fs::read(&real)?, BEFORE);
+    assert!(std::fs::symlink_metadata(&link)?.is_symlink());
+    // Control: the same patch to the target applies.
     assert_eq!(
-        h.patch(&link, BEFORE, AFTER, DIFF).await?,
+        h.patch(&real, BEFORE, AFTER, DIFF).await?,
         PatchOutcome::Applied
     );
-    assert_eq!(std::fs::read(&real)?, AFTER);
-    h.write(&link, b"written through the link").await?;
+    Ok(())
+}
 
-    assert_eq!(std::fs::read(&real)?, b"written through the link");
-    assert!(
-        std::fs::symlink_metadata(&link)?.is_symlink(),
-        "the link was replaced"
+#[tokio::test]
+async fn a_write_and_a_patch_through_a_link_at_an_inner_component_write_nothing() -> Result {
+    let mut h = Harness::start().await?;
+    let outside = tempfile::tempdir()?;
+    std::fs::write(outside.path().join("f"), BEFORE)?;
+    let inner = h.path("inner");
+    std::os::unix::fs::symlink(outside.path(), &inner)?;
+    assert!(std::fs::symlink_metadata(&inner)?.is_symlink());
+
+    let written = refused_write(&mut h, &inner.join("f")).await?;
+    assert_eq!(written.code(), Code::InvalidArgument);
+    assert_eq!(expected_kind(&written)?, EntryKind::Directory);
+    let patched = h
+        .patch(&inner.join("f"), BEFORE, AFTER, DIFF)
+        .await
+        .err()
+        .ok_or("a patch through a link was accepted")?;
+    assert_eq!(patched.code(), Code::InvalidArgument);
+    assert_eq!(expected_kind(&patched)?, EntryKind::Directory);
+    // A link deeper in the path, and one whose directories below it are missing, the same.
+    let deeper = refused_write(&mut h, &inner.join("new/f")).await?;
+    assert_eq!(expected_kind(&deeper)?, EntryKind::Directory);
+    // A relative link to a directory beside it, which stays beneath the root, the same.
+    std::fs::create_dir(h.path("sibling"))?;
+    let relative = h.path("relative");
+    std::os::unix::fs::symlink("sibling", &relative)?;
+    let beside = refused_write(&mut h, &relative.join("f")).await?;
+    assert_eq!(expected_kind(&beside)?, EntryKind::Directory);
+
+    assert_eq!(std::fs::read(outside.path().join("f"))?, BEFORE);
+    assert_eq!(
+        tree(outside.path())?,
+        vec![PathBuf::from("f")],
+        "nothing written"
     );
-    // Control: the same write to a path that is not a link creates a regular file.
+    assert_eq!(
+        tree(h.dir.path())?,
+        ["inner", "relative", "sibling"].map(PathBuf::from).to_vec()
+    );
+    // Control: the same write to the directory the link names is accepted.
+    h.write(&outside.path().join("f"), b"direct").await?;
+    assert_eq!(std::fs::read(outside.path().join("f"))?, b"direct");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_write_creates_the_missing_directories_of_its_path() -> Result {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let mut h = Harness::start().await?;
+    // A set-group-ID parent would give a new directory its group and its set-group-ID bit.
+    let parent = h.path("parent");
+    std::fs::create_dir(&parent)?;
+    std::fs::set_permissions(&parent, std::fs::Permissions::from_mode(0o2775))?;
+    assert_eq!(std::fs::metadata(&parent)?.mode() & 0o7777, 0o2775);
+    let file = parent.join("a/b/c/token");
+
+    h.write(&file, b"deep").await?;
+
+    assert_eq!(std::fs::read(&file)?, b"deep");
+    let (uid, gid) = (nix::unistd::geteuid(), nix::unistd::getegid());
+    for dir in ["a", "a/b", "a/b/c"] {
+        let metadata = std::fs::symlink_metadata(parent.join(dir))?;
+        assert!(metadata.is_dir(), "{dir}");
+        assert_eq!(metadata.mode() & 0o7777, 0o700, "{dir}");
+        assert_eq!(
+            (metadata.uid(), metadata.gid()),
+            (uid.as_raw(), gid.as_raw()),
+            "{dir}"
+        );
+    }
+    assert_eq!(
+        tree(&parent)?,
+        ["a", "a/b", "a/b/c", "a/b/c/token"]
+            .map(PathBuf::from)
+            .to_vec(),
+        "no temporary file"
+    );
+    // Control: a patch creates no directory, and answers that the path names nothing.
+    let missing = h
+        .patch(&h.path("other/f"), BEFORE, AFTER, DIFF)
+        .await
+        .err()
+        .ok_or("a patch of a missing path was accepted")?;
+    assert_eq!(missing.code(), Code::NotFound);
+    assert!(!h.path("other").exists());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_write_refuses_a_link_where_a_directory_is_missing() -> Result {
+    let mut h = Harness::start().await?;
+    let elsewhere = tempfile::tempdir()?;
+    let dangling = h.path("dangling");
+    std::os::unix::fs::symlink(elsewhere.path().join("made"), &dangling)?;
+    assert!(std::fs::symlink_metadata(&dangling)?.is_symlink());
+
+    let refused = refused_write(&mut h, &dangling.join("x/f")).await?;
+
+    assert_eq!(refused.code(), Code::InvalidArgument);
+    assert_eq!(expected_kind(&refused)?, EntryKind::Directory);
+    assert!(
+        !elsewhere.path().join("made").exists(),
+        "no directory made where the link points"
+    );
+    assert_eq!(tree(h.dir.path())?, vec![PathBuf::from("dangling")]);
+    // Control: the same path with a real directory missing there is created.
+    std::fs::remove_file(&dangling)?;
+    h.write(&dangling.join("x/f"), b"made").await?;
+    assert_eq!(std::fs::read(dangling.join("x/f"))?, b"made");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_write_refuses_a_file_where_its_path_needs_a_directory() -> Result {
+    let mut h = Harness::start().await?;
     let plain = h.path("plain");
-    h.write(&plain, b"plain").await?;
-    assert!(std::fs::symlink_metadata(&plain)?.is_file());
+    std::fs::write(&plain, b"kept")?;
+
+    let refused = refused_write(&mut h, &plain.join("sub/f")).await?;
+
+    assert_eq!(refused.code(), Code::InvalidArgument);
+    assert_eq!(expected_kind(&refused)?, EntryKind::Directory);
+    assert_eq!(std::fs::read(&plain)?, b"kept");
+    assert_eq!(tree(h.dir.path())?, vec![PathBuf::from("plain")]);
+    // Control: the same path under a directory is written.
+    std::fs::remove_file(&plain)?;
+    std::fs::create_dir(&plain)?;
+    h.write(&plain.join("sub/f"), b"new").await?;
+    assert_eq!(std::fs::read(plain.join("sub/f"))?, b"new");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_write_replaces_a_dangling_link_at_the_final_component() -> Result {
+    let mut h = Harness::start().await?;
+    let target = h.path("absent");
+    let link = h.path("dangling");
+    std::os::unix::fs::symlink(&target, &link)?;
+
+    h.write(&link, b"written at the link").await?;
+
+    assert!(
+        std::fs::symlink_metadata(&link)?.is_file(),
+        "the link is now a regular file"
+    );
+    assert_eq!(std::fs::read(&link)?, b"written at the link");
+    assert!(
+        std::fs::symlink_metadata(&target).is_err(),
+        "the link's target was not created"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_write_and_a_patch_refuse_a_path_with_a_parent_component() -> Result {
+    let mut h = Harness::start().await?;
+    std::fs::create_dir(h.path("d"))?;
+    let file = h.path("f");
+    std::fs::write(&file, BEFORE)?;
+    let up = h.path("d/../f");
+
+    let refused = refused_write(&mut h, &up).await?;
+    assert_eq!(refused.code(), Code::InvalidArgument);
+    let refused = h
+        .patch(&up, BEFORE, AFTER, DIFF)
+        .await
+        .err()
+        .ok_or("a patch through .. was accepted")?;
+    assert_eq!(refused.code(), Code::InvalidArgument);
+    assert_eq!(std::fs::read(&file)?, BEFORE, "nothing written");
+
+    // Control: the same file named without `..` is written.
+    h.write(&file, b"written").await?;
+    assert_eq!(std::fs::read(&file)?, b"written");
     Ok(())
 }
 
@@ -1173,7 +1412,7 @@ async fn write_and_patch_refuse_a_target_that_is_not_a_regular_file() -> Result 
     std::os::unix::fs::symlink(&directory, &to_directory)?;
 
     let limit = std::time::Duration::from_secs(2);
-    for target in [&directory, &fifo, &to_directory] {
+    for target in [&directory, &fifo] {
         let written = tokio::time::timeout(limit, h.write(target, b"new"))
             .await?
             .err()
@@ -1184,6 +1423,9 @@ async fn write_and_patch_refuse_a_target_that_is_not_a_regular_file() -> Result 
             "{}",
             target.display()
         );
+    }
+    // A link to a directory is a link, which a patch refuses and a write would replace.
+    for target in [&directory, &fifo, &to_directory] {
         let patched = tokio::time::timeout(limit, h.patch(target, BEFORE, AFTER, DIFF))
             .await?
             .err()
