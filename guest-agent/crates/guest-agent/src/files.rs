@@ -195,8 +195,8 @@ fn make(dir: &OwnedFd, name: &OsStr, path: &Path) -> Result<OwnedFd, Error> {
         e => from_errno("open", path, e),
     })?;
     if made {
-        // A set-group-ID parent gives the directory its group and its set-group-ID bit; the
-        // owner first, since changing it clears that bit, then the mode.
+        // A set-group-ID parent gives the directory its group and its set-group-ID bit, so both
+        // are set again.
         nix::unistd::fchown(
             &opened,
             Some(nix::unistd::geteuid()),

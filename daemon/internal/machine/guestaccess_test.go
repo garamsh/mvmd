@@ -616,6 +616,39 @@ func TestGuestFileOperations_RejectAPathThatIsNotAbsolute(t *testing.T) {
 	}
 }
 
+// Rows "Write file" and "Patch file": a path with a ".." component, or with no
+// component but the root, names no file to write and is rejected as invalid
+// before the Guest is called.
+func TestWriteAndPatch_RejectAPathThatNamesNoFile(t *testing.T) {
+	ctx := context.Background()
+	base, expected := memory.Digest([]byte("old")), memory.Digest([]byte("new"))
+	ops := map[string]func(e *env, path string) error{
+		"write file": func(e *env, path string) error {
+			return e.svc.WriteFile(ctx, "m", path, bytes.NewReader([]byte("new")))
+		},
+		"patch file": func(e *env, path string) error {
+			return e.svc.PatchFile(ctx, "m", path, base, expected, []byte("new"))
+		},
+	}
+	for name, op := range ops {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv()
+			e.inState(t, "m", machine.StateRunning)
+			e.guest.PutFile("m", "/d/f", "old")
+
+			for _, path := range []string{"/d/../d/f", "/..", "/", "//", "/.", "/d/.."} {
+				err := op(e, path)
+				requireKind(t, err, machine.ErrInvalid)
+				assert.ErrorContains(t, err, path, "the reason names the path")
+			}
+			got, _ := e.guest.File("m", "/d/f")
+			assert.Equal(t, "old", string(got), "nothing changed")
+
+			require.NoError(t, op(e, "/d/f"), "control: the file named without them is written")
+		})
+	}
+}
+
 // A listing and a search are passed on in the runs the guest sends them in,
 // sorted across the runs, and a failure of send ends the call.
 func TestListFiles_PassesRunsOn(t *testing.T) {

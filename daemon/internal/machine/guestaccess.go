@@ -55,6 +55,29 @@ func requireGuestPath(path string) error {
 	return nil
 }
 
+// requireFilePath refuses, besides what requireGuestPath refuses, a path a
+// write or a patch names no file at, as the Guest Agent does: one with a ".."
+// component, or one with no component but the root, such as "/".
+func requireFilePath(path string) error {
+	if err := requireGuestPath(path); err != nil {
+		return err
+	}
+	named := false
+	for c := range strings.SplitSeq(path, "/") {
+		switch c {
+		case "..":
+			return fail(ErrInvalid, "the path %q has a \"..\" component", path)
+		case "", ".":
+		default:
+			named = true
+		}
+	}
+	if !named {
+		return fail(ErrInvalid, "the path %q names no file", path)
+	}
+	return nil
+}
+
 // guestFailure maps what a Guest returned to an outcome.
 func guestFailure(err error, call string) *Error {
 	switch {
@@ -136,7 +159,7 @@ func (s *service) ReadFile(ctx context.Context, id MachineID, path string, send 
 }
 
 func (s *service) WriteFile(ctx context.Context, id MachineID, path string, content io.Reader) error {
-	if err := requireGuestPath(path); err != nil {
+	if err := requireFilePath(path); err != nil {
 		return err
 	}
 	if err := s.requireRunning(id, "write file"); err != nil {
@@ -149,7 +172,7 @@ func (s *service) WriteFile(ctx context.Context, id MachineID, path string, cont
 }
 
 func (s *service) PatchFile(ctx context.Context, id MachineID, path, baseDigest, expectedDigest string, patch []byte) error {
-	if err := requireGuestPath(path); err != nil {
+	if err := requireFilePath(path); err != nil {
 		return err
 	}
 	if err := s.requireRunning(id, "patch file"); err != nil {
