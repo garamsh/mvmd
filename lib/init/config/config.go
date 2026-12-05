@@ -153,8 +153,8 @@ type API struct {
 	// DefaultRevocationMaxAge when empty.
 	RevocationMaxAge string `yaml:"revocationMaxAge,omitempty"`
 	// SignerPair is set by Parse when the API serves the pair the Node's signer issued it, with the
-	// signer's pool, in SignerNodeDir: spec.signer.nodeNames is set and Certificate is empty
-	// (ADR 0125). ClientCA, when set, is trusted beside the pool.
+	// signer's pool, in SignerNodeDir: spec.signer.nodeNames is set, so ClientCA, Certificate, Key
+	// and KeyFile are empty (ADR 0125, ADR 0133).
 	SignerPair bool `yaml:"-" json:"-"`
 	// ClientCAStore is set by Parse, on a host enrolled with orch (spec.host.orch), to the file of
 	// re-signings hostd keeps of its clients' authorities, which the API trusts beside ClientCA and

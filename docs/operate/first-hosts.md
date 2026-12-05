@@ -78,7 +78,7 @@ It prints `naructl: wrote root's authorisation for the signer of naru-<name> to 
 
 ### 5. The host profile
 
-The profile holds what every host admitted from now on is built from: the Firecracker hash, the Machine pool, orch's address and authority hash, the registry the hosts pull images from, and the management network. A joined host's Node API trusts the authorities orch's callers chain to (the operator authority among them), so the operator's person file reaches it ([upgrade-a-host.md](./upgrade-a-host.md)); `--api-client-ca <file>` adds an authority of your own, whose client files the Node API then takes until `v0.1.0-rc.1` refuses it ([ADR 0125](../architecture/adr/0125-a-signer-issues-its-own-node-a-host-certificate-which-the-node-api-and-hostd-serve-and-the-apis-trust-the-signers-operator-and-orch-authorities-so-no-person-makes-their-authorities-superseding-adr-0017-and-0121-in-part.md) item 8).
+The profile holds what every host admitted from now on is built from: the Firecracker hash, the Machine pool, orch's address and authority hash, the registry the hosts pull images from, and the management network. A joined host's Node API trusts the authorities orch's callers chain to (the operator authority among them), so the operator's person file reaches it ([upgrade-a-host.md](./upgrade-a-host.md)). No authority of your own can be added: a profile with `apiClientCA` is refused ([ADR 0133](../architecture/adr/0133-the-person-made-client-authorities-are-refused-where-naru-does-not-write-them-and-a-joined-hosts-derived-client-ca-stays-superseding-adr-0125-in-part.md)).
 
 ```
 naructl gen host-profile --firecracker-sha256 <hex> --machine-pool <cidr> \

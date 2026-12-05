@@ -100,9 +100,6 @@ func TestHostProfileNode_BuildsAHostConfigWithNoSignerOrchJoinOrPKISection(t *te
 
 func TestHostProfileNode_ServesTheNodeAPIFromTheHostCertificateAndItsKeyFile(t *testing.T) {
 	p := profile(t)
-	ca, err := pki.New("clients")
-	require.NoError(t, err)
-	p.APIClientCA = string(ca.CertPEM)
 	h := joined(t)
 	n, err := p.Node(h)
 	require.NoError(t, err)
@@ -115,37 +112,33 @@ func TestHostProfileNode_ServesTheNodeAPIFromTheHostCertificateAndItsKeyFile(t *
 		} `yaml:"spec"`
 	}
 	require.NoError(t, yaml.Unmarshal(data, &raw))
-	assert.Equal(t, 2, strings.Count(raw.Spec.API["clientCA"], "BEGIN CERTIFICATE"), "the profile's authority and orch's callers'")
-	assert.Contains(t, raw.Spec.API["clientCA"], p.APIClientCA, "the profile's authority")
-	assert.Contains(t, raw.Spec.API["clientCA"], h.OrchCA, "the authority orch's callers chain to, which holds the operator authority")
+	assert.Equal(t, 1, strings.Count(raw.Spec.API["clientCA"], "BEGIN CERTIFICATE"), "orch's callers' authorities alone")
+	assert.Contains(t, raw.Spec.API["clientCA"], strings.TrimSpace(h.OrchCA), "the authority orch's callers chain to, which holds the operator authority")
 	assert.Equal(t, h.Certificate, raw.Spec.API["certificate"])
 	assert.Equal(t, layout.HostKeyFile, raw.Spec.API["keyFile"])
 	assert.NotContains(t, raw.Spec.API, "key")
 }
 
-func TestHostProfileNode_ATrustSetOfOrchsCallersAloneStillServesTheNodeAPI(t *testing.T) {
+func TestHostProfileCheck_RefusesAnAPIClientCA(t *testing.T) {
 	p := profile(t)
-	h := joined(t)
-	n, err := p.Node(h)
+	require.NoError(t, p.Check(), "control: the profile without it")
+	ca, err := pki.New("clients")
 	require.NoError(t, err)
-	data, err := n.UserData()
+	p.APIClientCA = string(ca.CertPEM)
+	assert.ErrorContains(t, p.Check(), "apiClientCA is refused: remove it")
+	b, err := p.Marshal()
 	require.NoError(t, err)
+	_, err = layout.ParseHostProfile(b)
+	assert.ErrorContains(t, err, "apiClientCA is refused", "as a profile is written")
 
-	var raw struct {
-		Spec struct {
-			API map[string]string `yaml:"api"`
-		} `yaml:"spec"`
-	}
-	require.NoError(t, yaml.Unmarshal(data, &raw))
-	assert.Equal(t, 1, strings.Count(raw.Spec.API["clientCA"], "BEGIN CERTIFICATE"), "a profile with no apiClientCA trusts orch's callers' authorities alone")
-	assert.Equal(t, h.Certificate, raw.Spec.API["certificate"])
+	stored, ignored, err := layout.ParseStoredHostProfile(b)
+	require.NoError(t, err, "as orch reads a stored profile")
+	assert.True(t, ignored)
+	assert.Empty(t, stored.APIClientCA)
 }
 
 func TestHostProfileNode_CarriesTheRevocationKeyAndListToHostdAndTheNodeAPI(t *testing.T) {
 	p := profile(t)
-	ca, err := pki.New("clients")
-	require.NoError(t, err)
-	p.APIClientCA = string(ca.CertPEM)
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
 	pubPEM, err := identity.EncodeRevocationPublic(pub)
@@ -205,9 +198,6 @@ func TestParseHostProfile_RefusesWhatIsOneHostsOwn(t *testing.T) {
 			assert.ErrorContains(t, err, c.want)
 		})
 	}
-	p := profile(t)
-	p.APIClientCA = "-----BEGIN EC PRIVATE KEY-----\n"
-	assert.ErrorContains(t, p.Check(), "private key")
 }
 
 func TestHostProfileCheck_RefusesAPoolThatCannotGiveEachHostAPrefix(t *testing.T) {

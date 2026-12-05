@@ -704,7 +704,7 @@ var (
 )
 
 // ServesSignerPair reports whether the Node's signer issues the Node its own host certificate,
-// which hostd serves, and the Node API too when spec.api names none (ADR 0125).
+// which hostd and the Node API serve (ADR 0125, ADR 0133).
 func (s Spec) ServesSignerPair() bool { return s.Signer != nil && len(s.Signer.NodeNames) > 0 }
 
 // hostdSignerArgs returns the flags that tell naru-hostd the Node runs the signer under node, its
@@ -796,7 +796,7 @@ func derive(cfg NodeConfig) NodeConfig {
 	}
 	if a := spec.API; a != nil {
 		api := *a
-		api.SignerPair = spec.ServesSignerPair() && api.Certificate == ""
+		api.SignerPair = spec.ServesSignerPair()
 		if h := spec.Host; h != nil && h.Orch != nil && !api.SignerPair {
 			api.ClientCAStore = HostdClientCAStore
 		}

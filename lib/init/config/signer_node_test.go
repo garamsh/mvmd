@@ -52,24 +52,32 @@ func TestParse_ASignerThatIssuesItsNodeACertificateHasHostdAndTheNodeAPIServeIt(
 	assert.NotContains(t, strings.Join(service(t, plain, "naru-signer").Args, " "), "--node-id")
 }
 
-func TestParse_ANodeAPIThatNamesAPairServesItThoughItsSignerIssuesTheNodeOne(t *testing.T) {
+func TestParse_RefusesAPairOrAnAuthorityGivenByHandOnANodeWhoseSignerIssuesItsPair(t *testing.T) {
 	ca, server := newCA(t), newCA(t)
-	api := "  api:\n    clientCA: |\n" + pkitest.Indent(ca.Cert+"\n", 6) + "    certificate: |\n" + pkitest.Indent(server.Cert+"\n", 6) + "    key: |\n" + pkitest.Indent(server.Key+"\n", 6)
-	cfg, err := config.Parse([]byte(strings.Replace(signerNodeDoc(t), "  api: {}\n", api, 1)))
-	require.NoError(t, err)
-	assert.False(t, cfg.Spec.API.SignerPair, "user-data that names a pair keeps it")
-	assert.Equal(t, server.Cert, cfg.Spec.API.Certificate)
+	doc := signerNodeDoc(t)
+	_, err := config.Parse([]byte(doc))
+	require.NoError(t, err, "control: a spec.api that names neither")
+	for field, line := range map[string]string{
+		"spec.api.clientCA":    "    clientCA: |\n" + pkitest.Indent(ca.Cert+"\n", 6),
+		"spec.api.certificate": "    certificate: |\n" + pkitest.Indent(server.Cert+"\n", 6),
+		"spec.api.key":         "    key: |\n" + pkitest.Indent(server.Key+"\n", 6),
+		"spec.api.keyFile":     "    keyFile: /run/api.key\n",
+	} {
+		t.Run(field, func(t *testing.T) {
+			changed := strings.Replace(doc, "  api: {}\n", "  api:\n"+line, 1)
+			require.NotEqual(t, doc, changed)
+			_, err := config.Parse([]byte(changed))
+			require.Error(t, err)
+			assert.Contains(t, fields(t, err), field)
+			assert.ErrorContains(t, err, "remove spec.api.clientCA", "and the fix")
+		})
+	}
 }
 
 func TestParse_ANodeAPIWithNoPairNeedsASignerThatIssuesTheNodeOne(t *testing.T) {
 	doc := signerNodeDoc(t)
-	cert, _, _ := throwaway(t)
-	key := newCA(t).Key
 	for name, c := range map[string]struct{ from, to, field string }{
-		"no nodeNames":           {"    nodeNames: [192.168.0.40]\n", "", "spec.api.clientCA"},
-		"a key and no pair":      {"  api: {}\n", "  api:\n    key: |\n" + pkitest.Indent(key+"\n", 6), "spec.api.certificate"},
-		"a key file and no pair": {"  api: {}\n", "  api:\n    keyFile: /run/api.key\n", "spec.api.certificate"},
-		"an extra that is no CA": {"  api: {}\n", "  api:\n    clientCA: |\n" + indent(cert), "spec.api.clientCA"},
+		"no nodeNames": {"    nodeNames: [192.168.0.40]\n", "", "spec.api.clientCA"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			changed := strings.Replace(doc, c.from, c.to, 1)

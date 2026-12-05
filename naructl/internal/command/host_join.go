@@ -76,7 +76,7 @@ func genHostProfile(fs *pflag.FlagSet) runner {
 	fs.IntVar(&hostTunnelPort, "host-tunnel-port", 0, "spec.host.network: the UDP port of the WireGuard tunnel (with --host-management-prefix; default 51820)")
 	fs.Var(&storage, "storage", "<name>=<label, /dev/path or serial:NUMBER>, an extra disk the host offers as XFS, repeatable: the first holds mvmd's disks, snapshots and Machine run directories, on XFS with reflinks, and the others are mounted under /var/lib/naru/storage")
 	fs.Var(&extensions, "extension", "<name> or <name>=<SHA-256 of the image>, a system extension init mounts before any service starts, repeatable")
-	fs.StringVar(&apiClientCA, "api-client-ca", "", "the file holding the PEM of the authority naru-hostd's clients chain to, beside orch's (a key in it is refused)")
+	fs.StringVar(&apiClientCA, "api-client-ca", "", "refused from v0.1.0-rc.1: a joined host's Node API trusts the signer's authorities alone")
 	fs.StringVar(&pool, "machine-pool", "", "the IPv4 prefix orch gives each host a /24 of for its Machines, such as 10.200.0.0/16")
 	fs.StringVar(&meshPool, "mesh-pool", "", "the IPv4 prefix orch gives each admitted host its mesh address from, a /32 on its tunnel, such as 10.99.0.0/24; apart from the Machine pool, every network and every address pool")
 	fs.StringVar(&p.Orch.URL, "orch-url", "", "orch's https URL, which an admitted host's agent keeps reporting to")

@@ -31,11 +31,11 @@ func (r *rig) writePair(t *testing.T, ca pkitest.CA, clients string) {
 	replace(t, r.nodeDir, "client-ca.crt", clients)
 }
 
-func TestServer_ANodeWhoseSignerIssuesItsPairServesItAndTrustsTheSignersPoolAndTheClientCA(t *testing.T) {
+func TestServer_ANodeWhoseSignerIssuesItsPairServesItAndTrustsTheSignersPool(t *testing.T) {
 	r := newRig(t)
 	operator := pkitest.NewCA(t, time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
 	stranger := pkitest.NewCA(t, time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
-	r.chosen.Config.Spec.API = &config.API{Listen: "127.0.0.1:0", ClientCA: r.clientCA.Cert, SignerPair: true}
+	r.chosen.Config.Spec.API = &config.API{Listen: "127.0.0.1:0", SignerPair: true}
 	r.start(t)
 
 	_, err := r.client(t, operator, "naru:admin").Get(r.url("/v1/version"))
@@ -44,10 +44,8 @@ func TestServer_ANodeWhoseSignerIssuesItsPairServesItAndTrustsTheSignersPoolAndT
 	r.writePair(t, r.serverCA, operator.Cert)
 	status, _ := r.do(t, r.client(t, operator, "naru:admin"), http.MethodGet, "/v1/version", "")
 	assert.Equal(t, http.StatusOK, status, "a client of the signer's pool")
-	status, _ = r.do(t, r.client(t, r.clientCA, "naru:admin"), http.MethodGet, "/v1/version", "")
-	assert.Equal(t, http.StatusOK, status, "a client of spec.api.clientCA, trusted beside the pool")
 	_, err = r.client(t, stranger, "naru:admin").Get(r.url("/v1/version"))
-	assert.Error(t, err, "a client of neither")
+	assert.Error(t, err, "a client of another authority")
 
 	renewed := pkitest.NewCA(t, time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
 	r.writePair(t, renewed, stranger.Cert)
@@ -62,14 +60,6 @@ func TestServer_ANodeWhoseSignerIssuesItsPairServesItAndTrustsTheSignersPoolAndT
 	require.NoError(t, os.Remove(filepath.Join(r.nodeDir, "tls.key")))
 	_, err = r.clientTrusting(t, renewed, stranger, "naru:admin").Get(r.url("/v1/version"))
 	assert.Error(t, err, "once the signer removes its revoked pair, every handshake is refused")
-}
-
-func TestServer_ANodeThatNamesAPairServesItThoughItsSignerIssuesItsNodeOne(t *testing.T) {
-	r := newRig(t)
-	r.chosen.Config.Spec.Signer = &config.SignerSection{NodeNames: []string{"127.0.0.1"}}
-	r.start(t)
-	status, _ := r.do(t, r.admin(t), http.MethodGet, "/v1/version", "")
-	assert.Equal(t, http.StatusOK, status, "the pair spec.api names is served, with no signer's files")
 }
 
 func TestServer_ANodeAPIOnAHostEnrolledWithOrchTrustsAReSigningHostdStored(t *testing.T) {

@@ -13,11 +13,17 @@ func (v *validation) api(spec Spec) {
 	if ap, err := netip.ParseAddrPort(a.ListenAddr()); err != nil || ap.Port() == 0 {
 		v.fail("spec.api.listen", "must be an IP address and a port, such as %s, got %q", DefaultAPIListen, a.ListenAddr())
 	}
-	// A Node whose signer issues it its certificate serves the signer's pair and pool when spec.api
-	// names no pair, and a clientCA beside them is an extra (ADR 0125).
-	if spec.ServesSignerPair() && a.Certificate == "" && a.Key == "" && a.KeyFile == "" {
-		if a.ClientCA != "" {
-			v.clientCA(a.ClientCA)
+	// A Node whose signer issues it its certificate serves the signer's pair and pool, so it is
+	// given neither a pair nor an authority by hand (ADR 0133).
+	if spec.ServesSignerPair() {
+		for _, f := range []struct{ field, value string }{
+			{"spec.api.clientCA", a.ClientCA}, {"spec.api.certificate", a.Certificate},
+			{"spec.api.key", a.Key}, {"spec.api.keyFile", a.KeyFile},
+		} {
+			if f.value != "" {
+				v.fail(f.field, "must not be set on a Node with spec.signer.nodeNames: remove spec.api.clientCA, certificate, "+
+					"key and keyFile, and the Node API serves the pair and trusts the authorities the Node's signer issues")
+			}
 		}
 		return
 	}
