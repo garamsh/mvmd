@@ -1142,7 +1142,10 @@ message WriteFileStart {
   string machine_id = 1;
   string path = 2;
   // The owner and group the written file is given (ADR 0075). Unset keeps the
-  // owner of the file it replaces and gives a new file root's.
+  // owner of the file it replaces and gives a new file root's. Set, a replaced
+  // file loses its set-user-ID and set-group-ID bits, and a Machine that
+  // reports no entrypoint_uid refuses the call as PRECONDITION_FAILED: its
+  // guest may not know the field.
   FileOwner owner = 3;
 }
 

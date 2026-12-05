@@ -7138,7 +7138,10 @@ type WriteFileStart struct {
 	MachineId string                 `protobuf:"bytes,1,opt,name=machine_id,json=machineId,proto3" json:"machine_id,omitempty"`
 	Path      string                 `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
 	// The owner and group the written file is given (ADR 0075). Unset keeps the
-	// owner of the file it replaces and gives a new file root's.
+	// owner of the file it replaces and gives a new file root's. Set, a replaced
+	// file loses its set-user-ID and set-group-ID bits, and a Machine that
+	// reports no entrypoint_uid refuses the call as PRECONDITION_FAILED: its
+	// guest may not know the field.
 	Owner         *FileOwner `protobuf:"bytes,3,opt,name=owner,proto3" json:"owner,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

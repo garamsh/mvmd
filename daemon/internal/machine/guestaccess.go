@@ -30,6 +30,26 @@ func (s *service) requireRunning(id MachineID, call string) error {
 	return nil
 }
 
+// requireOwnerAgent refuses an owner for a Machine whose guest reported no
+// entrypoint user at its boot. An agent from before the owner existed reports
+// none and drops the field, so the write would succeed without it.
+func (s *service) requireOwnerAgent(id MachineID, owner *IDs) error {
+	if owner == nil {
+		return nil
+	}
+	rec, err := s.machine(id)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	reported := rec.Machine.Entrypoint != nil
+	s.mu.Unlock()
+	if !reported {
+		return fail(ErrPreconditionFailed, "Machine %q's guest agent reported no entrypoint user, so it may ignore an owner; stop and start the Machine to name one", id)
+	}
+	return nil
+}
+
 // requireAgentOf refuses a call that needs the Guest Agent on an OS-form
 // Machine, whatever its state.
 func (s *service) requireAgentOf(id MachineID, call string) error {
@@ -168,6 +188,9 @@ func (s *service) WriteFile(ctx context.Context, id MachineID, path string, owne
 	if err := s.requireRunning(id, "write file"); err != nil {
 		return err
 	}
+	if err := s.requireOwnerAgent(id, owner); err != nil {
+		return err
+	}
 	if err := s.guest.WriteFile(ctx, id, path, owner, content); err != nil {
 		return guestFailure(err, "write file")
 	}
@@ -182,6 +205,9 @@ func (s *service) PatchFile(ctx context.Context, id MachineID, path, baseDigest,
 		return err
 	}
 	if err := s.requireRunning(id, "patch file"); err != nil {
+		return err
+	}
+	if err := s.requireOwnerAgent(id, owner); err != nil {
 		return err
 	}
 	if _, err := s.guest.PatchFile(ctx, id, path, baseDigest, expectedDigest, owner, patch); err != nil {

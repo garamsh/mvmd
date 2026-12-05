@@ -104,6 +104,21 @@ func TestWriteFileAndPatchFile_Owner(t *testing.T) {
 		assert.False(t, ok)
 	})
 
+	t.Run("an owner is refused where the guest reported no user and reaches no guest", func(t *testing.T) {
+		e := newEnv()
+		e.startedWith(t, "m", image, func(s *machine.Spec) { s.User = "app" })
+		e.guest.PutFile("m", "/f", "old")
+
+		requireKind(t, e.svc.WriteFile(ctx, "m", "/f", owner, bytes.NewReader([]byte("new"))), machine.ErrPreconditionFailed)
+		requireKind(t, e.svc.PatchFile(ctx, "m", "/f", base, expected, owner, []byte("new")), machine.ErrPreconditionFailed)
+		got, _ := e.guest.File("m", "/f")
+		assert.Equal(t, "old", got)
+
+		// Control: the same calls naming no owner are taken.
+		require.NoError(t, e.svc.PatchFile(ctx, "m", "/f", base, expected, nil, []byte("new")))
+		require.NoError(t, e.svc.WriteFile(ctx, "m", "/f", nil, bytes.NewReader([]byte("new"))))
+	})
+
 	for _, refused := range []*machine.IDs{
 		{UID: math.MaxUint32, GID: 2000},
 		{UID: 1000, GID: math.MaxUint32},
