@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"path"
 	"slices"
 	"strings"
 	"sync"
@@ -22,7 +23,9 @@ import (
 // name it holds is the microVM it holds, a missing microVM or disk snapshot is 404, and a stop or
 // delete of one that is gone is no error to the reconciler. Its guests hold files: those the create
 // placed and those written since, a file under a disk's mount path on that disk, which a disk
-// snapshot copies and a disk made from it holds; an exec runs "cat" over them.
+// snapshot copies and a disk made from it holds; an exec runs "cat" over them. Its guests hold the
+// links Symlink plants, which a write follows none of and a read follows, as a guest's do, and
+// which an exec and a disk snapshot ignore.
 type FakeMachineHosts struct {
 	mu    sync.Mutex
 	hosts map[string]*fakeMachineHost
@@ -59,6 +62,8 @@ type fakeMachineHost struct {
 	volumes   map[string]map[string][]byte
 	snapFiles map[string]map[string][]byte
 	execs     []hostapi.ExecRequest
+	// links are each microVM's symbolic links, by guest path, each to its target.
+	links map[string]map[string]string
 	// grants are the host's exports not yet fetched, imported the disks imports made that no
 	// microVM holds yet (keyed <microVM>.<disk>), and refuseImports answers every import when not
 	// nil.
@@ -85,6 +90,7 @@ func NewFakeMachineHosts(hosts ...machines.Host) *FakeMachineHosts {
 		f.hosts[h.ID] = &fakeMachineHost{
 			host: h, vms: map[string]hostapi.MicroVM{}, disks: map[string]hostapi.DiskSnapshot{},
 			roots: map[string]map[string][]byte{}, volumes: map[string]map[string][]byte{}, snapFiles: map[string]map[string][]byte{},
+			links:  map[string]map[string]string{},
 			grants: map[string]fakeGrant{}, imported: map[string]map[string][]byte{},
 		}
 	}
@@ -302,6 +308,7 @@ func (f *FakeMachineHosts) Create(_ context.Context, host string, r hostapi.Crea
 	}
 	h.vms[r.Name] = vm
 	h.roots[r.Name] = map[string][]byte{}
+	h.links[r.Name] = map[string]string{}
 	for _, d := range r.Disks {
 		h.volumes[r.Name+"/"+d.Name] = maps.Clone(h.snapFiles[d.FromSnapshot])
 		if d.Imported {
@@ -383,6 +390,7 @@ func (f *FakeMachineHosts) Delete(ctx context.Context, host, microVM string) err
 	}
 	delete(h.vms, microVM)
 	delete(h.roots, microVM)
+	delete(h.links, microVM)
 	maps.DeleteFunc(h.imported, func(k string, _ map[string][]byte) bool { return strings.HasPrefix(k, microVM+".") })
 	return nil
 }
@@ -488,12 +496,38 @@ func (f *FakeMachineHosts) ReadFile(_ context.Context, host, microVM, path strin
 	if err != nil {
 		return nil, err
 	}
-	files, key := h.place(vm, path)
+	files, key := h.place(vm, h.resolve(vm.Name, path))
 	b, ok := files[key]
 	if !ok {
 		return nil, fmt.Errorf("%w: %s", machines.ErrFileNotFound, path)
 	}
 	return slices.Clone(b), nil
+}
+
+// resolve follows the links of the microVM's guest along p, as a read does, at most 40 of them,
+// the most Linux follows.
+func (h *fakeMachineHost) resolve(microVM, p string) string {
+	for range 40 {
+		followed := false
+		for i := 1; i <= len(p); i++ {
+			if i < len(p) && p[i] != '/' {
+				continue
+			}
+			target, ok := h.links[microVM][p[:i]]
+			if !ok {
+				continue
+			}
+			if !path.IsAbs(target) {
+				target = path.Join(path.Dir(p[:i]), target)
+			}
+			p, followed = path.Join(target, p[i:]), true
+			break
+		}
+		if !followed {
+			return p
+		}
+	}
+	return p
 }
 
 func (f *FakeMachineHosts) WriteFile(_ context.Context, host, microVM, path string, content []byte) error {
@@ -503,8 +537,59 @@ func (f *FakeMachineHosts) WriteFile(_ context.Context, host, microVM, path stri
 	if err != nil {
 		return err
 	}
+	if err := h.writable(vm, path); err != nil {
+		return err
+	}
+	delete(h.links[microVM], path)
 	files, key := h.place(vm, path)
 	files[key] = slices.Clone(content)
+	return nil
+}
+
+// writable refuses a write at p as a guest does: a link or a file at a directory of p, or a
+// directory at p, is invalid. A directory is any path something is kept below.
+func (h *fakeMachineHost) writable(vm hostapi.MicroVM, p string) error {
+	for i := 1; i < len(p); i++ {
+		if p[i] != '/' {
+			continue
+		}
+		d := p[:i]
+		if _, ok := h.links[vm.Name][d]; ok {
+			return fmt.Errorf("%w: %s is a link, which a write does not follow", machineapi.ErrInvalid, d)
+		}
+		if files, key := h.place(vm, d); files[key] != nil {
+			return fmt.Errorf("%w: %s is not a directory", machineapi.ErrInvalid, d)
+		}
+	}
+	files, key := h.place(vm, p)
+	for k := range files {
+		if strings.HasPrefix(k, key+"/") {
+			return fmt.Errorf("%w: %s is not a regular file", machineapi.ErrInvalid, p)
+		}
+	}
+	for k := range h.links[vm.Name] {
+		if strings.HasPrefix(k, p+"/") {
+			return fmt.Errorf("%w: %s is not a regular file", machineapi.ErrInvalid, p)
+		}
+	}
+	return nil
+}
+
+// Symlink plants a symbolic link at path to target in the host's running microVM, replacing
+// whatever path held, as code running in its guest would.
+func (f *FakeMachineHosts) Symlink(host, microVM, path, target string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	h, vm, err := f.guest(host, microVM)
+	if err != nil {
+		return err
+	}
+	files, key := h.place(vm, path)
+	delete(files, key)
+	if h.links[microVM] == nil {
+		h.links[microVM] = map[string]string{}
+	}
+	h.links[microVM][path] = target
 	return nil
 }
 

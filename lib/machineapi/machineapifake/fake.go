@@ -3,8 +3,8 @@
 // machineapitest, and a caller's tests can run against it in place of orch.
 //
 // It runs no guest. A Machine reaches the phase its desired state asks for Latency after each
-// write, as a reconciler's pass would make it; its guest's files are a map, and its exec runs
-// Options.Exec.
+// write, as a reconciler's pass would make it; its guest's files and links are maps, and its exec
+// runs Options.Exec.
 package machineapifake
 
 import (
@@ -76,12 +76,15 @@ type machine struct {
 	m     machineapi.Machine
 	spec  machineapi.Spec // unredacted, as created
 	files map[string][]byte
+	// links are the guest's symbolic links, each to its target, which Symlink plants.
+	links map[string]string
 }
 
-// snapshot is a snapshot and the guest files it took: those under its Machine's volumes.
+// snapshot is a snapshot and the guest files and links it took: those under its Machine's volumes.
 type snapshot struct {
 	s     machineapi.Snapshot
 	files map[string][]byte
+	links map[string]string
 }
 
 type alias struct {
@@ -243,11 +246,10 @@ func (f *Fake) create(caller, name string, spec machineapi.Spec) (machineapi.Mac
 		}
 	}
 	id := newID()
-	mc := &machine{spec: spec, files: map[string][]byte{}}
+	mc := &machine{spec: spec, files: map[string][]byte{}, links: map[string]string{}}
 	if src := spec.FromSnapshot; src != nil {
-		for p, b := range a.snapshots[src.Snapshot].files {
-			mc.files[p] = b
-		}
+		maps.Copy(mc.files, a.snapshots[src.Snapshot].files)
+		maps.Copy(mc.links, a.snapshots[src.Snapshot].links)
 	}
 	for _, fl := range spec.Files {
 		mc.files[fl.Path] = fl.Content
@@ -378,7 +380,7 @@ func (f *Fake) readFile(caller, name, p string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	b, ok := mc.files[p]
+	b, ok := mc.read(p)
 	if !ok {
 		return nil, refuse(http.StatusNotFound, machineapi.CodeFileNotFound, "no file %s in the Machine %s", p, name)
 	}
@@ -395,7 +397,23 @@ func (f *Fake) writeFile(caller, name, p string, b []byte) error {
 	if err != nil {
 		return err
 	}
-	mc.files[p] = b
+	return mc.write(p, b)
+}
+
+// Symlink plants a symbolic link at p to target in the caller's running Machine name, replacing
+// whatever p held, as code running in the guest would. It is a test's stand-in for that code.
+func (f *Fake) Symlink(caller, name, p, target string) error {
+	if err := machineapi.CheckPath(p); err != nil {
+		return refuse(http.StatusUnprocessableEntity, machineapi.CodeInvalid, "path: %v", err)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	mc, err := f.running(caller, name)
+	if err != nil {
+		return err
+	}
+	delete(mc.files, p)
+	mc.links[p] = target
 	return nil
 }
 
@@ -456,10 +474,18 @@ func (f *Fake) putSnapshot(caller, name string, r machineapi.SnapshotRequest) (m
 		return machineapi.Snapshot{}, false, refuse(http.StatusConflict, machineapi.CodeDeleting, "the Machine %s is being deleted", r.Machine)
 	}
 	s := &snapshot{s: machineapi.Snapshot{Name: name, Machine: r.Machine, MachineID: mc.m.ID, Spec: mc.m.Spec,
-		Phase: machineapi.SnapshotPending, CreatedAt: time.Now().UTC()}, files: map[string][]byte{}}
+		Phase: machineapi.SnapshotPending, CreatedAt: time.Now().UTC()}, files: map[string][]byte{}, links: map[string]string{}}
+	onVolume := func(p string) bool {
+		return slices.ContainsFunc(mc.spec.Volumes, func(v machineapi.Volume) bool { return strings.HasPrefix(p, v.MountPath+"/") })
+	}
 	for p, b := range mc.files {
-		if slices.ContainsFunc(mc.spec.Volumes, func(v machineapi.Volume) bool { return strings.HasPrefix(p, v.MountPath+"/") }) {
+		if onVolume(p) {
 			s.files[p] = slices.Clone(b)
+		}
+	}
+	for p, target := range mc.links {
+		if onVolume(p) {
+			s.links[p] = target
 		}
 	}
 	a.snapshots[name] = s

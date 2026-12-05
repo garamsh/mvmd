@@ -51,6 +51,10 @@ type Config struct {
 	// its life, so that it renews.
 	CallerKey  crypto.Signer
 	CallerCert *x509.Certificate
+	// Symlink plants a symbolic link at path to target in the caller's running Machine machine,
+	// replacing whatever path held, as code running in the guest would: an exec of "ln -sfn" in a
+	// guest that has ln.
+	Symlink func(t *testing.T, machine, path, target string)
 }
 
 // Run runs every scenario against the implementation c reaches.
@@ -70,6 +74,7 @@ func Run(t *testing.T, c Config) {
 		{"OtherRole", OtherRole},
 		{"Secrets", Secrets},
 		{"RunningOnly", RunningOnly},
+		{"FileWrites", FileWrites},
 		{"Aliases", Aliases},
 		{"Credentials", Credentials},
 	} {

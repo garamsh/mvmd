@@ -247,6 +247,70 @@ func RunningOnly(t *testing.T, c Config) {
 	require.NoError(t, c.Caller.WriteFile(ctx, name, file, make([]byte, machineapi.MaxGuestBytes)), "control: the most a guest file holds")
 }
 
+// FileWrites checks that a file write follows no link and creates the missing directories of its
+// path: a link at the final component is replaced and its target keeps its content; a link at
+// another component, one where a directory is missing, a file where the path needs a directory, and
+// a directory at the path are 422 invalid, and nothing is written. A path with a .. component, and /
+// itself, are 422 invalid too.
+func FileWrites(t *testing.T, c Config) {
+	c = c.check(t)
+	require.NotNil(t, c.Symlink, "Config.Symlink")
+	ctx := t.Context()
+	name := unique("writes")
+	create(t, c.Caller, name, c.Spec)
+	waitPhase(t, c, c.Caller, name, machineapi.PhaseRunning)
+	dir := c.Spec.Volumes[0].MountPath + "/writes"
+	write := func(p, content string) error { return c.Caller.WriteFile(ctx, name, dir+p, []byte(content)) }
+	holds := func(p, content, what string) {
+		t.Helper()
+		got, err := c.Caller.ReadFile(ctx, name, dir+p)
+		require.NoError(t, err, what)
+		assert.Equal(t, content, string(got), what)
+	}
+	absent := func(p, what string) {
+		t.Helper()
+		_, err := c.Caller.ReadFile(ctx, name, dir+p)
+		refused(t, err, http.StatusNotFound, machineapi.CodeFileNotFound, what)
+	}
+
+	require.NoError(t, write("/a/b/c/token", "deep"), "a write below directories that do not exist")
+	holds("/a/b/c/token", "deep", "the write made the directories of its path")
+	refused(t, write("/a/b", "x"), http.StatusUnprocessableEntity, machineapi.CodeInvalid, "a write at a directory")
+
+	require.NoError(t, write("/target", "old"))
+	c.Symlink(t, name, dir+"/final", dir+"/target")
+	holds("/final", "old", "setup: a read follows the planted link to its target")
+	require.NoError(t, write("/final", "new"), "a write at a link")
+	holds("/target", "old", "a write at a link leaves the link's target")
+	holds("/final", "new", "a write at a link replaces the link")
+
+	require.NoError(t, write("/real/kept", "kept"))
+	c.Symlink(t, name, dir+"/inner", dir+"/real")
+	c.Symlink(t, name, dir+"/relative", "real")
+	holds("/inner/kept", "kept", "setup: a read follows the planted absolute link")
+	holds("/relative/kept", "kept", "setup: a read follows the planted relative link")
+	for _, link := range []string{"/inner", "/relative"} {
+		refused(t, write(link+"/planted", "x"), http.StatusUnprocessableEntity, machineapi.CodeInvalid, "a write through the link "+link)
+		refused(t, write(link+"/deeper/planted", "x"), http.StatusUnprocessableEntity, machineapi.CodeInvalid, "a write below the link "+link)
+	}
+	absent("/real/planted", "a write through a link writes nothing at its target")
+	absent("/real/deeper/planted", "a write below a link makes nothing at its target")
+
+	c.Symlink(t, name, dir+"/dangling", dir+"/elsewhere")
+	refused(t, write("/dangling/made/token", "x"), http.StatusUnprocessableEntity, machineapi.CodeInvalid, "a write through a link where a directory is missing")
+	absent("/elsewhere/made/token", "a write through a link where a directory is missing makes nothing")
+
+	require.NoError(t, write("/plain", "plain"))
+	refused(t, write("/plain/token", "x"), http.StatusUnprocessableEntity, machineapi.CodeInvalid, "a write where a file is in the way")
+	holds("/plain", "plain", "the file in the way is left")
+
+	require.NoError(t, write("/dots/kept", "kept"))
+	refused(t, write("/dots/../dotted", "x"), http.StatusUnprocessableEntity, machineapi.CodeInvalid, "a write at a path with ..")
+	absent("/dotted", "a write at a path with .. writes nothing where it leads")
+	refused(t, write("/../escaped", "x"), http.StatusUnprocessableEntity, machineapi.CodeInvalid, "a write at a path with .. above the volume")
+	refused(t, c.Caller.WriteFile(ctx, name, "/", []byte("x")), http.StatusUnprocessableEntity, machineapi.CodeInvalid, "a write at /")
+}
+
 // CursorExpired checks that a cursor older than the log keeps is 410, so the caller lists again,
 // while the cursor of a list taken after is served.
 func CursorExpired(t *testing.T, c Config) {

@@ -48,6 +48,9 @@ func TestFake_PassesTheConformanceTest(t *testing.T) {
 		AliasDomain: "workspaces.example.test", SharedAliasDomain: "shared.example.test",
 		Spec:    spec(),
 		Timeout: 10 * time.Second,
+		Symlink: func(t *testing.T, machine, path, target string) {
+			require.NoError(t, s.Symlink("garam", machine, path, target))
+		},
 	})
 }
 

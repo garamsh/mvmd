@@ -103,6 +103,19 @@ func TestOrch_PassesTheMachineAPIConformanceScenarios(t *testing.T) {
 			_, err = kv.Put(t.Context(), machinesetcd.FloorPrefix+"garam", strconv.FormatInt(del.Header.Revision, 10))
 			require.NoError(t, err)
 		},
+		// The link is planted in the guest of the microVM the Machine runs as on its one host, whose
+		// name begins with the Machine's id.
+		Symlink: func(t *testing.T, machine, path, target string) {
+			m, err := o.garam.Machine(t.Context(), machine)
+			require.NoError(t, err)
+			for vm := range hosts.MicroVMs("h-a") {
+				if strings.HasPrefix(vm, "m-"+m.ID+"-") {
+					require.NoError(t, hosts.Symlink("h-a", vm, path, target))
+					return
+				}
+			}
+			require.FailNow(t, "no microVM", "the host runs no microVM of the Machine %s", machine)
+		},
 	}
 	machineapitest.Run(t, cfg)
 }
