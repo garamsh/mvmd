@@ -2,25 +2,28 @@
 
 Replace the pair one host reports to orch with through the signer and the host API, and revoke the old serial once the host holds the new pair. It ends a leaked or retired pair; it does not rotate an authority's key. The design is [ADR 0077](../architecture/adr/0077-the-signer-rotates-a-hosts-pair-with-the-old-serial-revoked-registers-offline-pairs-by-serial-and-hostd-refuses-a-revoked-key.md).
 
-`<admin>` is root's or an operator's encrypted person file, and each command takes `--socket`, or `--host-ca` and `--endpoint`, as the other signer commands do ([first-hosts.md](./first-hosts.md)). `rotate-host` also calls the host's API as `<admin>`, at `--host`, and checks the host's certificate against `--host-ca`, so it takes `--host-ca` with `--socket` too. `TestFleet_RotatingARunningHostDeliversTheNewPairBeforeTheOldIsRevoked` and `TestFleet_RotatingAHostRevokesAnOfflinePairRegisteredBySerialAndTheHostServesTheNewPairAfterARestart` (`tooling/qemu/tests/rotate_fleet_test.go`) run steps 2 to 4, on hosts that take `<admin>` from the start.
+`<admin>` is root's or an operator's encrypted person file, and each command takes `--socket`, or `--host-ca` and `--endpoint`, or `--config` and `--endpoint`, as the other signer commands do ([first-hosts.md](./first-hosts.md)). `--config <client file>`, an admin's Node API client file, is for a signer whose host's Node API serves a pair of another authority, which a `naructl` before `gen api-ca` was removed wrote: there `--host-ca` fails with `x509: certificate signed by unknown authority`. `rotate-host` also calls the host's API as `<admin>`, at `--host`, and checks the host's certificate against `--host-ca`, so it takes `--host-ca` with `--socket` or `--config` too. `TestFleet_RotatingARunningHostDeliversTheNewPairBeforeTheOldIsRevoked` and `TestFleet_RotatingAHostRevokesAnOfflinePairRegisteredBySerialAndTheHostServesTheNewPairAfterARestart` (`tooling/qemu/tests/rotate_fleet_test.go`) run steps 2 to 4, on hosts that take `<admin>` from the start.
 
 ## 0. Trust both host authorities
 
 The pair a rotation delivers is issued by the signer's host authority. A host whose pair an earlier `naructl gen node` wrote offline serves a pair of another authority, the one `gen host-ca` wrote before naructl removed it. A deployment that rotates such a host through the signer gives the host's clients both authorities, or they refuse the new pair:
 
-1. Read the signer's host authority with `naructl signer ca` (`GET /v1/ca`) and keep it as `<signer host ca>`.
-2. Orch: put it beside the offline authority in one PEM file and give that file to `gen node --orch-host-ca` (`spec.orch.hostCA`). Orch trusts every certificate of the file for the hosts' pairs. `gen node` accepts a file of several certificates.
-3. The operator: put both in one PEM file, `<host authorities>`, and give it to the rotation's `--host-ca` and to every other client of the host API.
+The two can have the same name, `CN=naru-host-ca`, with different keys, so tell them apart by key and not by name.
 
-Skip this for a host whose serving certificate the signer's host authority already issued, and give `--host-ca` the signer's host authority alone.
+1. Read the signer's host authority with `naructl signer ca` (`GET /v1/ca`) and keep the certificate under `# host authority` as `<signer host ca>`. The line gives the SHA-256 of its public key; `openssl x509 -in <authority file> -noout -pubkey | openssl pkey -pubin -outform der | sha256sum` prints that of any other certificate.
+2. Orch: put it beside the offline authority in one PEM file and give that file to `gen node --orch-host-ca` (`spec.orch.hostCA`). Orch trusts every certificate of the file for the hosts' pairs. `gen node` accepts a file of several certificates.
+3. The operator: put both in one PEM file, `<host authorities>`, and give it to the rotation's `--host-ca` and to every other client of the host API. A rotation given the signer's authority alone, for a host that still serves the offline one, stops with `x509: ECDSA verification failure` and leaves the old pair in use.
+4. The hosts: they are clients of each other's host API when a Machine's volumes are copied, and check each other against their own client authorities. Step 1 adds `<signer host ca>` to them. Do it on every host an earlier `gen node` wrote that exchanges volumes, before you rotate the first one.
+
+Skip this for a host whose serving certificate the signer's host authority already issued (`openssl verify -CAfile <signer host ca> <the host's certificate>` prints `OK`), and give `--host-ca` the signer's host authority alone.
 
 ## 1. A host an earlier `gen node` wrote: let it take `<admin>`
 
-`rotate-host` reaches the host as `<admin>`, whose certificate the signer's operator authority issued ([ADR 0128](../architecture/adr/0128-signer-rotate-host-reaches-the-host-as-admin-checks-that-it-presents-the-host-ids-certificate-and-a-host-an-earlier-gen-node-wrote-is-first-given-the-operator-authority-superseding-adr-0077-in-part.md)). hostd verifies its clients against `--client-ca`, `/run/naru-hostd/client-ca.crt`. On a host an earlier `gen node` wrote, that file holds the `gen host-ca` authority and orch's (`--host-client-ca`), not the operator authority, so the host refuses `<admin>`. `rotate-host` then stops before it revokes anything, with a message that names this step. Add the operator authority to the file first:
+`rotate-host` reaches the host as `<admin>`, whose certificate the signer's operator authority issued ([ADR 0128](../architecture/adr/0128-signer-rotate-host-reaches-the-host-as-admin-checks-that-it-presents-the-host-ids-certificate-and-a-host-an-earlier-gen-node-wrote-is-first-given-the-operator-authority-superseding-adr-0077-in-part.md)). hostd verifies its clients against `--client-ca`, `/run/naru-hostd/client-ca.crt`. On a host an earlier `gen node` wrote, that file holds the `gen host-ca` authority and orch's (`--host-client-ca`), not the operator authority, so the host refuses `<admin>`. `rotate-host` then stops before it revokes anything, with a message that names this step. Add the operator authority to the file first, and with it the signer's host authority, which the host needs to copy volumes with rotated hosts (step 0):
 
-1. Read it with `naructl signer ca` and keep the certificate under `# operator authority` as `<operator ca>`.
+1. From `naructl signer ca`, keep the certificate under `# operator authority` as `<operator ca>`, and `<signer host ca>` from step 0.
 2. Read the file's current content with `naructl get config --config <the host's client file> --endpoint <host address>`. It is the `content` of the `spec.files` entry whose `path` is `/run/naru-hostd/client-ca.crt`.
-3. Write `patch.yaml` with that entry, its content the current content followed by `<operator ca>`:
+3. Write `patch.yaml` with that entry, its content the current content followed by `<operator ca>` and `<signer host ca>`:
 
    ```yaml
    spec:
@@ -29,13 +32,14 @@ Skip this for a host whose serving certificate the signer's host authority alrea
          content: |
            <the current content>
            <operator ca>
+           <signer host ca>
    ```
 
 4. Apply it with `naructl apply --config <the host's client file> --endpoint <host address> -f patch.yaml`. `spec.files` is merged by `path`, so the other files stay. hostd reads `--client-ca` again at the next handshake after it changes, so it needs no restart.
 
-A host whose Node API you cannot reach takes the same change through its `user-data`: append `<operator ca>` to the content of that entry, give the host the new `user-data` the way it got the first, and reboot it. A changed `user-data` drops the revisions applied over the old one, so carry them into it.
+A host whose Node API you cannot reach takes the same change through its `user-data`: append `<operator ca>` and `<signer host ca>` to the content of that entry, give the host the new `user-data` the way it got the first, and reboot it. A changed `user-data` drops the revisions applied over the old one, so carry them into it.
 
-Keep orch's authority in the file: orch reaches the host with it. Skip this step for a host that joined from the install seed or whose signer issues its pair: its `--client-ca` holds the operator authority already.
+Keep orch's authority in the file: orch reaches the host with it. Skip this step for a host that joined from the install seed or whose signer issues its pair: its `--client-ca` holds the operator authority already. A host that has taken `<operator ca>` but not `<signer host ca>` still needs the latter added.
 
 ## 2. A pair an earlier `gen node` wrote: register its serial
 
@@ -54,6 +58,8 @@ The rotation replaces a registered serving pair too: the host serves the new pai
 ```
 naructl signer rotate-host --admin <admin> --passphrase-file <passphrase file> --host-id <host ID> --host <host address> --host-ca <host authorities> --endpoint <control host>
 ```
+
+For a control host whose Node API needs `--config` (above), add `--config <client file>`: `--host-ca` then checks the host alone.
 
 `--host` is the host's address, an IP address with or without a port (`7443` when none is given). `--host-server-name` is the name the host's certificate is checked against in place of that address, which is `h-<id>` for a host that joined from the install seed ([first-hosts.md](./first-hosts.md)). The host must take `<admin>`'s certificate (step 1), and present a certificate that names `--host-id`, as its CN or a DNS name: a host that presents another's is refused before the new key is sent to it. The command does four things in this order:
 
