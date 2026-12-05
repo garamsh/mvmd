@@ -57,7 +57,7 @@ func TestE2E_AFreshDiskMountedAtAPathIsGivenToANonRootEntrypointsUser(t *testing
 	rooted.User = "0:0"
 	rooted.Disks = []*v1alpha2.DiskAttachment{{DiskId: "rootdisk", MountPath: "/data"}}
 	n.runMachine(t, ctx, rooted)
-	out, code = n.exec(t, ctx, "rooted", "stat-data", "/bin/entry", "stat", "/data")
+	out, code = n.exec(t, ctx, "rooted", "stat-rooted", "/bin/entry", "stat", "/data")
 	require.Equal(t, int32(0), code, "stat /data: %s", out)
 	assert.Contains(t, out, "mode=0755 uid=0 gid=0", "a root entrypoint changes nothing")
 }
