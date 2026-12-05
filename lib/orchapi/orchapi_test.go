@@ -116,9 +116,9 @@ func TestPinCATrustsOnlyTheChainOfThePinnedAuthority(t *testing.T) {
 		_, err = c.Hosts(t.Context())
 		return err
 	}
-	require.NoError(t, try(fingerprint(ca.cert), "127.0.0.1"), "control: the pinned authority and the dialled host")
-	require.Error(t, try(fingerprint(newAuthority(t).cert), "127.0.0.1"), "another authority's fingerprint")
-	require.Error(t, try(fingerprint(ca.cert), "10.9.9.9"), "a certificate that does not name the host")
+	require.NoError(t, try(orchapi.KeyPin(ca.cert), "127.0.0.1"), "control: the pinned authority and the dialled host")
+	require.Error(t, try(orchapi.KeyPin(newAuthority(t).cert), "127.0.0.1"), "another authority's fingerprint")
+	require.Error(t, try(orchapi.KeyPin(ca.cert), "10.9.9.9"), "a certificate that does not name the host")
 }
 
 // resigned is a's certificate signed again under its key, with a new serial and a later end, as the
@@ -163,16 +163,20 @@ func dial(t *testing.T, srv *httptest.Server, pin string) error {
 	return err
 }
 
-func TestAKeyPinHoldsAcrossTheAuthoritysReSigningAndACertificatePinDoesNot(t *testing.T) {
+func TestAKeyPinHoldsAcrossTheAuthoritysReSigningAndACertificatePinIsRefused(t *testing.T) {
 	ca := newAuthority(t)
 	renewed := ca.resigned(t)
 	srv := serve(t, ca, renewed)
+	first := serve(t, ca, ca.cert)
 
 	require.Equal(t, orchapi.KeyPin(ca.cert), orchapi.KeyPin(renewed), "one key, one pin")
 	require.NoError(t, dial(t, srv, orchapi.KeyPin(ca.cert)), "the key pin trusts the re-signed certificate")
-	require.NoError(t, dial(t, serve(t, ca, ca.cert), fingerprint(ca.cert)), "control: until v0.1.0-rc.1 a certificate's hash pins its authority")
-	require.Error(t, dial(t, srv, fingerprint(ca.cert)), "a certificate's hash names that certificate, which a re-signing replaces")
-	require.Error(t, dial(t, srv, orchapi.KeyPin(newAuthority(t).cert)), "another key's pin")
+	require.NoError(t, dial(t, first, orchapi.KeyPin(ca.cert)), "control: the same authority's key pin is accepted")
+	err := dial(t, first, fingerprint(ca.cert))
+	require.ErrorContains(t, err, "spec.host.orch.caSHA256", "the certificate's hash is refused, naming the field")
+	require.ErrorContains(t, err, "key SHA-256", "and the fix")
+	require.ErrorContains(t, err, "naructl apply --mode reboot", "and the fix for a running host")
+	require.ErrorContains(t, dial(t, serve(t, ca, ca.cert), orchapi.KeyPin(newAuthority(t).cert)), "no authority with the pinned key", "another key's pin")
 }
 
 func TestACertificateUnderAPinnedNameWithAnotherKeyIsNoRoot(t *testing.T) {

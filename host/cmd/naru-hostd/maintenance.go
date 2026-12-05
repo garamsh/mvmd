@@ -132,7 +132,7 @@ func fetchAuthority(ctx context.Context, orchURL, fingerprint string) (*x509.Cer
 	want, _ := hex.DecodeString(strings.ReplaceAll(strings.ToLower(fingerprint), ":", ""))
 	pool, ok := orchapi.PinnedRoots(want, conn.(*tls.Conn).ConnectionState().PeerCertificates[1:])
 	if !ok {
-		return nil, errors.New("orch's chain holds no authority with the pinned key")
+		return nil, orchapi.PinError(want, conn.(*tls.Conn).ConnectionState().PeerCertificates[1:])
 	}
 	return pool, nil
 }

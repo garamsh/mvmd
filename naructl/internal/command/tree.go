@@ -19,7 +19,7 @@ func Run(args []string, stdout, stderr io.Writer) error {
 }
 
 const signerLong = `ca prints the certificates of the signer's authorities as PEM, each after a comment line with the
-SHA-256 of its DER, which is what a seed's --orch-ca-sha256 takes for the orch authority. It needs
+SHA-256 of its public key, which is what a seed's --orch-ca-sha256 takes for the orch authority. It needs
 no person file: the certificates are public.
 
 authorise-replica signs root's authorisation for the signer of a host to receive the authorities: pass the

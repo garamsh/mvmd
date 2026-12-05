@@ -6,11 +6,9 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
-	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
-	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
 	"log/slog"
@@ -116,8 +114,7 @@ func newFakeOrch(t *testing.T, secret string) *fakeOrch {
 }
 
 func (f *fakeOrch) fingerprint() string {
-	sum := sha256.Sum256(f.ca.Raw)
-	return hex.EncodeToString(sum[:])
+	return orchapi.KeyPin(f.ca)
 }
 
 func (f *fakeOrch) json(w http.ResponseWriter, status int, v any) {

@@ -58,8 +58,7 @@ func newCA(t *testing.T) ca {
 }
 
 func (a ca) fingerprint() string {
-	sum := sha256.Sum256(a.cert.Raw)
-	return hex.EncodeToString(sum[:])
+	return orchapi.KeyPin(a.cert)
 }
 
 // issue returns a certificate of the subject signed by a, as PEM files' contents and a tls pair.
@@ -260,12 +259,12 @@ func TestFetchAuthority_TakesTheCertificatesOfThePinnedAuthorityAndNoOther(t *te
 	got, err := fetchAuthority(t.Context(), o.srv.URL, orchapi.KeyPin(o.ca.cert))
 	require.NoError(t, err)
 	assert.True(t, want.Equal(got), "the authority the key pin names")
-	got, err = fetchAuthority(t.Context(), o.srv.URL, o.ca.fingerprint())
-	require.NoError(t, err)
-	assert.True(t, want.Equal(got), "and, until v0.1.0-rc.1, the certificate's hash")
+	certificate := sha256.Sum256(o.ca.cert.Raw)
+	_, err = fetchAuthority(t.Context(), o.srv.URL, hex.EncodeToString(certificate[:]))
+	assert.ErrorContains(t, err, "spec.host.orch.caSHA256", "the certificate's hash is refused, naming the field")
 
 	_, err = fetchAuthority(t.Context(), o.srv.URL, newCA(t).fingerprint())
-	assert.Error(t, err, "another authority's fingerprint")
+	assert.ErrorContains(t, err, "no authority with the pinned key", "another authority's pin")
 }
 
 func TestHostIdentity_FlagThenEnrolledCertificateThenHostname(t *testing.T) {

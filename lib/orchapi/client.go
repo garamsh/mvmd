@@ -57,8 +57,8 @@ func TrustCA(pool *x509.CertPool, cert *tls.Certificate) *tls.Config {
 // IP address, which is the host of orch's URL. The pin is the SHA-256 of the authority's
 // SubjectPublicKeyInfo (KeyPin), so it holds across the signer's re-signing of the authority under
 // its key (ADR 0122); every certificate of the chain with a pinned authority's subject and key is a
-// root. The SHA-256 of a certificate's DER, the form before ADR 0122, is accepted beside it until
-// v0.1.0-rc.1, and pins that certificate's authority the same way. The host is checked by name
+// root. A pin that is the SHA-256 of a certificate's DER, the form before ADR 0122, is refused with
+// the fix. The host is checked by name
 // because every certificate the authority issues carries the server EKU, so the chain alone would
 // also accept a host's own certificate. It checks no revocation, because its callers hold no
 // revocation key. It presents cert when it is not nil. The built-in verification is replaced by
@@ -75,7 +75,7 @@ func PinCA(caSHA256, host string, cert *tls.Certificate) (*tls.Config, error) {
 		}
 		pool, ok := PinnedRoots(want, cs.PeerCertificates[1:])
 		if !ok {
-			return errors.New("orch's chain holds no authority with the pinned key")
+			return PinError(want, cs.PeerCertificates[1:])
 		}
 		return identity.PeerCheck{Roots: pool, Usage: x509.ExtKeyUsageServerAuth, Names: []string{host}}.VerifyConnection(cs)
 	}
@@ -93,14 +93,13 @@ func KeyPin(cert *x509.Certificate) string {
 }
 
 // PinnedRoots is the pool of the certificates of chain that are of an authority pin names: one whose
-// key's SHA-256, or, until v0.1.0-rc.1 (garamsh/naru#457 drops it), whose own SHA-256, is pin, and
-// every certificate with the same subject and key. ok is false when none is.
+// key's SHA-256 is pin, and every certificate with the same subject and key. ok is false when none
+// is, and PinError then says why.
 func PinnedRoots(pin []byte, chain []*x509.Certificate) (*x509.CertPool, bool) {
 	type authority struct{ subject, key string }
 	pinned := map[authority]bool{}
 	for _, p := range chain {
-		key, raw := sha256.Sum256(p.RawSubjectPublicKeyInfo), sha256.Sum256(p.Raw)
-		if bytes.Equal(key[:], pin) || bytes.Equal(raw[:], pin) {
+		if key := sha256.Sum256(p.RawSubjectPublicKeyInfo); bytes.Equal(key[:], pin) {
 			pinned[authority{string(p.RawSubject), string(p.RawSubjectPublicKeyInfo)}] = true
 		}
 	}
@@ -111,6 +110,21 @@ func PinnedRoots(pin []byte, chain []*x509.Certificate) (*x509.CertPool, bool) {
 		}
 	}
 	return pool, len(pinned) > 0
+}
+
+// PinError is why PinnedRoots found no authority of chain for pin. A pin that is the SHA-256 of one
+// of chain's certificates is named as such, with the fix: only the certificate in hand tells it from
+// another key's pin.
+func PinError(pin []byte, chain []*x509.Certificate) error {
+	for _, p := range chain {
+		if sum := sha256.Sum256(p.Raw); bytes.Equal(sum[:], pin) {
+			return errors.New("the pin of orch's authority (--orch-ca-sha256, spec.host.orch.caSHA256 or spec.join.orch.caSHA256) " +
+				"is the SHA-256 of the authority's certificate, which is no longer accepted: use the `key SHA-256` that " +
+				"`naructl signer ca` prints for the orch authority. On a running host, `naructl apply --mode reboot` a patch " +
+				"of spec.host.orch.caSHA256; for a new host, render the seed or the profile again")
+		}
+	}
+	return errors.New("orch's chain holds no authority with the pinned key")
 }
 
 func (c *Client) do(ctx context.Context, method, path string, headers map[string]string, in, out any) error {

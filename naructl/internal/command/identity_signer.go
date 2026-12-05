@@ -37,7 +37,7 @@ const signerRequestHeader = "X-Naru-Request"
 
 // signerCA is signer ca and orch ca: it reads GET /v1/ca from the signer, which answers without a
 // signature, and prints the certificates of the authorities named in offered, in that order, as
-// PEM each after a comment line that names it and gives the SHA-256 of its DER. --authority narrows
+// PEM each after a comment line that names it and gives the SHA-256 of its public key. --authority narrows
 // the output to one of offered.
 func signerCA(offered ...string) binder {
 	return func(fs *pflag.FlagSet) runner {
