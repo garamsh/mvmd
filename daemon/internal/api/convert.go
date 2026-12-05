@@ -2,6 +2,7 @@ package api
 
 import (
 	"fmt"
+	"maps"
 	"net/netip"
 	"time"
 
@@ -109,6 +110,7 @@ func specOf(req *v1alpha2.CreateMachineRequest) (machine.Spec, error) {
 	}
 	spec.RestartOnBoot = req.GetRestartOnBoot()
 	spec.Fenced = req.GetFenced()
+	spec.Annotations = req.GetAnnotations()
 	var err error
 	if spec.RoutedPrefixes, err = routedOf(req.GetRoutedPrefixes()); err != nil {
 		return spec, err
@@ -199,6 +201,7 @@ func machineToWire(m machine.Machine) *v1alpha2.Machine {
 		RestartOnBoot:     m.RestartOnBoot,
 		Fenced:            m.Fenced,
 		FenceLapsedAt:     timeToWire(m.FenceLapsedAt),
+		Annotations:       maps.Clone(m.Annotations),
 		NetworkPolicy: &v1alpha2.NetworkPolicy{
 			Egress:  rulesToWire(m.Policy.Egress),
 			Ingress: rulesToWire(m.Policy.Ingress),

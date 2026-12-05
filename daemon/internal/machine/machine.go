@@ -190,6 +190,10 @@ type Spec struct {
 	// which ends this Machine's VMM when it lapses (ADR 0064). It is not armed
 	// at creation, and the Machine is refused Start until it is.
 	Fenced bool
+	// Annotations are text the client keeps with the Machine, opaque to mvmd,
+	// written at Create and never changed (ADR 0073). A Machine restored from a
+	// snapshot of this one holds the same.
+	Annotations map[string]string
 }
 
 // Machine is a Machine as Inspect reports it.
@@ -315,6 +319,7 @@ func (s Spec) clone() Spec {
 	s.Probes = cloneProbes(s.Probes)
 	s.RoutedPrefixes = cloneNonEmpty(s.RoutedPrefixes)
 	s.RequestedAddresses = cloneNonEmpty(s.RequestedAddresses)
+	s.Annotations = cloneAnnotations(s.Annotations)
 	if s.OS != nil {
 		os := *s.OS
 		s.OS = &os

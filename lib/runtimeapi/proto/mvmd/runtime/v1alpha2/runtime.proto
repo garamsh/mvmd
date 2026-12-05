@@ -251,6 +251,9 @@ message Machine {
   // Stopped state and a last_failure_reason that names the fence, and cleared
   // when the Machine starts again. Unset otherwise.
   google.protobuf.Timestamp fence_lapsed_at = 22;
+  // The annotations the request set, byte for byte, in every state (ADR 0073).
+  // Empty when it set none.
+  map<string, string> annotations = 23;
 }
 
 // OsBoot is the OS form of a Machine (ADR 0058): the guest boots a whole
@@ -468,6 +471,19 @@ message CreateMachineRequest {
   // Machine prefix for IPv6 and not its network address, with the same
   // outcomes. Empty leaves the choice to the node.
   string requested_ipv6 = 22;
+  // Optional (ADR 0073). Text the client keeps with the Machine, opaque to
+  // mvmd: it is written here, never changed, and reported by Inspect and List
+  // in every state, so a client can read back what it created. A key and a
+  // value are valid UTF-8 with no NUL, and a key is not empty. The keys and
+  // values together are at most 16384 bytes, counted in bytes and not in
+  // characters; a request outside that is REJECTED, naming the key. A string
+  // that is not valid UTF-8 never reaches the daemon's handler: the Go client
+  // fails at its own marshal, and bytes sent raw are refused by gRPC's
+  // decoding as Internal, not INVALID_ARGUMENT. Both forms accept it. A
+  // Machine restored from a snapshot of this one carries the same annotations.
+  // A repeat of the request with other annotations is CONFLICT, as with any
+  // other changed parameter.
+  map<string, string> annotations = 23;
 }
 
 message CreateMachineResponse {

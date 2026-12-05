@@ -199,6 +199,9 @@ func validateCreate(id MachineID, request RequestID, spec Spec, limits DriverLim
 	if err := ValidateRequestedAddresses(spec.RequestedAddresses); err != nil {
 		return err
 	}
+	if err := validateAnnotations(spec.Annotations); err != nil {
+		return err
+	}
 	seen := make(map[DiskID]bool)
 	mounts := make(map[string]bool)
 	for _, a := range spec.Disks {

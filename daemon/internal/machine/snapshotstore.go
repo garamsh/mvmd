@@ -53,6 +53,9 @@ type SnapshotSpec struct {
 	Files           []PlacedFile
 	WorkingDir      string
 	Probes          []Probe
+	// Annotations are the Machine's (ADR 0073); a restored Machine holds the
+	// same. Absent from a record written before they existed.
+	Annotations map[string]string
 }
 
 // SnapshotDisk is a disk its Machine had attached when the snapshot was taken,
