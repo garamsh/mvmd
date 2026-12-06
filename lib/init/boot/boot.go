@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
+	"strings"
 
 	"github.com/garamsh/naru/lib/init/config"
 	"github.com/garamsh/naru/lib/init/netcfg"
@@ -186,7 +187,7 @@ func run(host Host, services Services, configs Configs, api API, log *slog.Logge
 func bootSeeded(host Host, configs Configs, userData, networkConfig []byte, log *slog.Logger) (store.Stored, netcfg.Applied, error) {
 	base, err := config.Parse(userData)
 	if err != nil {
-		return store.Stored{}, netcfg.Applied{}, fmt.Errorf("invalid configuration: %w", err)
+		return store.Stored{}, netcfg.Applied{}, fmt.Errorf("invalid configuration: %w%s", err, retiredSeedHint(userData))
 	}
 	network, err := netcfg.Parse(networkConfig)
 	if err != nil {
@@ -213,6 +214,16 @@ func bootSeeded(host Host, configs Configs, userData, networkConfig []byte, log 
 		log.Error("store the network-config of the seed; a boot with no seed will not have it", "err", err)
 	}
 	return effective, applied, nil
+}
+
+// retiredSeedHint returns what the operator removes from a refused seed that carries fields ADR 0114
+// retired, and nothing for a seed that carries none.
+func retiredSeedHint(userData []byte) string {
+	fields := config.RetiredFields(userData)
+	if len(fields) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("\nthis seed is from before ADR 0114: delete %s from the seed's user-data (a changed seed discards the applied configuration), or remove the whole seed drive to boot the stored configuration, if one was applied; naructl gen node writes a seed without them", strings.Join(fields, ", "))
 }
 
 // bootStored runs a Node with no seed: it mounts the data disk by its default label and mount

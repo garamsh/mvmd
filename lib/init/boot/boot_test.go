@@ -409,6 +409,31 @@ func TestRun_RefusesAnInvalidConfigurationAndStartsNothing(t *testing.T) {
 	assert.Equal(t, []string{"read", "mount"}, r.calls, "no network is brought up and no service started; the mount is maintenance mode's, to read the stored anchor")
 }
 
+func TestRun_ARefusedSeedFromBeforeADR0114NamesWhatToRemove(t *testing.T) {
+	const hint = "this seed is from before ADR 0114: delete "
+	const service = "binary: /usr/bin/mvmd\n"
+	for name, c := range map[string]struct{ old, new, remove string }{
+		"a control plane":         {"controlPlane: false", "controlPlane: true", "spec.controlPlane"},
+		"a control-plane service": {service, service + "      controlPlane: true\n", "spec.services[0].controlPlane"},
+		"a kept pair":             {service, service + "      keptPair: {file: /a, organization: o}\n", "spec.services[0].keptPair"},
+		"a Kubernetes Node":       {"controlPlane: false", "node: {podCIDR: 10.0.0.0/24}", "spec.node"},
+		// The decoder refuses the unknown field before controlPlane is validated; both are named.
+		"two of them": {service, service + "      controlPlane: true\n      keptPair: {file: /a, organization: o}\n", "spec.services[0].controlPlane, spec.services[0].keptPair"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := run(&recorder{raw: replace(t, validConfig, c.old, c.new)})
+
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), hint+c.remove+" from the seed's user-data")
+		})
+	}
+
+	// The control: a refusal for anything else carries no hint.
+	err := run(&recorder{raw: replace(t, validConfig, "binary: /usr/bin/mvmd", "binary: mvmd")})
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), hint)
+}
+
 func TestRun_RefusesAMalformedNetworkConfigAndStartsNothing(t *testing.T) {
 	// The control is the valid network-config above: it brings the network up.
 	r := &recorder{raw: validConfig, network: replace(t, validNetwork, "type: static", "type: dhcp4")}
