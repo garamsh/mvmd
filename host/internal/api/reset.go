@@ -185,12 +185,15 @@ func ServerTLS(get func(*tls.ClientHelloInfo) (*tls.Certificate, error), pool *x
 }
 
 // restoreRefusal returns why the signer of the Node name would not take r at a boot from now on,
-// or "" when it would, as far as a reset can tell: the request names this Node and the bundle
-// beside it, is no further ahead of the clock and lives no longer than the signer allows, and has
-// RestoreMargin left. The signature is not verified; the signer does that (ADR 0129).
+// or "" when it would, as far as a reset can tell: the request carries a nonce of the signer's
+// length, names this Node and the bundle beside it, is no further ahead of the clock and lives no longer than the signer allows, and has
+// RestoreMargin left. The signature and whether the nonce was used are not verified; the signer
+// does that (ADR 0129).
 func restoreRefusal(r SignerRestore, name string, now time.Time) string {
 	req, rfc := r.Request, time.RFC3339
 	switch {
+	case len(req.Nonce) < identity.MinNonceLen || len(req.Nonce) > identity.MaxNonceLen:
+		return fmt.Sprintf("the authorisation's nonce is not %d to %d characters; sign another with naructl signer restore", identity.MinNonceLen, identity.MaxNonceLen)
 	case req.HostID != name:
 		return fmt.Sprintf("the authorisation is for host %q, not this Node's metadata.name %q", req.HostID, name)
 	case req.BundleSHA256 != r.BundleSHA256:

@@ -19,6 +19,13 @@ const ActionReissueRoot = "reissue-root"
 // NonceBytes is the size of the random nonce a recovery request carries.
 const NonceBytes = 16
 
+// MinNonceLen and MaxNonceLen bound the length of a request's nonce: shorter could repeat, and a
+// longer one would grow the revocation list that records it.
+const (
+	MinNonceLen = 2 * NonceBytes
+	MaxNonceLen = 128
+)
+
 // ReissueRootRequest is the body of ActionReissueRoot: the certificate request, DER, that root's
 // new certificate is issued for, and a nonce that makes the request once-only.
 type ReissueRootRequest struct {

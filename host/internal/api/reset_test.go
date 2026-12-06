@@ -13,6 +13,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -176,7 +177,7 @@ var resetNow = time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
 // Node and the bundle beside it, signed a minute ago and expiring in an hour.
 func validRestore() SignerRestore {
 	return SignerRestore{
-		Request:      identity.RestoreRequest{BundleSHA256: "b1", HostID: "naru-host-1", NotBefore: resetNow.Add(-time.Minute)},
+		Request:      identity.RestoreRequest{Nonce: strings.Repeat("a", identity.MinNonceLen), BundleSHA256: "b1", HostID: "naru-host-1", NotBefore: resetNow.Add(-time.Minute)},
 		ExpiresAt:    resetNow.Add(time.Hour),
 		BundleSHA256: "b1",
 	}
@@ -228,6 +229,12 @@ func TestReset_ASignerHostsDataIsResetOnlyWithARestoreTheSignerWouldTake(t *test
 		{"an authorisation that lives longer than the signer allows", restoreWith(func(r *SignerRestore) {
 			r.Request.NotBefore = r.ExpiresAt.Add(-identity.MaxRestoreTTL - time.Second)
 		}), "more than " + identity.MaxRestoreTTL.String()},
+		{"an authorisation with a nonce shorter than the signer takes", restoreWith(func(r *SignerRestore) {
+			r.Request.Nonce = strings.Repeat("a", identity.MinNonceLen-1)
+		}), "nonce"},
+		{"an authorisation with a nonce longer than the signer takes", restoreWith(func(r *SignerRestore) {
+			r.Request.Nonce = strings.Repeat("a", identity.MaxNonceLen+1)
+		}), "nonce"},
 		{"an authorisation that expired", restoreWith(func(r *SignerRestore) { r.ExpiresAt = resetNow }), "less than " + RestoreMargin.String()},
 		{"an authorisation with less than the margin left", restoreWith(func(r *SignerRestore) {
 			r.ExpiresAt = resetNow.Add(RestoreMargin - time.Second)

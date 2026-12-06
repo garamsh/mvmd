@@ -144,8 +144,8 @@ func (s *Signer) openBundleFor(opts RestoreOptions, now time.Time) (*authorities
 	if expiresAt.Sub(req.NotBefore) > identity.MaxRestoreTTL {
 		return fail(fmt.Errorf("%w: the request lives from %s to %s, more than %s", ErrBadRequest, req.NotBefore.UTC().Format(time.RFC3339), expiresAt.UTC().Format(time.RFC3339), identity.MaxRestoreTTL))
 	}
-	if len(req.Nonce) < minNonceLen || len(req.Nonce) > maxNonceLen {
-		return fail(fmt.Errorf("%w: the nonce is not %d to %d characters", ErrBadRequest, minNonceLen, maxNonceLen))
+	if len(req.Nonce) < identity.MinNonceLen || len(req.Nonce) > identity.MaxNonceLen {
+		return fail(fmt.Errorf("%w: the nonce is not %d to %d characters", ErrBadRequest, identity.MinNonceLen, identity.MaxNonceLen))
 	}
 	if a.crl.Used(req.Nonce, now) {
 		return fail(fmt.Errorf("%w: the bundle's revocation list already records the request's nonce", ErrForbidden))

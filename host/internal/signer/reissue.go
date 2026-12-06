@@ -18,8 +18,6 @@ const (
 	// maxReissueTTL bounds how far ahead a reissue request may expire, so that remembering its
 	// nonce until then is bounded and a captured request goes stale.
 	maxReissueTTL = 10 * time.Minute
-	minNonceLen   = 2 * identity.NonceBytes
-	maxNonceLen   = 128
 )
 
 // ErrReplay is returned when a reissue request's nonce was already used.
@@ -49,8 +47,8 @@ func (s *Signer) ReissueRoot(signed []byte) (identity.Issued, error) {
 	if err := decode(raw, &req); err != nil {
 		return identity.Issued{}, err
 	}
-	if len(req.Nonce) < minNonceLen || len(req.Nonce) > maxNonceLen {
-		return identity.Issued{}, fmt.Errorf("%w: the nonce is not %d to %d characters", ErrBadRequest, minNonceLen, maxNonceLen)
+	if len(req.Nonce) < identity.MinNonceLen || len(req.Nonce) > identity.MaxNonceLen {
+		return identity.Issued{}, fmt.Errorf("%w: the nonce is not %d to %d characters", ErrBadRequest, identity.MinNonceLen, identity.MaxNonceLen)
 	}
 	csr, err := parseCSR(req.CSR)
 	if err != nil {

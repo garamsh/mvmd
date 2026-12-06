@@ -310,7 +310,7 @@ func verifyCallerToken(key crypto.PublicKey, token string, now time.Time) (calle
 		return callerClaims{}, ErrBadToken
 	}
 	var c callerClaims
-	if json.Unmarshal(payload, &c) != nil || !identity.IsCallerName(c.Name) || len(c.Nonce) < minNonceLen || len(c.Nonce) > maxNonceLen || !now.Before(c.ExpiresAt) {
+	if json.Unmarshal(payload, &c) != nil || !identity.IsCallerName(c.Name) || len(c.Nonce) < identity.MinNonceLen || len(c.Nonce) > identity.MaxNonceLen || !now.Before(c.ExpiresAt) {
 		return callerClaims{}, ErrBadToken
 	}
 	return c, nil
