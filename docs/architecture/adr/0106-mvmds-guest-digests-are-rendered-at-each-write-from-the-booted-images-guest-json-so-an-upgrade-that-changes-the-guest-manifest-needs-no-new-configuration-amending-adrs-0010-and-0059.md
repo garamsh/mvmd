@@ -1,6 +1,6 @@
 # ADR 0106: mvmd's guest digests are rendered at each write from the booted image's guest.json, so an upgrade that changes the guest manifest needs no new configuration
 
-> Status: accepted
+> Status: accepted; amended in part by [ADR 0140](./0140-a-stored-host-profile-with-the-retired-guest-field-is-read-without-it-and-a-write-with-it-stays-refused-amending-adr-0106.md) (a stored profile with `guest:` is read without it)
 > Date: 2026-11-23
 
 Append-only: once merged, the body below is not rewritten. A fact later found wrong is corrected in an appended note, not edited out; a revised decision is a new ADR that supersedes this one.

@@ -169,11 +169,12 @@ func meshPoolOf(raw []byte) (netip.Prefix, error) {
 // reads the profile.
 var ignoredAPIClientCA sync.Once
 
-// storedProfile reads the profile the store holds, as everything but a write and an admission does.
+// storedProfile reads the profile the store holds, as everything but a write and an admission does:
+// without the retired fields.
 func storedProfile(raw []byte) (layout.HostProfile, error) {
-	p, ignored, err := layout.ParseStoredHostProfile(raw)
+	p, ignored, err := layout.ParseStoredHostProfile(withoutRetired(raw))
 	if err != nil {
-		return p, fmt.Errorf("%w: the stored host profile: %v", ErrConflict, err)
+		return p, unreadable(err)
 	}
 	if ignored {
 		ignoredAPIClientCA.Do(func() {
@@ -246,9 +247,9 @@ func (s *service) planJoined(ctx context.Context, p Pending) (joinedPlan, error)
 	if err != nil {
 		return joinedPlan{}, err
 	}
-	prof, err := layout.ParseHostProfile(raw)
+	prof, err := parseStored(raw)
 	if err != nil {
-		return joinedPlan{}, fmt.Errorf("%w: the stored host profile: %v", ErrConflict, err)
+		return joinedPlan{}, err
 	}
 	addr, err := hostAddress(p.Address)
 	if err != nil || !addr.Is4() {
