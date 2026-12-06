@@ -3,6 +3,7 @@ package config
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"text/template"
 )
@@ -38,14 +39,22 @@ func (f File) checkTemplate() error {
 	return fmt.Errorf("must be %q or empty, got %q", TemplateGuest, f.Template)
 }
 
-// Render returns the bytes init writes for the file: Content as it stands, or, for a guest template,
-// Content executed over guest, the bytes of the booted image's guest.json. guest.json is the one place
+// errNotJSON is a guest manifest that does not parse.
+var errNotJSON = errors.New("the guest manifest is not JSON")
+
+// Render returns the bytes init writes for the file: for a guest template, Content executed over guest,
+// the bytes of the booted image's guest.json, and otherwise Content, with the digests it pins on the
+// manifest's files replaced by the manifest's (see repin). guest.json is the one place
 // the image names its guest files and their digests, so a configuration that carries them as a
 // template carries no second copy to drift when an upgrade changes them. A key the template names
 // and guest.json lacks is an error and writes nothing.
 func (f File) Render(guest func() ([]byte, error)) ([]byte, error) {
 	if f.Template == "" {
-		return []byte(f.Content), nil
+		b, err := repin(f.Content, guest)
+		if err != nil {
+			return nil, fmt.Errorf("%s: pin the guest files: %w", f.Path, err)
+		}
+		return b, nil
 	}
 	if err := f.checkTemplate(); err != nil {
 		return nil, fmt.Errorf("%s: %w", f.Path, err)

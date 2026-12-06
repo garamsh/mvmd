@@ -182,7 +182,7 @@ type File struct {
 	Owner *Owner `yaml:"owner,omitempty"`
 	// Template names what Content is rendered from when init writes the file: "guest" renders it as a
 	// Go text/template over the booted image's guest.json (see Render). It is empty for a file written as
-	// it stands.
+	// it stands, but for the digests it pins on the guest files (see Render).
 	Template string `yaml:"template,omitempty"`
 }
 

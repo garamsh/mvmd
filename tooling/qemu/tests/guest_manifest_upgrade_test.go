@@ -22,8 +22,8 @@ import (
 // of the operator's: mvmd's configuration is rendered from the guest.json of the image that boots, so
 // the digests it checks are the new image's (ADR 0106). The `guest` upgrade image is the next version's
 // tree on a guest initrd with bytes after its trailer, which `make image-upgrade` builds, so its
-// guest.json names another digest than the image's own. The control keeps the old digests in the stored
-// configuration, as a configuration stored by an earlier naructl does, and the same upgrade rolls back.
+// guest.json names another digest than the image's own. A stored configuration that holds the old
+// digests as text, as one stored by an earlier naructl does, upgrades the same way (ADR 0135).
 
 // changedGuest is the guest manifest of the `guest` upgrade image, and fails the test when it is the
 // image's own: the cases below would then prove nothing.
@@ -59,7 +59,7 @@ func TestNode_UpgradeAcrossAChangedGuestManifestHoldsWithTheConfigurationAsItWas
 	assert.NotContains(t, consolesOf(t, nd), "guest-initrd.cpio has digest", "mvmd took the digests of the image that booted")
 }
 
-func TestNode_UpgradeAcrossAChangedGuestManifestRollsBackWhenTheStoredConfigurationPinsTheOldDigests(t *testing.T) {
+func TestNode_UpgradeAcrossAChangedGuestManifestHoldsWhenTheStoredConfigurationPinsTheOldDigests(t *testing.T) {
 	changed := guestVersion(t)
 	changedGuest(t)
 	nd, admin := startUpgradeNode(t)
@@ -69,16 +69,11 @@ func TestNode_UpgradeAcrossAChangedGuestManifestRollsBackWhenTheStoredConfigurat
 	r := ctl(admin, "upgrade", "--bundle", bundle, "--sums", sums)
 
 	require.NoError(t, r.Err, r.refusal())
-	awaitRestarting(t, nd, "the Node says the upgrade rolled back", func() bool {
+	awaitRestarting(t, nd, "the Node runs the image with the changed guest manifest and has promoted it", func() bool {
 		s, err := statusOf(tool, admin)
-		return err == nil && strings.Contains(s.Outcome, "rolled back")
+		return err == nil && s.Version == changed && s.Slot == "default" && strings.Contains(s.Outcome, "promoted")
 	})
-	after, err := statusOf(tool, admin)
-	require.NoError(t, err)
-	assert.Equal(t, os.Getenv("NARU_VERSION"), after.Version, "the Node is on the version before")
-	// The Node's console is the boot's that runs now, the old image's after the rollback; the new
-	// image's trial boot, where mvmd refused, has the console file of an earlier boot.
-	assert.Contains(t, consolesOf(t, nd), "guest-initrd.cpio has digest", "mvmd refused the new image's guest initrd against the pinned digest")
+	assert.NotContains(t, consolesOf(t, nd), "guest-initrd.cpio has digest", "init wrote the booted image's digests over the pinned ones")
 }
 
 // consolesOf is the serial console of every boot the Node has made, which the harness keeps in one
