@@ -20,6 +20,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -530,4 +531,23 @@ func TestAJoinedHostWithItsCertificateAndNoConfigurationTakesItFromAPoll(t *test
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	assert.Zero(t, f.refusals, "the configuration came from a poll, with no enrollment the spent key is refused")
+}
+
+// A file size limit stands in for a power loss in the middle of the write: no more than a part of
+// the key reaches the disk.
+func TestAgent_AHostKeyWhoseWriteIsCutShortIsNotLeftAtItsPath(t *testing.T) {
+	var was syscall.Rlimit
+	require.NoError(t, syscall.Getrlimit(syscall.RLIMIT_FSIZE, &was))
+	dir := t.TempDir()
+	path := filepath.Join(dir, "host.key")
+	a := enroll.New(enroll.Config{KeyFile: path, Log: slog.New(slog.DiscardHandler)})
+
+	require.NoError(t, syscall.Setrlimit(syscall.RLIMIT_FSIZE, &syscall.Rlimit{Cur: 16, Max: was.Max}))
+	err := a.Run(t.Context())
+	require.NoError(t, syscall.Setrlimit(syscall.RLIMIT_FSIZE, &was))
+
+	require.ErrorIs(t, err, syscall.EFBIG, "the setup: the write was cut short")
+	left, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	assert.Empty(t, left, "neither a part of the key at its path nor a temporary file")
 }
