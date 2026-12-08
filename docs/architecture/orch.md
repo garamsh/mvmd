@@ -96,6 +96,72 @@ What `naru-orchd` is: the service of the control hosts that keeps the inventory 
   - **The delete gate.** The Machine reconciler deletes a microVM whose address the table named only when every admitted host with an acknowledgement has loaded the revision of the pass that first found it deleting, or that host's max age plus 8 s (`lib/hostapi.RouteRelease`) has passed since; the revision and the time are kept in the Machine's record.
 - **Proxy exposures (orch and host built)** ([ADR 0112](./adr/0112-a-machine-is-reached-by-a-stable-name-through-naru-proxy-which-terminates-tls-reads-the-routes-orch-pushes-to-its-host-and-forwards-over-the-mesh-amending-adr-0085-items-3-5-and-6.md) item 8). The operator declares one with `PUT /v1/proxy-exposures/{id}`: `{pool, requestedAddress?, ports}`, the ports 443 and optionally 80, each once (400 otherwise), and reads, lists and releases them with `GET` of the same path, `GET /v1/proxy-exposures` and `DELETE`. It draws from any pool, which names no network for it (ADR 0085 item 3 as item 8 amends it), and one from a pool that does not exist is 403. A proxy exposure is an exposure record with no network and no backends, stored under `/naru/orch/exposures/-proxy/<id>` and counted under `/naru/orch/exposure-counts/-proxy`, a segment no network's name (a DNS label) can be: its id is apart from every network's, and it is capped at 64 on its own. It takes its address, its claim and the address-space guard as a network's exposure does, so the two kinds never share an address, and a pool is not replaced to leave out, or deleted under, the address a proxy exposure holds (409), whichever networks it lists. An existing one keeps its pool and address and changes only its ports; a delete marks it `releasing`, and `GET /v1/exposures` lists only the networks' exposures. The events are `proxy-exposure.applied` and `proxy-exposure.deleted`. The leader's reconciler leases it among the hosts that answered, hold the proxy grant (§Proxy grant), have a LAN interface and report `proxy.healthy` in `GET /v1/host`, with the lease, the skew and the silent grace of a network's exposure, and no network's deletion frees it. Proxy exposures are spread ([ADR 0117](./adr/0117-proxy-exposures-are-spread-over-the-proxy-hosts-one-address-to-a-host-while-there-are-hosts-enough-superseding-adr-0112-item-8s-several-addresses-in-part.md)). Each pass first places every exposure in one sequential stage: a network's by the rendezvous choice, any exposure on a silent holder where it is, and the proxy exposures by rounds over every pair of an address and a candidate, highest rendezvous score first, each candidate taking at most one more address a round. The concurrent pass then moves and renews each exposure toward its placement, so two proxy addresses are on two hosts while there are two candidates. The lease sent is `toProxy` with each port at its own number and no backends.
 
+### Observability
+
+What an operator can rely on from `naru-orchd`: its metrics and the types of the events in its log. `orch/internal/orchd`'s `TestCatalogue_ListsWhatTheCodeNames` fails when a metric name or an event type in the code is missing here, or one here is not in the code. The Machine API's refusal codes, its event types and the events of Machines are in [machines.md](./machines.md) §Observability.
+
+- **Metrics.** `--metrics-addr` serves `/metrics` over plain HTTP, from `lib/metrics`; with none given nothing is served, and the address is one only the scraper reaches. The Go and process collectors are registered besides these.
+
+  | Metric | Labels | Meaning and what to do |
+  | --- | --- | --- |
+  | `naru_orchd_info` | `member` | One series of value 1 per running member, labelled with its etcd member name. A member missing from the scrape is down or not scraped. |
+  | `naru_orchd_start_time_seconds` | none | When the member started, as Unix seconds. A recent value on a member nobody restarted means it crashed and was started again: read its log. |
+  | `naru_orch_api_requests_total` | `route`, `code` | Requests the operator API answered, by route pattern and status code, `unmatched` for a path no route has. A rise in 5xx is a member failing: read its log. A rise in 403 is a client without the role. The Machine API's listener counts nothing. |
+
+- **Events.** `GET /v1/events` (`naructl events`) lists the log, which keeps the newest 20000 events and none older than 7 days. An event has a type, a subject and a detail, and each type below says whose it is. An operator watches for the ones marked as needing action; the rest record what happened.
+
+  | Type | Meaning | What an operator does |
+  | --- | --- | --- |
+  | `host.enrolling` | A host asked to enrol with an enrollment key, with the pairing code it computed. | Read the code on the host, and admit the host if it matches. |
+  | `host.admitted` | An operator admitted a host. | Nothing. |
+  | `host.admission-refused` | An admission whose code did not match the one orch computed. Nothing reached the signer. | Read the code on the host again; a mismatch not from a typing slip means the host is not the one enrolled. |
+  | `enrollment.refused` | A stored enrollment key was refused to a host: expired, revoked, spent or bound to another. The subject is the key, the detail the host and why. | Make a new key if the host is yours; if it is not, nothing. |
+  | `enrollment-key.created` | An operator made an enrollment key. | Nothing. |
+  | `enrollment-key.revoked` | An operator revoked an enrollment key. | Nothing. |
+  | `host.labeled` | A host's region or labels were replaced. | Nothing. |
+  | `host.drained` | A host was marked draining. | Nothing; ask for the moves of its Machines. |
+  | `host.undrained` | A host's draining was ended. | Nothing. |
+  | `host.proxy-granted` | An operator granted a host the proxy role. | Nothing. |
+  | `host.proxy-revoked` | An operator ended a host's proxy role. | Nothing. |
+  | `host.removed` | An operator removed a host. | Nothing. |
+  | `host.abandoned` | An operator abandoned a fenced host. | Nothing. |
+  | `host.revoked` | The signer revoked an abandoned host's certificates. | Nothing. |
+  | `host.revocation-failed` | The signer's revocation of an abandoned host failed. | Repeat the abandonment, which retries the revocation. |
+  | `host.abandoned-heartbeat` | An abandoned host sent a heartbeat, which orch refused: its fence did not hold. One per host per member. | Needs action: power the host off or reset it, since it may still run what its Machines were moved from. |
+  | `host.prefix-conflict` | A host reports a Machine prefix another host holds. | Needs action: find the host that copied another's state, and reset it. |
+  | `host.mesh-address-unavailable` | The recorder could not give a host a mesh address, as when the pool is full. | Needs action: widen the pool, or remove a host. |
+  | `host-profile.set` | An operator replaced the host profile. | Nothing. |
+  | `authority.expiring` | A pool trusts an authority that expires within the warning window. The subject is the member or host holding the pool. | Needs action: rotate the authority before it expires. |
+  | `person.renewed-twice` | One person certificate was renewed for two keys at two signers: a copy of the person's file is in another hand. | Needs action: revoke the person by name. |
+  | `group.applied` | An operator created a group or replaced its spec. | Nothing. |
+  | `group.deleted` | An operator deleted a group. | Nothing. |
+  | `group.create` | The engine created a member. | Nothing. |
+  | `group.delete` | The engine deleted a member. | Nothing. |
+  | `group.stop` | The engine stopped a member. | Nothing. |
+  | `group.stop` | The engine stopped a member. | Nothing. |
+  | `group.start` | The engine started a member. | Nothing. |
+  | `group.renew-fence` | The engine renewed a stateful member's fence. | Nothing. |
+  | `group.forget` | The engine ended the record of a member that was never made. | Nothing. |
+  | `group.hold` | The engine placed nothing, and the message gives the reasons each host was refused. A hold that lasts is written once per 10 minutes. | A group short of members for long needs a host with room, a label it matches or a smaller count. |
+  | `group.failed` | An action the engine took failed; the next pass plans again. | Read the message; a series of failures on one member is a host refusing it. |
+  | `group.observe-failed` | The engine could not read a member's fence from its host. | Check the host answers; the engine does not replace the member on this alone. |
+  | `group.pass-failed` | A whole pass of the engine failed. | Read the message and the member's log. |
+  | `bootset.added` | The boot set reconciler added a boot set to a host. | Nothing. |
+  | `bootset.failed` | A host refused a boot set; a repeat in one class is written once per 10 minutes. | Read the message and the host's log. |
+  | `address-pool.applied` | An operator created an address pool or replaced it. | Nothing. |
+  | `address-pool.deleted` | An operator deleted an address pool. | Nothing. |
+  | `exposure.applied` | An operator created an exposure or replaced it. | Nothing. |
+  | `exposure.deleted` | An operator deleted an exposure. | Nothing. |
+  | `exposure.refused` | The reconciler does not lease a stored exposure because the operator does not own it: one stored before ADR 0114 with an exposer for owner, or with none (before ADR 0102). | Needs action: delete it and apply it again as the operator's. |
+  | `proxy-exposure.applied` | An operator created a proxy exposure or replaced it. | Nothing. |
+  | `proxy-exposure.deleted` | An operator deleted a proxy exposure. | Nothing. |
+  | `route.proxy-not-granted` | A host reports a proxy without the operator's grant: it is sent no table and no peer names it a proxy. One per host for each leader. | Grant the host the proxy role, or stop its proxy. |
+  | `route.max-age-clamped` | A host reported a route max age outside (0, `wire.ProxyMaxRouteMaxAge`], which is taken as the longest. One per host and value for each leader. | Fix the host's `--proxy-route-max-age`. |
+  | `network.applied` | An operator created a network or replaced its spec. | Nothing. |
+  | `network.deleted` | An operator deleted a network. | Nothing. |
+
+- **Errors.** The operator API answers every refusal as `{"error": "..."}` with a status and no code, so an operator reads the message; the Machine API's refusals carry a code.
+
 ## Rationale
 
 - [ADR 0071](./adr/0071-an-orch-leader-fences-its-etcd-writes-and-its-host-calls-with-the-revision-of-its-election-key-and-a-host-refuses-a-lower-token.md): why the token is the election key's revision, what the guard covers and what it leaves to the operator's API, and the restore question.
