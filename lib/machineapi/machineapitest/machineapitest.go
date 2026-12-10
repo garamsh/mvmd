@@ -69,6 +69,7 @@ func Run(t *testing.T, c Config) {
 	}{
 		{"Info", Info},
 		{"Create", Create},
+		{"CallerOnly", CallerOnly},
 		{"StartStop", StartStop},
 		{"Delete", Delete},
 		{"Snapshots", Snapshots},

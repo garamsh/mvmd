@@ -60,7 +60,7 @@ func (h *RouteHosts) Proxies(ctx context.Context) (routes.Probe, error) {
 	}) {
 		switch {
 		case s.proxy != nil && s.granted:
-			out.Proxies = append(out.Proxies, routes.Proxy{ID: s.id, MaxAgeSeconds: s.proxy.RouteMaxAgeSeconds})
+			out.Proxies = append(out.Proxies, routes.Proxy{ID: s.id, MaxAgeSeconds: s.proxy.RouteMaxAgeSeconds, CallerRoutes: s.proxy.CallerRoutes})
 		case s.proxy != nil:
 			out.Ungranted = append(out.Ungranted, s.id)
 		default:

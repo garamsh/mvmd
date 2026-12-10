@@ -24,6 +24,7 @@ import (
 	clientv3 "go.etcd.io/etcd/client/v3"
 	"go.uber.org/zap"
 
+	"github.com/garamsh/naru/lib/hostapi"
 	"github.com/garamsh/naru/lib/identity"
 	"github.com/garamsh/naru/orch/internal/api"
 	"github.com/garamsh/naru/orch/internal/auth"
@@ -108,6 +109,9 @@ type Deps struct {
 	PersonCredentials api.PersonCredentials
 	Auth              auth.Authenticator
 	Sealer            snapshot.Sealer
+	// CRL is the revocation list in force, which the routing push gives the proxies with the
+	// authorities they check callers against. Without it no caller-only route is pushed.
+	CRL func(ctx context.Context) (*identity.CRL, error)
 	// NewHosts returns the engine's view of the hosts, given the inventory it reads them from. With
 	// it the leader runs the groups engine; without it, and without a Reconciler, no group is
 	// reconciled.
@@ -168,6 +172,8 @@ type ExposureHosts interface {
 // Orchd is a running member.
 type Orchd struct {
 	metrics *api.Metrics
+	// clients is the pool the APIs verify their callers against.
+	clients *identity.FilePool
 	name    string
 	addr    string
 	leading atomic.Bool
@@ -253,7 +259,7 @@ func Start(ctx context.Context, c Config, d Deps) (*Orchd, error) {
 	if d.Metrics != nil {
 		metrics = api.NewMetrics(d.Metrics)
 	}
-	o := &Orchd{metrics: metrics, name: c.Name, addr: l.Addr().String(), cancel: cancel, log: d.Log, cfg: c, deps: d, runCtx: runCtx}
+	o := &Orchd{metrics: metrics, clients: clients, name: c.Name, addr: l.Addr().String(), cancel: cancel, log: d.Log, cfg: c, deps: d, runCtx: runCtx}
 	o.machineHandler.Store(&handlerBox{machineserver.Unavailable("this orch member waits for its data")})
 	if awaitRestore {
 		o.handler.Store(&handlerBox{api.NewRestoring(api.RestoreDeps{Restorer: o, Auth: d.Auth, Metrics: o.metrics, Log: d.Log})})
@@ -380,7 +386,8 @@ func (o *Orchd) assemble(m *member.Member) bool {
 		push := routes.New(routes.Config{
 			Source: machineStore, Hosts: d.NewRouteHosts(svc), Acks: routesetcd.New(leaderKV), Zone: c.MachineZone, Clock: d.Clock,
 			Interval: cmp.Or(c.NetworkInterval, netrec.DefaultInterval), Fleet: leaderInv, Log: d.Log,
-			Wake: func(ctx context.Context) <-chan struct{} { return machinesetcd.WatchRouting(ctx, m.Client(), d.Log) },
+			Wake:        func(ctx context.Context) <-chan struct{} { return machinesetcd.WatchRouting(ctx, m.Client(), d.Log) },
+			CallerTrust: callerTrust(o.clients, d.CRL),
 		})
 		reconcilers, gate = append(reconcilers, push), push
 	}
@@ -563,6 +570,25 @@ func serverTLS(c Config) (*identity.FilePair, *identity.FilePool, []byte, error)
 		return nil, nil, nil, err
 	}
 	return pair, clients, pem, nil
+}
+
+// callerTrust is what a proxy checks a caller against: the authorities this member verifies its
+// callers with, and what the revocation list revokes of them. A nil crl gives none.
+func callerTrust(clients *identity.FilePool, crl func(context.Context) (*identity.CRL, error)) func(context.Context) (hostapi.CallerTrust, error) {
+	if crl == nil {
+		return nil
+	}
+	return func(ctx context.Context) (hostapi.CallerTrust, error) {
+		list, err := crl(ctx)
+		if err != nil {
+			return hostapi.CallerTrust{}, err
+		}
+		pem, err := clients.PEM()
+		if err != nil {
+			return hostapi.CallerTrust{}, err
+		}
+		return hostapi.CallerTrust{Authorities: string(pem), Serials: list.Serials, Revoked: list.Callers}, nil
+	}
 }
 
 // Addr is the address the API listens on.

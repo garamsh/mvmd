@@ -126,6 +126,8 @@ type fakeHosts struct {
 	refuse    map[string]error
 	deadline  map[string]time.Duration
 	probe     func()
+	// callerRoutes are the proxy hosts that take caller-only routes.
+	callerRoutes map[string]bool
 }
 
 func (h *fakeHosts) Proxies(context.Context) (routes.Probe, error) {
@@ -133,7 +135,7 @@ func (h *fakeHosts) Proxies(context.Context) (routes.Probe, error) {
 	probe := h.probe
 	out := routes.Probe{Ungranted: slices.Clone(h.ungranted), NoProxy: slices.Clone(h.noProxy)}
 	for _, p := range h.proxies {
-		out.Proxies = append(out.Proxies, routes.Proxy{ID: p, MaxAgeSeconds: h.maxAge[p]})
+		out.Proxies = append(out.Proxies, routes.Proxy{ID: p, MaxAgeSeconds: h.maxAge[p], CallerRoutes: h.callerRoutes[p]})
 	}
 	h.mu.Unlock()
 	if probe != nil {

@@ -132,6 +132,9 @@ type Service struct {
 	Port          uint16          `json:"port"`
 	Protocol      ServiceProtocol `json:"protocol"`
 	ProxyProtocol string          `json:"proxyProtocol,omitempty"`
+	// CallerOnly makes a proxy forward the service only for a client that presents a caller
+	// certificate of the Machine's own caller.
+	CallerOnly bool `json:"callerOnly,omitempty"`
 }
 
 // NetworkPolicy is the Machine's egress: a packet leaves only if a rule matches. What reaches the

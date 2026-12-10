@@ -58,6 +58,8 @@ type Probe struct {
 type Proxy struct {
 	ID            string
 	MaxAgeSeconds int64
+	// CallerRoutes is whether the host takes caller-only routes.
+	CallerRoutes bool
 }
 
 // Ack is the highest revision a host answered its proxy had loaded, the longest max age the host
@@ -86,6 +88,9 @@ type Config struct {
 	Source Source
 	Hosts  Hosts
 	Acks   Acks
+	// CallerTrust is what proxies check callers against, read at each push of a table with a
+	// caller-only route. Nil, or an error, leaves those routes out of the push.
+	CallerTrust func(ctx context.Context) (hostapi.CallerTrust, error)
 	// Zone is the zone of the stable names, orch's --machine-zone.
 	Zone  string
 	Clock machines.Clock
@@ -177,15 +182,37 @@ func (r *Reconciler) Reconcile(ctx context.Context) error {
 	}
 	routes, dropped := Table(r.cfg.Zone, recs, aliases)
 	r.logDropped(dropped)
+	unrestricted := open(routes)
+	var trust *hostapi.CallerTrust
+	if len(unrestricted) < len(routes) {
+		if trust, err = r.callerTrust(ctx); err != nil {
+			errs = append(errs, fmt.Errorf("leave out the caller-only routes: %w", err))
+		}
+	}
 	pushed := make([]error, len(proxies))
 	var wg sync.WaitGroup
 	for i, p := range proxies {
+		t := hostapi.RoutesRequest{Revision: rev, SentAt: now, Routes: unrestricted}
+		if trust != nil && p.CallerRoutes {
+			t.Routes, t.Callers = routes, trust
+		}
 		wg.Go(func() {
-			pushed[i] = r.push(ctx, p.ID, hostapi.RoutesRequest{Revision: rev, SentAt: now, Routes: routes})
+			pushed[i] = r.push(ctx, p.ID, t)
 		})
 	}
 	wg.Wait()
 	return errors.Join(append(errs, pushed...)...)
+}
+
+func (r *Reconciler) callerTrust(ctx context.Context) (*hostapi.CallerTrust, error) {
+	if r.cfg.CallerTrust == nil {
+		return nil, errors.New("this orch has no caller trust to give a proxy")
+	}
+	t, err := r.cfg.CallerTrust(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &t, nil
 }
 
 func (r *Reconciler) push(ctx context.Context, host string, t hostapi.RoutesRequest) error {

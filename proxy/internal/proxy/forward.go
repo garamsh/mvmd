@@ -40,6 +40,19 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "this connection does not serve "+host, http.StatusMisdirectedRequest)
 		return
 	}
+	// A connection may carry requests for another name than its handshake's, and outlive a
+	// revocation, so each request is checked by its own route and the table in force.
+	if rt.Caller != "" {
+		if r.TLS == nil || len(r.TLS.VerifiedChains) == 0 {
+			http.Error(w, "this connection presented no caller certificate for "+host, http.StatusMisdirectedRequest)
+			return
+		}
+		if err := t.callers.admit(r.TLS.VerifiedChains, rt.Caller); err != nil {
+			s.conf.Log.Debug("refused a caller", "host", host, "remote", r.RemoteAddr, "err", err)
+			http.Error(w, "only the Machine's caller is served at "+host, http.StatusForbidden)
+			return
+		}
+	}
 	if t.expired(s.conf.Now(), s.conf.MaxAge) {
 		http.Error(w, "the proxy's routes are out of date", http.StatusServiceUnavailable)
 		return

@@ -1,13 +1,13 @@
 # Machine API Conformance
 
-Which `machineapitest` scenario checks each numbered requirement of `machines/v1alpha1`, spec release 1, and what no scenario checks. The requirements are `docs/architecture/machines.md` §The API; a number here is its `[MA-<n>]` tag there.
+Which `machineapitest` scenario checks each numbered requirement of `machines/v1alpha1`, spec release 2, and what no scenario checks. The requirements are `docs/architecture/machines.md` §The API; a number here is its `[MA-<n>]` tag there.
 
 A scenario is the exported function of that name in `lib/machineapi/machineapitest`, which `Run` runs. The "Not checked" column was read from the scenarios' assertions; an implementation answers for it by its own tests.
 
 | ID | Requirement | Scenario | Not checked |
 | --- | --- | --- | --- |
 | MA-1 | `info` answers the version, the spec release and every capability | `Info` | `gpu` and `resize` values beyond those the one created Machine reports |
-| MA-2 | A deprecated element works as before while the version is served | none | All of it; release 1 deprecates nothing |
+| MA-2 | A deprecated element works as before while the version is served | none | All of it; no release so far deprecates anything |
 | MA-3 | HTTPS with mutual TLS 1.3 under `/machines/v1alpha1/` | `Info` and every other, by the path only | The TLS version, the port and every member serving |
 | MA-4 | One machine zone for the cluster | `Create` (a Machine's name is in `Config.Zone`) | A member started with another zone or none |
 | MA-5 | A caller certificate: OrganizationalUnit `caller`, CommonName a DNS label | `Credentials` | A CommonName that is not a DNS label |
@@ -44,9 +44,9 @@ A scenario is the exported function of that name in `lib/machineapi/machineapite
 | MA-36 | No host field; a silent host shows `unknown` | `NoHost` (no field of a running Machine, its status or its address is named for a host) | A silent host: `Config` has no hook that stops a server's host answering, and the API has no operation that does |
 | MA-37 | A `lost` Machine | none | All of it: a Machine is `lost` only after an operator abandons its host, which the API has no operation and `Config` no hook for |
 | MA-38 | The capabilities a Machine reports | `Create`, `Info` (`volumes`, `cold`) | `gpu`; `resize`, which orch does not report: not built |
-| MA-39 | A call the capabilities exclude is 409 | none | All of it: release 1 has no operation a capability excludes |
+| MA-39 | A call the capabilities exclude is 409 | none | All of it: no release so far has an operation a capability excludes |
 | MA-40 | The form of a renewal's `signed` | `Credentials` (the client's signing renews) | An Ed25519 key, the exact bytes signed beyond what the client sends; `lib/machineapi/signedrequest` tests an envelope built by hand |
-| MA-41 | Open enums: a client takes a value it does not know; a server refuses one in a request | `UnknownEnum` (the server's refusal of a `state`, a service `protocol` and `proxyProtocol`, and an egress `protocol`) | The client's taking of an unknown value in an answer: a server of release 1 sends none, and `Config` has no hook that makes one send it |
+| MA-41 | Open enums: a client takes a value it does not know; a server refuses one in a request | `UnknownEnum` (the server's refusal of a `state`, a service `protocol` and `proxyProtocol`, and an egress `protocol`) | The client's taking of an unknown value in an answer: a server of this release sends none, and `Config` has no hook that makes one send it |
 | MA-42 | At most 64 aliases a Machine | `Aliases` | None found |
 | MA-43 | No client certificate is 403; an unknown path is 404 | `UnknownPath`, `Credentials` | An unknown path with no client certificate |
 | MA-44 | 503 without a usable revocation list or with a full database | none | All of it: `Config` has no hook that takes the list away or fills the database |
@@ -54,7 +54,8 @@ A scenario is the exported function of that name in `lib/machineapi/machineapite
 | MA-46 | `machine-not-found` for a snapshot or an alias of no Machine | `Aliases`, `Snapshots` | An alias of a Machine being deleted |
 | MA-47 | Calls on a Machine being deleted | `Delete` (a create) | Start, stop, a snapshot, a second delete, exec and files: a deletion can end before the call arrives |
 | MA-48 | Events with no `since` | `Events` | That it is not 410 after the log has dropped events |
-| MA-49 | The release is the answering member's | none | All of it: it needs members of two releases, and release 1 is the first |
+| MA-49 | The release is the answering member's | none | All of it: it needs members of two releases |
+| MA-50 | A service's `callerOnly` is kept and read back; a proxy forwards it only for the Machine's caller | `CallerOnly` (kept and read back) | What a proxy forwards: the suite reaches no proxy |
 
 The client's own rules (an unknown phase, capability, field or code) are tested in `lib/machineapi`, not by a scenario, since a scenario drives a server.
 

@@ -179,7 +179,8 @@ func (s *Server) admit(c net.Conn) (*clientConn, bool) {
 // leafKey is the context key of the certificate an http connection's handshake chose.
 type leafKey struct{}
 
-// handle completes the TLS handshake of a client, choosing the certificate by the SNI, and passes
+// handle completes the TLS handshake of a client, choosing the certificate by the SNI and, for a
+// caller-only route, requiring that caller's certificate, and passes
 // the connection on by its route's protocol: a tcp service's to the Machine, an http one's to the
 // HTTP server.
 func (s *Server) handle(ctx context.Context, raw net.Conn) {
@@ -188,7 +189,8 @@ func (s *Server) handle(ctx context.Context, raw net.Conn) {
 	conf := &tls.Config{
 		MinVersion: tls.VersionTLS12,
 		GetConfigForClient: func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
-			r, ok := s.conf.Routes.table().lookup(hello.ServerName)
+			t := s.conf.Routes.table()
+			r, ok := t.lookup(hello.ServerName)
 			if !ok {
 				return noCertificate, nil
 			}
@@ -203,6 +205,9 @@ func (s *Server) handle(ctx context.Context, raw net.Conn) {
 			c := &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{*cert}}
 			if r.Protocol == hostapi.RouteHTTP {
 				c.NextProtos = []string{"h2", "http/1.1"}
+			}
+			if r.Caller != "" {
+				t.callers.requireCaller(c, r.Caller)
 			}
 			return c, nil
 		},

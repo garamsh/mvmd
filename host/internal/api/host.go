@@ -93,7 +93,7 @@ func (s *Server) getHost(w http.ResponseWriter, r *http.Request) {
 		out.Mvmd.Kernels = []mvmd.Kernel{}
 	}
 	if s.deps.ProxyHealthy != nil {
-		out.Proxy = &hostapi.ProxyStatus{Healthy: s.deps.ProxyHealthy(ctx)}
+		out.Proxy = &hostapi.ProxyStatus{Healthy: s.deps.ProxyHealthy(ctx), CallerRoutes: true}
 		if s.deps.Routes != nil {
 			out.Proxy.RouteMaxAgeSeconds = int64((s.deps.Routes.MaxAge + time.Second - 1) / time.Second)
 		}

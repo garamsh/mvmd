@@ -29,7 +29,9 @@ func (p RouteProtocol) Valid() bool { return p == RouteHTTP || p == RouteTCP }
 // header with the client's address before the first byte to the Machine. A route that is not
 // Running is answered 503 without a connection to the Machine. Certificate and Key are the PEM of
 // an alias's own pair, for an alias outside the zone, and empty for every other name, which the
-// zone's certificate covers.
+// zone's certificate covers. Caller, when set, is the Machine's caller: the proxy forwards the
+// name only for a client that presents that caller's certificate, checked against the table's
+// Callers.
 type Route struct {
 	Hostname      string        `json:"hostname"`
 	Machine       string        `json:"machine"`
@@ -40,6 +42,15 @@ type Route struct {
 	Running       bool          `json:"running"`
 	Certificate   string        `json:"certificate,omitempty"`
 	Key           string        `json:"key,omitempty"`
+	Caller        string        `json:"caller,omitempty"`
+}
+
+// CallerTrust is what a proxy checks a caller's certificate against: the authorities orch verifies
+// its callers with, PEM, and of the revocation list the serials and the callers revoked by name.
+type CallerTrust struct {
+	Authorities string               `json:"authorities"`
+	Serials     []string             `json:"serials,omitempty"`
+	Revoked     map[string]time.Time `json:"revoked,omitempty"`
 }
 
 // hostnameRE is a lowercase DNS name: labels of letters, digits and inner hyphens.
@@ -84,11 +95,13 @@ func (r Route) Check() (*tls.Certificate, error) {
 }
 
 // RoutesRequest is the routing table orch's leader puts to each proxy host: the revision of orch's
-// store it was derived at, orch's time when it was sent, and every route.
+// store it was derived at, orch's time when it was sent, and every route. Callers is set only when
+// a route names a caller, so a host that predates it takes a table without one.
 type RoutesRequest struct {
-	Revision int64     `json:"revision"`
-	SentAt   time.Time `json:"sentAt"`
-	Routes   []Route   `json:"routes"`
+	Revision int64        `json:"revision"`
+	SentAt   time.Time    `json:"sentAt"`
+	Routes   []Route      `json:"routes"`
+	Callers  *CallerTrust `json:"callers,omitempty"`
 }
 
 // RoutesAnswer is what PUT /v1/routes answers: the revision of the table the host's proxy has

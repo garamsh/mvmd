@@ -82,8 +82,17 @@ func route(hostname string, r machines.Record, svc machineapi.Service) hostapi.R
 	if svc.Protocol == machineapi.ServiceTCP {
 		p = hostapi.RouteTCP
 	}
-	return hostapi.Route{
+	rt := hostapi.Route{
 		Hostname: hostname, Machine: r.ID, Address: r.PrivateAddress, Port: int(svc.Port), Protocol: p,
 		ProxyProtocol: svc.ProxyProtocol, Running: r.Status.Phase == machineapi.PhaseRunning,
 	}
+	if svc.CallerOnly {
+		rt.Caller = r.Caller
+	}
+	return rt
+}
+
+// open are the routes that name no caller.
+func open(routes []hostapi.Route) []hostapi.Route {
+	return slices.DeleteFunc(slices.Clone(routes), func(r hostapi.Route) bool { return r.Caller != "" })
 }

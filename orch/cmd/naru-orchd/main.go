@@ -184,6 +184,7 @@ func run(log *slog.Logger, f runFlags) error {
 	}, orchd.Deps{
 		Signer: sg, Credentials: sg, HostCredentials: sg, PersonCredentials: sg, Auth: authn, Sealer: sealer, Clock: realClock{}, Log: log, CRLPeer: sg, RevocationKey: revokeKey, Metrics: registerer,
 		Renewal:        renewal.New(renew),
+		CRL:            revocations.Current,
 		NewHosts:       func(inv inventory.Service) groups.Hosts { return hostclient.New(inv, hostHTTP, revocations) },
 		NewPrefixHosts: func(inv inventory.Service) inventory.PrefixHosts { return hostclient.New(inv, hostHTTP, revocations) },
 		NewMachineHosts: func(inv inventory.Service) machines.Hosts {

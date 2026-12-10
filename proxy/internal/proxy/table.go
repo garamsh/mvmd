@@ -21,6 +21,8 @@ type table struct {
 	// Addr on a host that has none, and the kernel then chooses.
 	source netip.Addr
 	routes map[string]route
+	// callers is nil when no route names a caller.
+	callers *callers
 }
 
 // route is one name the proxy answers, with an alias's own certificate parsed. cert is nil for a
@@ -55,8 +57,13 @@ func parseTable(raw []byte) (*table, []dropped, error) {
 	t := &table{revision: f.Revision, receivedAt: f.ReceivedAt, source: f.MeshAddress, routes: make(map[string]route, len(f.Routes))}
 	var out []dropped
 	twice := map[string]bool{}
+	trusted, trustErr := parseCallers(f.Callers)
+	t.callers = trusted
 	for _, r := range f.Routes {
 		cert, err := r.Check()
+		if err == nil && r.Caller != "" {
+			err = trustErr
+		}
 		if err != nil {
 			out = append(out, dropped{r.Hostname, err})
 			continue

@@ -139,6 +139,9 @@ type Host struct {
 type ProxyStatus struct {
 	Healthy            bool  `json:"healthy"`
 	RouteMaxAgeSeconds int64 `json:"routeMaxAgeSeconds,omitempty"`
+	// CallerRoutes says the host takes a table with caller-only routes and its proxy enforces
+	// them. Orch leaves them out of the table of a host that does not report it.
+	CallerRoutes bool `json:"callerRoutes,omitempty"`
 }
 
 // DiskSpec is a disk of a microVM, created with it and deleted with it.
