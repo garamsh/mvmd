@@ -42,10 +42,12 @@ type Host interface {
 
 // Credentials is the signer on the same host, as a caller's registration and renewal reach it: the
 // Machine API passes each and adds no authority (naru ADR 0146 item 5). Its refusals are answered
-// as SignerSocket's are.
+// as SignerSocket's are. Its authorities are what the host's proxy checks a caller-only service's
+// clients against (ADR 0082 item 4).
 type Credentials interface {
 	RegisterCaller(ctx context.Context, token string, csr []byte) (identity.Issued, error)
 	RenewCaller(ctx context.Context, signed []byte) (identity.Issued, error)
+	Authorities(ctx context.Context) (identity.Authorities, error)
 }
 
 // Options are what the Machine API of a single host is made of.

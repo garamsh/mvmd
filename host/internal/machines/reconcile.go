@@ -428,26 +428,40 @@ func (s *Server) takeSnapshots(ctx context.Context) []error {
 }
 
 // putRoutes puts the proxy's table: each placed Machine's services under their stable names and
-// their aliases, as orch builds it. A service open to its caller only is left out, since the host
-// holds no caller trust to check one with. The revision moves when the routes do.
+// their aliases, as orch builds it. A service open to its caller only goes with the caller trust
+// read from the signer, and is left out when that cannot be read (ADR 0082 item 4). The revision
+// moves when the routes do.
 func (s *Server) putRoutes(ctx context.Context) error {
 	s.mu.Lock()
 	routes := s.routes()
+	s.mu.Unlock()
+	var errs []error
+	var trust *routeapi.CallerTrust
+	if slices.ContainsFunc(routes, callerOnly) {
+		var err error
+		if trust, err = s.callerTrust(ctx); err != nil {
+			errs = append(errs, fmt.Errorf("leave out the caller-only routes: %w", err))
+			routes = slices.DeleteFunc(routes, callerOnly)
+		}
+	}
+	s.mu.Lock()
 	if !slices.Equal(routes, s.lastRoutes) || s.rec.RoutesRevision == 0 {
 		s.rec.RoutesRevision++
 		if err := s.save(); err != nil {
 			s.mu.Unlock()
-			return err
+			return errors.Join(append(errs, err)...)
 		}
 		s.lastRoutes = routes
 	}
-	t := routeapi.Table{Revision: s.rec.RoutesRevision, SentAt: s.o.Now().UTC(), Routes: routes}
+	t := routeapi.Table{Revision: s.rec.RoutesRevision, SentAt: s.o.Now().UTC(), Routes: routes, Callers: trust}
 	s.mu.Unlock()
 	if _, err := s.o.Host.PutRoutes(ctx, t); err != nil {
-		return fmt.Errorf("put the routes: %w", err)
+		errs = append(errs, fmt.Errorf("put the routes: %w", err))
 	}
-	return nil
+	return errors.Join(errs...)
 }
+
+func callerOnly(r routeapi.Route) bool { return r.Caller != "" }
 
 // routes is the routing table of the records, with s.mu held.
 func (s *Server) routes() []routeapi.Route {
@@ -481,7 +495,7 @@ func (s *Server) routes() []routeapi.Route {
 	}
 	out = slices.DeleteFunc(out, func(r routeapi.Route) bool {
 		_, err := r.Check()
-		return r.Caller != "" || err != nil
+		return err != nil
 	})
 	slices.SortFunc(out, func(a, b routeapi.Route) int { return cmp.Compare(a.Hostname, b.Hostname) })
 	return out
