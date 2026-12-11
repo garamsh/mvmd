@@ -20,6 +20,7 @@ naru's operator steps, for the hosts, the control members, the signer and the Ma
 |---|---|
 | [naru/first-hosts.md](./naru/first-hosts.md) | The first hosts |
 | [naru/check-a-host.md](./naru/check-a-host.md) | Checking that a host meets the conditions naru runs under |
+| [naru/set-up-a-single-host.md](./naru/set-up-a-single-host.md) | Setting a host up as a single host with one command, as garam does, and what it answers |
 | [naru/run-machines-across-hosts.md](./naru/run-machines-across-hosts.md) | Running Machines across hosts |
 | [naru/upgrade-a-host.md](./naru/upgrade-a-host.md) | Upgrading a host |
 | [naru/rotate-a-host.md](./naru/rotate-a-host.md) | Rotating a host's key pair |

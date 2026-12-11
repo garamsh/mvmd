@@ -1,5 +1,5 @@
 // Package singlehost turns a host with the packages installed into a single host of naru in one
-// run that is safe to repeat (ADR 0088): it checks the conditions naru runs under, puts mvmd's
+// run that is safe to repeat (ADR 0089): it checks the conditions naru runs under, puts mvmd's
 // image cache on fs-verity where it needs to, makes the signer's root and starts the signer, mvmd,
 // the egress gateway and hostd in single-host mode, and issues a caller of the Machine API its
 // certificate.
@@ -77,7 +77,7 @@ const (
 	// localhost and 127.0.0.1.
 	nodeID = "localhost"
 	// marker opens every file setup replaces, and a file without it is not setup's to replace.
-	marker = "# Written by mvmctl setup single-host (ADR 0088), which replaces this file each time it runs.\n"
+	marker = "# Written by mvmctl setup single-host (ADR 0089), which replaces this file each time it runs.\n"
 	// renewWithin is how close to its end a caller's certificate is issued again.
 	renewWithin = 30 * 24 * time.Hour
 	// requestTTL is how long root's signed request to the signer is valid.
@@ -711,7 +711,7 @@ func (h Host) logf(format string, args ...any) {
 }
 
 // The exit codes of mvmctl setup single-host besides 0, Ready, and 1, a setup that failed, which
-// a caller tells apart to go on without mvmd (ADR 0088).
+// a caller tells apart to go on without mvmd (ADR 0089).
 const (
 	ExitNoKVM     = 3
 	ExitHostUnfit = 4

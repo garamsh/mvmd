@@ -27,7 +27,7 @@ func (e *ExitError) Error() string { return e.Err.Error() }
 func (e *ExitError) Unwrap() error { return e.Err }
 
 // setupSingleHost is setup single-host: the host it runs on set up as a single host, and a caller
-// given its certificate, in one run that is safe to repeat (ADR 0088). It writes one line of JSON
+// given its certificate, in one run that is safe to repeat (ADR 0089). It writes one line of JSON
 // to standard output and its steps to standard error.
 func setupSingleHost(fs *pflag.FlagSet) runner {
 	caller := fs.String("caller", "garam", "the caller of the Machine API given a certificate, a lowercase DNS label")

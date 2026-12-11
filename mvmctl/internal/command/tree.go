@@ -62,7 +62,7 @@ revoke --name revokes every certificate of a person's name issued until now, by 
 lost, or whose renewals are not all known. A certificate issued after it is valid. Only root revokes root by name.`
 
 const setupSingleHostLong = `single-host runs on the host, as root, once the packages mvmd, mvm-hostd and mvm-signer are
-installed with a VMM, and sets it up as a single host (ADR 0088, docs/operations/naru/set-up-a-single-host.md).
+installed with a VMM, and sets it up as a single host (ADR 0089, docs/operations/naru/set-up-a-single-host.md).
 It checks the conditions naru runs under first, and where the image cache's is the one unmet, does what host
 image-cache does. It writes mvmd's template where there is none, makes the signer's authorities and root's
 person file in /var/lib/naru/single-host, writes the flags of mvm-signer and mvm-hostd, enables and starts

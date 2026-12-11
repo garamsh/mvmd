@@ -318,9 +318,9 @@ func TestSetup_SetsAFreshHostUpAndIssuesTheCallerACertificate(t *testing.T) {
 	require.NoError(t, err, "the recovery key is kept, encrypted under the passphrase")
 
 	assert.Equal(t, shippedTemplate, h.read(singlehost.Template), "mvmd's template is the shipped one")
-	assert.Equal(t, "# Written by mvmctl setup single-host (ADR 0088), which replaces this file each time it runs.\n"+
+	assert.Equal(t, "# Written by mvmctl setup single-host (ADR 0089), which replaces this file each time it runs.\n"+
 		"MVM_SIGNER_ARGS=--node-id=localhost --node-name=127.0.0.1 --node-dir=/var/lib/naru/signer/node\n", h.read(singlehost.SignerEnv))
-	assert.Equal(t, "# Written by mvmctl setup single-host (ADR 0088), which replaces this file each time it runs.\n"+
+	assert.Equal(t, "# Written by mvmctl setup single-host (ADR 0089), which replaces this file each time it runs.\n"+
 		"MVM_HOSTD_ARGS=--listen=127.0.0.1:7443 --cert=/var/lib/naru/signer/node/tls.crt --key=/var/lib/naru/signer/node/tls.key --client-ca=/var/lib/naru/signer/node/client-ca.crt --signer-pair"+
 		" --revocation-public-key=/var/lib/naru/single-host/revocation.pub --revocation-signer-socket=/run/mvm-signer/signer.sock"+
 		" --machine-zone=garam.run --machine-api-addr=127.0.0.1:7600 --machine-gateway=10.77.0.1\n", h.read(singlehost.HostdEnv))
@@ -461,7 +461,7 @@ func TestSetup_RefusesAUnitsFileItDidNotWrite(t *testing.T) {
 	assert.Empty(t, h.calls, "nothing is made or started before the files are setup's")
 
 	// Control: a file setup wrote is replaced, and its unit restarted.
-	h.write(singlehost.HostdEnv, "# Written by mvmctl setup single-host (ADR 0088), which replaces this file each time it runs.\nMVM_HOSTD_ARGS=--old\n", 0o644)
+	h.write(singlehost.HostdEnv, "# Written by mvmctl setup single-host (ADR 0089), which replaces this file each time it runs.\nMVM_HOSTD_ARGS=--old\n", 0o644)
 	_, _, err = h.setup()
 	require.NoError(t, err)
 	assert.Contains(t, h.read(singlehost.HostdEnv), "--machine-zone=garam.run")
