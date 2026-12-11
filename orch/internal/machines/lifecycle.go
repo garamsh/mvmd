@@ -60,6 +60,9 @@ func (s *service) Create(ctx context.Context, caller, name string, spec machinea
 		if err != nil {
 			return machineapi.Machine{}, false, err
 		}
+		if err := s.checkBindings(ctx, caller, spec); err != nil {
+			return machineapi.Machine{}, false, err
+		}
 		id := newID()
 		r := Record{Caller: caller, Name: name, ID: id, Spec: spec, Status: machineapi.Status{
 			Phase: machineapi.PhasePending, Address: machineapi.Address{Name: machineapi.StableName(id, "", s.zone)}, Generation: 1, Capabilities: capabilities(spec),

@@ -112,6 +112,24 @@ func (f *Fake) routes() {
 	m.HandleFunc("DELETE "+p+"aliases/{hostname}", f.handle(func(c string, r *http.Request) (int, any, error) {
 		return http.StatusNoContent, nil, f.deleteAlias(c, r.PathValue("hostname"))
 	}))
+	m.HandleFunc("PUT "+p+"secrets/{name}", f.handle(func(c string, r *http.Request) (int, any, error) {
+		var s machineapi.SecretRequest
+		if err := decode(r, &s); err != nil {
+			return 0, nil, unquoted(err)
+		}
+		sc, created, err := f.putSecret(c, r.PathValue("name"), s)
+		return createdOr(created), sc, err
+	}))
+	m.HandleFunc("GET "+p+"secrets", f.handle(func(c string, _ *http.Request) (int, any, error) {
+		return http.StatusOK, f.secrets(c), nil
+	}))
+	m.HandleFunc("GET "+p+"secrets/{name}", f.handle(func(c string, r *http.Request) (int, any, error) {
+		sc, err := f.secret(c, r.PathValue("name"))
+		return http.StatusOK, sc, err
+	}))
+	m.HandleFunc("DELETE "+p+"secrets/{name}", f.handle(func(c string, r *http.Request) (int, any, error) {
+		return http.StatusNoContent, nil, f.deleteSecret(c, r.PathValue("name"))
+	}))
 	m.HandleFunc("POST "+p+"register", f.answer(func(r *http.Request) (int, any, error) {
 		c, err := f.register(r)
 		return http.StatusOK, c, err

@@ -117,13 +117,15 @@ type Server struct {
 	lastRoutes []routeapi.Route
 }
 
-// records is the records file: every caller's Machines, snapshots and aliases, and each caller's
-// event log. It holds the specs' env values and files and the aliases' keys, so it is mode 0600.
+// records is the records file: every caller's Machines, snapshots, aliases and secrets, and each
+// caller's event log. It holds the specs' env values and files, the aliases' keys and the secrets'
+// values, so it is mode 0600.
 type records struct {
-	// Machines and Snapshots are by caller and name, "<caller>/<name>"; Aliases by hostname.
+	// Machines, Snapshots and Secrets are by caller and name, "<caller>/<name>"; Aliases by hostname.
 	Machines  map[string]*machine  `json:"machines"`
 	Snapshots map[string]*snapshot `json:"snapshots"`
 	Aliases   map[string]*alias    `json:"aliases"`
+	Secrets   map[string]*secret   `json:"secrets"`
 	Logs      map[string]*eventLog `json:"logs"`
 	// RoutesRevision is the revision of the last routing table put to the host.
 	RoutesRevision int64 `json:"routesRevision,omitempty"`

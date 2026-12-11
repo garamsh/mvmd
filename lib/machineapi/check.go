@@ -118,7 +118,7 @@ func (s Spec) Check() error {
 	case s.FromSnapshot != nil && CheckName(s.FromSnapshot.Snapshot) != nil:
 		return invalid("spec.fromSnapshot.snapshot", "is not a DNS label")
 	}
-	for _, check := range []func() error{s.checkVolumes, s.checkRun, s.checkServices, s.checkPolicy, s.checkShape} {
+	for _, check := range []func() error{s.checkVolumes, s.checkRun, s.checkServices, s.checkPolicy, s.checkShape, s.checkGateway} {
 		if err := check(); err != nil {
 			return err
 		}

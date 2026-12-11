@@ -3,8 +3,8 @@
 // departs from docs/architecture/naru/machines.md §The API (naru ADR 0108 item 2).
 //
 // Run runs every scenario; each is also exported, so an implementation that builds the API in
-// parts runs the scenarios of the parts it has. Each scenario names its Machines, snapshots and
-// aliases uniquely and deletes them after, so it runs again against the same implementation.
+// parts runs the scenarios of the parts it has. Each scenario names its Machines, snapshots, aliases
+// and secrets uniquely and deletes them after, so it runs again against the same implementation.
 package machineapitest
 
 import (
@@ -83,6 +83,7 @@ func Run(t *testing.T, c Config) {
 		{"RunningOnly", RunningOnly},
 		{"FileWrites", FileWrites},
 		{"Aliases", Aliases},
+		{"GatewaySecrets", GatewaySecrets},
 		{"Credentials", Credentials},
 		{"UnknownField", UnknownField},
 		{"NoHost", NoHost},

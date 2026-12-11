@@ -11,8 +11,8 @@ const Version = "machines/v1alpha1"
 // PathPrefix is the path every operation of Version is served under.
 const PathPrefix = "/" + Version + "/"
 
-// Redacted is what a read answers in place of a value it never returns: an env value of a spec and
-// an alias's key.
+// Redacted is what a read answers in place of a value it never returns: an env value of a spec, an
+// alias's key and a secret's value.
 const Redacted = "<set>"
 
 // State is the desired state of a Machine.
@@ -93,6 +93,11 @@ type Spec struct {
 	// FromSnapshot makes a restore: the volumes are made from the snapshot, which must hold
 	// volumes of the same names and sizes.
 	FromSnapshot *SnapshotSource `json:"fromSnapshot,omitempty"`
+	// GatewayHosts are the destination hosts the egress gateway forwards the Machine's requests to,
+	// and SecretBindings the placeholders it puts its caller's secrets in place of; each binding
+	// names a secret the caller has (ADR 0081 items 3, 6, 7 and 12). Added in spec release 4.
+	GatewayHosts   []string        `json:"gatewayHosts,omitempty"`
+	SecretBindings []SecretBinding `json:"secretBindings,omitempty"`
 }
 
 // Volume is a disk that lives as long as its Machine and moves with it, formatted ext4 and

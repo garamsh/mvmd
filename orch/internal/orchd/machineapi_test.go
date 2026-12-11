@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -40,6 +42,24 @@ func machineSpec() machineapi.Spec {
 		Services:      []machineapi.Service{{Name: "web", Port: 8080, Protocol: machineapi.ServiceHTTP}},
 		Env:           map[string]string{"TOKEN": "s3cret"},
 	}
+}
+
+// syncLog is a log the members write from their own goroutines.
+type syncLog struct {
+	mu  sync.Mutex
+	buf strings.Builder
+}
+
+func (l *syncLog) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.buf.Write(p)
+}
+
+func (l *syncLog) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.buf.String()
 }
 
 // machineOrch is one orch member serving the Machine API, with two callers and an operator.
@@ -81,9 +101,13 @@ const aliasDomain, sharedAliasDomain = "apps.garam.example", "shared.garam.examp
 
 func TestOrch_PassesTheMachineAPIConformanceScenarios(t *testing.T) {
 	hosts := oneHost()
+	logs := &syncLog{}
 	// An hour between passes: every pass after the first is the one a write of a Machine or a
 	// snapshot wakes, as the reconciler runs at once after an API write.
-	o := startMachineOrchWith(t, orchtest.Options{NewMachineHosts: func(inventory.Service) machines.Hosts { return hosts }, MachineInterval: time.Hour})
+	o := startMachineOrchWith(t, orchtest.Options{
+		NewMachineHosts: func(inventory.Service) machines.Hosts { return hosts }, MachineInterval: time.Hour,
+		Log: slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
+	})
 	kv := o.c.Members[0].Etcd()
 	alice := o.c.CA.Issue(t, "alice", identity.RoleOperator)
 	for caller, domains := range map[string][]string{"garam": {aliasDomain, sharedAliasDomain}, "functions": {sharedAliasDomain}} {
@@ -120,6 +144,8 @@ func TestOrch_PassesTheMachineAPIConformanceScenarios(t *testing.T) {
 		},
 	}
 	machineapitest.Run(t, cfg)
+	// No line orch logged while the scenarios ran holds a secret's value (ADR 0081 item 6).
+	assert.False(t, strings.Contains(logs.String(), machineapitest.SecretMarker), "a line orch logged holds a secret's value")
 }
 
 // refused asserts err is the Machine API's refusal with status and code.

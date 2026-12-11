@@ -56,6 +56,13 @@ type Service interface {
 	PutAlias(ctx context.Context, caller, hostname string, r machineapi.AliasRequest) (a machineapi.Alias, created bool, err error)
 	Alias(ctx context.Context, caller, hostname string) (machineapi.Alias, error)
 	DeleteAlias(ctx context.Context, caller, hostname string) error
+	// PutSecret sets the caller's secret, replacing what its name held; created is true when this
+	// call made it. Secret, Secrets and DeleteSecret reach the caller's own secrets. No answer holds
+	// a value (ADR 0081 item 6).
+	PutSecret(ctx context.Context, caller, name string, r machineapi.SecretRequest) (s machineapi.Secret, created bool, err error)
+	Secret(ctx context.Context, caller, name string) (machineapi.Secret, error)
+	Secrets(ctx context.Context, caller string) ([]machineapi.Secret, error)
+	DeleteSecret(ctx context.Context, caller, name string) error
 	// PutCaller and Callers are the operator's grants of alias domains (naru ADR 0112 item 3).
 	PutCaller(ctx context.Context, c Caller) (Caller, error)
 	Callers(ctx context.Context) ([]Caller, error)

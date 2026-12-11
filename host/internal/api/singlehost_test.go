@@ -22,6 +22,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -83,13 +84,14 @@ func (h *singleHost) start() {
 }
 
 func TestSingleHost_PassesTheMachineAPIConformanceScenarios(t *testing.T) {
-	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
+	logs := &syncBuffer{}
+	log := slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	dir := t.TempDir()
 	rt := newFake()
 	rt.info.CPUs, rt.info.MemoryBytes = singleHostCPUs, singleHostGB<<30
 	hostFile := filepath.Join(dir, "host.json")
 	require.NoError(t, os.WriteFile(hostFile, []byte(`{"region":"kr-seoul"}`), 0o600))
-	hostd := New(Deps{Runtime: rt, HostFile: hostFile, InitFile: filepath.Join(dir, "init.json"), Log: quiet, Metrics: prometheus.NewRegistry(), SingleHost: true,
+	hostd := New(Deps{Runtime: rt, HostFile: hostFile, InitFile: filepath.Join(dir, "init.json"), Log: log, Metrics: prometheus.NewRegistry(), SingleHost: true,
 		Routes: &Routes{File: filepath.Join(dir, "routes.json"), GID: -1, RevisionFile: filepath.Join(dir, "revision")}})
 
 	sock, sg := startSigner(t)
@@ -97,13 +99,13 @@ func TestSingleHost_PassesTheMachineAPIConformanceScenarios(t *testing.T) {
 	require.NoError(t, err)
 	operators := x509.NewCertPool()
 	operators.AddCert(mustParse(t, auth.Operator))
-	revocations := &identity.RevocationList{Source: identity.SocketSource{Path: sock}, Key: ed25519.PublicKey(auth.RevocationKey), Log: quiet}
+	revocations := &identity.RevocationList{Source: identity.SocketSource{Path: sock}, Key: ed25519.PublicKey(auth.RevocationKey), Log: log}
 
 	h := &singleHost{t: t, o: machines.Options{
 		Zone: singleZone, File: filepath.Join(dir, "machines.json"), Host: slowDelete{hostd.Local()},
 		Signer: machines.NewSignerSocket(sock), Revocations: revocations,
 		AliasDomains: map[string][]string{"garam": {singleDomain, singleShared}, "functions": {singleShared}},
-		Routes:       true, Gateway: singleGateway, Interval: time.Hour, Log: quiet,
+		Routes:       true, Gateway: singleGateway, Interval: time.Hour, Log: log,
 	}}
 	h.start()
 	t.Cleanup(func() { h.stop() })
@@ -251,6 +253,8 @@ func TestSingleHost_PassesTheMachineAPIConformanceScenarios(t *testing.T) {
 			rt.symlink(machineapi.MachinePrefix+m.ID+"-0", path, target)
 		},
 	})
+	// No line hostd logged while the scenarios ran holds a secret's value (ADR 0081 item 6).
+	assert.False(t, strings.Contains(logs.String(), machineapitest.SecretMarker), "a line hostd logged holds a secret's value")
 }
 
 // noAuthorities is the signer with its authorities out of reach.

@@ -101,3 +101,27 @@ func (h *handler) alias(r *http.Request, caller string) (int, any, error) {
 func (h *handler) deleteAlias(r *http.Request, caller string) (int, any, error) {
 	return http.StatusNoContent, nil, h.Machines.DeleteAlias(r.Context(), caller, r.PathValue("hostname"))
 }
+
+// putSecret's refusal of a body names no part of it: decode answers errBody, which quotes nothing.
+func (h *handler) putSecret(r *http.Request, caller string) (int, any, error) {
+	var s machineapi.SecretRequest
+	if err := decode(r, &s); err != nil {
+		return 0, nil, err
+	}
+	sc, created, err := h.Machines.PutSecret(r.Context(), caller, r.PathValue("name"), s)
+	return createdOr(created), sc, err
+}
+
+func (h *handler) secrets(r *http.Request, caller string) (int, any, error) {
+	l, err := h.Machines.Secrets(r.Context(), caller)
+	return http.StatusOK, machineapi.SecretList{Secrets: l}, err
+}
+
+func (h *handler) secret(r *http.Request, caller string) (int, any, error) {
+	s, err := h.Machines.Secret(r.Context(), caller, r.PathValue("name"))
+	return http.StatusOK, s, err
+}
+
+func (h *handler) deleteSecret(r *http.Request, caller string) (int, any, error) {
+	return http.StatusNoContent, nil, h.Machines.DeleteSecret(r.Context(), caller, r.PathValue("name"))
+}

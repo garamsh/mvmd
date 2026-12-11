@@ -110,6 +110,7 @@ func OtherRole(t *testing.T, c Config) {
 		"read":      func(cl *machineapi.Client) error { _, err := cl.Machine(ctx, name); return err },
 		"events":    func(cl *machineapi.Client) error { _, err := cl.Events(ctx, ""); return err },
 		"snapshots": func(cl *machineapi.Client) error { _, err := cl.Snapshots(ctx); return err },
+		"secrets":   func(cl *machineapi.Client) error { _, err := cl.Secrets(ctx); return err },
 	} {
 		require.NoError(t, call(c.Caller), "a caller's %s", what)
 		refused(t, call(c.OtherRole), http.StatusForbidden, machineapi.CodeForbidden, "another role's "+what)

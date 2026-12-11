@@ -113,6 +113,14 @@ type Store interface {
 	CreateAlias(ctx context.Context, a Alias, m Record, machine int64) error
 	// DeleteAlias removes a while it is still the one written at rev; ErrRaced otherwise.
 	DeleteAlias(ctx context.Context, a Alias, rev int64) error
+	// Secret returns the caller's secret; ErrNotFound when there is none.
+	Secret(ctx context.Context, caller, name string) (Secret, error)
+	// Secrets returns the caller's secrets, ordered by name.
+	Secrets(ctx context.Context, caller string) ([]Secret, error)
+	// PutSecret writes s over what its name held, and reports whether it made it.
+	PutSecret(ctx context.Context, s Secret) (created bool, err error)
+	// DeleteSecret removes the caller's secret; ErrNotFound when there is none.
+	DeleteSecret(ctx context.Context, caller, name string) error
 	// Caller returns what the operator granted the caller; an empty grant when nothing.
 	Caller(ctx context.Context, name string) (Caller, error)
 	// Callers returns every grant, ordered by name.

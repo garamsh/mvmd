@@ -27,6 +27,8 @@ var (
 	ErrMachineNotFound = errors.New("no such Machine of the caller's")
 	// ErrSnapshotNotFound is a restore that names a snapshot the caller has not.
 	ErrSnapshotNotFound = errors.New("no such snapshot of the caller's")
+	// ErrSecretNotFound is a create that binds a secret the caller has not.
+	ErrSecretNotFound = errors.New("no such secret of the caller's")
 	// ErrSnapshotMismatch is a restore whose volumes are not the snapshot's by name and size.
 	ErrSnapshotMismatch = errors.New("the volumes are not the snapshot's")
 	// ErrCursorExpired is a cursor older than the caller's log keeps.

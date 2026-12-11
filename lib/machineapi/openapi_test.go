@@ -248,9 +248,16 @@ func TestOpenAPI_DescribesTheClientsOperations(t *testing.T) {
 			_, _, err := c.PutAlias(ctx, h, machineapi.AliasRequest{})
 			return err
 		}, "AliasRequest", "Alias"},
-		"Alias":       {func(ctx context.Context, c *machineapi.Client) error { _, err := c.Alias(ctx, h); return err }, "", "Alias"},
-		"DeleteAlias": {func(ctx context.Context, c *machineapi.Client) error { return c.DeleteAlias(ctx, h) }, "", ""},
-		"Register":    {func(ctx context.Context, c *machineapi.Client) error { _, err := c.Register(ctx, "t", nil); return err }, "RegisterRequest", "Credential"},
+		"Alias": {func(ctx context.Context, c *machineapi.Client) error { _, err := c.Alias(ctx, h); return err }, "", "Alias"},
+		"PutSecret": {func(ctx context.Context, c *machineapi.Client) error {
+			_, _, err := c.PutSecret(ctx, n, machineapi.SecretRequest{})
+			return err
+		}, "SecretRequest", "Secret"},
+		"Secret":       {func(ctx context.Context, c *machineapi.Client) error { _, err := c.Secret(ctx, n); return err }, "", "Secret"},
+		"Secrets":      {func(ctx context.Context, c *machineapi.Client) error { _, err := c.Secrets(ctx); return err }, "", "SecretList"},
+		"DeleteSecret": {func(ctx context.Context, c *machineapi.Client) error { return c.DeleteSecret(ctx, n) }, "", ""},
+		"DeleteAlias":  {func(ctx context.Context, c *machineapi.Client) error { return c.DeleteAlias(ctx, h) }, "", ""},
+		"Register":     {func(ctx context.Context, c *machineapi.Client) error { _, err := c.Register(ctx, "t", nil); return err }, "RegisterRequest", "Credential"},
 		"Renew": {func(ctx context.Context, c *machineapi.Client) error {
 			_, err := c.Renew(ctx, key, cert, []byte("csr"))
 			return err
@@ -371,4 +378,47 @@ func TestOpenAPI_StatesTheBoundsTheChecksApply(t *testing.T) {
 	assert.NoError(t, files(count, mode))
 	assert.Error(t, files(count+1, mode))
 	assert.Error(t, files(1, mode+1))
+
+	host := regexp.MustCompile(at(schemas, "Spec", "properties", "gatewayHosts", "items", "pattern").(string))
+	long := strings.Repeat(strings.Repeat("a", 63)+".", 3) + strings.Repeat("a", 61)
+	// The pattern cannot state a last label of digits alone or a port above 65535, which the
+	// description does; every other host it and the check judge alike.
+	for _, v := range []string{"a.test", "a", "*.a.test", "a.test:1", "a.test:65535", "*." + long + ":65535", long,
+		"", "*", "*.", "A.test", "a..test", "-a.test", "a.test:", "a.test:0", "a.test:01", "a.test:x", "**.a.test", "a.*.test", "192.0.2.1:443"} {
+		assert.Equal(t, machineapi.CheckGatewayHost(v) == nil, host.MatchString(v) && !strings.HasPrefix(v, "192."), "the gateway host %q", v)
+	}
+	assert.Len(t, "*."+long+":65535", at(schemas, "Spec", "properties", "gatewayHosts", "items", "maxLength").(int), "the longest host the check takes")
+	assert.Error(t, machineapi.CheckGatewayHost("a"+long), "a name above 253 characters")
+	assert.Error(t, machineapi.CheckGatewayHost("a.test:65536"), "a port above 65535")
+	placeholder := regexp.MustCompile(property("SecretBinding", "placeholder", "pattern").(string))
+	assert.EqualValues(t, machineapi.MaxPlaceholder, property("SecretBinding", "placeholder", "maxLength"))
+	gateway := func(hosts []string, bindings []machineapi.SecretBinding) error {
+		s := valid()
+		s.GatewayHosts, s.SecretBindings = hosts, bindings
+		return s.Check()
+	}
+	for _, v := range []string{"T", "{{token}}", strings.Repeat("~", machineapi.MaxPlaceholder), "", "a b", "a\tb", "é", strings.Repeat("~", machineapi.MaxPlaceholder+1)} {
+		assert.Equal(t, gateway(nil, []machineapi.SecretBinding{{Placeholder: v, Secret: "s"}}) == nil, placeholder.MatchString(v), "the placeholder %q", v)
+	}
+	var hosts []string
+	var bindings []machineapi.SecretBinding
+	for i := range property("Spec", "gatewayHosts", "maxItems").(int) + 1 {
+		hosts = append(hosts, "h"+strconv.Itoa(i)+".test")
+	}
+	for i := range property("Spec", "secretBindings", "maxItems").(int) + 1 {
+		bindings = append(bindings, machineapi.SecretBinding{Placeholder: "<" + strconv.Itoa(i) + ">", Secret: "s"})
+	}
+	assert.NoError(t, gateway(hosts[:len(hosts)-1], bindings[:len(bindings)-1]))
+	assert.Error(t, gateway(hosts, nil))
+	assert.Error(t, gateway(nil, bindings))
+	secret := func(value string, hosts []string) error {
+		return machineapi.SecretRequest{Value: value, Hosts: hosts}.Check()
+	}
+	most := property("SecretRequest", "value", "maxLength").(int)
+	assert.EqualValues(t, machineapi.MaxSecretBytes, most)
+	assert.NoError(t, secret(strings.Repeat("v", most), hosts[:property("SecretRequest", "hosts", "maxItems").(int)]))
+	assert.Error(t, secret(strings.Repeat("v", most+1), hosts[:1]))
+	assert.Error(t, secret("v", hosts))
+	assert.Error(t, secret("", hosts[:1]), "minLength 1")
+	assert.Error(t, secret("v", nil), "minItems 1")
 }
