@@ -1,0 +1,41 @@
+# The guest kernel and the Guest Agent's and the converter's initrds, with guest.json naming each by
+# its path and SHA-256 (naru ADR 0144 item 6, ADR 0080). The kernel's source, its .config and the
+# build script are the release's assets (naru ADR 0144 item 7). packaging/build.sh runs nfpm on it
+# with the variables it names.
+name: mvm-guest
+arch: amd64
+platform: linux
+version: ${VERSION}
+section: admin
+priority: optional
+maintainer: garamsh <https://github.com/garamsh/mvmd>
+vendor: garamsh
+homepage: https://github.com/garamsh/mvmd
+license: GPL-2.0-only AND NOASSERTION
+description: |-
+  The guest kernel and initrds mvmd boots Machines and converters on.
+contents:
+  - src: ${INPUTS}/guest/vmlinux
+    dst: /usr/lib/mvmd/guest/kernels/naru/vmlinux
+    expand: true
+    file_info: {mode: 0644}
+  - src: ${INPUTS}/guest/kernel.config
+    dst: /usr/lib/mvmd/guest/kernels/naru/config
+    expand: true
+    file_info: {mode: 0644}
+  - src: ${INPUTS}/guest/guest-initrd.cpio
+    dst: /usr/lib/mvmd/guest/guest-initrd.cpio
+    expand: true
+    file_info: {mode: 0644}
+  - src: ${INPUTS}/guest/converter-initrd.cpio
+    dst: /usr/lib/mvmd/guest/converter-initrd.cpio
+    expand: true
+    file_info: {mode: 0644}
+  - src: ${INPUTS}/guest/guest.json
+    dst: /usr/lib/mvmd/guest/guest.json
+    expand: true
+    file_info: {mode: 0644}
+  - src: ${INPUTS}/guest/SOURCES
+    dst: /usr/share/doc/mvm-guest/SOURCES
+    expand: true
+    file_info: {mode: 0644}

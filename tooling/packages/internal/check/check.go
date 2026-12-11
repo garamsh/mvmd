@@ -1,0 +1,307 @@
+// Package check reads the packages packaging/build.sh wrote for a release and fails unless each
+// installs what ADR 0080 says it does: its files with their modes, owned by root; its dependencies
+// on the release's other packages, at the release's version; maintainer scripts that parse and,
+// for a package with a unit, restart that unit on an upgrade; units that systemd-analyze verify
+// accepts; sysusers.d files that systemd-sysusers accepts; and a guest.json that names each guest
+// file of mvm-guest by its SHA-256.
+package check
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/garamsh/mvmd/tooling/packages/internal/pkgfile"
+)
+
+// spec is what one package installs.
+type spec struct {
+	name string
+	// files is each regular file by its path, with its mode.
+	files map[string]fs.FileMode
+	// release names the packages of the same release it depends on, at that exact version, and
+	// other the distribution's, by name alone.
+	release, other []string
+	// units are the units its scripts restart on an upgrade and stop on a removal.
+	units []string
+	// scripts is false for a package that runs none.
+	scripts bool
+}
+
+const (
+	exe  fs.FileMode = 0o755
+	data fs.FileMode = 0o644
+	unit             = "/usr/lib/systemd/system/"
+)
+
+// specs is every package of a release.
+var specs = []spec{
+	{name: "mvmctl", scripts: true, files: map[string]fs.FileMode{
+		"/usr/bin/mvmctl": exe, unit + "mvm-host-check.service": data, unit + "mvm.slice": data}},
+	{name: "mvm-guest", files: map[string]fs.FileMode{
+		"/usr/lib/mvmd/guest/kernels/naru/vmlinux": data, "/usr/lib/mvmd/guest/kernels/naru/config": data,
+		"/usr/lib/mvmd/guest/guest-initrd.cpio": data, "/usr/lib/mvmd/guest/converter-initrd.cpio": data,
+		"/usr/lib/mvmd/guest/guest.json": data, "/usr/share/doc/mvm-guest/SOURCES": data}},
+	{name: "mvmd", scripts: true, release: []string{"mvmctl", "mvm-guest"}, other: []string{"e2fsprogs"},
+		units: []string{"mvmd.service"}, files: map[string]fs.FileMode{
+			"/usr/bin/mvmd": exe, "/usr/libexec/mvmd/mvmd-supervisor": exe, unit + "mvmd.service": data,
+			"/usr/share/mvmd/mvmd.json.tmpl": data}},
+	{name: "mvm-hostd", scripts: true, release: []string{"mvmctl", "mvmd"}, units: []string{"mvm-hostd.service"},
+		files: map[string]fs.FileMode{"/usr/bin/mvm-hostd": exe, unit + "mvm-hostd.service": data}},
+	{name: "mvm-signer", scripts: true, release: []string{"mvmctl"}, units: []string{"mvm-signer.service"},
+		files: map[string]fs.FileMode{"/usr/bin/mvm-signer": exe, unit + "mvm-signer.service": data,
+			"/usr/lib/sysusers.d/mvm-signer.conf": data}},
+	{name: "mvm-orchd", scripts: true, release: []string{"mvmctl"}, units: []string{"mvm-orchd.service"},
+		files: map[string]fs.FileMode{"/usr/bin/mvm-orchd": exe, unit + "mvm-orchd.service": data,
+			"/usr/lib/sysusers.d/mvm-orchd.conf": data}},
+	{name: "mvm-proxy", scripts: true, release: []string{"mvmctl"}, units: []string{"mvm-proxy.service"},
+		files: map[string]fs.FileMode{"/usr/bin/mvm-proxy": exe, unit + "mvm-proxy.service": data,
+			"/usr/lib/sysusers.d/mvm-proxy.conf": data}},
+}
+
+// Versions returns the versions the two formats give a release's tag, as packaging/build.sh
+// names them: a pre-release's "-" is "~", and the rpm's release is 1.
+func Versions(tag string) (deb, rpm string) {
+	deb = strings.Replace(strings.TrimPrefix(tag, "v"), "-", "~", 1)
+	return deb, deb + "-1"
+}
+
+// Dir checks the packages of the release tag in dir, which must hold those and nothing else, and
+// returns one line for each package it checked.
+func Dir(dir, tag string) ([]string, error) {
+	debV, rpmV := Versions(tag)
+	want := map[string]bool{}
+	for _, s := range specs {
+		want[s.name+"_"+debV+"_amd64.deb"] = true
+		want[s.name+"-"+rpmV+".x86_64.rpm"] = true
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	var errs []error
+	for _, e := range entries {
+		if !want[e.Name()] {
+			errs = append(errs, fmt.Errorf("%s is not a package of %s", e.Name(), tag))
+		}
+		delete(want, e.Name())
+	}
+	for _, missing := range slices.Sorted(maps.Keys(want)) {
+		errs = append(errs, fmt.Errorf("%s is missing", missing))
+	}
+	if len(errs) > 0 {
+		return nil, errors.Join(errs...)
+	}
+
+	root, err := os.MkdirTemp("", "mvm-packages-root-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(root)
+	// The units the packages' units name, such as multi-user.target, which systemd-analyze verify
+	// loads from the root it is given; a package's own file is written over them.
+	if err := os.MkdirAll(filepath.Join(root, unit), 0o755); err != nil {
+		return nil, err
+	}
+	if out, err := exec.Command("cp", "-a", hostUnits+"/.", filepath.Join(root, unit)).CombinedOutput(); err != nil {
+		return nil, fmt.Errorf("copy %s: %v: %s", hostUnits, err, out)
+	}
+	var lines, units []string
+	for _, s := range specs {
+		for path := range s.files {
+			if after, ok := strings.CutPrefix(path, unit); ok {
+				units = append(units, after)
+			}
+		}
+		deb, err := pkgfile.Read(filepath.Join(dir, s.name+"_"+debV+"_amd64.deb"))
+		if err != nil {
+			return nil, err
+		}
+		rpm, err := pkgfile.Read(filepath.Join(dir, s.name+"-"+rpmV+".x86_64.rpm"))
+		if err != nil {
+			return nil, err
+		}
+		errs = append(errs, s.check(deb, debV, func(n string) string { return n + " (= " + debV + ")" })...)
+		errs = append(errs, s.check(rpm, rpmV, func(n string) string { return n + " = " + rpmV })...)
+		if !maps.Equal(deb.Scripts, rpm.Scripts) {
+			errs = append(errs, fmt.Errorf("%s: the .deb's and the .rpm's scripts differ", s.name))
+		}
+		if err := extract(deb, root); err != nil {
+			return nil, err
+		}
+		lines = append(lines, fmt.Sprintf("%s %s: %d file(s), %d script(s), %d unit(s) restarted on an upgrade, in the .deb and the .rpm",
+			s.name, debV, len(deb.Files), len(deb.Scripts), len(s.units)))
+	}
+	errs = append(errs, verifyRoot(root, units)...)
+	return lines, errors.Join(errs...)
+}
+
+// check compares one package file with s.
+func (s spec) check(p pkgfile.Package, version string, exact func(string) string) []error {
+	var errs []error
+	bad := func(format string, a ...any) {
+		errs = append(errs, fmt.Errorf("%s %s: %s", s.name, version, fmt.Sprintf(format, a...)))
+	}
+	if p.Name != s.name || p.Version != version {
+		bad("the file names %s %s", p.Name, p.Version)
+	}
+	for path, mode := range s.files {
+		f, ok := p.Files[path]
+		switch {
+		case !ok:
+			bad("%s is missing", path)
+		case f.Mode.Perm() != mode:
+			bad("%s has mode %v, not %v", path, f.Mode.Perm(), mode)
+		case f.Owner != "root" || f.Group != "root":
+			bad("%s is owned by %s:%s, not root:root", path, f.Owner, f.Group)
+		}
+	}
+	for path := range p.Files {
+		if _, ok := s.files[path]; !ok {
+			bad("installs %s, which it should not", path)
+		}
+	}
+	var depends []string
+	for _, n := range s.release {
+		depends = append(depends, exact(n))
+	}
+	depends = append(depends, s.other...)
+	if !slices.Equal(p.Depends, depends) {
+		bad("depends on %q, not %q", p.Depends, depends)
+	}
+	if !s.scripts {
+		if len(p.Scripts) > 0 {
+			bad("runs scripts, and should run none")
+		}
+		return errs
+	}
+	for _, name := range []string{pkgfile.PostInstall, pkgfile.PreRemove, pkgfile.PostRemove} {
+		script, ok := p.Scripts[name]
+		if !ok {
+			bad("has no %s script", name)
+			continue
+		}
+		if out, err := shellCheck(script); err != nil {
+			bad("%s does not parse: %v: %s", name, err, out)
+		}
+	}
+	units := "units='" + strings.Join(s.units, " ") + "'\n"
+	if !strings.Contains(p.Scripts[pkgfile.PostInstall], units) || !strings.Contains(p.Scripts[pkgfile.PreRemove], units) {
+		bad("the scripts do not name the units %q", s.units)
+	}
+	return errs
+}
+
+// shellCheck parses script with sh -n, which runs nothing.
+func shellCheck(script string) ([]byte, error) {
+	cmd := exec.Command("sh", "-n")
+	cmd.Stdin = strings.NewReader(script)
+	return cmd.CombinedOutput()
+}
+
+// extract writes the files of a .deb under root.
+func extract(p pkgfile.Package, root string) error {
+	for path, f := range p.Files {
+		dst := filepath.Join(root, path)
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(dst, f.Data, f.Mode.Perm()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// hostUnits is where this machine's systemd keeps its units.
+const hostUnits = "/usr/lib/systemd/system"
+
+// verifyRoot checks what the packages extracted under root install for systemd: each of units with
+// systemd-analyze verify, which also checks that each command a unit runs is in the root, and every
+// sysusers.d file with systemd-sysusers --dry-run. Either tool's warning is a failure, since
+// systemd-analyze warns of an unknown key and still exits 0.
+func verifyRoot(root string, units []string) []error {
+	var errs []error
+	// The one command of a unit that no package installs.
+	mkdir, err := os.ReadFile("/usr/bin/mkdir")
+	if err != nil {
+		return []error{err}
+	}
+	if err := os.WriteFile(filepath.Join(root, "usr/bin/mkdir"), mkdir, 0o755); err != nil {
+		return []error{err}
+	}
+	n := len(units)
+	for _, u := range units {
+		out, err := exec.Command("systemd-analyze", "verify", "--root="+root, u).CombinedOutput()
+		if err != nil || len(bytes.TrimSpace(out)) > 0 {
+			errs = append(errs, fmt.Errorf("systemd-analyze verify %s: %v: %s", u, err, out))
+		}
+	}
+	if n == 0 {
+		errs = append(errs, errors.New("no package installs a unit"))
+	}
+	confs, err := filepath.Glob(filepath.Join(root, "usr/lib/sysusers.d/*.conf"))
+	if err != nil || len(confs) == 0 {
+		return append(errs, fmt.Errorf("no package installs a sysusers.d file: %v", err))
+	}
+	empty, err := os.MkdirTemp("", "mvm-sysusers-")
+	if err != nil {
+		return append(errs, err)
+	}
+	defer os.RemoveAll(empty)
+	if err := os.Mkdir(filepath.Join(empty, "etc"), 0o755); err != nil {
+		return append(errs, err)
+	}
+	out, err := exec.Command("systemd-sysusers", append([]string{"--dry-run", "--root=" + empty}, confs...)...).CombinedOutput()
+	if err != nil || regexp.MustCompile(`(?i)fail|invalid|ignor`).Match(out) {
+		errs = append(errs, fmt.Errorf("systemd-sysusers: %v: %s", err, out))
+	}
+	return append(errs, checkGuest(root)...)
+}
+
+// checkGuest reads the guest.json mvm-guest installs and fails unless each file it names is one the
+// package installs, with that SHA-256.
+func checkGuest(root string) []error {
+	b, err := os.ReadFile(filepath.Join(root, "usr/lib/mvmd/guest/guest.json"))
+	if err != nil {
+		return []error{err}
+	}
+	type pin struct{ Path, SHA256 string }
+	var g struct {
+		Kernels         map[string]pin `json:"kernels"`
+		DefaultKernel   string         `json:"default_kernel"`
+		GuestInitrd     pin            `json:"guest_initrd"`
+		ConverterInitrd pin            `json:"converter_initrd"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&g); err != nil {
+		return []error{fmt.Errorf("guest.json: %w", err)}
+	}
+	if _, ok := g.Kernels[g.DefaultKernel]; !ok {
+		return []error{fmt.Errorf("guest.json: the default kernel %q is not one of its kernels", g.DefaultKernel)}
+	}
+	var errs []error
+	for _, p := range append(slices.Collect(maps.Values(g.Kernels)), g.GuestInitrd, g.ConverterInitrd) {
+		f, err := os.ReadFile(filepath.Join(root, p.Path))
+		if err != nil {
+			errs = append(errs, fmt.Errorf("guest.json names %s: %w", p.Path, err))
+			continue
+		}
+		if sum := sha256.Sum256(f); hex.EncodeToString(sum[:]) != p.SHA256 {
+			errs = append(errs, fmt.Errorf("guest.json names %s with SHA-256 %s, and it has %x", p.Path, p.SHA256, sum))
+		}
+	}
+	return errs
+}

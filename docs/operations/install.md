@@ -1,11 +1,12 @@
 # Installing mvmd on a host
 
-The steps that put mvmd on a host and start it: the host's needs, what to place where, the configuration, the unit, and the first start.
+The steps that put mvmd on a host and start it: the host's needs, the packages, or what to place where by hand, the configuration, the unit, and the first start.
 
 Checked as `README.md` states. A step marked "read" rests on reading the code at that commit and was not run.
 
 ## Contents
 - The host's needs
+- Install the packages
 - Place the files
 - Write the configuration
 - Install the unit
@@ -29,9 +30,47 @@ mvmd refuses to start where one of these is missing, and says which.
 
 mvmd and its supervisors run as root. Whether a narrower set of capabilities than root's would do has not been tried.
 
+## Install the packages
+
+A release carries mvmd and the host daemons as `.deb` and `.rpm` packages for x86_64 ([ADR 0080](../architecture/adr/0080-mvmd-and-the-host-daemons-ship-as-deb-and-rpm-packages-built-with-nfpm-run-as-systemd-units-in-mvm-slice-behind-the-host-check-with-the-supervisors-outside-every-unit.md)). With them, this section replaces Place the files and Install the unit below; Write the configuration still says what each section of the configuration decides. (read: the packages were built, inspected and checked with `systemd-analyze verify` and `systemd-sysusers --dry-run`, but not installed on a host; no release with packages exists yet.)
+
+| Package | Installs |
+|---|---|
+| `mvmctl` | `mvmctl`, the slice `mvm.slice` and `mvm-host-check.service`, which runs `mvmctl host check` ([naru/check-a-host.md](./naru/check-a-host.md)) |
+| `mvm-guest` | the guest kernel and its `.config`, the Guest Agent's and the converter's initrds, and `guest.json`, under `/usr/lib/mvmd/guest/` |
+| `mvmd` | `mvmd`, `/usr/libexec/mvmd/mvmd-supervisor`, `mvmd.service` and the example template `/usr/share/mvmd/mvmd.json.tmpl` |
+| `mvm-hostd`, `mvm-signer`, `mvm-orchd`, `mvm-proxy` | the daemon and its unit; the last three also their system user |
+
+Every package of a release depends on the others it needs at that exact version, so install them from one release. No package carries a VMM binary.
+
+1. **Add the repository**, for a release that is not a pre-release, or take the files from the release's assets after checking `SHA256SUMS` as below. The repository is served at `https://garamsh.github.io/mvmd/`, and its key is `mvmd.asc` (armored) and `mvmd.gpg` (a keyring) there. On Debian or Ubuntu:
+
+   ```
+   curl -fsSLo /usr/share/keyrings/mvmd.gpg https://garamsh.github.io/mvmd/mvmd.gpg
+   curl -fsSLo /etc/apt/sources.list.d/mvmd.sources https://garamsh.github.io/mvmd/mvmd.sources
+   apt update
+   ```
+
+   On Fedora or the RHEL 10 family: `curl -fsSLo /etc/yum.repos.d/mvmd.repo https://garamsh.github.io/mvmd/mvmd.repo`. The key is served over HTTPS beside the repository, and the project publishes its fingerprint nowhere else yet.
+2. **Install** what the host runs: `apt install mvmd mvm-hostd` (or `dnf install`), and `mvm-signer`, `mvm-orchd` or `mvm-proxy` where the host runs them. From the assets: `apt install ./mvmctl_<version>_amd64.deb ./mvm-guest_<version>_amd64.deb ./mvmd_<version>_amd64.deb ...`, or `dnf install ./*.rpm`. Installing starts nothing and enables nothing.
+3. **Install a VMM** at a path of your choosing, and take its digest with `sha256sum`.
+4. **Write mvmd's template.** Copy `/usr/share/mvmd/mvmd.json.tmpl` to `/etc/mvmd/mvmd.json.tmpl` and set the VMM's path and digest, the network and the rest as Write the configuration below says. Leave the `{{json ...}}` actions: at each start of `mvmd.service`, `mvmctl gen mvmd-config` executes the template over `/usr/lib/mvmd/guest/guest.json` and writes `/run/mvmd/config.json`, so the guest kernel's and initrds' paths and digests are always those of the installed `mvm-guest`. A key the manifest lacks, or a result that is not JSON, fails the start with the reason in the journal. The template keeps the supervisors in `/sys/fs/cgroup/mvmd-supervisors` and the VMMs in `/sys/fs/cgroup/mvmd-vmm`, top-level cgroups outside every unit, which is what keeps Machines running across a restart of mvmd; change them only to other paths outside every unit.
+5. **Write each daemon's flags** in `/etc/mvmd/<unit>.env`: `MVM_HOSTD_ARGS=...` in `mvm-hostd.env`, `MVM_SIGNER_ARGS`, `MVM_ORCHD_ARGS` and `MVM_PROXY_ARGS` in theirs. The units run `mvm-hostd $MVM_HOSTD_ARGS`, `mvm-signer serve $MVM_SIGNER_ARGS`, and so on. The signer keeps its state in `/var/lib/naru/signer` and orch in `/var/lib/naru/orch`, as the users `mvm-signer` and `mvm-orchd`; `mvm-proxy` runs as `mvm-proxy`, whose user and group must be 6003, the group hostd writes the routing file for. The install fails, naming the IDs, when the host already has a `mvm-proxy` with another.
+6. **Check the host and start the units:**
+
+   ```
+   systemctl start mvm-host-check
+   systemctl status mvm-host-check
+   systemctl enable --now mvmd mvm-hostd
+   ```
+
+   Each daemon's unit requires `mvm-host-check.service`, so a host that misses a condition starts none of them, and `journalctl -u mvm-host-check` holds the check's lines. The check reads mvmd's state directory at `/var/lib/mvmd`; a host whose template names another adds a drop-in that runs `mvmctl host check --state-dir <dir>`.
+
+Then check it as Start it and check it below says.
+
 ## Place the files
 
-Build the two binaries from `daemon/` with the Go toolchain `go.work` names, or take them from a release. Run:
+Without the packages, build the two binaries from `daemon/` with the Go toolchain `go.work` names, or take them from a release. Run:
 
 ```
 cd daemon

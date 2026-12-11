@@ -1,0 +1,44 @@
+package app_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"testing"
+	"text/template"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/garamsh/mvmd/daemon/internal/app"
+)
+
+// packageGuest is a guest manifest in the form the mvm-guest package installs (ADR 0080).
+const packageGuest = `{
+  "kernels": {"naru": {"path": "/usr/lib/mvmd/guest/kernels/naru/vmlinux", "sha256": "1111111111111111111111111111111111111111111111111111111111111111"}},
+  "default_kernel": "naru",
+  "guest_initrd": {"path": "/usr/lib/mvmd/guest/guest-initrd.cpio", "sha256": "2222222222222222222222222222222222222222222222222222222222222222"},
+  "converter_initrd": {"path": "/usr/lib/mvmd/guest/converter-initrd.cpio", "sha256": "3333333333333333333333333333333333333333333333333333333333333333"}
+}`
+
+// The example template the mvmd package ships, rendered over the guest manifest the way
+// mvmctl gen mvmd-config renders it, is a configuration mvmd starts from.
+func TestConfig_ParsesThePackagedTemplate(t *testing.T) {
+	raw, err := os.ReadFile("../../../packaging/mvmd.json.tmpl")
+	require.NoError(t, err)
+	tmpl, err := template.New("mvmd.json.tmpl").Option("missingkey=error").Funcs(template.FuncMap{
+		"json": func(v any) (string, error) {
+			b, err := json.Marshal(v)
+			return string(b), err
+		},
+	}).Parse(string(raw))
+	require.NoError(t, err)
+	var guest map[string]any
+	require.NoError(t, json.Unmarshal([]byte(packageGuest), &guest))
+	var out bytes.Buffer
+	require.NoError(t, tmpl.Execute(&out, guest))
+
+	cfg, err := app.ParseConfig(out.Bytes())
+	require.NoError(t, err, out.String())
+	require.Equal(t, app.DriverFirecracker, cfg.Driver)
+	require.Equal(t, "/sys/fs/cgroup/mvmd-supervisors", cfg.Supervision.Cgroup)
+}

@@ -1,4 +1,4 @@
-.PHONY: lint lint-imports lint-modules format format-apply test test-cgroup build audit generate generate-check ci release
+.PHONY: lint lint-imports lint-modules format format-apply test test-cgroup build audit generate generate-check ci release guest-kernel packages repository
 
 # The one statement of the Go toolchain is the toolchain line of go.work.
 export GOTOOLCHAIN := $(shell sed -n 's/^toolchain //p' go.work)
@@ -11,9 +11,10 @@ BUF = $(TOOL_ENV) go tool -modfile=$(PROTOGEN) buf
 # joins by adding its use line there.
 MODULES := $(shell GOTOOLCHAIN=$(GOTOOLCHAIN) go list -m -f '{{.Dir}}')
 
-# The modules that stay out of go.work on purpose: the generator's, pinned in a module of its own.
-# lint-imports reads them all the same.
-OUTSIDE_WORK := tooling/protogen
+# The modules that stay out of go.work on purpose: the generator's and nfpm, which make packages
+# builds the .deb and .rpm files with (ADR 0080), each pinned in a module of its own. lint-imports
+# reads them all the same.
+OUTSIDE_WORK := tooling/protogen tooling/nfpm
 
 # The build tags of the tests that need real infrastructure: test-firecracker,
 # test-cloud-hypervisor, test-e2e and the QEMU targets. vet, go fix and govulncheck read the files
@@ -76,8 +77,8 @@ GOVULNCHECK := golang.org/x/vuln/cmd/govulncheck@v1.9.0
 # lint is go mod tidy -diff over every module (it fails, and changes nothing, when go.mod or go.sum
 # is not tidy); go vet and go fix -diff over every module, the second pass with REAL_TAGS; buf lint
 # where a module or workspace has a buf.yaml; clippy over every Rust workspace; shellcheck over the
-# scripts of image/ (it must be installed; the GitHub-hosted runner has it); and govulncheck over
-# every module, with REAL_TAGS. No golangci-lint is configured: the repository holds no //nolint
+# scripts of image/ and packaging/ (it must be installed; the GitHub-hosted runner has it); and
+# govulncheck over every module, with REAL_TAGS. No golangci-lint is configured: the repository holds no //nolint
 # directive.
 lint:
 	$(call each_module, (cd "$$dir" && go mod tidy -diff))
@@ -98,10 +99,10 @@ lint:
 	  fi)
 	@set -e; \
 	command -v shellcheck >/dev/null || { echo "$@: shellcheck is not installed" >&2; exit 1; }; \
-	n=$$(git ls-files --cached --others --exclude-standard -z -- 'image/*.sh' | tr -cd '\0' | wc -c); \
-	echo "$@: $$(shellcheck --version | sed -n 2p): $$n script(s) selected by git ls-files --cached --others --exclude-standard 'image/*.sh'"; \
-	if [ "$$n" -eq 0 ]; then echo "$@: no script under image/" >&2; exit 1; fi; \
-	git ls-files --cached --others --exclude-standard -z -- 'image/*.sh' | xargs -0 shellcheck -x -P SCRIPTDIR
+	n=$$(git ls-files --cached --others --exclude-standard -z -- 'image/*.sh' 'packaging/*.sh' | tr -cd '\0' | wc -c); \
+	echo "$@: $$(shellcheck --version | sed -n 2p): $$n script(s) selected by git ls-files --cached --others --exclude-standard 'image/*.sh' 'packaging/*.sh'"; \
+	if [ "$$n" -eq 0 ]; then echo "$@: no script under image/ or packaging/" >&2; exit 1; fi; \
+	git ls-files --cached --others --exclude-standard -z -- 'image/*.sh' 'packaging/*.sh' | xargs -0 shellcheck -x -P SCRIPTDIR
 	$(call each_module, (cd "$$dir" && go run $(GOVULNCHECK) -tags $(REAL_TAGS) ./...))
 
 # lint-imports fails when a unit imports another unit, when lib/ imports a unit
@@ -347,17 +348,65 @@ generate-check:
 	  echo "$@: $$dir: regenerating changed nothing ($$(printf '%s\n' "$$before" | wc -l) files compared)"; \
 	fi)
 
+# guest-kernel builds the guest kernel the mvm-guest package carries, the image's kernel-guest-naru
+# package (naru ADR 0075), in BuildKit with image/pkgs/build.sh, which needs the Docker daemon, and
+# unpacks it into $(GUEST_KERNEL)/kernel-guest-naru: vmlinux, and kernel.config, its .config.
+GUEST_KERNEL := $(BUILD)/guest-kernel
+guest-kernel:
+	image/pkgs/build.sh $(GUEST_KERNEL)/pkgs guest-kernel
+	cd tooling/disk && $(GOBUILD) -o $(GUEST_KERNEL)/naru-pkg ./cmd/naru-pkg
+	rm -rf $(GUEST_KERNEL)/kernel-guest-naru
+	$(GUEST_KERNEL)/naru-pkg unpack $(GUEST_KERNEL) $(GUEST_KERNEL)/pkgs/kernel-guest-naru.tar
+	ls -l $(GUEST_KERNEL)/kernel-guest-naru
+
+# packages builds the .deb and the .rpm of each package of packaging/nfpm (ADR 0080) into
+# $(PACKAGES_DIR) for VERSION, a tag such as v0.1.0, and checks them with mvm-pkgcheck: each
+# package's files, modes and owners, its dependencies and maintainer scripts, systemd-analyze verify
+# over the units and systemd-sysusers over the users. The programs are built as release builds
+# them; the guest files are the two initrds and guest-kernel's kernel. The packages are amd64 only.
+PACKAGES_DIR := $(BUILD)/packages
+PACKAGE_INPUTS := $(BUILD)/package-inputs
+PACKAGE_PROGRAMS := daemon:mvmd daemon:mvmd-supervisor host:mvm-hostd host:mvm-signer orch:mvm-orchd proxy:mvm-proxy mvmctl:mvmctl
+packages: guest-initrd converter-initrd guest-kernel
+	@set -e; \
+	if [ "$(RELEASE_ARCH)" != amd64 ]; then echo "$@: the packages are amd64 only, not $(RELEASE_ARCH)" >&2; exit 1; fi; \
+	rm -rf $(PACKAGE_INPUTS) $(PACKAGES_DIR); \
+	mkdir -p $(PACKAGE_INPUTS)/bin $(PACKAGE_INPUTS)/guest; \
+	for prog in $(PACKAGE_PROGRAMS); do \
+	  (cd $${prog%%:*} && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -buildvcs=false -o $(PACKAGE_INPUTS)/bin/$${prog#*:} ./cmd/$${prog#*:}); \
+	done; \
+	cp $(GUEST_KERNEL)/kernel-guest-naru/vmlinux $(GUEST_KERNEL)/kernel-guest-naru/kernel.config $(PACKAGE_INPUTS)/guest/; \
+	cp guest-agent/target/initrd.cpio $(PACKAGE_INPUTS)/guest/guest-initrd.cpio; \
+	cp converter/target/initrd.cpio $(PACKAGE_INPUTS)/guest/converter-initrd.cpio; \
+	packaging/build.sh "$(VERSION)" $(PACKAGE_INPUTS) $(PACKAGES_DIR); \
+	cd tooling/packages && go run ./cmd/mvm-pkgcheck $(PACKAGES_DIR) "$(VERSION)"
+
+# repository builds the signed package repositories of $(PACKAGES_DIR) into $(REPOSITORY_DIR) with
+# packaging/repository.sh: an apt repository under deb/ and a dnf repository under rpm/, signed with
+# the OpenPGP key in the environment variable PACKAGES_SIGNING_KEY (and PACKAGES_SIGNING_PASSPHRASE
+# when the key has one), which only the release workflow's secrets hold (ADR 0080), with the public
+# key, the dnf .repo file and the apt source for REPOSITORY_URL, where the release workflow serves
+# them. It needs dpkg-scanpackages, gpg, rpmsign and createrepo_c.
+REPOSITORY_DIR := $(BUILD)/repository
+REPOSITORY_URL ?= https://garamsh.github.io/mvmd
+repository:
+	packaging/repository.sh $(PACKAGES_DIR) $(REPOSITORY_DIR) $(REPOSITORY_URL)
+
 # release builds the assets of a release into build/release, for the architecture of the machine
-# running it: mvmd and mvmd-supervisor, and the Guest Agent's and the converter's initrds, which
-# the two initrd targets build twice and compare. Every file is named for what it is, VERSION and
-# the architecture, and SHA256SUMS lists them all, so a file added to the directory is an asset.
-# Go builds with -trimpath and -buildvcs=false and without cgo, so the binaries do not depend on
-# the checkout's path, its history or the host's libc. The release workflow signs SHA256SUMS.
-# VERSION is the tag the release is cut for and has no default.
+# running it: mvmd and mvmd-supervisor, the Guest Agent's and the converter's initrds, which the two
+# initrd targets build twice and compare, the .deb and .rpm files of packages, and what the GPLv2
+# asks of the guest kernel the mvm-guest package carries (ADR 0080): the kernel's source tarball,
+# fetched from its pin and checked against its SHA-256, the .config it was built with, and the
+# scripts and configuration that build it, a git archive of HEAD. Every file is named for what it
+# is, VERSION and the architecture, and SHA256SUMS lists them all, so a file added to the directory
+# is an asset. Go builds with -trimpath and -buildvcs=false and without cgo, so the binaries do not
+# depend on the checkout's path, its history or the host's libc. The release workflow signs
+# SHA256SUMS. VERSION is the tag the release is cut for and has no default.
 RELEASE_DIR := build/release
 RELEASE_ARCH := $(if $(filter x86_64,$(shell uname -m)),amd64,$(if $(filter aarch64 arm64,$(shell uname -m)),arm64,$(error release: no architecture for $(shell uname -m))))
+GUEST_KERNEL_SCRIPTS := image/build.env image/builder image/pkgs/build.sh image/pkgs/docker-bake.hcl image/pkgs/fetch.sh image/pkgs/kernel
 .PHONY: release
-release: guest-initrd converter-initrd
+release: packages
 	@set -e; \
 	if ! printf '%s' "$(VERSION)" | grep -Eq '^v[0-9A-Za-z][0-9A-Za-z.+-]*$$'; then \
 	  echo "$@: VERSION is \"$(VERSION)\", not a tag name starting with v" >&2; exit 1; fi; \
@@ -367,10 +416,15 @@ release: guest-initrd converter-initrd
 	done; \
 	cp guest-agent/target/initrd.cpio $(RELEASE_DIR)/guest-agent-initrd-$(VERSION)-linux-$(RELEASE_ARCH).cpio; \
 	cp converter/target/initrd.cpio $(RELEASE_DIR)/converter-initrd-$(VERSION)-linux-$(RELEASE_ARCH).cpio; \
+	cp $(PACKAGES_DIR)/*.deb $(PACKAGES_DIR)/*.rpm $(RELEASE_DIR)/; \
+	. image/pkgs/kernel/pin.env; \
+	image/pkgs/fetch.sh "$$KERNEL_URL" "$$KERNEL_SHA256" $(RELEASE_DIR)/linux-$$KERNEL_VERSION.tar.xz; \
+	cp $(GUEST_KERNEL)/kernel-guest-naru/kernel.config $(RELEASE_DIR)/mvm-guest-kernel-$(VERSION)-linux-$(RELEASE_ARCH).config; \
+	git archive --format=tar --prefix=mvm-guest-kernel-build-$(VERSION)/ -o $(RELEASE_DIR)/mvm-guest-kernel-build-$(VERSION).tar HEAD $(GUEST_KERNEL_SCRIPTS); \
 	(cd $(RELEASE_DIR) && sha256sum -- * >../SHA256SUMS && mv ../SHA256SUMS SHA256SUMS); \
 	n=$$(wc -l <$(RELEASE_DIR)/SHA256SUMS); \
 	echo "$@: $$n asset(s) for $(VERSION) linux/$(RELEASE_ARCH), selected by listing $(RELEASE_DIR) after the build"; \
-	if [ "$$n" -ne 4 ]; then echo "$@: expected 4 assets" >&2; exit 1; fi; \
+	if [ "$$n" -ne 21 ]; then echo "$@: expected 21 assets: 2 programs, 2 initrds, 14 packages, and the guest kernel's source, .config and build scripts" >&2; exit 1; fi; \
 	cat $(RELEASE_DIR)/SHA256SUMS
 
 # The image targets run in the builder container (docs/architecture/naru/image.md §The builder, naru ADR 0063):

@@ -25,6 +25,7 @@ use (
 	./proxy
 	./tooling/disk
 	./tooling/importcheck
+	./tooling/packages
 	./tooling/probe
 	./tooling/qemu
 )

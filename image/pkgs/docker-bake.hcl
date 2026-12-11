@@ -31,6 +31,12 @@ group "upgrade" {
   targets = ["bzImage-next", "bzImage-refuse", "bzImage-guest", "initramfs-host-guest", "extension-next", "extension-refuse", "extension-guest"]
 }
 
+# What make guest-kernel builds: the guest kernel the mvm-guest package carries (ADR 0080), and the
+# builder, whose config digest build.sh checks.
+group "guest-kernel" {
+  targets = ["builder", "kernel-guest-naru"]
+}
+
 group "default" {
   targets = ["builder", "toolchain", "util-linux", "e2fsprogs", "liburcu", "libinih", "xfsprogs", "libmnl", "libnftnl", "jansson", "nftables", "cacert",
     "naru", "extension", "ecr-login", "rolesanywhere",

@@ -227,5 +227,6 @@ func genCommands() *cobra.Command {
 	return parent("gen", "write the host profile and Node user data",
 		leaf("host-profile", "write the fleet-wide inputs orch builds each joined host's configuration from", genHostProfile),
 		leaf("node", "write a Node's user data", genNode),
+		leaf("mvmd-config", "render mvmd's configuration on a packaged host from a template and the guest manifest", genMvmdConfig),
 	)
 }

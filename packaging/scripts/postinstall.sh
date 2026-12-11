@@ -1,0 +1,31 @@
+#!/bin/sh
+# After an install or an upgrade of @PACKAGE@ (ADR 0080). dpkg runs it as `configure [<old version>]`,
+# rpm as `<count>`, where a count of 2 or more is an upgrade. It creates the package's system users,
+# reloads systemd and, on an upgrade, restarts the units that run: a restart keeps the Machines
+# running. A unit is never enabled or started here; that is the operator's, once it is configured.
+set -e
+sysusers=@SYSUSERS@
+units=@UNITS@
+fixed_ids=@FIXED_IDS@
+if [ -n "$sysusers" ]; then
+  systemd-sysusers "/usr/lib/sysusers.d/$sysusers"
+fi
+for want in $fixed_ids; do
+  name=${want%:*}
+  if [ "$(id -u "$name")" != "${want#*:}" ] || [ "$(id -g "$name")" != "${want#*:}" ]; then
+    echo "@PACKAGE@: the user and group $name must both have the ID ${want#*:}; this host gives it $(id -u "$name"):$(id -g "$name")" >&2
+    exit 1
+  fi
+done
+upgrade=
+case "$1" in
+  configure) [ -n "$2" ] && upgrade=1 ;;
+  [2-9] | [1-9][0-9]*) upgrade=1 ;;
+esac
+if [ -d /run/systemd/system ]; then
+  systemctl daemon-reload
+  if [ -n "$upgrade" ] && [ -n "$units" ]; then
+    # shellcheck disable=SC2086
+    systemctl try-restart $units
+  fi
+fi

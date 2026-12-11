@@ -7,8 +7,9 @@
 # every stage anew, which make image-repro sets so that its two builds share nothing.
 #
 # Usage: build.sh <out-dir> [<group>...]
-# The groups are those of the bake file: default (what make image needs) and upgrade (the two
-# variants the upgrade tests put on a running Node, naru ADR 0025). Without a group, default.
+# The groups are those of the bake file: default (what make image needs), upgrade (the two
+# variants the upgrade tests put on a running Node, naru ADR 0025) and guest-kernel (the guest kernel
+# the mvm-guest package carries, ADR 0080). Without a group, default.
 set -euo pipefail
 
 if [ "$#" -lt 1 ]; then

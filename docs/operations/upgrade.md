@@ -8,6 +8,7 @@ Checked as `README.md` states. Every step here rests on reading the code and the
 - What a restart keeps and what it loses
 - Before you stop mvmd
 - The order
+- Upgrading the packages
 - What this does not cover
 - Going back
 
@@ -45,6 +46,17 @@ Only one process holds `mvmd.db`, so the new mvmd cannot start while the old one
 
 A Machine that is stopped and started again now runs under the new supervisor binary, and a Machine that is not stays on the old one. To move every Machine, the client stops and starts each, which is its decision.
 
+## Upgrading the packages
+
+On a host installed from the packages ([install.md](./install.md) §Install the packages), the package manager replaces the files and restarts the units (read; not yet run on a host).
+
+1. Do steps 1 to 3 of Before you stop mvmd: the deadline covers the restart, and `mvm-hostd`, which renews it, restarts in the same upgrade.
+2. Upgrade every package of the release together: `apt update && apt upgrade`, or `dnf upgrade`. The packages depend on each other at one exact version, so the package manager moves them as a set, which also keeps orch and hostd of different releases only for the length of the upgrade (naru ADR 0145).
+3. Each package's post-install script reloads systemd and runs `systemctl try-restart` on its own unit: a unit that ran restarts on the new binary, and one that was stopped stays stopped. `mvmd.service` renders its configuration again from `/etc/mvmd/mvmd.json.tmpl` and the new `guest.json`, so a release that changes the guest kernel or initrds needs no change to the template. A Machine's supervisor stays the one that started it, as above; the new `mvmd-supervisor` replaces the file at its path by rename, which a running supervisor does not notice.
+4. Do steps 4 and 5 of The order.
+
+The supervisors and VMMs are in `/sys/fs/cgroup/mvmd-supervisors` and `/sys/fs/cgroup/mvmd-vmm`, outside every unit, so neither the restart nor a removal of the packages stops a Machine. A removal stops and disables the package's units and leaves the Machines running until their fencing expiry.
+
 ## What this does not cover
 
 - A change to the shape of `mvmd.db` between two releases: the repository holds no migration, and whether an older mvmd reads what a newer wrote has not been tried. A record a mvmd cannot read is not discarded: the Machine is Faulted with the reason, and its stored bytes stay (`daemon/internal/machine/restore.go:22`, read).
@@ -52,4 +64,4 @@ A Machine that is stopped and started again now runs under the new supervisor bi
 
 ## Going back
 
-Put the old binaries and configuration back and start mvmd as above, within the same deadline. Nothing here was tried: the old mvmd has to read the records the new one wrote, and no step of this document has been run against a pair of releases.
+Put the old binaries and configuration back and start mvmd as above, within the same deadline. On a package host, install the previous release's packages, all of them: `apt install mvmctl=<version> mvm-guest=<version> mvmd=<version> ...` from the repository, which keeps every release that is not a pre-release, or `apt install --allow-downgrades ./<package>_<version>_amd64.deb ...` from that release's assets; on dnf, `dnf downgrade` to the version, or `dnf install ./*.rpm` with the files. The units restart as on an upgrade. Nothing here was tried: the old mvmd has to read the records the new one wrote, and no step of this document has been run against a pair of releases.

@@ -1,0 +1,38 @@
+# mvm-hostd, the host API, and its unit (ADR 0080).
+# packaging/build.sh runs nfpm on it with the variables it names.
+name: mvm-hostd
+arch: amd64
+platform: linux
+version: ${VERSION}
+section: admin
+priority: optional
+maintainer: garamsh <https://github.com/garamsh/mvmd>
+vendor: garamsh
+homepage: https://github.com/garamsh/mvmd
+license: NOASSERTION
+description: |-
+  mvm-hostd, the host API that drives mvmd for orch, and the systemd unit that runs it.
+# The packages of one release go together: the host API is internal to one release (naru ADR 0145).
+overrides:
+  deb:
+    depends:
+      - mvmctl (= ${DEB_VERSION})
+      - mvmd (= ${DEB_VERSION})
+  rpm:
+    depends:
+      - mvmctl = ${RPM_VERSION}
+      - mvmd = ${RPM_VERSION}
+contents:
+  - src: ${INPUTS}/bin/mvm-hostd
+    dst: /usr/bin/mvm-hostd
+    expand: true
+    file_info: {mode: 0755}
+  - src: ${PACKAGING}/systemd/mvm-hostd.service
+    dst: /usr/lib/systemd/system/mvm-hostd.service
+    expand: true
+    file_info: {mode: 0644}
+# build.sh renders the maintainer scripts into the directory it runs nfpm from.
+scripts:
+  postinstall: scripts/postinstall
+  preremove: scripts/preremove
+  postremove: scripts/postremove

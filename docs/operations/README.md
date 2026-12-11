@@ -8,8 +8,8 @@ Checked against commit 01ddc72743a984b10756284d9e848e08bef6f4b9 of garamsh/mvmd,
 
 | File | Covers |
 |---|---|
-| [install.md](./install.md) | What to place where, the configuration, the unit and its permissions, boot sets, the first start |
-| [upgrade.md](./upgrade.md) | Replacing mvmd while Machines run: what survives a restart, the order, a rollback |
+| [install.md](./install.md) | The packages, or what to place where by hand, the configuration, the unit and its permissions, boot sets, the first start |
+| [upgrade.md](./upgrade.md) | Replacing mvmd while Machines run: what survives a restart, the order, a package upgrade, a rollback |
 | [recovery.md](./recovery.md) | After an mvmd crash, after a host reboot, and when the state directory is damaged or lost |
 
 These are the steps. Why mvmd behaves as it does is in `docs/architecture/`, which each step names.
