@@ -23,7 +23,8 @@ import (
 	"github.com/garamsh/mvmd/lib/machineapi"
 )
 
-// Config is what the scenarios need of the implementation under test.
+// Config is what the scenarios need of the implementation under test. A scenario fails, and is
+// never skipped, when a field it needs is not set; lib/machineapi/conformance.md names which.
 type Config struct {
 	// Caller and Other are clients of the implementation holding the certificates of two callers.
 	Caller *machineapi.Client
