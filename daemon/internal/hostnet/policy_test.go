@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/sys/unix"
 
 	"github.com/garamsh/mvmd/daemon/internal/machine"
 )
@@ -164,14 +165,14 @@ func TestPolicy_AnotherMachinesTrafficKeepsItsSourceAndOnlyTheHostsLeavesFromThe
 
 		fromPeer := func(to *guest) { peer.port.send(udp4(peer.hostMAC, peer.mac, peer.ip4, to.ip4, 40000, 8080)) }
 		// fromHost sends from a socket of the host and returns its port, which tells its datagram
-		// from the peer's.
-		fromHost := func(to *guest) uint16 {
+		// from the peer's, and the error of the send. The host's datagram meets the Machine's
+		// ingress in the output hook, whose drop the kernel reports to the sending socket as EPERM.
+		fromHost := func(to *guest) (uint16, error) {
 			conn, err := net.DialUDP("udp4", nil, net.UDPAddrFromAddrPort(netip.AddrPortFrom(to.ip4, 8080)))
 			require.NoError(t, err)
 			defer conn.Close()
 			_, err = conn.Write([]byte("host"))
-			require.NoError(t, err)
-			return conn.LocalAddr().(*net.UDPAddr).AddrPort().Port()
+			return conn.LocalAddr().(*net.UDPAddr).AddrPort().Port(), err
 		}
 		// arrivals are the source address and port of each datagram to port 8080 the Machine
 		// receives until the host's, which is the control that ends the wait.
@@ -202,12 +203,14 @@ func TestPolicy_AnotherMachinesTrafficKeepsItsSourceAndOnlyTheHostsLeavesFromThe
 
 		byGateway.port.drain()
 		fromPeer(byGateway)
-		hostPort := fromHost(byGateway)
+		hostPort, err := fromHost(byGateway)
+		require.NoError(t, err, "the ingress that names the gateway passes the host's datagram")
 		assert.Equal(t, []netip.AddrPort{netip.AddrPortFrom(gateway, hostPort)}, arrivals(byGateway, hostPort),
 			"the host's datagram arrives from the gateway, and the peer's, sent first, is dropped")
 
 		byPeer.port.drain()
-		fromHost(byPeer)
+		_, err = fromHost(byPeer)
+		assert.ErrorIs(t, err, unix.EPERM, "control: the ingress that names the peer drops the gateway")
 		assert.False(t, byPeer.port.receives(func(s seen) bool { return s.proto == 17 && s.dport == 8080 }), "control: the ingress that names the peer drops the gateway")
 	})
 }
