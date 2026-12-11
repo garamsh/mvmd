@@ -70,8 +70,8 @@ const (
 	// vmmDir holds each VMM package's binary and vmm.json, under the key of mvmd's configuration
 	// that names the binary (ADR 0090).
 	vmmDir = "/usr/lib/mvmd/vmm/"
-	// guestLicences is the licences of the kernel and of the mkfs.erofs the converter initrd carries (ADR 0093).
-	guestLicences = "GPL-2.0-only AND GPL-2.0-or-later AND MIT AND BSD-2-Clause AND Unlicense"
+	// guestLicences is the licences of the kernel and of the mkfs.erofs the converter initrd carries (ADRs 0093 and 0096).
+	guestLicences = "GPL-2.0-only AND GPL-2.0-or-later AND MIT AND BSD-2-Clause AND Unlicense AND Zlib"
 	// upstreamVMM is the licence of both VMMs as their upstream releases state it (ADR 0090).
 	upstreamVMM = "Apache-2.0 AND BSD-3-Clause"
 )
