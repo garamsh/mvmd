@@ -97,6 +97,17 @@ const (
 	ProxyRedirectPort   = 80
 )
 
+// What mvm-hostd and mvm-egress share on a host that runs Machines (ADR 0081, ADR 0083).
+const (
+	// EgressPort is the port the egress gateway takes Machines' proxy connections on, at the
+	// host's machine gateway address (ADR 0081 item 1; the port #920's plan chose).
+	EgressPort = "3128"
+	// EgressRunDir is the gateway's own directory, and EgressControlSocket in it the unix socket
+	// of its control API (lib/egressapi), through which mvm-hostd sets its table.
+	EgressRunDir        = "/run/mvm-egress"
+	EgressControlSocket = EgressRunDir + "/control.sock"
+)
+
 // ProxyMaxConns bounds the client connections mvm-proxy holds at once, and ProxyMaxPerSource
 // those of one client address, so one client cannot take every slot. They are hostd's exposure
 // proxy's figures.

@@ -1,6 +1,7 @@
 package host
 
 import (
+	_ "fixture.test/layers/lib/egressapi"
 	_ "fixture.test/layers/lib/hostapi"
 	_ "fixture.test/layers/lib/orchapi"
 	_ "fixture.test/layers/lib/routeapi"
