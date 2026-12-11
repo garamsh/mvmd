@@ -39,6 +39,7 @@ func main() {
 		key      = flag.String("key", "/run/mvm-hostd/tls.key", "serving key")
 		clients  = flag.String("client-ca", "/run/mvm-hostd/client-ca.crt", "CA of the clients' certificates")
 		ownPair  = flag.Bool("signer-pair", false, "--cert and --key are the pair the Node's signer issued it and renews (naru ADR 0125): hostd serves them over a stored serving.pem, reads them again when the signer renews them (ADR 0091), and an enrollment's renewal does not replace them")
+		admitted = flag.Bool("admitted-pair", false, "the host runs no signer and holds no pair before its admission (ADR 0092): --cert and --key are not read, the host API refuses every handshake until the enrollment with --orch-url delivers the certificate the admission had the signer issue for the host's key, and it then serves that, and each renewal of it; needs --orch-url and not --signer-pair")
 		trusted  = flag.String("client-ca-store", "/var/lib/naru/hostd/client-ca.pem", "where the re-signings of --client-ca's authorities that orch offers are kept, which the host trusts beside --client-ca (naru ADR 0122)")
 		hostFile = flag.String("host-file", "/run/mvm-hostd/host.json", "region and labels, written by init from spec.host")
 		initFile = flag.String("init-file", "/run/mvm-hostd/init.json", "the version, slot and last upgrade of the naru the host runs, written by init")
@@ -173,6 +174,10 @@ func main() {
 			os.Exit(1)
 		}
 	}
+	if *admitted && (*ownPair || *orchURL == "") {
+		log.Error("--admitted-pair needs --orch-url, which delivers the host's pair, and is not given with --signer-pair, which names another")
+		os.Exit(1)
+	}
 	ln, err := net.Listen("tcp", *listen)
 	if err != nil {
 		log.Error("cannot listen", "addr", *listen, "err", err.Error())
@@ -183,7 +188,12 @@ func main() {
 	defer stop()
 
 	go prefetch(ctx, revocations, log)
-	serving, err := startServing(ctx, revocations, log, *cert, *key, *hostKey, *ownPair)
+	var serving *api.Serving
+	if *admitted {
+		serving, err = startAdmittedServing(ctx, revocations, *hostKey)
+	} else {
+		serving, err = startServing(ctx, revocations, log, *cert, *key, *hostKey, *ownPair)
+	}
 	if errors.Is(err, identity.ErrRevoked) {
 		log.Error("refusing to serve with a revoked key", "err", err.Error())
 		os.Exit(1)
@@ -254,7 +264,7 @@ func main() {
 		}
 		agent := enroll.New(enroll.Config{OrchURL: *orchURL, CASHA256: *orchCA, EnrollKeyFile: *enrollKey, KeyFile: *hostKey, HostID: id, Address: addr, Out: os.Stdout, Log: log,
 			Serve: serve, ClientCAFile: *clients, TrustFile: *trusted,
-			PeerFile: peers, RevocationKey: revocationKey})
+			PeerFile: peers, RevocationKey: revocationKey, ServeEnrolled: *admitted})
 		hostPair = agent
 		go func() {
 			if err := agent.Run(ctx); err != nil && ctx.Err() == nil {
@@ -280,8 +290,12 @@ func main() {
 		}
 	}
 	// A reset of scope all blanks serving.pem with the disk, so the pair that serves after it is the configuration's.
+	pairFile := *cert
+	if *admitted {
+		pairFile = ""
+	}
 	srv := api.New(api.Deps{Runtime: rt, ClientCAFile: *clients, RefreshedCAFile: *trusted, HostFile: *hostFile, InitFile: *initFile, MachineGateway: gw, Networks: nets, Exposures: exposures, LANInterface: *lan, ProxyHealthy: proxyHealthy, Routes: routes, Virtualization: virt, Log: log, Metrics: reg, Revocations: revocations, LeaderTokenFile: *tokenFile, Identity: hostPair, Serving: serving, ForbiddenPrefixes: forbidden,
-		HostID: resetID, ResetMarker: *resetMarker, Reboot: rebootInit, CheckPair: pairAfterReset(revocations, *cert), Signer: signerNode(signer), Importer: importer,
+		HostID: resetID, ResetMarker: *resetMarker, Reboot: rebootInit, CheckPair: pairAfterReset(revocations, pairFile), Signer: signerNode(signer), Importer: importer,
 		SingleHost: *machineZone != ""})
 	if *machineZone != "" {
 		single := singleHostConfig{zone: *machineZone, addr: *machineAddr, records: *machineRecords, signerSocket: *machineSigner, aliasDomains: machineAliases, routes: routes != nil, gateway: gw, forbidden: forbidden}

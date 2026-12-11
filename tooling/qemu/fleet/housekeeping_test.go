@@ -137,7 +137,7 @@ func TestFleet_TheLeaderRemovesAMemberThatStaysOutOnlyWhileTheOthersAnswerAndItR
 // defragmentation must give back.
 func (f *fleet) bloatedProfile(via, n int) result {
 	f.t.Helper()
-	ca := string(f.hostCA.CertPEM)
+	ca := f.hostAuthority
 	bundle := strings.Repeat(ca, (400<<10)/len(ca))
 	profile := filepath.Join(f.dir, fmt.Sprintf("bloated-%d.yaml", n))
 	f.must(nrun("gen", "host-profile", "--firecracker-sha256", firecrackerSHA256,

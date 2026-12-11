@@ -63,6 +63,10 @@ type Config struct {
 	// Serve, when set, is given the PEM certificate and key of each pair the host renews to, before
 	// the agent reports with it: the host API serves it (naru ADR 0122).
 	Serve func(certPEM, keyPEM []byte) error
+	// ServeEnrolled has the agent give Serve the certificate the host holds for its key, and the key,
+	// when it starts reporting: at the first admission, which delivers the host API's first pair on a
+	// host that runs no signer, and at each start after, where it is the pair already served.
+	ServeEnrolled bool
 	// ClientCAFile is the pool of authorities hostd trusts (--client-ca), and TrustFile where the
 	// agent stores the re-signings of them it reads from orch (naru ADR 0122); an empty TrustFile reads
 	// none.
@@ -154,7 +158,26 @@ func (a *Agent) Run(ctx context.Context) error {
 			return err
 		}
 	}
+	if a.c.ServeEnrolled && a.c.Serve != nil {
+		if err := a.serveEnrolled(key, cert); err != nil {
+			return err
+		}
+	}
 	return a.heartbeat(ctx, cert)
+}
+
+// serveEnrolled gives Serve the host's certificate and key.
+func (a *Agent) serveEnrolled(key *ecdsa.PrivateKey, cert *tls.Certificate) error {
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		return err
+	}
+	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Leaf.Raw})
+	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})
+	if err := a.c.Serve(certPEM, keyPEM); err != nil {
+		return fmt.Errorf("serve the certificate the host was admitted with: %w", err)
+	}
+	return nil
 }
 
 // JoinHostID is the ID a host that booted from the install seed enrolls under: h- and the first 16

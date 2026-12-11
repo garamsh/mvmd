@@ -44,7 +44,8 @@ const (
 	EtcDir = "/etc/mvmd"
 	// OrchEtc holds orch's certificate, key and trusted authorities, mode 0750 in mvm-orchd's group.
 	OrchEtc = EtcDir + "/orch"
-	// HostdEtc holds hostd's enrollment key, revocation key and host file, mode 0700.
+	// HostdEtc holds hostd's enrollment key, revocation key, host file and, on a host that runs no
+	// signer, the authorities it trusts its clients by, mode 0700.
 	HostdEtc = EtcDir + "/hostd"
 	// SignerDir is the signer's directory, the default of mvm-signer's --dir.
 	SignerDir = wire.DataMount + "/signer"
@@ -76,6 +77,11 @@ type Spec struct {
 	// first bootstraps the signer and is the replicas' peer; the count is odd, since etcd's
 	// quorum is a majority.
 	Members []Member `json:"members"`
+	// Hosts are package hosts that run Machines alone: only mvmd and hostd, with no signer and no
+	// orch member. Each enrolls with the first member's orch and serves the pair its admission has the
+	// signer issue (ADR 0092). Their names, addresses and Machine prefixes are checked with the
+	// members'; none when empty.
+	Hosts []Member `json:"hosts,omitempty"`
 	// ManagementPrefix is the network the members reach each other on, which holds every member's
 	// address: hostd's --management-prefix.
 	ManagementPrefix netip.Prefix `json:"managementPrefix"`
@@ -170,8 +176,13 @@ func (s Spec) Check() error {
 	}
 	names, addrs := map[string]bool{}, map[netip.Addr]bool{}
 	var prefixes []netip.Prefix
-	for i, m := range s.Members {
+	every := make([]Member, 0, len(s.Members)+len(s.Hosts))
+	every = append(append(every, s.Members...), s.Hosts...)
+	for i, m := range every {
 		at := fmt.Sprintf("members[%d]", i)
+		if i >= len(s.Members) {
+			at = fmt.Sprintf("hosts[%d]", i-len(s.Members))
+		}
 		if !label.MatchString(m.Name) {
 			add("%s.name %q is not a DNS label of lower-case letters, digits and hyphens", at, m.Name)
 		} else if names[m.Name] {
@@ -214,6 +225,15 @@ func masked4(p netip.Prefix) bool { return p.IsValid() && p.Addr().Is4() && p ==
 // First is the member that bootstraps the cluster: the first one listed.
 func (s Spec) First() Member { return s.Members[0] }
 
+// Host is the host that runs Machines alone and is named name.
+func (s Spec) Host(name string) (Member, bool) {
+	i := slices.IndexFunc(s.Hosts, func(m Member) bool { return m.Name == name })
+	if i < 0 {
+		return Member{}, false
+	}
+	return s.Hosts[i], true
+}
+
 // Member is the member named name.
 func (s Spec) Member(name string) (Member, error) {
 	i := slices.IndexFunc(s.Members, func(m Member) bool { return m.Name == name })
@@ -235,6 +255,12 @@ func (m Member) Gateway() netip.Addr { return m.MachinePrefix.Masked().Addr().Ne
 // orchCASHA256, the hex SHA-256 of the orch authority's key, which exists only once the first
 // signer is initialised; the others take none.
 func (s Spec) Render(unit Unit, host, orchCASHA256 string) ([]File, error) {
+	if h, ok := s.Host(host); ok {
+		if unit != Hostd {
+			return nil, fmt.Errorf("%q runs Machines alone, so it runs no %s: only hostd's flags are rendered for it", host, unit)
+		}
+		return s.renderHostd(h, orchCASHA256, s.hostOnlyArgs(h, orchCASHA256))
+	}
 	m, err := s.Member(host)
 	if err != nil {
 		return nil, err
@@ -245,20 +271,25 @@ func (s Spec) Render(unit Unit, host, orchCASHA256 string) ([]File, error) {
 	case Orchd:
 		return []File{envFile(unit, s.orchdArgs(m))}, nil
 	case Hostd:
-		if !pin.MatchString(orchCASHA256) {
-			return nil, fmt.Errorf("hostd's flags need the orch authority's key SHA-256, 64 lower-case hex digits, as mvmctl orch ca prints it; got %q", orchCASHA256)
-		}
-		labels := s.Labels
-		if labels == nil {
-			labels = map[string]string{}
-		}
-		info, err := json.Marshal(map[string]any{"region": s.Region, "labels": labels})
-		if err != nil {
-			return nil, err
-		}
-		return []File{envFile(unit, s.hostdArgs(m, orchCASHA256)), {Path: "hostd/host.json", Mode: 0o644, Content: string(info) + "\n"}}, nil
+		return s.renderHostd(m, orchCASHA256, s.hostdArgs(m, orchCASHA256))
 	}
 	return nil, fmt.Errorf("unit %q is not one of %s, %s, %s", unit, Signer, Orchd, Hostd)
+}
+
+// renderHostd is hostd's flags file, args, and the host file beside it.
+func (s Spec) renderHostd(m Member, orchCASHA256 string, args []string) ([]File, error) {
+	if !pin.MatchString(orchCASHA256) {
+		return nil, fmt.Errorf("hostd's flags need the orch authority's key SHA-256, 64 lower-case hex digits, as mvmctl orch ca prints it; got %q", orchCASHA256)
+	}
+	labels := s.Labels
+	if labels == nil {
+		labels = map[string]string{}
+	}
+	info, err := json.Marshal(map[string]any{"region": s.Region, "labels": labels})
+	if err != nil {
+		return nil, err
+	}
+	return []File{envFile(Hostd, args), {Path: "hostd/host.json", Mode: 0o644, Content: string(info) + "\n"}}, nil
 }
 
 var pin = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -318,6 +349,25 @@ func (s Spec) hostdArgs(m Member, orchCASHA256 string) []string {
 		"--host-file=" + HostdEtc + "/host.json",
 		"--orch-url=https://" + at(m.Address, OrchPort), "--orch-ca-sha256=" + orchCASHA256, "--enroll-key-file=" + HostdEtc + "/enroll.key",
 		"--revocation-public-key=" + HostdEtc + "/revocation.pub", "--revocation-signer-socket=" + SignerSocket,
+		"--management-prefix=" + s.ManagementPrefix.String(), "--egress-interface=" + s.EgressInterface,
+		"--machine-gateway=" + m.Gateway().String(),
+	}
+	for _, p := range s.ForbiddenPrefixes {
+		args = append(args, "--forbidden-prefix="+p.String())
+	}
+	return args
+}
+
+// hostOnlyArgs enroll a host that runs Machines alone with the first member's orch, read the
+// revocation list from it, and serve the pair its admission has the signer issue, with no signer of
+// its own (ADR 0092): it trusts its clients by the authorities the operator puts at HostdEtc.
+func (s Spec) hostOnlyArgs(m Member, orchCASHA256 string) []string {
+	args := []string{
+		"--listen=0.0.0.0:" + wire.HostAPIPort, "--advertise=" + at(m.Address, wire.HostAPIPort), "--host-id=" + m.Name,
+		"--admitted-pair", "--client-ca=" + HostdEtc + "/client-ca.crt",
+		"--host-file=" + HostdEtc + "/host.json",
+		"--orch-url=https://" + at(s.First().Address, OrchPort), "--orch-ca-sha256=" + orchCASHA256, "--enroll-key-file=" + HostdEtc + "/enroll.key",
+		"--revocation-public-key=" + HostdEtc + "/revocation.pub",
 		"--management-prefix=" + s.ManagementPrefix.String(), "--egress-interface=" + s.EgressInterface,
 		"--machine-gateway=" + m.Gateway().String(),
 	}

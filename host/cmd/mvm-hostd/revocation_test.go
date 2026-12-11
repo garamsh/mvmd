@@ -185,3 +185,29 @@ func TestStartServing_FollowsTheSignersPairOnlyWithSignerPair(t *testing.T) {
 	assert.Equal(t, "2b", serial(followed), "the renewed pair is served")
 	assert.Equal(t, "2a", serial(fixed), "control: without --signer-pair the pair read at start stands")
 }
+
+// A host that runs no signer holds no pair before its admission (ADR 0092): it serves what a delivery
+// stored, and refuses a stored pair that is revoked.
+func TestStartAdmittedServing_ServesNothingUntilADeliveryAndThenWhatItStored(t *testing.T) {
+	dir := t.TempDir()
+	hostKey := filepath.Join(dir, "host.key")
+	fresh, err := startAdmittedServing(t.Context(), listRevoking(t), hostKey)
+	require.NoError(t, err)
+	_, err = fresh.GetCertificate(nil)
+	require.Error(t, err, "no pair before the admission")
+
+	crt, key := pairFiles(t, dir, "issued", 0x2a)
+	crtPEM, err := os.ReadFile(crt)
+	require.NoError(t, err)
+	keyPEM, err := os.ReadFile(key)
+	require.NoError(t, err)
+	require.NoError(t, fresh.Replace(crtPEM, keyPEM))
+
+	restarted, err := startAdmittedServing(t.Context(), listRevoking(t), hostKey)
+	require.NoError(t, err)
+	_, err = restarted.GetCertificate(nil)
+	require.NoError(t, err, "a restart serves the stored pair")
+
+	_, err = startAdmittedServing(t.Context(), listRevoking(t, "2a"), hostKey)
+	require.ErrorIs(t, err, identity.ErrRevoked, "and never a revoked one")
+}

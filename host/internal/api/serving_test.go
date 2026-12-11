@@ -118,3 +118,23 @@ func TestServing_FollowNeedsItsFiles(t *testing.T) {
 	require.NoError(t, os.Remove(k))
 	assert.Error(t, s.Follow())
 }
+
+func TestServing_APendingServingRefusesHandshakesUntilItIsGivenAPairThatARestartKeeps(t *testing.T) {
+	dir := t.TempDir()
+	stored := filepath.Join(dir, "serving.pem")
+	s := NewPendingServing(stored)
+	_, err := s.GetCertificate(nil)
+	require.ErrorIs(t, err, ErrNoPair)
+	assert.Empty(t, s.File(), "no file is served from")
+
+	pair, crt, key := newAuthority(t, "servers").issue(t, nil, true)
+	require.NoError(t, s.Replace(crt, key))
+	got, err := s.GetCertificate(nil)
+	require.NoError(t, err)
+	assert.Equal(t, pair.Certificate[0], got.Certificate[0])
+	reloaded, err := NewServing(stored, stored, stored)
+	require.NoError(t, err)
+	again, err := reloaded.GetCertificate(nil)
+	require.NoError(t, err)
+	assert.Equal(t, pair.Certificate[0], again.Certificate[0])
+}

@@ -183,3 +183,48 @@ func TestRead_TakesTheExampleOfTheInputSpecification(t *testing.T) {
 	assert.Len(t, spec.Members, 3)
 	assert.Equal(t, "naru-1", spec.First().Name)
 }
+
+// withHost is three with a fourth host that runs Machines alone.
+func withHost(t *testing.T) cluster.Spec {
+	t.Helper()
+	s := strings.Replace(three, `"managementPrefix"`, `"hosts": [{"name": "naru-4", "address": "192.168.0.34", "machinePrefix": "10.77.4.0/24"}],
+  "managementPrefix"`, 1)
+	require.NotEqual(t, three, s)
+	return read(t, s)
+}
+
+// A host that runs Machines alone has no signer: it serves the pair its admission has the first
+// member's signer issue (ADR 0092), takes its clients' authorities from a file the operator puts,
+// and reads the revocation list from orch.
+func TestRender_AHostThatRunsMachinesAloneServesTheAdmissionsPairAndHasNoSignerOfItsOwn(t *testing.T) {
+	got := render(t, withHost(t), cluster.Hostd, "naru-4")
+	assert.Equal(t, map[string]string{
+		"mvm-hostd.env": "MVM_HOSTD_ARGS=--listen=0.0.0.0:7443 --advertise=192.168.0.34:7443 --host-id=naru-4" +
+			" --admitted-pair --client-ca=/etc/mvmd/hostd/client-ca.crt" +
+			" --host-file=/etc/mvmd/hostd/host.json" +
+			" --orch-url=https://192.168.0.31:7500 --orch-ca-sha256=" + pin + " --enroll-key-file=/etc/mvmd/hostd/enroll.key" +
+			" --revocation-public-key=/etc/mvmd/hostd/revocation.pub" +
+			" --management-prefix=192.168.0.0/24 --egress-interface=eth0 --machine-gateway=10.77.4.1" +
+			" --forbidden-prefix=192.168.0.0/24 --forbidden-prefix=fd00:1::/64\n",
+		"hostd/host.json": `{"labels":{"pool":"bots"},"region":"aurora"}` + "\n",
+	}, got)
+	for _, unit := range []cluster.Unit{cluster.Signer, cluster.Orchd} {
+		_, err := withHost(t).Render(unit, "naru-4", "")
+		assert.ErrorContains(t, err, "runs Machines alone", unit)
+	}
+}
+
+// A host that runs Machines alone is checked with the members: its name, address and prefix may be
+// no other's, and it does not count toward etcd's odd number.
+func TestRead_AHostThatRunsMachinesAloneIsCheckedWithTheMembers(t *testing.T) {
+	for name, host := range map[string]string{
+		"a member's name":    `{"name": "naru-1", "address": "192.168.0.34", "machinePrefix": "10.77.4.0/24"}`,
+		"a member's address": `{"name": "naru-4", "address": "192.168.0.33", "machinePrefix": "10.77.4.0/24"}`,
+		"a member's prefix":  `{"name": "naru-4", "address": "192.168.0.34", "machinePrefix": "10.77.3.0/24"}`,
+	} {
+		s := strings.Replace(three, `"managementPrefix"`, `"hosts": [`+host+`], "managementPrefix"`, 1)
+		_, err := cluster.Read(strings.NewReader(s))
+		assert.ErrorContains(t, err, "hosts[0]", name)
+	}
+	assert.Len(t, withHost(t).Members, 3)
+}

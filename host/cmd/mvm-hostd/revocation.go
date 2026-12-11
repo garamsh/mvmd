@@ -171,6 +171,22 @@ func startServing(ctx context.Context, list *identity.RevocationList, log *slog.
 	return s, nil
 }
 
+// startAdmittedServing is the pair the host API starts with on a host that runs no signer
+// (--admitted-pair, ADR 0092): the pair a delivery stored, which is the certificate its admission had
+// the signer issue and each renewal after it, when there is one and it is not revoked, else none, and
+// the host API refuses every handshake until the enrollment delivers the first. It returns
+// identity.ErrRevoked for a stored pair that is revoked, so a host never serves with one.
+func startAdmittedServing(ctx context.Context, list *identity.RevocationList, hostKey string) (*api.Serving, error) {
+	stored := storedServingPath(hostKey)
+	if _, err := os.Stat(stored); errors.Is(err, os.ErrNotExist) {
+		return api.NewPendingServing(stored), nil
+	}
+	if err := checkOwnCertificates(ctx, list, stored); err != nil && errors.Is(err, identity.ErrRevoked) {
+		return nil, err
+	}
+	return api.NewServing(stored, stored, stored)
+}
+
 // chooseServing picks the pair the host API serves at start (naru ADR 0077): the pair a rotation stored,
 // when there is one and it is not revoked, else the configuration's pair at certFile and keyFile.
 // It returns identity.ErrRevoked when the pair it falls to is revoked, so a host never serves with a

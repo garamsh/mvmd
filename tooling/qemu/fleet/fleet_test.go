@@ -29,7 +29,6 @@ import (
 	"github.com/garamsh/mvmd/lib/wire"
 	"github.com/garamsh/mvmd/tooling/qemu/internal/distro"
 	"github.com/garamsh/mvmd/tooling/qemu/internal/fixture"
-	"github.com/garamsh/mvmd/tooling/qemu/internal/testca"
 )
 
 // The fleet is the control hosts and the hosts of a scenario (docs/architecture/structure.md):
@@ -131,11 +130,6 @@ type fleet struct {
 	orchTrust string
 	// hostAuthority is the signer's host authority, PEM.
 	hostAuthority string
-	// hostCA is the harness's test-only authority of the serving pairs of the hosts that run no
-	// signer, which orch's --host-ca trusts beside the signer's: such a host's first pair without
-	// init is #977's. A member of a cluster (fleetOpts.cluster) serves its own signer's pair and
-	// uses none.
-	hostCA *testca.Authority
 	// zoneCert and zoneKey are the proxies' wildcard pair, PEM, when fleetOpts.proxy is set.
 	zoneCert, zoneKey string
 	// forwards are the test host's loopback addresses of each host's forwarded ports.
@@ -243,9 +237,6 @@ func (f *fleet) hostAPI(i int) string { return f.forwardTo(i, net.JoinHostPort("
 func newFleet(t *testing.T, o fleetOpts) *fleet {
 	t.Helper()
 	f := &fleet{t: t, dir: t.TempDir(), opts: o, vms: map[int]*distro.VM{}, forwards: map[int]map[string]string{}}
-	var err error
-	f.hostCA, err = testca.New("mvm-fleet-test-host-ca")
-	require.NoError(t, err)
 	if o.proxy != nil {
 		f.zoneCert, f.zoneKey = zonePair(t)
 	}
@@ -437,20 +428,16 @@ func (f *fleet) operator(name, role string) person {
 	return f.personOf(name, key, crt, parseCert(f.t, string(b)))
 }
 
-// hostAs are mvmctl's flags that reach the API of host i as p. The host serves the pair of the
-// harness's authority or, once admitted, the one orch had the signer issue; both name the host's ID.
+// hostAs are mvmctl's flags that reach the API of host i as p. The host serves the pair orch had
+// the signer issue it, which names the host's ID, so it answers once it is admitted.
 func (f *fleet) hostAs(i int, p person) []string {
 	return []string{"--identity", p.file, "--passphrase-file", f.pass, "--host-ca", f.hostCAs(), "--endpoint", f.hostAPI(i), "--server-name", hostName(i)}
 }
 
-// hostCAs is a file of the test host that holds both authorities a host's pair may be of: the
-// harness's and the signer's host authority; a member of a cluster serves its signer's pair alone,
-// so the harness's is left out.
+// hostCAs is a file of the test host that holds the signer's host authority, which every host's
+// pair is of.
 func (f *fleet) hostCAs() string {
-	if f.opts.cluster {
-		return f.file("host-cas.pem", f.hostAuthority)
-	}
-	return f.file("host-cas.pem", string(f.hostCA.CertPEM)+f.hostAuthority)
+	return f.file("host-cas.pem", f.hostAuthority)
 }
 
 // joinKey has the signer of replica control host i make its join key, as the signer's user, and
@@ -559,7 +546,7 @@ func (f *fleet) runOrch(i int, args []string) {
 		f.put(i, orchEtc+"/host-ca.crt", 0o644, "root", f.hostAuthority)
 		f.genUnit(i, "orchd")
 	} else {
-		f.put(i, orchEtc+"/host-ca.crt", 0o644, "root", f.hostAuthority+string(f.hostCA.CertPEM))
+		f.put(i, orchEtc+"/host-ca.crt", 0o644, "root", f.hostAuthority)
 		f.put(i, "/etc/mvmd/mvm-orchd.env", 0o644, "root", "MVM_ORCHD_ARGS="+strings.Join(args, " ")+"\n")
 	}
 	f.sh(i, "systemctl enable --no-block --now mvm-orchd.service")
@@ -664,12 +651,12 @@ ExecStart=` + inputsBin + `/naru-registry -listen ` + fixture.RegistryAddr + ` -
 WantedBy=multi-user.target
 `
 
-// hostdArgs are mvm-hostd's flags on host i, with the files enroll writes: the serving pair from the
-// harness's test authority, the clients' authorities, the region file, and enrollment with orch
-// (lib/init/config's hostd flags, as init gave them).
+// hostdArgs are mvm-hostd's flags on host i, with the files enroll writes: the clients' authorities,
+// the region file, and enrollment with orch, which delivers the pair the host serves once it is
+// admitted (ADR 0092).
 func (f *fleet) hostdArgs(i int) []string {
 	args := []string{
-		"--listen=0.0.0.0:" + hostPort, "--cert=" + hostdEtc + "/tls.crt", "--key=" + hostdEtc + "/tls.key",
+		"--listen=0.0.0.0:" + hostPort, "--admitted-pair",
 		"--client-ca=" + hostdEtc + "/client-ca.crt", "--host-file=" + hostdEtc + "/host.json",
 		"--host-id=" + hostName(i), "--advertise=" + net.JoinHostPort(nodeIP(i), hostPort),
 		"--management-prefix=" + managementPrefix, "--tunnel-port=51820", "--egress-interface=" + distro.FleetNIC,
@@ -743,11 +730,7 @@ func (f *fleet) enroll(i int, key string) string {
 		})
 		f.genUnit(i, "hostd", "--orch-ca-sha256", f.caSHA)
 	} else {
-		crt, tlsKey, err := f.hostCA.Serving(hostName(i), net.ParseIP(nodeIP(i)))
-		require.NoError(f.t, err)
-		f.put(i, hostdEtc+"/tls.crt", 0o644, "root", string(crt))
-		f.put(i, hostdEtc+"/tls.key", 0o600, "root", string(tlsKey))
-		f.put(i, hostdEtc+"/client-ca.crt", 0o644, "root", string(f.hostCA.CertPEM)+f.orchTrust)
+		f.put(i, hostdEtc+"/client-ca.crt", 0o644, "root", f.orchTrust)
 		f.put(i, hostdEtc+"/host.json", 0o644, "root", `{"region":"eu-1","labels":{}}`+"\n")
 		f.put(i, "/etc/mvmd/mvm-hostd.env", 0o644, "root", "MVM_HOSTD_ARGS="+strings.Join(f.hostdArgs(i), " ")+"\n")
 	}

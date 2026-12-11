@@ -51,7 +51,7 @@ func TestFleet_ASignerHostAndAHostWithoutTheSignersHostAuthorityTakeEachOthersPa
 	signerCrt, signerKey := f.hostPair(signer, "signer-host")
 	otherCrt, otherKey := f.hostPair(other, "other-host")
 	for _, i := range []int{signer, other} {
-		f.put(i, hostdEtc+"/client-ca.crt", 0o644, "root", string(f.hostCA.CertPEM)+without)
+		f.put(i, hostdEtc+"/client-ca.crt", 0o644, "root", without)
 		f.sh(i, "systemctl restart mvm-hostd.service")
 	}
 

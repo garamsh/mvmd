@@ -136,12 +136,11 @@ func TestFleet_RotatingARunningHostDeliversTheNewPairBeforeTheOldIsRevoked(t *te
 	f.must(nrun(append([]string{"microvm", "list"}, f.hostAs(h, f.root)...)...), "the host's API after the rotation")
 }
 
-// The whole cycle of the pair the operator configured the host with (naru ADR 0077): it is registered by
-// its serial, the rotation delivers a new serving pair to the running host and only then revokes the
-// configured one, the host keeps serving and is reachable throughout, and after a restart from the
-// configuration that still carries the revoked pair it serves the pair it stored and does not say it
-// refuses.
-func TestFleet_RotatingAHostRevokesAnOfflinePairRegisteredBySerialAndTheHostServesTheNewPairAfterARestart(t *testing.T) {
+// The cycle of the pair a host is admitted with, which it serves and the signer records by its serial
+// (naru ADR 0077): the rotation delivers a new serving pair to the running host and only then revokes
+// the admission's, the host keeps serving and is reachable throughout, and after a restart it serves
+// the pair it stored and does not say it refuses.
+func TestFleet_RotatingAnAdmittedHostRevokesTheAdmissionsPairAndTheHostServesTheNewPairAfterARestart(t *testing.T) {
 	f := newFleet(t, fleetOpts{controls: 1, hosts: 1})
 	f.startOrch()
 	h := f.hosts()[0]
@@ -151,16 +150,17 @@ func TestFleet_RotatingAHostRevokesAnOfflinePairRegisteredBySerialAndTheHostServ
 	id := hosts[0].ID
 	api := f.hostAPI(h)
 
-	// The pair in hostd's --cert, from the harness's authority, which the signer cannot know of until
-	// the operator registers its serial.
-	configured := f.file("configured.crt", f.read(h, hostdEtc+"/tls.crt"))
-	configuredSerial := serialOfFile(t, configured)
-	f.must(nrun(f.adminSigner("signer", "register-host", "--host-id", id, "--cert", configured)...), "register the offline pair by its serial")
-
-	// The host serves the pair it was given at its admission until the rotation and the rotated one
-	// after it, so rotate-host and the calls after it trust both authorities, as a deployment that
-	// rotates such a host gives its clients (naru ADR 0077 item 8).
-	oldSerial := servedSerial(t, api)
+	// The pair the host serves from its admission is the one orch had the signer issue, which names the
+	// host's ID and which the signer already holds by its serial.
+	var oldSerial string
+	eventually(t, "the host serves the pair of its admission", func() bool {
+		c := served(api)
+		if c == nil {
+			return false
+		}
+		oldSerial = c.SerialNumber.Text(16)
+		return true
+	})
 	out := f.must(nrun(f.adminSigner("signer", "rotate-host", "--host-id", id, "--host", api, "--host-server-name", id, "--host-ca", f.hostCAs())...), "rotate the host's pair")
 
 	newSerial := servedSerial(t, api)
@@ -168,9 +168,9 @@ func TestFleet_RotatingAHostRevokesAnOfflinePairRegisteredBySerialAndTheHostServ
 	assert.Contains(t, out, newSerial, "mvmctl reports the serial the host reports with")
 	f.must(nrun(append([]string{"microvm", "list"}, f.hostAs(h, f.root)...)...), "the host stays reachable with the new pair")
 	listed := f.must(nrun(f.adminSigner("signer", "lookup-host", "--host-id", id)...), "look the host's serials up")
-	assert.Contains(t, listed, configuredSerial+" revoked", "the rotation revoked the configured pair")
+	assert.Contains(t, listed, oldSerial+" revoked", "the rotation revoked the pair of the admission")
 
-	// Restarted from the configuration that still carries the revoked pair, it serves the stored one.
+	// Restarted, it serves the stored pair and does not refuse one.
 	const refusal = "refusing to serve with a revoked key"
 	was := strings.Count(f.journal(h, "mvm-hostd.service"), refusal)
 	f.sh(h, "systemctl restart mvm-hostd.service")
