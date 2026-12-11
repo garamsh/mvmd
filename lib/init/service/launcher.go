@@ -3,7 +3,7 @@ package service
 import (
 	"context"
 
-	"github.com/garamsh/naru/lib/init/config"
+	"github.com/garamsh/mvmd/lib/init/config"
 )
 
 // Launcher starts a service's process.

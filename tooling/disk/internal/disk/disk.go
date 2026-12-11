@@ -15,7 +15,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/garamsh/naru/tooling/disk/internal/fat"
+	"github.com/garamsh/mvmd/tooling/disk/internal/fat"
 )
 
 // Paths inside the ESP. Loader is the default slot, the one firmware boots when nothing says

@@ -23,9 +23,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/judge"
-	"github.com/garamsh/naru/tooling/qemu/internal/naructl"
-	"github.com/garamsh/naru/tooling/qemu/internal/node"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/judge"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/naructl"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/node"
 )
 
 // The tests of the Node API (naru ADR 0017, naru ADR 0018) boot one Node with the user-data naructl writes,

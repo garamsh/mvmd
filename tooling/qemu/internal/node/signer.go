@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/consolepem"
-	"github.com/garamsh/naru/tooling/qemu/internal/fixture"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/consolepem"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/fixture"
 )
 
 // SignerPeerPort is the port of the peer listener of node-1's signer, at the Node's address.

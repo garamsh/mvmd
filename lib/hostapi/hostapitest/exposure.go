@@ -12,8 +12,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/hostapi"
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
 // ExposureProtocols checks that the implementation c calls takes a lease on a port of every

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/garamsh/naru/lib/machineapi/signedrequest"
+	"github.com/garamsh/mvmd/lib/machineapi/signedrequest"
 )
 
 // The form of a signed request is lib/machineapi/signedrequest's, which a Machine API caller

@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/identity"
+	"github.com/garamsh/mvmd/lib/identity"
 )
 
 // authorityCert is a certificate of the authority test ca for key, signed by signer, valid from

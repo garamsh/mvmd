@@ -15,10 +15,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/lib/init/api"
-	"github.com/garamsh/naru/lib/init/config"
-	"github.com/garamsh/naru/lib/init/pkitest"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/init/api"
+	"github.com/garamsh/mvmd/lib/init/config"
+	"github.com/garamsh/mvmd/lib/init/pkitest"
 )
 
 // revokingRig is a Node API that runs a signer and checks its clients against the list the signer

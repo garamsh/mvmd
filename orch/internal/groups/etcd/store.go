@@ -12,11 +12,11 @@ import (
 
 	clientv3 "go.etcd.io/etcd/client/v3"
 
-	"github.com/garamsh/naru/lib/orchapi"
-	"github.com/garamsh/naru/orch/internal/groups"
-	"github.com/garamsh/naru/orch/internal/groups/wire"
-	"github.com/garamsh/naru/orch/internal/inventory"
-	netetcd "github.com/garamsh/naru/orch/internal/networks/etcd"
+	"github.com/garamsh/mvmd/lib/orchapi"
+	"github.com/garamsh/mvmd/orch/internal/groups"
+	"github.com/garamsh/mvmd/orch/internal/groups/wire"
+	"github.com/garamsh/mvmd/orch/internal/inventory"
+	netetcd "github.com/garamsh/mvmd/orch/internal/networks/etcd"
 )
 
 // Prefixes of the records. A group is kept under its name and a member under its ID.

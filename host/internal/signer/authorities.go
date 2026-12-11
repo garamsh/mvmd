@@ -19,8 +19,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/garamsh/naru/lib/atomicfile"
-	"github.com/garamsh/naru/lib/identity"
+	"github.com/garamsh/mvmd/lib/atomicfile"
+	"github.com/garamsh/mvmd/lib/identity"
 )
 
 // The files of the signer's directory, each mode 0600.

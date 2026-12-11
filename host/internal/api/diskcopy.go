@@ -18,9 +18,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/garamsh/naru/host/internal/mvmd"
-	"github.com/garamsh/naru/lib/hostapi"
-	"github.com/garamsh/naru/lib/identity"
+	"github.com/garamsh/mvmd/host/internal/mvmd"
+	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/identity"
 )
 
 // A disk is copied host to host (naru ADR 0109 items 5 and 8): orch asks the source for an export, which

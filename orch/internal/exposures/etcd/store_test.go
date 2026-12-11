@@ -9,12 +9,12 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/orchapi"
-	"github.com/garamsh/naru/orch/internal/exposures"
-	exposuresetcd "github.com/garamsh/naru/orch/internal/exposures/etcd"
-	"github.com/garamsh/naru/orch/internal/inventory"
-	netetcd "github.com/garamsh/naru/orch/internal/networks/etcd"
-	"github.com/garamsh/naru/orch/internal/orchtest"
+	"github.com/garamsh/mvmd/lib/orchapi"
+	"github.com/garamsh/mvmd/orch/internal/exposures"
+	exposuresetcd "github.com/garamsh/mvmd/orch/internal/exposures/etcd"
+	"github.com/garamsh/mvmd/orch/internal/inventory"
+	netetcd "github.com/garamsh/mvmd/orch/internal/networks/etcd"
+	"github.com/garamsh/mvmd/orch/internal/orchtest"
 )
 
 func newStore(t *testing.T) *exposuresetcd.Store {

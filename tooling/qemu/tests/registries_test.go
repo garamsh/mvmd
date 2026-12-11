@@ -27,8 +27,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/fixture"
-	"github.com/garamsh/naru/tooling/qemu/internal/node"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/fixture"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/node"
 )
 
 // The registry service of these tests asks for this user and password, as a registry that wants a

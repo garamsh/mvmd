@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/garamsh/naru/host/internal/mvmd"
-	"github.com/garamsh/naru/lib/hostapi"
+	"github.com/garamsh/mvmd/host/internal/mvmd"
+	"github.com/garamsh/mvmd/lib/hostapi"
 )
 
 // sigkill is the signal that ends an exec at its timeout or above its output bound.

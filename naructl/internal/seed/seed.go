@@ -12,8 +12,8 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/garamsh/naru/lib/iso9660"
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/lib/iso9660"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
 // Label is the volume label NoCloud looks for.

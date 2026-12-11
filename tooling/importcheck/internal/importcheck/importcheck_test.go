@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/tooling/importcheck/internal/importcheck"
+	"github.com/garamsh/mvmd/tooling/importcheck/internal/importcheck"
 )
 
 func check(t *testing.T, fixture string) importcheck.Result {

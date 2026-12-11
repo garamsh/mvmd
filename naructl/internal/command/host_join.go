@@ -10,9 +10,9 @@ import (
 
 	"github.com/spf13/pflag"
 
-	"github.com/garamsh/naru/lib/layout"
-	"github.com/garamsh/naru/lib/layout/pki"
-	"github.com/garamsh/naru/naructl/internal/seed"
+	"github.com/garamsh/mvmd/lib/layout"
+	"github.com/garamsh/mvmd/lib/layout/pki"
+	"github.com/garamsh/mvmd/naructl/internal/seed"
 )
 
 // installSeedMode is the mode of the seed: its user-data carries the enrollment key.

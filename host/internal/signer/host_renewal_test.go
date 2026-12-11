@@ -16,8 +16,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/host/internal/signer"
-	"github.com/garamsh/naru/lib/identity"
+	"github.com/garamsh/mvmd/host/internal/signer"
+	"github.com/garamsh/mvmd/lib/identity"
 )
 
 // renewalEnv is newEnv's signer opened again on its directory with a clock the test moves, and the

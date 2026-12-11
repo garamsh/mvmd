@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/garamsh/naru/lib/init/config"
+	"github.com/garamsh/mvmd/lib/init/config"
 )
 
 // Redacted is what GET /v1/config shows in place of private material.

@@ -10,12 +10,12 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/lib/orchapi"
-	"github.com/garamsh/naru/orch/internal/groups"
-	groupsetcd "github.com/garamsh/naru/orch/internal/groups/etcd"
-	"github.com/garamsh/naru/orch/internal/groupsvc"
-	"github.com/garamsh/naru/orch/internal/inventory"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/orchapi"
+	"github.com/garamsh/mvmd/orch/internal/groups"
+	groupsetcd "github.com/garamsh/mvmd/orch/internal/groups/etcd"
+	"github.com/garamsh/mvmd/orch/internal/groupsvc"
+	"github.com/garamsh/mvmd/orch/internal/inventory"
 )
 
 // eventLog is the inventory's event log: the engine's adapter appends to it and the API lists it.

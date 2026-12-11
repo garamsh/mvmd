@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/garamsh/naru/lib/machineapi"
+	"github.com/garamsh/mvmd/lib/machineapi"
 )
 
 // PutSnapshot records the snapshot pending; the reconciler takes it on the Machine's host.

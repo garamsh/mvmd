@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/lib/machineapi"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/machineapi"
 )
 
 // noAuth fails the test if a handler asks it to authenticate: the refusal comes first.

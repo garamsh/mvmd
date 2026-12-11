@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/garamsh/naru/orch/internal/groups"
+	"github.com/garamsh/mvmd/orch/internal/groups"
 )
 
 // FakeHosts stands in for the hosts' APIs. Every orch member shares one, as the members share the

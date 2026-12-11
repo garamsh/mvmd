@@ -12,7 +12,7 @@ import (
 	"github.com/spf13/pflag"
 	"go.yaml.in/yaml/v3"
 
-	"github.com/garamsh/naru/lib/orchapi"
+	"github.com/garamsh/mvmd/lib/orchapi"
 )
 
 // readGroupSpec reads a group spec from a YAML or JSON file, refusing a field the spec does not

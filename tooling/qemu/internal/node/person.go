@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/tooling/qemu/internal/naructl"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/naructl"
 )
 
 // Person is who the test host reaches a Node's API or a host's API as (naru ADR 0125 item 7): the person

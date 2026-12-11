@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/init/config"
+	"github.com/garamsh/mvmd/lib/init/config"
 )
 
 const valid = `apiVersion: naru.garam.sh/v1alpha1

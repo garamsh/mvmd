@@ -13,7 +13,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/garamsh/naru/lib/atomicfile"
+	"github.com/garamsh/mvmd/lib/atomicfile"
 )
 
 // Routes holds the table the proxy forwards on and loads it again when hostd writes a new one.

@@ -31,9 +31,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/garamsh/naru/lib/atomicfile"
-	"github.com/garamsh/naru/lib/orchapi"
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/lib/atomicfile"
+	"github.com/garamsh/mvmd/lib/orchapi"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
 // Config is the agent's settings.

@@ -11,8 +11,8 @@ import (
 	"go.etcd.io/etcd/api/v3/v3rpc/rpctypes"
 	clientv3 "go.etcd.io/etcd/client/v3"
 
-	"github.com/garamsh/naru/orch/internal/member"
-	"github.com/garamsh/naru/orch/internal/orchtest"
+	"github.com/garamsh/mvmd/orch/internal/member"
+	"github.com/garamsh/mvmd/orch/internal/orchtest"
 )
 
 func TestStart_AMemberThatRejoinsEmptyCatchesUpOnMoreWritesThanTheQuotaHoldsWithoutTheNoSpaceAlarm(t *testing.T) {

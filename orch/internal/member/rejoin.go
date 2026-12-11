@@ -23,7 +23,7 @@ import (
 	"go.etcd.io/etcd/server/v3/storage/wal/walpb"
 	"go.uber.org/zap"
 
-	"github.com/garamsh/naru/lib/atomicfile"
+	"github.com/garamsh/mvmd/lib/atomicfile"
 )
 
 // askTimeout bounds one question to one peer.

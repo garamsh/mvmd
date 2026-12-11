@@ -20,7 +20,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
 
-	"github.com/garamsh/naru/naructl/internal/client"
+	"github.com/garamsh/mvmd/naructl/internal/client"
 )
 
 // apiAuthority makes the deployment's TEST-ONLY Node API authority, which the fake Node serves from.

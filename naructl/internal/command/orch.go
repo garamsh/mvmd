@@ -20,8 +20,8 @@ import (
 
 	"github.com/spf13/pflag"
 
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/lib/orchapi"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/orchapi"
 )
 
 // Files orch init writes.

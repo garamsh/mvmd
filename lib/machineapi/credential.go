@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/garamsh/naru/lib/machineapi/signedrequest"
+	"github.com/garamsh/mvmd/lib/machineapi/signedrequest"
 )
 
 // RegisterRequest is the body of POST register: a one-time registration token root gave the

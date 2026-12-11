@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/orch/internal/inventory"
-	"github.com/garamsh/naru/orch/internal/orchtest"
+	"github.com/garamsh/mvmd/orch/internal/inventory"
+	"github.com/garamsh/mvmd/orch/internal/orchtest"
 )
 
 // reportedPrefixes is what the hosts say they hold: the Machine prefixes by host, and no entry for a

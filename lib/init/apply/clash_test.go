@@ -15,9 +15,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v4"
 
-	"github.com/garamsh/naru/lib/init/apply"
-	"github.com/garamsh/naru/lib/init/config"
-	"github.com/garamsh/naru/lib/init/pkitest"
+	"github.com/garamsh/mvmd/lib/init/apply"
+	"github.com/garamsh/mvmd/lib/init/config"
+	"github.com/garamsh/mvmd/lib/init/pkitest"
 )
 
 // A Node whose Machine API and signer share a port still parses, as at a boot, and a call that

@@ -11,7 +11,7 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
 const (

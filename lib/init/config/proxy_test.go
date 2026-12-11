@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v4"
 
-	"github.com/garamsh/naru/lib/init/config"
+	"github.com/garamsh/mvmd/lib/init/config"
 )
 
 // proxyDoc is a host that runs hostd and naru-proxy.

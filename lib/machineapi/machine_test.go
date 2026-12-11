@@ -17,7 +17,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/machineapi"
+	"github.com/garamsh/mvmd/lib/machineapi"
 )
 
 func TestPhase_AnUnknownPhaseReadsAsUnknown(t *testing.T) {

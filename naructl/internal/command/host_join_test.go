@@ -11,9 +11,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/layout"
-	"github.com/garamsh/naru/lib/layout/pki"
-	"github.com/garamsh/naru/lib/orchapi"
+	"github.com/garamsh/mvmd/lib/layout"
+	"github.com/garamsh/mvmd/lib/layout/pki"
+	"github.com/garamsh/mvmd/lib/orchapi"
 )
 
 const joinSecret = "naru-ek-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"

@@ -3,7 +3,7 @@ package groupsvc
 import (
 	"context"
 
-	"github.com/garamsh/naru/lib/orchapi"
+	"github.com/garamsh/mvmd/lib/orchapi"
 )
 
 // Log is the inventory's event log.

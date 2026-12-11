@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/identity"
+	"github.com/garamsh/mvmd/lib/identity"
 )
 
 // operatorHost serves the host API's GET /v1/host over mutual TLS as a seed-joined host does: its

@@ -11,7 +11,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/judge"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/judge"
 )
 
 func main() {

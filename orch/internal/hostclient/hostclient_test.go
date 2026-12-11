@@ -15,11 +15,11 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/hostapi"
-	"github.com/garamsh/naru/lib/orchapi"
-	"github.com/garamsh/naru/lib/wire"
-	"github.com/garamsh/naru/orch/internal/groups"
-	"github.com/garamsh/naru/orch/internal/hostclient"
+	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/orchapi"
+	"github.com/garamsh/mvmd/lib/wire"
+	"github.com/garamsh/mvmd/orch/internal/groups"
+	"github.com/garamsh/mvmd/orch/internal/hostclient"
 )
 
 type inventory []orchapi.Host

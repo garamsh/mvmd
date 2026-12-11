@@ -12,9 +12,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/fixture"
-	"github.com/garamsh/naru/tooling/qemu/internal/naructl"
-	"github.com/garamsh/naru/tooling/qemu/internal/node"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/fixture"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/naructl"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/node"
 )
 
 // The release upgrade test installs a published release and upgrades it in place to the next one.

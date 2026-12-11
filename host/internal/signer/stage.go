@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/garamsh/naru/lib/atomicfile"
+	"github.com/garamsh/mvmd/lib/atomicfile"
 )
 
 const (

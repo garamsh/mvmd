@@ -17,8 +17,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/host/internal/signer"
-	"github.com/garamsh/naru/lib/identity"
+	"github.com/garamsh/mvmd/host/internal/signer"
+	"github.com/garamsh/mvmd/lib/identity"
 )
 
 // newOrchRenewalEnv is newRenewalEnv for the orch member orch-1, issued by root under the DNS

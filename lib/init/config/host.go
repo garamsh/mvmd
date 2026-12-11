@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/garamsh/naru/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/hostapi"
 )
 
 // HostFile is the file init writes from spec.host, for naru-hostd to read on each request

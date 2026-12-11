@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/garamsh/naru/lib/hostapi"
-	"github.com/garamsh/naru/lib/machineapi"
-	"github.com/garamsh/naru/lib/orchapi"
+	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/machineapi"
+	"github.com/garamsh/mvmd/lib/orchapi"
 )
 
 // A move takes a Machine from its host to another by stop, a host-to-host copy of its volumes and

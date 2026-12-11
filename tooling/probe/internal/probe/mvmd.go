@@ -11,7 +11,7 @@ import (
 	"github.com/garamsh/mvmd/lib/runtimeapi"
 	"github.com/garamsh/mvmd/lib/runtimeapi/v1alpha2"
 
-	"github.com/garamsh/naru/tooling/probe/internal/proc"
+	"github.com/garamsh/mvmd/tooling/probe/internal/proc"
 )
 
 // RunningState is the name of the state mvmd reports for a running Machine.

@@ -9,8 +9,8 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/garamsh/naru/lib/wire"
-	"github.com/garamsh/naru/tooling/qemu/internal/guest"
+	"github.com/garamsh/mvmd/lib/wire"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/guest"
 )
 
 // GuestRoot is where the staged tree appears inside a Node: the data disk is mounted at

@@ -24,10 +24,10 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
-	"github.com/garamsh/naru/host/internal/api"
-	"github.com/garamsh/naru/host/internal/enroll"
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/lib/orchapi"
+	"github.com/garamsh/mvmd/host/internal/api"
+	"github.com/garamsh/mvmd/host/internal/enroll"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/orchapi"
 )
 
 // maintenanceOptions is what a hostd in maintenance mode reads from its flags (naru ADR 0082).

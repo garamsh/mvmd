@@ -16,9 +16,9 @@ import (
 
 	clientv3 "go.etcd.io/etcd/client/v3"
 
-	"github.com/garamsh/naru/lib/atomicfile"
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/lib/orchapi"
+	"github.com/garamsh/mvmd/lib/atomicfile"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/orchapi"
 )
 
 // Defaults of the schedule and retention.

@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/storageprobe"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/storageprobe"
 )
 
 func report(t *testing.T, dir string) string {

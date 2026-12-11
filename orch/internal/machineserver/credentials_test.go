@@ -12,9 +12,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/lib/machineapi"
-	"github.com/garamsh/naru/orch/internal/inventory"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/machineapi"
+	"github.com/garamsh/mvmd/orch/internal/inventory"
 )
 
 // names records the names a limiter was asked for and allows those in allow.

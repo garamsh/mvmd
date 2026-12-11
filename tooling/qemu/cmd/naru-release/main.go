@@ -26,8 +26,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/node"
-	"github.com/garamsh/naru/tooling/qemu/internal/release"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/node"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/release"
 )
 
 func main() {

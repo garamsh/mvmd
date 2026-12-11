@@ -9,9 +9,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/garamsh/naru/lib/atomicfile"
-	"github.com/garamsh/naru/lib/hostapi"
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/lib/atomicfile"
+	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
 // leaderTokens keeps the highest fencing token an orch leader has sent, in a file so that a restart

@@ -6,7 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/init/apply"
+	"github.com/garamsh/mvmd/lib/init/apply"
 )
 
 func route(to, via string) obj { return obj{"to": to, "via": via} }

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
 // setName is the nftables set of a network. A network's name is a DNS label, which has no

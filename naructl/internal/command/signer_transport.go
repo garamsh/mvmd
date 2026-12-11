@@ -12,7 +12,7 @@ import (
 
 	"github.com/spf13/pflag"
 
-	"github.com/garamsh/naru/naructl/internal/client"
+	"github.com/garamsh/mvmd/naructl/internal/client"
 )
 
 // signerFlags are the flags of a command that calls the signer: --socket reaches it on this

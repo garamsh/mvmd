@@ -14,9 +14,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/garamsh/naru/lib/orchapi"
-	"github.com/garamsh/naru/lib/wire"
-	"github.com/garamsh/naru/orch/internal/inventory"
+	"github.com/garamsh/mvmd/lib/orchapi"
+	"github.com/garamsh/mvmd/lib/wire"
+	"github.com/garamsh/mvmd/orch/internal/inventory"
 )
 
 // Errors the API maps to a status: a call outside the caller's network or pool is ErrForbidden

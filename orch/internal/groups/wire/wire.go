@@ -5,8 +5,8 @@ package wire
 import (
 	"time"
 
-	"github.com/garamsh/naru/lib/orchapi"
-	"github.com/garamsh/naru/orch/internal/groups"
+	"github.com/garamsh/mvmd/lib/orchapi"
+	"github.com/garamsh/mvmd/orch/internal/groups"
 )
 
 // Spec is the engine's form of an API group spec.

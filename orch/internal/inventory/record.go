@@ -8,7 +8,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/garamsh/naru/lib/orchapi"
+	"github.com/garamsh/mvmd/lib/orchapi"
 )
 
 // DefaultRecordInterval is the pause between the recorder's passes when none is given.

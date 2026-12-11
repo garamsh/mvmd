@@ -8,7 +8,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 
-	"github.com/garamsh/naru/lib/metrics"
+	"github.com/garamsh/mvmd/lib/metrics"
 )
 
 // newRegistry is this member's registry: the Go and process collectors, which metrics.New registers,

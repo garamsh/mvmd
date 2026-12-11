@@ -12,11 +12,11 @@ import (
 	"net/netip"
 	"strings"
 
-	"github.com/garamsh/naru/lib/init/config"
-	"github.com/garamsh/naru/lib/init/netcfg"
-	"github.com/garamsh/naru/lib/init/store"
-	"github.com/garamsh/naru/lib/init/timesync"
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/lib/init/config"
+	"github.com/garamsh/mvmd/lib/init/netcfg"
+	"github.com/garamsh/mvmd/lib/init/store"
+	"github.com/garamsh/mvmd/lib/init/timesync"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
 // ErrNoSeed is what Host.ReadSeed wraps when no NoCloud drive is attached, which is not a

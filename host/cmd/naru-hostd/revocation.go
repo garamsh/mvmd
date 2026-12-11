@@ -10,9 +10,9 @@ import (
 	"os"
 	"time"
 
-	"github.com/garamsh/naru/host/internal/api"
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/lib/orchapi"
+	"github.com/garamsh/mvmd/host/internal/api"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/orchapi"
 )
 
 // crlTTL is how long hostd uses a revocation list before it asks for a fresh one.

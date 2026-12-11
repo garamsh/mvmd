@@ -12,8 +12,8 @@ import (
 	"fmt"
 	"net/netip"
 
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/lib/orchapi"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/orchapi"
 )
 
 func (s *service) Enroll(ctx context.Context, source string, req orchapi.EnrollRequest, timeValue, signature string) (orchapi.EnrollStatus, error) {

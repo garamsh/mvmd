@@ -10,8 +10,8 @@ import (
 	"net/netip"
 	"strconv"
 
-	"github.com/garamsh/naru/lib/hostapi"
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
 // targetKey is the context key of the target a request goes to.

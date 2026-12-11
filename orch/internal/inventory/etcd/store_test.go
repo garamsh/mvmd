@@ -14,11 +14,11 @@ import (
 	"github.com/stretchr/testify/require"
 	clientv3 "go.etcd.io/etcd/client/v3"
 
-	"github.com/garamsh/naru/lib/orchapi"
-	"github.com/garamsh/naru/orch/internal/inventory"
-	invetcd "github.com/garamsh/naru/orch/internal/inventory/etcd"
-	"github.com/garamsh/naru/orch/internal/orchtest"
-	"github.com/garamsh/naru/orch/internal/prefixes"
+	"github.com/garamsh/mvmd/lib/orchapi"
+	"github.com/garamsh/mvmd/orch/internal/inventory"
+	invetcd "github.com/garamsh/mvmd/orch/internal/inventory/etcd"
+	"github.com/garamsh/mvmd/orch/internal/orchtest"
+	"github.com/garamsh/mvmd/orch/internal/prefixes"
 )
 
 // raceKV runs race once, right after the first read of a host, as a writer that got in between.

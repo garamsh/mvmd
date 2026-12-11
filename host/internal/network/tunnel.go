@@ -11,7 +11,7 @@ import (
 
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 
-	"github.com/garamsh/naru/lib/atomicfile"
+	"github.com/garamsh/mvmd/lib/atomicfile"
 )
 
 // Tunnel is the host's end of the WireGuard tunnel: an interface the host made, with the key it

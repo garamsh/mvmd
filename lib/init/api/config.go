@@ -7,9 +7,9 @@ import (
 
 	"go.yaml.in/yaml/v4"
 
-	"github.com/garamsh/naru/lib/init/apply"
-	"github.com/garamsh/naru/lib/init/config"
-	"github.com/garamsh/naru/lib/init/store"
+	"github.com/garamsh/mvmd/lib/init/apply"
+	"github.com/garamsh/mvmd/lib/init/config"
+	"github.com/garamsh/mvmd/lib/init/store"
 )
 
 // maxApplyBody bounds a request body: a configuration carries files and certificates.

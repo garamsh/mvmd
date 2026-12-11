@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/garamsh/naru/host/internal/mvmd"
-	"github.com/garamsh/naru/lib/hostapi"
+	"github.com/garamsh/mvmd/host/internal/mvmd"
+	"github.com/garamsh/mvmd/lib/hostapi"
 )
 
 // callTimeout bounds a create, which pulls an image and boots the Machine (mvmd's own bounds are

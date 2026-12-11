@@ -13,8 +13,8 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
 // Client calls one Node's API.

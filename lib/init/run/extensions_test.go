@@ -14,11 +14,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/init/apply"
-	"github.com/garamsh/naru/lib/init/config"
-	"github.com/garamsh/naru/lib/init/extension"
-	"github.com/garamsh/naru/lib/init/store"
-	"github.com/garamsh/naru/lib/init/upgrade"
+	"github.com/garamsh/mvmd/lib/init/apply"
+	"github.com/garamsh/mvmd/lib/init/config"
+	"github.com/garamsh/mvmd/lib/init/extension"
+	"github.com/garamsh/mvmd/lib/init/store"
+	"github.com/garamsh/mvmd/lib/init/upgrade"
 )
 
 // imageMounter stands for the kernel: an "image" here is the text of its manifest.json.

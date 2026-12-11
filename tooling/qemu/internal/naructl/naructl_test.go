@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/naructl"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/naructl"
 )
 
 // recorder is an executable that appends its arguments, on one line, to a file beside it.

@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/host/internal/network"
+	"github.com/garamsh/mvmd/host/internal/network"
 )
 
 func TestDefaultTapPrefix_IsTheOneMvmdNamesItsTapsWithAndTheHostRuleMatchesSuchATap(t *testing.T) {

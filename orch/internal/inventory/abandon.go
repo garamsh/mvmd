@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/lib/orchapi"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/orchapi"
 )
 
 // maxFenced bounds the operator's account of how a host was fenced.

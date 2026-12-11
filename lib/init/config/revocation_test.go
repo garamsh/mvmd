@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v4"
 
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/lib/init/config"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/init/config"
 )
 
 // revocationKeys returns the PEM of a new revocation public key and a list its private half signed.

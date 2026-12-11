@@ -15,9 +15,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/layout/pki"
-	"github.com/garamsh/naru/lib/wire"
-	"github.com/garamsh/naru/naructl/internal/client"
+	"github.com/garamsh/mvmd/lib/layout/pki"
+	"github.com/garamsh/mvmd/lib/wire"
+	"github.com/garamsh/mvmd/naructl/internal/client"
 )
 
 // authority is a TEST-ONLY authority of the deployment, made once and written under dep.ca/<sub>

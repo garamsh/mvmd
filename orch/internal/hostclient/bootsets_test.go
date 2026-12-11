@@ -9,7 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/orch/internal/groups"
+	"github.com/garamsh/mvmd/orch/internal/groups"
 )
 
 func bootSet(kernel, initramfs io.Reader) groups.BootSet {

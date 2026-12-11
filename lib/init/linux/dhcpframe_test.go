@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/init/dhcp4"
+	"github.com/garamsh/mvmd/lib/init/dhcp4"
 )
 
 // reply turns a frame the client built into one a server would send back: the ports swapped.

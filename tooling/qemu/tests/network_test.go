@@ -20,9 +20,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/wire"
-	"github.com/garamsh/naru/tooling/qemu/internal/node"
-	"github.com/garamsh/naru/tooling/qemu/internal/pcap"
+	"github.com/garamsh/mvmd/lib/wire"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/node"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/pcap"
 )
 
 // The network scenario (#100): one control Node and two hosts, networks neta and netb declared on orch

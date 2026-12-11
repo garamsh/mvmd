@@ -14,10 +14,10 @@ import (
 
 	"github.com/spf13/pflag"
 
-	"github.com/garamsh/naru/lib/hostapi"
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/lib/layout"
-	"github.com/garamsh/naru/naructl/internal/client"
+	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/layout"
+	"github.com/garamsh/mvmd/naructl/internal/client"
 )
 
 // hostCallTimeout bounds a microVM create, which pulls an image and boots the Machine.

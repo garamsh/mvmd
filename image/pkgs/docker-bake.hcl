@@ -22,7 +22,7 @@ variable "NARU_VERSION" {}
 variable "TESTROOT" { default = "initramfs-node/no-testroot" }
 # The linker flag that makes the refuse variant's naru-init look for a data disk whose label is
 # absent, so a trial boot of it refuses (naru ADR 0025).
-variable "REFUSE_LDFLAGS" { default = "-X github.com/garamsh/naru/lib/init/linux.dataDiskLabel=naru67-absent" }
+variable "REFUSE_LDFLAGS" { default = "-X github.com/garamsh/mvmd/lib/init/linux.dataDiskLabel=naru67-absent" }
 
 # What make image-upgrade adds to make image: the kernels the upgrade tests put on a running Node,
 # which differ from the image's in naru-init (naru ADR 0025), and the naru-orch extension built for the

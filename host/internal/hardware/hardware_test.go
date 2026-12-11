@@ -9,9 +9,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/host/internal/hardware"
-	"github.com/garamsh/naru/lib/hostapi"
-	"github.com/garamsh/naru/lib/orchapi"
+	"github.com/garamsh/mvmd/host/internal/hardware"
+	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/orchapi"
 )
 
 func write(t *testing.T, path, content string) {

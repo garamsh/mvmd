@@ -18,19 +18,19 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/lib/machineapi"
-	"github.com/garamsh/naru/lib/orchapi"
-	"github.com/garamsh/naru/orch/internal/auth"
-	"github.com/garamsh/naru/orch/internal/crlsync"
-	"github.com/garamsh/naru/orch/internal/groups"
-	"github.com/garamsh/naru/orch/internal/inventory"
-	"github.com/garamsh/naru/orch/internal/machines"
-	"github.com/garamsh/naru/orch/internal/member"
-	"github.com/garamsh/naru/orch/internal/netrec"
-	"github.com/garamsh/naru/orch/internal/orchd"
-	"github.com/garamsh/naru/orch/internal/snapshot"
-	"github.com/garamsh/naru/orch/internal/trust"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/machineapi"
+	"github.com/garamsh/mvmd/lib/orchapi"
+	"github.com/garamsh/mvmd/orch/internal/auth"
+	"github.com/garamsh/mvmd/orch/internal/crlsync"
+	"github.com/garamsh/mvmd/orch/internal/groups"
+	"github.com/garamsh/mvmd/orch/internal/inventory"
+	"github.com/garamsh/mvmd/orch/internal/machines"
+	"github.com/garamsh/mvmd/orch/internal/member"
+	"github.com/garamsh/mvmd/orch/internal/netrec"
+	"github.com/garamsh/mvmd/orch/internal/orchd"
+	"github.com/garamsh/mvmd/orch/internal/snapshot"
+	"github.com/garamsh/mvmd/orch/internal/trust"
 )
 
 // Cluster is n orch members on localhost sharing one authority.

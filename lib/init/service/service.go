@@ -12,7 +12,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/garamsh/naru/lib/init/config"
+	"github.com/garamsh/mvmd/lib/init/config"
 )
 
 // stopGrace is how long a service has to exit on SIGTERM before its cgroup is killed.

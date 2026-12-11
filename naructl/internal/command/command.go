@@ -9,7 +9,7 @@ import (
 
 	"github.com/spf13/pflag"
 
-	"github.com/garamsh/naru/lib/layout"
+	"github.com/garamsh/mvmd/lib/layout"
 )
 
 // list is a flag that may be given more than once.

@@ -13,7 +13,7 @@ import (
 
 	"github.com/spf13/pflag"
 
-	"github.com/garamsh/naru/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/hostapi"
 )
 
 // bootSetCallTimeout bounds adding a boot set: the upload of a kernel and an initramfs.

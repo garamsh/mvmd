@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/garamsh/naru/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/hostapi"
 )
 
 // table is a routes file the proxy has parsed and forwards on.

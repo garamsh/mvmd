@@ -19,7 +19,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/release"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/release"
 )
 
 const epoch = 1794355200

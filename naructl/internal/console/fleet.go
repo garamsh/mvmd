@@ -4,7 +4,7 @@ import (
 	"cmp"
 	"context"
 
-	"github.com/garamsh/naru/lib/orchapi"
+	"github.com/garamsh/mvmd/lib/orchapi"
 )
 
 // FleetSource is what the Fleet reads of orch's API. *orchapi.Client implements it.

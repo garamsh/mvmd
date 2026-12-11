@@ -17,8 +17,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/garamsh/naru/lib/atomicfile"
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/lib/atomicfile"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
 // Dir is where a Node keeps its extension images, on the data disk, beside the configuration store.

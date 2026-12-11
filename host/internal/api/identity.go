@@ -6,8 +6,8 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/garamsh/naru/host/internal/enroll"
-	"github.com/garamsh/naru/lib/hostapi"
+	"github.com/garamsh/mvmd/host/internal/enroll"
+	"github.com/garamsh/mvmd/lib/hostapi"
 )
 
 // Identity is the pair the host reports to orch with, which PUT /v1/identity replaces: *enroll.Agent.

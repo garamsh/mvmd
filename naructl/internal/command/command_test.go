@@ -16,9 +16,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
 
-	"github.com/garamsh/naru/lib/layout"
-	"github.com/garamsh/naru/lib/layout/pki"
-	"github.com/garamsh/naru/naructl/internal/command"
+	"github.com/garamsh/mvmd/lib/layout"
+	"github.com/garamsh/mvmd/lib/layout/pki"
+	"github.com/garamsh/mvmd/naructl/internal/command"
 )
 
 var (

@@ -12,10 +12,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/init/api"
-	"github.com/garamsh/naru/lib/init/config"
-	"github.com/garamsh/naru/lib/init/extension"
-	"github.com/garamsh/naru/lib/init/service"
+	"github.com/garamsh/mvmd/lib/init/api"
+	"github.com/garamsh/mvmd/lib/init/config"
+	"github.com/garamsh/mvmd/lib/init/extension"
+	"github.com/garamsh/mvmd/lib/init/service"
 )
 
 const orchDigest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"

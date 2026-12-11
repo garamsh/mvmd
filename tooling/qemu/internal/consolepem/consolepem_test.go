@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/consolepem"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/consolepem"
 )
 
 func TestExtract_ReadsABlockWhoseLinesCarryALogPrefixAndSkipsOtherTypesAndACutOffBlock(t *testing.T) {

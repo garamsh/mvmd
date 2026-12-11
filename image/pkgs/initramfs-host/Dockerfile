@@ -20,7 +20,7 @@ COPY --from=src / /src
 RUN : "${NARU_VERSION:?initramfs: NARU_VERSION is the version the image is built for}" \
  && (cd /src/tooling/disk && go build -trimpath -buildvcs=false -o /usr/local/bin/naru-cpiolist ./cmd/naru-cpiolist) \
  && cd /src/host && go build -trimpath -buildvcs=false \
-      -ldflags="-s -w -X github.com/garamsh/naru/lib/init/run.buildVersion=$NARU_VERSION $EXTRA_LDFLAGS" \
+      -ldflags="-s -w -X github.com/garamsh/mvmd/lib/init/run.buildVersion=$NARU_VERSION $EXTRA_LDFLAGS" \
       -o /tmp/naru-init ./cmd/naru-init \
  && install-go.sh "$NARU_GO_VERSION" /tmp/naru-init /stage/naru-init
 COPY --from=naru /usr/bin/naru-standin /usr/bin/naru-hostd /usr/bin/naru-proxy /stage/

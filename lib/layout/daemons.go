@@ -10,8 +10,8 @@ import (
 	"regexp"
 	"slices"
 
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
 // spec.host.network, spec.signer, spec.orch, spec.proxy and spec.metrics, which make init run the

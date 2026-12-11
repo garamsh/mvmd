@@ -10,8 +10,8 @@ import (
 
 	"github.com/spf13/pflag"
 
-	"github.com/garamsh/naru/lib/layout"
-	"github.com/garamsh/naru/lib/layout/pki"
+	"github.com/garamsh/mvmd/lib/layout"
+	"github.com/garamsh/mvmd/lib/layout/pki"
 )
 
 // nodeFlags are the values of gen node's flags. The sections of the Node that are daemons have

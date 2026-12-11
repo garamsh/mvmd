@@ -8,9 +8,9 @@ import (
 
 	"go.yaml.in/yaml/v4"
 
-	"github.com/garamsh/naru/lib/init/config"
-	"github.com/garamsh/naru/lib/init/netcfg"
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/lib/init/config"
+	"github.com/garamsh/mvmd/lib/init/netcfg"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
 // maintenanceKeyFile is where init writes the revocation public key naru-hostd's maintenance mode

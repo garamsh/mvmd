@@ -1,4 +1,4 @@
-module github.com/garamsh/naru/tooling/probe
+module github.com/garamsh/mvmd/tooling/probe
 
 go 1.26.0
 

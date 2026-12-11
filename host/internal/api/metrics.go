@@ -8,8 +8,8 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
-	"github.com/garamsh/naru/host/internal/mvmd"
-	"github.com/garamsh/naru/lib/identity"
+	"github.com/garamsh/mvmd/host/internal/mvmd"
+	"github.com/garamsh/mvmd/lib/identity"
 )
 
 // machineStates are the states a microVM is reported in; each is exposed on every scrape, so a

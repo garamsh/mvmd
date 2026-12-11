@@ -15,8 +15,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/garamsh/naru/lib/atomicfile"
-	"github.com/garamsh/naru/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/atomicfile"
+	"github.com/garamsh/mvmd/lib/hostapi"
 )
 
 // maxRoutesBody bounds a table: every route of the fleet, each alias's pair among them.

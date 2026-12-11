@@ -6,7 +6,7 @@ import (
 	"net"
 	"net/netip"
 
-	"github.com/garamsh/naru/lib/init/dhcp4"
+	"github.com/garamsh/mvmd/lib/init/dhcp4"
 )
 
 const (

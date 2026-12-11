@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/garamsh/naru/lib/orchapi"
+	"github.com/garamsh/mvmd/lib/orchapi"
 )
 
 // Lease timing (naru ADR 0085 item 5). A host removes an address LeaseSeconds after it received the

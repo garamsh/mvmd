@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/garamsh/naru/lib/identity"
+	"github.com/garamsh/mvmd/lib/identity"
 )
 
 // A caller registers once with a token root asked for and a key it made, and renews its own

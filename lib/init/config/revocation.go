@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
 // DefaultRevocationMaxAge is how old a revocation list that cannot be refreshed may be before a

@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/release"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/release"
 )
 
 // bundleOf writes the upgrade bundle of the kernel at kernelPath as the release would, with the ESP

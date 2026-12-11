@@ -16,7 +16,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/fixture"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/fixture"
 )
 
 // TestAuthority is a TEST-ONLY authority the harness makes in Go. No product path makes one: naructl

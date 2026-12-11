@@ -8,10 +8,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/hostapi"
-	"github.com/garamsh/naru/lib/machineapi"
-	"github.com/garamsh/naru/orch/internal/machines"
-	"github.com/garamsh/naru/orch/internal/routes"
+	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/machineapi"
+	"github.com/garamsh/mvmd/orch/internal/machines"
+	"github.com/garamsh/mvmd/orch/internal/routes"
 )
 
 // callerOnly is a Machine whose db service is caller-only.

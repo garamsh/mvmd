@@ -9,8 +9,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/garamsh/naru/host/internal/signer"
-	"github.com/garamsh/naru/lib/identity"
+	"github.com/garamsh/mvmd/host/internal/signer"
+	"github.com/garamsh/mvmd/lib/identity"
 )
 
 func TestStatusOf_DeniesOnlyWhatItNamesAndAnswers500ForAnyOtherError(t *testing.T) {

@@ -25,10 +25,10 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promauto"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
-	"github.com/garamsh/naru/host/internal/signer"
-	"github.com/garamsh/naru/lib/atomicfile"
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/lib/metrics"
+	"github.com/garamsh/mvmd/host/internal/signer"
+	"github.com/garamsh/mvmd/lib/atomicfile"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/metrics"
 )
 
 const defaultDir = "/var/lib/naru/signer"

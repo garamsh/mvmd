@@ -7,8 +7,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/garamsh/naru/lib/init/config"
-	"github.com/garamsh/naru/lib/layout"
+	"github.com/garamsh/mvmd/lib/init/config"
+	"github.com/garamsh/mvmd/lib/layout"
 )
 
 // daemonFlags are the values of gen node's flags for spec.host.network, spec.signer, spec.orch

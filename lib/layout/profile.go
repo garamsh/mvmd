@@ -11,8 +11,8 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/garamsh/naru/lib/layout/pki"
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/lib/layout/pki"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
 // Where a host that joined orch keeps what it made, and what its configuration says in place of

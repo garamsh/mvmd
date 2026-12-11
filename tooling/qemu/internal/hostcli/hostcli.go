@@ -11,8 +11,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/garamsh/naru/lib/hostapi"
-	"github.com/garamsh/naru/tooling/qemu/internal/node"
+	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/node"
 )
 
 // New returns a client of the host API at the person's endpoint, presenting the person's certificate

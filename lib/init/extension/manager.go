@@ -11,7 +11,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/garamsh/naru/lib/init/config"
+	"github.com/garamsh/mvmd/lib/init/config"
 )
 
 // Entry is a stored extension and whether init has it mounted.

@@ -9,7 +9,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/garamsh/naru/host/internal/mvmd"
+	"github.com/garamsh/mvmd/host/internal/mvmd"
 )
 
 // Renewer renews the deadline every Interval for Length.

@@ -5,7 +5,7 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/garamsh/naru/lib/init/extension"
+	"github.com/garamsh/mvmd/lib/init/extension"
 )
 
 // Extensions is the Node's store of system extension images.

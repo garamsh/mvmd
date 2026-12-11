@@ -10,10 +10,10 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v4"
 
-	"github.com/garamsh/naru/lib/init/apply"
-	"github.com/garamsh/naru/lib/init/config"
-	"github.com/garamsh/naru/lib/init/store"
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/lib/init/apply"
+	"github.com/garamsh/mvmd/lib/init/config"
+	"github.com/garamsh/mvmd/lib/init/store"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
 func hostRig(t *testing.T) *rig {

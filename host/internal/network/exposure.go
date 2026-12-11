@@ -9,7 +9,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
 // Errors the exposures answer; the API maps them to statuses.

@@ -24,7 +24,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/registry"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/registry"
 )
 
 const (

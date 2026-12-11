@@ -9,11 +9,11 @@ import (
 	"os"
 	"time"
 
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/lib/orchapi"
-	"github.com/garamsh/naru/orch/internal/hostclient"
-	"github.com/garamsh/naru/orch/internal/signer"
-	"github.com/garamsh/naru/orch/internal/snapshot"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/orchapi"
+	"github.com/garamsh/mvmd/orch/internal/hostclient"
+	"github.com/garamsh/mvmd/orch/internal/signer"
+	"github.com/garamsh/mvmd/orch/internal/snapshot"
 )
 
 // crlTTL is how long a revocation list is used before orch asks the signer for a fresh one.

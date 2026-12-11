@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/naructl/internal/upgrade"
+	"github.com/garamsh/mvmd/naructl/internal/upgrade"
 )
 
 const (

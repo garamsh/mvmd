@@ -7,7 +7,7 @@ import (
 
 	"github.com/spf13/pflag"
 
-	"github.com/garamsh/naru/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/hostapi"
 )
 
 // hostReset is naructl reset: the host API's reset call, which clears the host's data disk by scope

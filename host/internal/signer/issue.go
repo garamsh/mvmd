@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/garamsh/naru/lib/identity"
+	"github.com/garamsh/mvmd/lib/identity"
 )
 
 // certificateYears is how long an operator, reader, automation, orch or host certificate is valid.

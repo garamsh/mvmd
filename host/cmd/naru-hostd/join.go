@@ -7,9 +7,9 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/garamsh/naru/host/internal/enroll"
-	"github.com/garamsh/naru/host/internal/hardware"
-	"github.com/garamsh/naru/lib/orchapi"
+	"github.com/garamsh/mvmd/host/internal/enroll"
+	"github.com/garamsh/mvmd/host/internal/hardware"
+	"github.com/garamsh/mvmd/lib/orchapi"
 )
 
 type joinOptions struct {

@@ -9,11 +9,11 @@ import (
 	"go.etcd.io/etcd/api/v3/v3rpc/rpctypes"
 	clientv3 "go.etcd.io/etcd/client/v3"
 
-	"github.com/garamsh/naru/lib/orchapi"
-	invetcd "github.com/garamsh/naru/orch/internal/inventory/etcd"
-	"github.com/garamsh/naru/orch/internal/leader"
-	"github.com/garamsh/naru/orch/internal/member"
-	"github.com/garamsh/naru/orch/internal/orchd"
+	"github.com/garamsh/mvmd/lib/orchapi"
+	invetcd "github.com/garamsh/mvmd/orch/internal/inventory/etcd"
+	"github.com/garamsh/mvmd/orch/internal/leader"
+	"github.com/garamsh/mvmd/orch/internal/member"
+	"github.com/garamsh/mvmd/orch/internal/orchd"
 )
 
 // housekeepEvery is the default pause between the leader's housekeeping passes.

@@ -25,8 +25,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/naructl/internal/command"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/naructl/internal/command"
 )
 
 // fakeSigner serves one unix socket the way naru-signer does and records what it was asked.

@@ -3,7 +3,7 @@ package groupsvc
 import (
 	"context"
 
-	"github.com/garamsh/naru/orch/internal/groups"
+	"github.com/garamsh/mvmd/orch/internal/groups"
 )
 
 // Store holds the groups and members. GetGroup and DeleteGroup return inventory.ErrNotFound for a

@@ -7,9 +7,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/garamsh/naru/lib/hostapi"
-	"github.com/garamsh/naru/lib/machineapi"
-	"github.com/garamsh/naru/orch/internal/machines"
+	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/machineapi"
+	"github.com/garamsh/mvmd/orch/internal/machines"
 )
 
 // execMargin is how much longer than its timeout an exec's call to the host may take: the host

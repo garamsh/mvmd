@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/garamsh/naru/lib/orchapi"
-	"github.com/garamsh/naru/naructl/internal/seed"
+	"github.com/garamsh/mvmd/lib/orchapi"
+	"github.com/garamsh/mvmd/naructl/internal/seed"
 )
 
 // defaultSeedTTL is what the install-seed form offers as the enrollment key's lifetime.

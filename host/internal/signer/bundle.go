@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/garamsh/naru/lib/identity"
+	"github.com/garamsh/mvmd/lib/identity"
 )
 
 // bundleInfo binds a bundle to the recovery key: it opens under no other purpose.

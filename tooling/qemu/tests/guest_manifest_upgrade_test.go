@@ -13,9 +13,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
 
-	"github.com/garamsh/naru/lib/init/config"
-	"github.com/garamsh/naru/tooling/qemu/internal/guest"
-	"github.com/garamsh/naru/tooling/qemu/internal/node"
+	"github.com/garamsh/mvmd/lib/init/config"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/guest"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/node"
 )
 
 // An upgrade whose image has another guest manifest than the one the host runs holds with no step

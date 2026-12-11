@@ -6,7 +6,7 @@ import (
 	"context"
 	"crypto/x509"
 
-	"github.com/garamsh/naru/lib/identity"
+	"github.com/garamsh/mvmd/lib/identity"
 )
 
 // Action is a kind of request an API endpoint belongs to.

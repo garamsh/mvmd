@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/node"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/node"
 )
 
 // The ingress scenario (#387, naru ADR 0112 item 7): of the hosts' own addresses on the mesh, only a

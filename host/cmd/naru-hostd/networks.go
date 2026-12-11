@@ -7,8 +7,8 @@ import (
 	"net/netip"
 	"time"
 
-	"github.com/garamsh/naru/host/internal/mvmd"
-	"github.com/garamsh/naru/host/internal/network"
+	"github.com/garamsh/mvmd/host/internal/mvmd"
+	"github.com/garamsh/mvmd/host/internal/network"
 )
 
 // networkConfig is what the flags say of the virtual networks.

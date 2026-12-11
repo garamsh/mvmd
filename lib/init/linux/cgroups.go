@@ -11,8 +11,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/garamsh/naru/lib/init/config"
-	"github.com/garamsh/naru/lib/init/service"
+	"github.com/garamsh/mvmd/lib/init/config"
+	"github.com/garamsh/mvmd/lib/init/service"
 )
 
 const (

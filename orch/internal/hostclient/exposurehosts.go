@@ -10,11 +10,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/garamsh/naru/lib/hostapi"
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/lib/orchapi"
-	"github.com/garamsh/naru/orch/internal/exposures"
-	"github.com/garamsh/naru/orch/internal/groups"
+	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/orchapi"
+	"github.com/garamsh/mvmd/orch/internal/exposures"
+	"github.com/garamsh/mvmd/orch/internal/groups"
 )
 
 // ExposureAPI is one host's API as the exposure reconciler and the backend check use it.

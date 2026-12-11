@@ -7,7 +7,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/garamsh/naru/lib/init/timesync"
+	"github.com/garamsh/mvmd/lib/init/timesync"
 )
 
 // adjOffsetSingleshot is the adjtimex mode that slews the clock by Offset and replaces any

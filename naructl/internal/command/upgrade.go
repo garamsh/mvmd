@@ -10,7 +10,7 @@ import (
 
 	"github.com/spf13/pflag"
 
-	"github.com/garamsh/naru/naructl/internal/upgrade"
+	"github.com/garamsh/mvmd/naructl/internal/upgrade"
 )
 
 // upgradeTimeout bounds the whole of an upgrade call: the bundle is tens of megabytes.

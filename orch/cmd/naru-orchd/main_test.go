@@ -5,7 +5,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/orch/internal/groups/release"
+	"github.com/garamsh/mvmd/orch/internal/groups/release"
 )
 
 func TestNewBootSets(t *testing.T) {

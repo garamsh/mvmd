@@ -3,7 +3,7 @@ package inventory
 import (
 	"context"
 
-	"github.com/garamsh/naru/lib/identity"
+	"github.com/garamsh/mvmd/lib/identity"
 )
 
 // Signer is the signer on orch's own host. It holds every authority key, which orch never reads.

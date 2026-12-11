@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/garamsh/naru/lib/machineapi"
+	"github.com/garamsh/mvmd/lib/machineapi"
 )
 
 // Server is a Fake served over mutual TLS 1.3 for a test, with an authority of its own that issues

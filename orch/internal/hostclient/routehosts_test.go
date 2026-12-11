@@ -12,11 +12,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/hostapi"
-	"github.com/garamsh/naru/lib/orchapi"
-	"github.com/garamsh/naru/orch/internal/hostclient"
-	"github.com/garamsh/naru/orch/internal/routes"
-	"github.com/garamsh/naru/orch/internal/trust"
+	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/orchapi"
+	"github.com/garamsh/mvmd/orch/internal/hostclient"
+	"github.com/garamsh/mvmd/orch/internal/routes"
+	"github.com/garamsh/mvmd/orch/internal/trust"
 )
 
 // hostServer answers GET /v1/host with the proxy given, or with none when it is empty, and PUT

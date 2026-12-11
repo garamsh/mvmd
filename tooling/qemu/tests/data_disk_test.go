@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/judge"
-	"github.com/garamsh/naru/tooling/qemu/internal/node"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/judge"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/node"
 )
 
 // dataDiskGrownSize is the size the data disk is enlarged to, from the 8 GiB the harness gives it.

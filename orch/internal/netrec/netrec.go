@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/garamsh/naru/lib/orchapi"
+	"github.com/garamsh/mvmd/lib/orchapi"
 )
 
 // DefaultInterval is the pause between passes when Config.Interval is zero.

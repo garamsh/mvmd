@@ -12,7 +12,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/orch/internal/snapshot"
+	"github.com/garamsh/mvmd/orch/internal/snapshot"
 )
 
 type source struct{ data string }

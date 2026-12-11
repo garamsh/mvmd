@@ -6,7 +6,7 @@ import (
 	"math/big"
 	"slices"
 
-	"github.com/garamsh/naru/lib/identity"
+	"github.com/garamsh/mvmd/lib/identity"
 )
 
 // ReissueHost issues a further host certificate, for the key in the certificate request of a request

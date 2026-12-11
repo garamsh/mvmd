@@ -14,10 +14,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/orchapi"
-	"github.com/garamsh/naru/orch/internal/groups"
-	"github.com/garamsh/naru/orch/internal/hostclient"
-	"github.com/garamsh/naru/orch/internal/netrec"
+	"github.com/garamsh/mvmd/lib/orchapi"
+	"github.com/garamsh/mvmd/orch/internal/groups"
+	"github.com/garamsh/mvmd/orch/internal/hostclient"
+	"github.com/garamsh/mvmd/orch/internal/netrec"
 )
 
 // A Create that outlasts the http.Client's own Timeout still succeeds, once: the deadline of a call is its context's.

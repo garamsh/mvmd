@@ -5,7 +5,7 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/garamsh/naru/lib/init/upgrade"
+	"github.com/garamsh/mvmd/lib/init/upgrade"
 )
 
 // postUpgrade receives the upgrade bundle as the request body, whose SHA-256 the caller gives in

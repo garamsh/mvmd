@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/init/upgrade"
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/lib/init/upgrade"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
 // sysfs lays out /sys/class/block as the kernel does: each name is a link into the device tree,

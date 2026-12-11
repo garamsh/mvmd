@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/garamsh/naru/lib/machineapi"
+	"github.com/garamsh/mvmd/lib/machineapi"
 )
 
 // CallerRole is the OrganizationalUnit of a caller certificate (naru ADR 0108 item 4).

@@ -15,8 +15,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/init/dhcp4"
-	"github.com/garamsh/naru/tooling/qemu/internal/dhcpserver"
+	"github.com/garamsh/mvmd/lib/init/dhcp4"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/dhcpserver"
 )
 
 var (

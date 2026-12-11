@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/tooling/disk/internal/cpiolist"
+	"github.com/garamsh/mvmd/tooling/disk/internal/cpiolist"
 )
 
 func parse(t *testing.T, list string) []cpiolist.Entry {

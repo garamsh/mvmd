@@ -6,7 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/orch/internal/groups"
+	"github.com/garamsh/mvmd/orch/internal/groups"
 )
 
 // addressSpec is an OS-form group whose template lists the addresses of its members.

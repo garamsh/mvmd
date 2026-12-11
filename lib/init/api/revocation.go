@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/lib/init/config"
-	"github.com/garamsh/naru/lib/orchapi"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/init/config"
+	"github.com/garamsh/mvmd/lib/orchapi"
 )
 
 // revocationTTL is how long the API uses a revocation list before it asks for a fresh one.

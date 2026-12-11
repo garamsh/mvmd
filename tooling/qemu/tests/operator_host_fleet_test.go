@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/release"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/release"
 )
 
 // An operator the signer issued a certificate to reads and provisions a host that joined by enrollment,

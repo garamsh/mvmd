@@ -12,7 +12,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/orch/internal/groups"
+	"github.com/garamsh/mvmd/orch/internal/groups"
 )
 
 var t0 = time.Date(2026, 11, 14, 9, 0, 0, 0, time.UTC)

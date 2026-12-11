@@ -17,9 +17,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/garamsh/naru/lib/wire"
-	"github.com/garamsh/naru/tooling/qemu/internal/fixture"
-	"github.com/garamsh/naru/tooling/qemu/internal/judge"
+	"github.com/garamsh/mvmd/lib/wire"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/fixture"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/judge"
 )
 
 // The OVMF firmware of the Debian ovmf package: the code is read-only and shared, the variable

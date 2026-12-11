@@ -27,9 +27,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/garamsh/naru/lib/atomicfile"
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/orch/internal/signer"
+	"github.com/garamsh/mvmd/lib/atomicfile"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/orch/internal/signer"
 )
 
 // DefaultCheckEvery is how often a Renewer checks when its Config names no interval.

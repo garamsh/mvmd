@@ -5,7 +5,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/garamsh/naru/lib/layout"
+	"github.com/garamsh/mvmd/lib/layout"
 )
 
 // retiredProfileGuest is the field a profile stored before naru ADR 0106 holds: the guest digests, which

@@ -5,7 +5,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/garamsh/naru/lib/init/config"
+	"github.com/garamsh/mvmd/lib/init/config"
 )
 
 // validate checks the naru.yaml at path the way init does at boot, writes the result to out and

@@ -18,8 +18,8 @@ import (
 
 	"github.com/garamsh/mvmd/lib/runtimeapi/v1alpha2"
 
-	"github.com/garamsh/naru/host/internal/mvmd"
-	"github.com/garamsh/naru/lib/hostapi"
+	"github.com/garamsh/mvmd/host/internal/mvmd"
+	"github.com/garamsh/mvmd/lib/hostapi"
 )
 
 // stuckMvmd is an mvmd whose GetRuntimeInfo does not answer until the caller gives up.

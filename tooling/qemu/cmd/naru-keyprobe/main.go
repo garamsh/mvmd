@@ -13,7 +13,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/keyprobe"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/keyprobe"
 )
 
 func main() {

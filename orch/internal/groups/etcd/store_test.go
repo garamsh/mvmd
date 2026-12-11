@@ -9,13 +9,13 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/orchapi"
-	"github.com/garamsh/naru/orch/internal/groups"
-	groupsetcd "github.com/garamsh/naru/orch/internal/groups/etcd"
-	"github.com/garamsh/naru/orch/internal/inventory"
-	invetcd "github.com/garamsh/naru/orch/internal/inventory/etcd"
-	netetcd "github.com/garamsh/naru/orch/internal/networks/etcd"
-	"github.com/garamsh/naru/orch/internal/orchtest"
+	"github.com/garamsh/mvmd/lib/orchapi"
+	"github.com/garamsh/mvmd/orch/internal/groups"
+	groupsetcd "github.com/garamsh/mvmd/orch/internal/groups/etcd"
+	"github.com/garamsh/mvmd/orch/internal/inventory"
+	invetcd "github.com/garamsh/mvmd/orch/internal/inventory/etcd"
+	netetcd "github.com/garamsh/mvmd/orch/internal/networks/etcd"
+	"github.com/garamsh/mvmd/orch/internal/orchtest"
 )
 
 func newStore(t *testing.T) (*groupsetcd.Store, *invetcd.Store) {

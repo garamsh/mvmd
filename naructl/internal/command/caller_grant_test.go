@@ -6,7 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/orchapi"
+	"github.com/garamsh/mvmd/lib/orchapi"
 )
 
 func TestCallerGrant_ReplacesTheCallersAliasDomainsAndSaysWhatOrchKept(t *testing.T) {

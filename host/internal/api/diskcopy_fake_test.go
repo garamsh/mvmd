@@ -8,7 +8,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/garamsh/naru/host/internal/mvmd"
+	"github.com/garamsh/mvmd/host/internal/mvmd"
 )
 
 // The fake's disk stream, as mvmd's: a disk's bytes are f.data's, zero where it holds none, the

@@ -3,7 +3,7 @@ package machines
 import (
 	"context"
 
-	"github.com/garamsh/naru/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/hostapi"
 )
 
 // Guests reaches a microVM's guest on its host. A call answers ErrNotRunning for a microVM that

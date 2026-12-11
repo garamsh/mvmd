@@ -7,8 +7,8 @@ import (
 	"io"
 	"time"
 
-	"github.com/garamsh/naru/lib/hostapi"
-	"github.com/garamsh/naru/orch/internal/groups"
+	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/orch/internal/groups"
 )
 
 // bootSetTimeout is how long one upload of a boot set may take; the host stops it at the same

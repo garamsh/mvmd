@@ -7,10 +7,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/garamsh/naru/lib/init/config"
-	"github.com/garamsh/naru/lib/init/ext4"
-	"github.com/garamsh/naru/lib/init/upgrade"
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/lib/init/config"
+	"github.com/garamsh/mvmd/lib/init/ext4"
+	"github.com/garamsh/mvmd/lib/init/upgrade"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
 // FormatBlankDataDisk makes the data disk d names when spec.dataDisk.formatBlank asks for it: if

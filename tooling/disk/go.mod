@@ -1,4 +1,4 @@
-module github.com/garamsh/naru/tooling/disk
+module github.com/garamsh/mvmd/tooling/disk
 
 go 1.26.0
 

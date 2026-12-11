@@ -17,7 +17,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/garamsh/naru/lib/identity"
+	"github.com/garamsh/mvmd/lib/identity"
 )
 
 // maxBody bounds what the client reads from an answer.

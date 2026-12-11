@@ -15,8 +15,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/tooling/disk/internal/disk"
-	"github.com/garamsh/naru/tooling/disk/internal/fat"
+	"github.com/garamsh/mvmd/tooling/disk/internal/disk"
+	"github.com/garamsh/mvmd/tooling/disk/internal/fat"
 )
 
 const (

@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
 
-	"github.com/garamsh/naru/lib/init/config"
-	"github.com/garamsh/naru/tooling/qemu/internal/node"
+	"github.com/garamsh/mvmd/lib/init/config"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/node"
 )
 
 // testNodeAPI is the TEST-ONLY Node API of a Node that runs no signer: the upgrade tests' Node and

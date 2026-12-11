@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/host/internal/enroll"
+	"github.com/garamsh/mvmd/host/internal/enroll"
 )
 
 // pairStub is the host's pair as the API sees it: it records what it was given and answers err.

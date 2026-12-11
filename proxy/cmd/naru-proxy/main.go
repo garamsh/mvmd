@@ -17,8 +17,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/garamsh/naru/lib/wire"
-	"github.com/garamsh/naru/proxy/internal/proxy"
+	"github.com/garamsh/mvmd/lib/wire"
+	"github.com/garamsh/mvmd/proxy/internal/proxy"
 )
 
 func main() {

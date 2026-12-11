@@ -21,9 +21,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/init/service"
-	"github.com/garamsh/naru/lib/init/upgrade"
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/lib/init/service"
+	"github.com/garamsh/mvmd/lib/init/upgrade"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
 const efiGUID = "8be4df61-93ca-11d2-aa0d-00e098032b8c"

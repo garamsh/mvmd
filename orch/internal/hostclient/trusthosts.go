@@ -3,8 +3,8 @@ package hostclient
 import (
 	"context"
 
-	"github.com/garamsh/naru/lib/orchapi"
-	"github.com/garamsh/naru/orch/internal/trust"
+	"github.com/garamsh/mvmd/lib/orchapi"
+	"github.com/garamsh/mvmd/orch/internal/trust"
 )
 
 var _ trust.Hosts = (*RouteHosts)(nil)

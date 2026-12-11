@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/guest"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/guest"
 )
 
 // ReleaseInputsName is the name of the release asset that says what the data disk's tree holds: the

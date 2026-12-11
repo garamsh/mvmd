@@ -11,7 +11,7 @@ import (
 
 	"golang.org/x/mod/modfile"
 
-	"github.com/garamsh/naru/tooling/importcheck/internal/workspace"
+	"github.com/garamsh/mvmd/tooling/importcheck/internal/workspace"
 )
 
 // Skew is a dependency that two modules require at different versions.

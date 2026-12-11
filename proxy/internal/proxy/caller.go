@@ -6,8 +6,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/garamsh/naru/lib/hostapi"
-	"github.com/garamsh/naru/lib/identity"
+	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/identity"
 )
 
 // callers is what a table checks a caller's certificate against.

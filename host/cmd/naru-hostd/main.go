@@ -17,15 +17,15 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/garamsh/naru/host/internal/api"
-	"github.com/garamsh/naru/host/internal/enroll"
-	"github.com/garamsh/naru/host/internal/fence"
-	"github.com/garamsh/naru/host/internal/hardware"
-	"github.com/garamsh/naru/host/internal/mvmd"
-	"github.com/garamsh/naru/host/internal/network"
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/lib/metrics"
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/host/internal/api"
+	"github.com/garamsh/mvmd/host/internal/enroll"
+	"github.com/garamsh/mvmd/host/internal/fence"
+	"github.com/garamsh/mvmd/host/internal/hardware"
+	"github.com/garamsh/mvmd/host/internal/mvmd"
+	"github.com/garamsh/mvmd/host/internal/network"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/metrics"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
 // defaultTapPrefix is the name prefix mvmd gives a microVM's tap device, followed by 11 hex digits,

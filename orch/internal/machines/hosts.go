@@ -3,7 +3,7 @@ package machines
 import (
 	"context"
 
-	"github.com/garamsh/naru/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/hostapi"
 )
 
 // Hosts is the host API as the reconciler needs it, and the guest calls the Machine API makes

@@ -1,4 +1,4 @@
-module github.com/garamsh/naru/lib/machineapi
+module github.com/garamsh/mvmd/lib/machineapi
 
 go 1.26.0
 

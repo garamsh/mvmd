@@ -17,7 +17,7 @@ import (
 
 	"golang.org/x/mod/modfile"
 
-	"github.com/garamsh/naru/tooling/importcheck/internal/workspace"
+	"github.com/garamsh/mvmd/tooling/importcheck/internal/workspace"
 )
 
 // libUnit is the top-level folder whose modules every unit may import.

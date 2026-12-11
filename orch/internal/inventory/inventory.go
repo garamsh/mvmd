@@ -7,7 +7,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/garamsh/naru/lib/orchapi"
+	"github.com/garamsh/mvmd/lib/orchapi"
 )
 
 // The failures a caller branches on. Each API transport maps them in one place.

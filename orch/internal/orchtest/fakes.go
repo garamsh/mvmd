@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/orch/internal/inventory"
-	"github.com/garamsh/naru/orch/internal/signer"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/orch/internal/inventory"
+	"github.com/garamsh/mvmd/orch/internal/signer"
 )
 
 // Signer stands in for naru-signer. It does what the signer does with a statement: verifies it

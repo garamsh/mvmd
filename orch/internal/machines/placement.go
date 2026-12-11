@@ -9,8 +9,8 @@ import (
 	"math/bits"
 	"slices"
 
-	"github.com/garamsh/naru/lib/hostapi"
-	"github.com/garamsh/naru/lib/machineapi"
+	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/machineapi"
 )
 
 // Reserve is what each host keeps for itself, apart from what orch places (naru ADR 0110 item 1:

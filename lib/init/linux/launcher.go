@@ -10,8 +10,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/garamsh/naru/lib/init/config"
-	"github.com/garamsh/naru/lib/init/service"
+	"github.com/garamsh/mvmd/lib/init/config"
+	"github.com/garamsh/mvmd/lib/init/service"
 )
 
 // Sources hands out the writer that tags what a service writes with its name.

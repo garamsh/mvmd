@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/judge"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/judge"
 )
 
 // consoleOf is a console that shows every expectation: a line holding each of the fragments of

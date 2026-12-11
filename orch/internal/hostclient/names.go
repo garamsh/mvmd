@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"sync"
 
-	"github.com/garamsh/naru/lib/identity"
+	"github.com/garamsh/mvmd/lib/identity"
 )
 
 // named gives each host an HTTP client that accepts the host's certificate when it chains to the

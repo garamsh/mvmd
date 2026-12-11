@@ -9,8 +9,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/garamsh/naru/host/internal/api"
-	"github.com/garamsh/naru/lib/identity"
+	"github.com/garamsh/mvmd/host/internal/api"
+	"github.com/garamsh/mvmd/lib/identity"
 )
 
 // signerFlags are the flags init writes to tell hostd of the signer the host runs (naru ADR 0129).

@@ -12,11 +12,11 @@ import (
 	"github.com/stretchr/testify/require"
 	clientv3 "go.etcd.io/etcd/client/v3"
 
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/lib/orchapi"
-	"github.com/garamsh/naru/orch/internal/leader"
-	"github.com/garamsh/naru/orch/internal/orchtest"
-	"github.com/garamsh/naru/orch/internal/snapshot"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/orchapi"
+	"github.com/garamsh/mvmd/orch/internal/leader"
+	"github.com/garamsh/mvmd/orch/internal/orchtest"
+	"github.com/garamsh/mvmd/orch/internal/snapshot"
 )
 
 func sumHex(b []byte) string {

@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/garamsh/naru/naructl/internal/command"
+	"github.com/garamsh/mvmd/naructl/internal/command"
 )
 
 func main() {

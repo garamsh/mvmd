@@ -3,7 +3,7 @@ package machines
 import (
 	"context"
 
-	"github.com/garamsh/naru/lib/orchapi"
+	"github.com/garamsh/mvmd/lib/orchapi"
 )
 
 // Appender is the fleet's event log, where the reconciler records a restart and an older epoch it

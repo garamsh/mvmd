@@ -8,9 +8,9 @@ import (
 	"net/netip"
 	"strconv"
 
-	"github.com/garamsh/naru/host/internal/api"
-	"github.com/garamsh/naru/host/internal/enroll"
-	"github.com/garamsh/naru/host/internal/network"
+	"github.com/garamsh/mvmd/host/internal/api"
+	"github.com/garamsh/mvmd/host/internal/enroll"
+	"github.com/garamsh/mvmd/host/internal/network"
 )
 
 // newImporter is how this host fetches another host's export: with the pair it reports to orch

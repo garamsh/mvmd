@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/garamsh/naru/lib/orchapi"
-	groupsetcd "github.com/garamsh/naru/orch/internal/groups/etcd"
+	"github.com/garamsh/mvmd/lib/orchapi"
+	groupsetcd "github.com/garamsh/mvmd/orch/internal/groups/etcd"
 )
 
 // holdEvent is the type of the event the groups engine records when it places nothing, with the

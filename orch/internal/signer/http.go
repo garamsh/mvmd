@@ -16,8 +16,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/orch/internal/inventory"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/orch/internal/inventory"
 )
 
 // maxBody bounds an answer of the signer.

@@ -25,8 +25,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/tooling/qemu/internal/seed"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/seed"
 )
 
 // The orch scenarios: three control hosts that run the signer and orchd as one cluster, and hosts that

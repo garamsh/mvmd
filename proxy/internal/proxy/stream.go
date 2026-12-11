@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
 // stream carries a tcp service's connection, whose TLS the proxy has terminated, to the Machine as

@@ -8,10 +8,10 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/garamsh/naru/lib/orchapi"
-	"github.com/garamsh/naru/orch/internal/groups"
-	"github.com/garamsh/naru/orch/internal/groups/wire"
-	"github.com/garamsh/naru/orch/internal/inventory"
+	"github.com/garamsh/mvmd/lib/orchapi"
+	"github.com/garamsh/mvmd/orch/internal/groups"
+	"github.com/garamsh/mvmd/orch/internal/groups/wire"
+	"github.com/garamsh/mvmd/orch/internal/inventory"
 )
 
 // Event types the service writes.

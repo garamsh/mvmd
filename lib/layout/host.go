@@ -10,8 +10,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
 // Where naru-hostd's files are (docs/architecture/naru/host.md).

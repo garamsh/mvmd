@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/init/xfs"
+	"github.com/garamsh/mvmd/lib/init/xfs"
 )
 
 // image returns the first sector of an XFS file system as mkfs.xfs lays it out.

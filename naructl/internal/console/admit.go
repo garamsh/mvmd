@@ -9,8 +9,8 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/lib/orchapi"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/orchapi"
 )
 
 const maxFormBytes = 16 << 10

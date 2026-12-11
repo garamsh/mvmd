@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/orch/internal/prefixes"
+	"github.com/garamsh/mvmd/orch/internal/prefixes"
 )
 
 func p(s string) netip.Prefix { return netip.MustParsePrefix(s) }

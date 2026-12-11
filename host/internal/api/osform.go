@@ -6,10 +6,10 @@ import (
 	"net/netip"
 	"strings"
 
-	"github.com/garamsh/naru/lib/hostapi"
-	"github.com/garamsh/naru/lib/iso9660"
+	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/iso9660"
 
-	"github.com/garamsh/naru/host/internal/mvmd"
+	"github.com/garamsh/mvmd/host/internal/mvmd"
 )
 
 // The OS form: a microVM with no image and no root disk, booted from a boot set the node offers,

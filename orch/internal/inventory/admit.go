@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/lib/orchapi"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/orchapi"
 )
 
 func (s *service) Admit(ctx context.Context, by string, req orchapi.AdmitRequest) (orchapi.Host, error) {

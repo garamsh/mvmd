@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	rt "github.com/garamsh/naru/tooling/qemu/internal/route"
+	rt "github.com/garamsh/mvmd/tooling/qemu/internal/route"
 )
 
 // RouteTo opens a listener on the test host's loopback that reaches target, "address:port" of a

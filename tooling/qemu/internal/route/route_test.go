@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/route"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/route"
 )
 
 // echo serves a TCP echo on loopback and returns its address.

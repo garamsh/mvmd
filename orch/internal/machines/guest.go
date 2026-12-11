@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/garamsh/naru/lib/hostapi"
-	"github.com/garamsh/naru/lib/machineapi"
+	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/machineapi"
 )
 
 // guest returns the host and microVM of the caller's Machine when it runs. The member that took

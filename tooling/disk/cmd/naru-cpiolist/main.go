@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/garamsh/naru/tooling/disk/internal/cpiolist"
+	"github.com/garamsh/mvmd/tooling/disk/internal/cpiolist"
 )
 
 func main() {

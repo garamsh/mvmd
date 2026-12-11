@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/garamsh/naru/lib/identity"
+	"github.com/garamsh/mvmd/lib/identity"
 )
 
 // LookupHost returns every serial the signer holds for the host a request root or an operator signed

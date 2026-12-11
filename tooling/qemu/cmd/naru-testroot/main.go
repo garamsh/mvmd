@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/fixture"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/fixture"
 )
 
 func main() {

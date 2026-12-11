@@ -8,7 +8,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/garamsh/naru/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/hostapi"
 )
 
 // The outcomes the host API tells apart. Everything else is a failure of mvmd or of the socket.

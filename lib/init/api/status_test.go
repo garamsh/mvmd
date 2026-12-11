@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/init/api"
-	"github.com/garamsh/naru/lib/init/upgrade"
+	"github.com/garamsh/mvmd/lib/init/api"
+	"github.com/garamsh/mvmd/lib/init/upgrade"
 )
 
 func TestServer_ConfigCarriesTheStatusBesideTheSpec(t *testing.T) {

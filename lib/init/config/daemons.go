@@ -17,8 +17,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
 // What init gives the daemons it runs from spec.orch, spec.signer, spec.host.network and

@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/init/netcfg"
+	"github.com/garamsh/mvmd/lib/init/netcfg"
 )
 
 // proxmox is what qemu-server's nocloud_network writes for a guest with one

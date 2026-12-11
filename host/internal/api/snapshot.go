@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/garamsh/naru/host/internal/mvmd"
-	"github.com/garamsh/naru/lib/hostapi"
+	"github.com/garamsh/mvmd/host/internal/mvmd"
+	"github.com/garamsh/mvmd/lib/hostapi"
 )
 
 func snapshotView(s mvmd.Snapshot) hostapi.Snapshot {

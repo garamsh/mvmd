@@ -6,7 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/naructl/internal/client"
+	"github.com/garamsh/mvmd/naructl/internal/client"
 )
 
 func TestAddressPort_TheNodeAPIKeepsItsDefault(t *testing.T) {

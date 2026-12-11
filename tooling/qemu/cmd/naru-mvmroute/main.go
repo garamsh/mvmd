@@ -10,7 +10,7 @@ import (
 	"net/netip"
 	"os"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/route"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/route"
 )
 
 func main() {

@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/pcap"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/pcap"
 )
 
 func frame(src, dst string, proto byte, sport, dport uint16) []byte {

@@ -14,7 +14,7 @@ import (
 	"github.com/spf13/pflag"
 	"go.yaml.in/yaml/v3"
 
-	"github.com/garamsh/naru/naructl/internal/client"
+	"github.com/garamsh/mvmd/naructl/internal/client"
 )
 
 // callTimeout bounds every call but a followed log, which runs until it is interrupted.

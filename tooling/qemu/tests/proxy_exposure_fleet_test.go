@@ -20,8 +20,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
 
-	"github.com/garamsh/naru/lib/orchapi"
-	"github.com/garamsh/naru/tooling/qemu/internal/node"
+	"github.com/garamsh/mvmd/lib/orchapi"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/node"
 )
 
 // The proxy exposure scenario (#388, naru ADR 0112 item 8, naru ADR 0117): both hosts run naru-proxy with its

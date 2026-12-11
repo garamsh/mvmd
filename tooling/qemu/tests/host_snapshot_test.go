@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/hostapi"
-	"github.com/garamsh/naru/tooling/qemu/internal/hostcli"
+	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/hostcli"
 )
 
 // Criterion "host: snapshot and resume". naructl has no snapshot command, so the test calls the host
