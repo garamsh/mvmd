@@ -565,9 +565,10 @@ func startThree(t *testing.T, quota int64) []*member.Member {
 	for range 5 {
 		var peers, clients []string
 		var initial []string
+		ports := orchtest.EtcdPorts(t, 6)
 		for i := range 3 {
-			peers = append(peers, fmt.Sprintf("https://127.0.0.1:%d", freePort(t)))
-			clients = append(clients, fmt.Sprintf("https://127.0.0.1:%d", freePort(t)))
+			peers = append(peers, fmt.Sprintf("https://127.0.0.1:%d", ports[2*i]))
+			clients = append(clients, fmt.Sprintf("https://127.0.0.1:%d", ports[2*i+1]))
 			initial = append(initial, fmt.Sprintf("m%d=%s", i+1, peers[i]))
 		}
 		ctx, cancel := context.WithCancel(t.Context())
@@ -602,7 +603,7 @@ func startThree(t *testing.T, quota int64) []*member.Member {
 				}
 			}
 		}
-		// Another test's socket may take a port between its choice and etcd's bind: choose again.
+		// A socket bound to a port by number may take it between its choice and etcd's bind: choose again.
 		if err == nil || !errors.Is(err, syscall.EADDRINUSE) {
 			require.NoError(t, err)
 			return ms
