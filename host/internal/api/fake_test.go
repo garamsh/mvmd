@@ -51,7 +51,11 @@ type fakeRuntime struct {
 	diskFrom      map[string]string
 	// guest is each Machine's guest files, and execs the execs started, by ID.
 	guest map[string]map[string][]byte
-	execs map[string]*fakeExec
+	// links are each guest's symbolic links, to their targets, and snapshotFiles each disk
+	// snapshot's files, by their path below its disk's mount, which a disk made from it starts with.
+	links         map[string]map[string]string
+	snapshotFiles map[string]map[string][]byte
+	execs         map[string]*fakeExec
 	// data is each disk's bytes from offset 0, zero past them; filesystems and digests are what an
 	// import made a disk with.
 	data        map[string][]byte
@@ -94,6 +98,7 @@ func newFake() *fakeRuntime {
 		bootSets: map[string]mvmd.BootSet{}, bootFiles: map[string][2][]byte{},
 		created: map[string]mvmd.Create{}, diskSnapshots: map[string]mvmd.DiskSnapshot{}, diskFrom: map[string]string{},
 		guest: map[string]map[string][]byte{}, execs: map[string]*fakeExec{},
+		links: map[string]map[string]string{}, snapshotFiles: map[string]map[string][]byte{},
 		data: map[string][]byte{}, filesystems: map[string]string{}, digests: map[string]string{},
 		info: mvmd.Info{
 			APIVersion: "v1alpha2", Driver: "fake", CPUs: 8, MemoryBytes: 1 << 33, StateTotalBytes: 100, StateAvailableBytes: 60,
@@ -182,6 +187,7 @@ func (f *fakeRuntime) SnapshotDisk(_ context.Context, snapshot, disk string) (mv
 		return mvmd.DiskSnapshot{}, mvmd.ErrNotFound
 	}
 	sn := mvmd.DiskSnapshot{ID: snapshot, DiskID: disk, SizeBytes: d.SizeBytes, AllocatedBytes: d.SizeBytes / 2, CreatedAt: time.Unix(1764000000, 0).UTC()}
+	f.snapshotFiles[snapshot] = f.filesOnDisk(disk)
 	f.diskSnapshots[snapshot] = sn
 	return sn, nil
 }
@@ -303,6 +309,7 @@ func (f *fakeRuntime) CreateMachine(_ context.Context, c mvmd.Create) (mvmd.Mach
 	}
 	f.machines[c.ID] = m
 	f.created[c.ID] = c
+	f.seedGuest(c)
 	return m, nil
 }
 
@@ -567,7 +574,7 @@ func (f *fakeRuntime) Exec(_ context.Context, machineID, execID string, command 
 	case "cat":
 		x.record.Status = mvmd.ExecExited
 		for _, p := range command[1:] {
-			if b, ok := f.guest[machineID][p]; ok {
+			if b, ok := f.guest[machineID][f.resolve(machineID, p)]; ok {
 				out(false, b)
 			} else {
 				out(true, []byte("cat: "+p+": No such file or directory\n"))
@@ -638,7 +645,7 @@ func (f *fakeRuntime) SignalExec(_ context.Context, _, execID string, signal int
 
 func (f *fakeRuntime) ReadFile(_ context.Context, machineID, path string, sink func([]byte) error) error {
 	f.mu.Lock()
-	b, ok := f.guest[machineID][path]
+	b, ok := f.guest[machineID][f.resolve(machineID, path)]
 	f.mu.Unlock()
 	if !ok {
 		return fmt.Errorf("%w: %s", mvmd.ErrNotFound, path)
@@ -663,9 +670,13 @@ func (f *fakeRuntime) WriteFile(_ context.Context, machineID, path string, conte
 	if err := f.step("write " + machineID + " " + path); err != nil {
 		return err
 	}
+	if err := f.writable(machineID, path); err != nil {
+		return err
+	}
 	if f.guest[machineID] == nil {
 		f.guest[machineID] = map[string][]byte{}
 	}
+	delete(f.links[machineID], path)
 	f.guest[machineID][path] = b
 	return nil
 }

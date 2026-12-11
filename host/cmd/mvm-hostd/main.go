@@ -84,7 +84,14 @@ func main() {
 		proxyHealth = flag.String("proxy-health-addr", "", "the health endpoint of the host's mvm-proxy, which makes the host a candidate for a proxy exposure (naru ADR 0112); empty means the host runs none")
 		proxyAge    = flag.Duration("proxy-route-max-age", wire.ProxyRouteMaxAge, "the proxy's --route-max-age, which GET /v1/host reports so orch waits it out before it reuses an address a table named")
 		proxyTLS    = flag.Int("proxy-tls-port", 0, "the port of the proxy's TLS listener, which a proxy exposure's 443 is redirected to; needs --proxy-health-addr")
+
+		machineZone    = flag.String("machine-zone", "", "the zone of the Machines' stable names; set, hostd serves the Machine API itself in single-host mode, with no orch (naru ADR 0146)")
+		machineAddr    = flag.String("machine-api-addr", "0.0.0.0:"+wire.MachineAPIPort, "address of the Machine API in single-host mode")
+		machineRecords = flag.String("machine-records", "/var/lib/naru/hostd/machines.json", "the file the Machines, snapshots, aliases and event logs are kept in, mode 0600, in single-host mode")
+		machineSigner  = flag.String("machine-signer-socket", "/run/mvm-signer/signer.sock", "the host's signer, which registers and renews the callers in single-host mode")
 	)
+	machineAliases := aliasDomains{}
+	flag.Var(machineAliases, "machine-alias-domain", "caller=domain: a domain outside the zone the caller may publish aliases in, in single-host mode; repeated")
 	flag.Parse()
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	signer := signerFlags{node: *signerName, restore: *signerAuthz, bundle: *signerBndl, unknown: *signerUnk}
@@ -146,6 +153,12 @@ func main() {
 	if err != nil {
 		log.Error("cannot set up the revocation list", "err", err.Error())
 		os.Exit(1)
+	}
+	if *machineZone != "" {
+		if err := checkSingleHost(*orchURL, revocations); err != nil {
+			log.Error(err.Error())
+			os.Exit(1)
+		}
 	}
 	ln, err := net.Listen("tcp", *listen)
 	if err != nil {
@@ -258,7 +271,17 @@ func main() {
 	}
 	// A reset of scope all blanks serving.pem with the disk, so the pair that serves after it is the configuration's.
 	srv := api.New(api.Deps{Runtime: rt, ClientCAFile: *clients, RefreshedCAFile: *trusted, HostFile: *hostFile, InitFile: *initFile, MachineGateway: gw, Networks: nets, Exposures: exposures, LANInterface: *lan, ProxyHealthy: proxyHealthy, Routes: routes, Virtualization: virt, Log: log, Metrics: reg, Revocations: revocations, LeaderTokenFile: *tokenFile, Identity: hostPair, Serving: serving,
-		HostID: resetID, ResetMarker: *resetMarker, Reboot: rebootInit, CheckPair: pairAfterReset(revocations, *cert), Signer: signerNode(signer), Importer: importer})
+		HostID: resetID, ResetMarker: *resetMarker, Reboot: rebootInit, CheckPair: pairAfterReset(revocations, *cert), Signer: signerNode(signer), Importer: importer,
+		SingleHost: *machineZone != ""})
+	if *machineZone != "" {
+		single := singleHostConfig{zone: *machineZone, addr: *machineAddr, records: *machineRecords, signerSocket: *machineSigner, aliasDomains: machineAliases, routes: routes != nil}
+		go func() {
+			if err := serveMachineAPI(ctx, single, srv, conf, revocations, log); err != nil {
+				log.Error("the Machine API stopped", "err", err.Error())
+				os.Exit(1)
+			}
+		}()
+	}
 	if *metricsAddr != "" {
 		go func() {
 			if err := metrics.Serve(ctx, *metricsAddr, reg); err != nil {

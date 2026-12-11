@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: naru Machine API
   version: machines/v1alpha1
-  x-spec-release: 2
+  x-spec-release: 3
   description: The Machine API of naru. The requirements are docs/architecture/naru/machines.md §The API, numbered
     and mapped to their checks in conformance.md. A server refuses a request field it does not name; a
     client ignores one in an answer. A later release may add a value to an enumeration
@@ -517,6 +517,8 @@ components:
             $ref: '#/components/schemas/SnapshotKind'
         move:
           type: array
+          description: The kinds of move the implementation can make of the Machine; one that does not
+            move Machines reports none (spec release 3).
           items:
             $ref: '#/components/schemas/MoveKind'
         resize:

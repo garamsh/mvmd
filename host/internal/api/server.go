@@ -102,6 +102,9 @@ type Deps struct {
 	// Transfers bounds each of the exports reading a disk, the fetches served and the imports the host
 	// runs at once; 0 is 2.
 	Transfers int
+	// SingleHost is a host that serves the Machine API itself and has no orch (naru ADR 0146 item 2):
+	// a certificate of orch's role is refused.
+	SingleHost bool
 }
 
 // Server is the host API.
@@ -125,6 +128,11 @@ func New(deps Deps) *Server {
 // of a guest's file, which needs the provisioner's. A change that
 // carries a leader token is refused when the token is lower than the highest seen.
 func (s *Server) Handler() http.Handler {
+	return s.recovering(s.logged(s.authorised(s.leaderToken(s.routes()))))
+}
+
+// routes are the host API's operations, with no middleware.
+func (s *Server) routes() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/host", s.getHost)
 	mux.HandleFunc("POST /v1/microvms", s.createMicroVM)
@@ -161,7 +169,7 @@ func (s *Server) Handler() http.Handler {
 	s.routeBootSets(mux)
 	s.routeExposures(mux)
 	s.routeReset(mux)
-	return s.recovering(s.logged(s.authorised(s.leaderToken(mux))))
+	return mux
 }
 
 // authorised answers 403 to a client whose role does not cover the method, or the read of a guest's
@@ -176,7 +184,12 @@ func (s *Server) authorised(next http.Handler) http.Handler {
 		case r.Method != http.MethodGet && r.Method != http.MethodHead || guestRead(r):
 			need = Provisioner
 		}
-		if roleOf(clientCertificate(r)) < need {
+		cert := clientCertificate(r)
+		if s.deps.SingleHost && isOrch(cert) {
+			writeJSON(w, http.StatusForbidden, hostapi.ErrorBody{Error: "this host serves the Machine API itself in single-host mode and takes no orch"})
+			return
+		}
+		if roleOf(cert) < need {
 			writeJSON(w, http.StatusForbidden, hostapi.ErrorBody{Error: "the client certificate's role does not allow this request"})
 			return
 		}

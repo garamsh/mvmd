@@ -17,7 +17,8 @@ const (
 // MoveKind is a kind of move the Machine takes.
 type MoveKind string
 
-// The move kinds. v1alpha1's implementation offers MoveCold only: stop, place and start.
+// The move kinds: MoveCold is stop, place and start. An implementation that does not move Machines,
+// as one over a single host, offers none (spec release 3).
 const (
 	MoveCold     MoveKind = "cold"
 	MoveSnapshot MoveKind = "snapshot"
