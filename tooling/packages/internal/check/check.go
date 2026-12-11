@@ -4,10 +4,10 @@
 // dependencies on the release's other packages, at the release's version; the .rpm's and the Arch
 // package's licence, which ADR 0085 names; maintainer scripts that parse, are the same in every
 // format, with an Arch package's post-upgrade script its post-install script, and, for a package
-// with a unit, restart that unit on an upgrade; units that systemd-analyze verify accepts;
-// sysusers.d files that systemd-sysusers accepts and that give each system user with a fixed ID the
-// one lib/wire names, which the post-install script requires; and a guest.json that names each
-// guest file of mvm-guest by its SHA-256.
+// with a unit, restart that unit on an upgrade, and for mvmd apply its sysctl.d file (ADR 0087);
+// units that systemd-analyze verify accepts; sysusers.d files that systemd-sysusers accepts and
+// that give each system user with a fixed ID the one lib/wire names, which the post-install script
+// requires; and a guest.json that names each guest file of mvm-guest by its SHA-256.
 package check
 
 import (
@@ -46,6 +46,8 @@ type spec struct {
 	scripts bool
 	// ids are the system users, by name, whose user and group must have the ID lib/wire names.
 	ids map[string]uint32
+	// sysctl is the sysctl.d file, by name, its post-install script applies (ADR 0087).
+	sysctl string
 	// license is the .rpm's License tag and the Arch package's licence when it is not proprietary,
 	// the licence of this repository's own code (ADR 0085).
 	license string
@@ -56,6 +58,7 @@ const (
 	data     fs.FileMode = 0o644
 	unit                 = "/usr/lib/systemd/system/"
 	sysusers             = "/usr/lib/sysusers.d/"
+	sysctld              = "/usr/lib/sysctl.d/"
 	// proprietary is the SPDX licence of this repository's own code (ADR 0085).
 	proprietary = "LicenseRef-Proprietary"
 )
@@ -69,8 +72,9 @@ var specs = []spec{
 		"/usr/lib/mvmd/guest/guest-initrd.cpio": data, "/usr/lib/mvmd/guest/converter-initrd.cpio": data,
 		"/usr/lib/mvmd/guest/guest.json": data, "/usr/share/doc/mvm-guest/SOURCES": data}},
 	{name: "mvmd", scripts: true, release: []string{"mvmctl", "mvm-guest"}, other: []string{"e2fsprogs"},
-		units: []string{"mvmd.service"}, files: map[string]fs.FileMode{
+		units: []string{"mvmd.service"}, sysctl: "60-mvmd.conf", files: map[string]fs.FileMode{
 			"/usr/bin/mvmd": exe, "/usr/libexec/mvmd/mvmd-supervisor": exe, unit + "mvmd.service": data,
+			unit + "var-lib-mvmd-images.mount": data, sysctld + "60-mvmd.conf": data,
 			"/usr/share/mvmd/mvmd.json.tmpl": data}},
 	{name: "mvm-hostd", scripts: true, release: []string{"mvmctl", "mvmd", "mvm-egress"}, units: []string{"mvm-hostd.service"},
 		files: map[string]fs.FileMode{"/usr/bin/mvm-hostd": exe, unit + "mvm-hostd.service": data}},
@@ -246,6 +250,9 @@ func (s spec) check(p pkgfile.Package, version string, exact func(string) string
 	}
 	if !strings.Contains(p.Scripts[pkgfile.PostInstall], "fixed_ids='"+strings.Join(ids, " ")+"'\n") {
 		bad("the post-install script does not require the IDs %q", ids)
+	}
+	if !strings.Contains(p.Scripts[pkgfile.PostInstall], "sysctl='"+s.sysctl+"'\n") {
+		bad("the post-install script does not apply the sysctl.d file %q", s.sysctl)
 	}
 	return errs
 }

@@ -2,13 +2,15 @@
 # After an install or an upgrade of @PACKAGE@ (ADR 0080). dpkg runs it as `configure [<old version>]`,
 # rpm as `<count>`, where a count of 2 or more is an upgrade, and pacman as `<new version>` after an
 # install and `<new version> <old version>` after an upgrade, where a version is `<pkgver>-<pkgrel>`
-# and starts with a digit (ADR 0086). It creates the package's system users, reloads systemd and, on
-# an upgrade, restarts the units that run: a restart keeps the Machines running. A unit is never
+# and starts with a digit (ADR 0086). It creates the package's system users, applies its sysctl.d
+# file, by name so that a file of /etc/sysctl.d of that name wins (ADR 0087), reloads systemd and,
+# on an upgrade, restarts the units that run: a restart keeps the Machines running. A unit is never
 # enabled or started here; that is the operator's, once it is configured.
 set -e
 sysusers=@SYSUSERS@
 units=@UNITS@
 fixed_ids=@FIXED_IDS@
+sysctl=@SYSCTL@
 if [ -n "$sysusers" ]; then
   systemd-sysusers "/usr/lib/sysusers.d/$sysusers"
 fi
@@ -26,6 +28,9 @@ case "$1" in
   [2-9] | [1-9][0-9]*) upgrade=1 ;;
 esac
 if [ -d /run/systemd/system ]; then
+  if [ -n "$sysctl" ]; then
+    /usr/lib/systemd/systemd-sysctl "$sysctl"
+  fi
   systemctl daemon-reload
   if [ -n "$upgrade" ] && [ -n "$units" ]; then
     # shellcheck disable=SC2086

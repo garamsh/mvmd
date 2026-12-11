@@ -189,7 +189,9 @@ func newRoot() *cobra.Command {
 func hostCommands() *cobra.Command {
 	return runnableParent("host", "print the host the host API answers for, and manage the hosts of a fleet", hostInfo,
 		described(leaf("check", "check that the host this runs on meets the conditions naru runs under", hostCheck),
-			"check reads the host it runs on, not one the host API answers for: the kernel release, Landlock, cgroup v2 and its controllers, nf_tables, KVM, tun, WireGuard and the file system of mvmd's state directory (naru ADR 0143). It prints one line per condition, ok or missing with what meets it, and exits 1 when one is missing. It needs no client file.", ""),
+			"check reads the host it runs on, not one the host API answers for: the kernel release, Landlock, cgroup v2 and its controllers, nf_tables, IPv4 forwarding, KVM, tun, WireGuard and the file system of mvmd's image cache (naru ADR 0143, ADR 0086). It prints one line per condition, ok or missing with what meets it, and exits 1 when one is missing. It needs no client file.", ""),
+		described(leaf("image-cache", "put mvmd's image cache on an ext4 with fs-verity in a file, where the host's file system has none", hostImageCache),
+			"image-cache runs on the host, as root. Where the file system of /var/lib/mvmd/images takes no fs-verity, such as a desktop's ext4, it makes /var/lib/mvmd/images.ext4, a sparse ext4 with the verity feature, and starts var-lib-mvmd-images.mount, which the mvmd package ships and which mounts it there at every boot before mvmd starts (ADR 0086). Where the file exists it only starts the unit, and where the cache's file system takes fs-verity it does nothing, so it is safe to run again. It refuses to mount over an image cache that holds entries.", ""),
 		parent("boot-set", "add a release's boot set to the host, or remove one",
 			leaf("add <naru-node-version.json>", "add the kernel and initramfs a release's manifest names, with no reboot", bootSetAdd),
 			leaf("remove <name>", "remove a boot set", bootSetRemove)),

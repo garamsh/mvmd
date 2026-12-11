@@ -1,6 +1,6 @@
-// Package hostcheck checks a host against the conditions its kernel and mvmd's state directory
-// meet for naru to run on it (naru ADR 0143 item 1), and names each one that is unmet with what
-// meets it.
+// Package hostcheck checks a host against the conditions its kernel, its network settings and
+// mvmd's image cache meet for naru to run on it (naru ADR 0143 item 1, ADR 0086), and names each
+// one that is unmet with what meets it.
 package hostcheck
 
 import (
@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -37,10 +38,15 @@ var cgroupControllers = []string{"memory", "pids", "cpu"}
 // symbol is a kernel configuration option and, for a tristate one, the module it builds.
 type symbol struct{ option, module string }
 
+// ImageCache is the image cache of mvmd whose state directory is stateDir: images under it
+// (image.md §Layout), the one directory of it that needs fs-verity (ADR 0008).
+func ImageCache(stateDir string) string { return path.Join(stateDir, "images") }
+
 // Check reads the host whose file tree is root (os.DirFS("/") for the running one) and whose
-// kernel is k, and returns every condition in ADR 0143's order, met or not. stateDir is mvmd's
-// state directory; Check makes and removes one file in it, or in its nearest ancestor that exists,
-// to learn whether its file system takes fs-verity.
+// kernel is k, and returns every condition in ADR 0143's order, met or not, with IPv4 forwarding
+// after NAT (ADR 0086). stateDir is mvmd's state directory; Check makes and removes one file in
+// its image cache, or in the nearest ancestor of it that exists, to learn whether its file system
+// takes fs-verity.
 func Check(root fs.FS, k Kernel, stateDir string) []Result {
 	h := newHost(root, k)
 	return []Result{
@@ -53,10 +59,11 @@ func Check(root fs.FS, k Kernel, stateDir string) []Result {
 		h.feature("nf_tables' inet family", symbol{"CONFIG_NF_TABLES_INET", ""}),
 		h.feature("connection tracking", symbol{"CONFIG_NF_CONNTRACK", "nf_conntrack"}, symbol{"CONFIG_NFT_CT", "nft_ct"}),
 		h.feature("NAT", symbol{"CONFIG_NF_NAT", "nf_nat"}, symbol{"CONFIG_NFT_NAT", "nft_nat"}, symbol{"CONFIG_NFT_MASQ", "nft_masq"}),
+		h.forwarding(),
 		h.kvm(),
 		h.feature("tun", symbol{"CONFIG_TUN", "tun"}),
 		h.feature("WireGuard", symbol{"CONFIG_WIREGUARD", "wireguard"}),
-		h.stateDir(stateDir),
+		h.imageCache(stateDir),
 	}
 }
 
@@ -65,6 +72,8 @@ type host struct {
 	root      fs.FS
 	kernel    Kernel
 	osRelease string
+	// distribution is the ID and VERSION_ID of os-release, such as ubuntu 24.04, or empty.
+	distribution string
 	// config is the kernel's configuration, CONFIG_X to its value; configErr is why it could not
 	// be read.
 	config    map[string]string
@@ -80,7 +89,39 @@ func newHost(root fs.FS, k Kernel) *host {
 	}
 	h.config, h.configErr = h.readConfig()
 	h.readModules()
+	h.distribution = readDistribution(root)
 	return h
+}
+
+// readDistribution is the ID and VERSION_ID of /etc/os-release, or of /usr/lib/os-release where the
+// first is absent, joined by a space, and empty where neither can be read.
+func readDistribution(root fs.FS) string {
+	b, err := fs.ReadFile(root, "etc/os-release")
+	if err != nil {
+		if b, err = fs.ReadFile(root, "usr/lib/os-release"); err != nil {
+			return ""
+		}
+	}
+	fields := map[string]string{}
+	for line := range strings.Lines(string(b)) {
+		if k, v, ok := strings.Cut(strings.TrimSpace(line), "="); ok {
+			fields[k] = strings.Trim(v, `"'`)
+		}
+	}
+	if fields["ID"] == "" {
+		return ""
+	}
+	return strings.TrimSpace(fields["ID"] + " " + fields["VERSION_ID"])
+}
+
+// newerKernel says what boots a kernel of Linux 6.12 or later: on Ubuntu 24.04, whose
+// general-availability kernel is 6.8, the HWE kernel, which is 6.14 from 24.04.3 on; elsewhere the
+// distribution's default kernel.
+func (h *host) newerKernel() string {
+	if h.distribution == "ubuntu 24.04" {
+		return "on Ubuntu 24.04, install the HWE kernel, apt install linux-generic-hwe-24.04 (Linux 6.14 or later from 24.04.3 on), and boot it"
+	}
+	return fmt.Sprintf("boot a %d.%d or later kernel, such as the default kernel of a distribution naru supports", minMajor, minMinor)
 }
 
 func (h *host) release() Result {
@@ -93,7 +134,7 @@ func (h *host) release() Result {
 		return Result{c, fmt.Sprintf("the kernel release %q does not start with <major>.<minor>", h.osRelease)}
 	}
 	if major < minMajor || major == minMajor && minor < minMinor {
-		return Result{c, fmt.Sprintf("the kernel is %s: boot a %d.%d or later kernel, such as the default kernel of a distribution naru supports", h.osRelease, minMajor, minMinor)}
+		return Result{c, fmt.Sprintf("the kernel is %s: %s", h.osRelease, h.newerKernel())}
 	}
 	return Result{Condition: c}
 }
@@ -112,27 +153,42 @@ func parseRelease(r string) (major, minor int, ok bool) {
 	return major, minor, err1 == nil && err2 == nil
 }
 
+// landlock names one cause for a kernel without Landlock ABI 6 in force: a kernel built without
+// Landlock, which no boot parameter mends; Landlock left out of the active LSM list; or an ABI
+// older than 6, which lacks the scoping mvmd's supervisor confines each VMM with.
 func (h *host) landlock() Result {
 	c := fmt.Sprintf("Landlock ABI %d or later, with landlock in the active LSM list", minLandlockABI)
-	var missing []string
 	lsms, lsmErr := fs.ReadFile(h.root, "sys/kernel/security/lsm")
 	list := strings.TrimSpace(string(lsms))
-	listed := lsmErr == nil && slices.Contains(strings.Split(list, ","), "landlock")
-	if lsmErr == nil && !listed {
-		missing = append(missing, fmt.Sprintf("the active LSM list is %q: add landlock to the lsm= boot parameter, lsm=%s,landlock", list, list))
-	}
+	unlisted := lsmErr == nil && !slices.Contains(strings.Split(list, ","), "landlock")
 	abi, err := h.kernel.LandlockABI()
 	switch {
 	case err != nil:
-		missing = append(missing, "cannot read the Landlock ABI: "+err.Error())
-	case abi == 0 && lsmErr == nil && !listed:
-		// The LSM list already says what turns it on.
+		return Result{c, "cannot read the Landlock ABI: " + err.Error()}
+	case abi == 0 && h.configErr == nil && h.config["CONFIG_SECURITY_LANDLOCK"] != "y":
+		return Result{c, "the kernel is built without CONFIG_SECURITY_LANDLOCK, so no lsm= boot parameter turns Landlock on: boot a kernel built with it"}
+	case abi == 0 && unlisted:
+		return Result{c, fmt.Sprintf("the active LSM list is %q: add landlock to the lsm= boot parameter, lsm=%s,landlock", list, list)}
 	case abi == 0:
-		missing = append(missing, "the kernel offers no Landlock: boot with landlock in the lsm= boot parameter, on a kernel built with CONFIG_SECURITY_LANDLOCK")
+		return Result{c, "the kernel offers no Landlock: boot with landlock in the lsm= boot parameter, on a kernel built with CONFIG_SECURITY_LANDLOCK"}
 	case abi < minLandlockABI:
-		missing = append(missing, fmt.Sprintf("the kernel reports Landlock ABI %d: Linux %d.%d or later has ABI %d", abi, minMajor, minMinor, minLandlockABI))
+		return Result{c, fmt.Sprintf("the kernel reports Landlock ABI %d, which lacks ABI %d's scoping of abstract Unix sockets and signals that mvmd's supervisor confines each VMM with, so mvmd refuses to start: %s", abi, minLandlockABI, h.newerKernel())}
 	}
-	return Result{c, strings.Join(missing, "; ")}
+	return Result{Condition: c}
+}
+
+// forwarding reads IPv4 forwarding, which mvmd needs for the IPv4 prefix of its configuration and
+// refuses to start without (ADR 0086 item 2).
+func (h *host) forwarding() Result {
+	const c = "IPv4 forwarding, net.ipv4.ip_forward = 1"
+	b, err := fs.ReadFile(h.root, "proc/sys/net/ipv4/ip_forward")
+	if err != nil {
+		return Result{c, "cannot read /proc/sys/net/ipv4/ip_forward: " + err.Error()}
+	}
+	if v := strings.TrimSpace(string(b)); v != "1" {
+		return Result{c, fmt.Sprintf("/proc/sys/net/ipv4/ip_forward reads %q: the mvmd package's %s sets it at boot, unless a file of /etc/sysctl.d sets it back; apply it now with /usr/lib/systemd/systemd-sysctl %s", v, SysctlFile, path.Base(SysctlFile))}
+	}
+	return Result{Condition: c}
 }
 
 func (h *host) cgroupV2() Result {
@@ -311,8 +367,12 @@ func (h *host) cpuVirtualization() string {
 	return ""
 }
 
-func (h *host) stateDir(dir string) Result {
-	c := fmt.Sprintf("mvmd's state directory %s on a file system with fs-verity", dir)
+// SysctlFile is the sysctl.d file the mvmd package installs to turn IPv4 forwarding on.
+const SysctlFile = "/usr/lib/sysctl.d/60-mvmd.conf"
+
+func (h *host) imageCache(stateDir string) Result {
+	dir := ImageCache(stateDir)
+	c := fmt.Sprintf("mvmd's image cache %s on a file system with fs-verity", dir)
 	f, err := h.kernel.FileSystem(dir)
 	if err != nil {
 		return Result{c, "cannot read its file system: " + err.Error()}
@@ -321,13 +381,14 @@ func (h *host) stateDir(dir string) Result {
 	if f.Dir != dir {
 		where = fmt.Sprintf("%s (read at %s, the nearest directory that exists)", dir, f.Dir)
 	}
-	elsewhere := "put the state directory on ext4 with the verity feature, f2fs with it, or btrfs"
+	// A file system of its own in a file, which any host file system holds (ADR 0086 item 1).
+	inFile := "put the image cache on an ext4 with the verity feature in a file, as mvmctl host image-cache does for the state directory " + DefaultStateDir
 	switch f.Type {
 	case "ext4", "f2fs", "btrfs":
 	case "xfs":
-		return Result{c, fmt.Sprintf("%s is on XFS, which has no fs-verity: %s", where, elsewhere)}
+		return Result{c, fmt.Sprintf("%s is on XFS, which has no fs-verity: %s", where, inFile)}
 	default:
-		return Result{c, fmt.Sprintf("%s is on %s, which is none of ext4, f2fs and btrfs: %s", where, f.Type, elsewhere)}
+		return Result{c, fmt.Sprintf("%s is on %s, which is none of ext4, f2fs and btrfs: %s", where, f.Type, inFile)}
 	}
 	ok, err := h.kernel.VerityEnables(f.Dir)
 	switch {
@@ -336,10 +397,14 @@ func (h *host) stateDir(dir string) Result {
 	case ok:
 		return Result{Condition: c}
 	case f.Type == "ext4":
-		return Result{c, fmt.Sprintf("%s is on ext2, ext3 or ext4 without the verity feature: on ext4, turn it on with tune2fs -O verity on the unmounted device, on a kernel built with CONFIG_FS_VERITY", where)}
+		return Result{c, fmt.Sprintf("%s is on ext2, ext3 or ext4 without the verity feature: %s, or turn the feature on with tune2fs -O verity on the unmounted device, on a kernel built with CONFIG_FS_VERITY", where, inFile)}
 	case f.Type == "f2fs":
-		return Result{c, fmt.Sprintf("%s is on f2fs without the verity feature: make the file system with mkfs.f2fs -O verity, on a kernel built with CONFIG_FS_VERITY", where)}
+		return Result{c, fmt.Sprintf("%s is on f2fs without the verity feature: %s, or make the file system with mkfs.f2fs -O verity, on a kernel built with CONFIG_FS_VERITY", where, inFile)}
 	default:
 		return Result{c, fmt.Sprintf("%s is on btrfs and takes no fs-verity: boot a kernel built with CONFIG_FS_VERITY", where)}
 	}
 }
+
+// DefaultStateDir is the state directory of the packages' configuration template, whose image
+// cache the mvmd package's mount unit mounts from a file when there is one (ADR 0086 item 1).
+const DefaultStateDir = "/var/lib/mvmd"

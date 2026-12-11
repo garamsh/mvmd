@@ -14,9 +14,9 @@ func TestHostCheck_PrintsEveryConditionOfTheHostItRunsOn(t *testing.T) {
 	out, err := run(t, "host", "check", "--state-dir", t.TempDir())
 
 	lines := strings.Split(strings.TrimSpace(out), "\n")
-	require.GreaterOrEqual(t, len(lines), 13, out)
+	require.GreaterOrEqual(t, len(lines), 14, out)
 	missing := 0
-	for _, l := range lines[:13] {
+	for _, l := range lines[:14] {
 		switch {
 		case strings.HasPrefix(l, "ok "):
 		case strings.HasPrefix(l, "missing "):
@@ -41,4 +41,9 @@ func TestHostCheck_TakesNoArgument(t *testing.T) {
 	if err != nil {
 		assert.NotContains(t, err.Error(), "argument", "without the argument the check itself answers")
 	}
+}
+
+func TestHostImageCache_TakesNoArgument(t *testing.T) {
+	_, err := run(t, "host", "image-cache", "extra")
+	require.ErrorContains(t, err, "0 argument(s) expected, got 1")
 }

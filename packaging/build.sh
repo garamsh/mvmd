@@ -78,25 +78,26 @@ EOF
 (cd "$root/tooling/nfpm" && GOWORK=off go build -o "$work/nfpm" github.com/goreleaser/nfpm/v2/cmd/nfpm)
 
 # Each package, with the units its scripts restart on an upgrade and stop on a removal, the
-# sysusers.d file that makes its system user, and the user and group whose ID must be the one named.
+# sysusers.d file that makes its system user, the user and group whose ID must be the one named, and
+# the sysctl.d file its post-install script applies.
 packages=(
-  "mvmctl|||"
-  "mvm-guest|||"
-  "mvmd|mvmd.service||"
-  "mvm-hostd|mvm-hostd.service||"
-  "mvm-signer|mvm-signer.service|mvm-signer.conf|"
-  "mvm-orchd|mvm-orchd.service|mvm-orchd.conf|"
-  "mvm-proxy|mvm-proxy.service|mvm-proxy.conf|mvm-proxy:6003"
-  "mvm-egress|mvm-egress.service|mvm-egress.conf|mvm-egress:6004"
+  "mvmctl||||"
+  "mvm-guest||||"
+  "mvmd|mvmd.service|||60-mvmd.conf"
+  "mvm-hostd|mvm-hostd.service|||"
+  "mvm-signer|mvm-signer.service|mvm-signer.conf||"
+  "mvm-orchd|mvm-orchd.service|mvm-orchd.conf||"
+  "mvm-proxy|mvm-proxy.service|mvm-proxy.conf|mvm-proxy:6003|"
+  "mvm-egress|mvm-egress.service|mvm-egress.conf|mvm-egress:6004|"
 )
 rm -f "$out"/*.deb "$out"/*.rpm "$out"/*.pkg.tar.zst
 for p in "${packages[@]}"; do
-  IFS='|' read -r name units sysusers ids <<<"$p"
+  IFS='|' read -r name units sysusers ids sysctl <<<"$p"
   dir=$work/pkg/$name
   mkdir -p "$dir/scripts"
   for s in postinstall preremove postremove; do
     sed -e "s|@PACKAGE@|$name|g" -e "s|@UNITS@|'$units'|g" -e "s|@SYSUSERS@|'$sysusers'|g" \
-      -e "s|@FIXED_IDS@|'$ids'|g" "$here/scripts/$s.sh" >"$dir/scripts/$s"
+      -e "s|@FIXED_IDS@|'$ids'|g" -e "s|@SYSCTL@|'$sysctl'|g" "$here/scripts/$s.sh" >"$dir/scripts/$s"
     chmod 0755 "$dir/scripts/$s"
   done
   for format in deb rpm archlinux; do
