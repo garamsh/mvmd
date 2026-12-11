@@ -4,6 +4,7 @@ go 1.26.0
 
 replace (
 	github.com/garamsh/mvmd/lib/atomicfile => ../lib/atomicfile
+	github.com/garamsh/mvmd/lib/connlimit => ../lib/connlimit
 	github.com/garamsh/mvmd/lib/hostapi => ../lib/hostapi
 	github.com/garamsh/mvmd/lib/identity => ../lib/identity
 	github.com/garamsh/mvmd/lib/machineapi => ../lib/machineapi
@@ -12,6 +13,7 @@ replace (
 
 require (
 	github.com/garamsh/mvmd/lib/atomicfile v0.0.0-00010101000000-000000000000
+	github.com/garamsh/mvmd/lib/connlimit v0.0.0-00010101000000-000000000000
 	github.com/garamsh/mvmd/lib/identity v0.0.0-00010101000000-000000000000
 	github.com/garamsh/mvmd/lib/routeapi v0.0.0-00010101000000-000000000000
 	github.com/garamsh/mvmd/lib/wire v0.0.0-00010101000000-000000000000

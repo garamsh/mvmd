@@ -11,6 +11,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/garamsh/mvmd/lib/connlimit"
 )
 
 // The timing of the announcement (naru ADR 0085 item 6): a gratuitous ARP when the address is acquired
@@ -38,7 +40,7 @@ type Exposer struct {
 	mu       sync.Mutex
 	ctx      context.Context
 	held     map[netip.Addr]*held
-	slots    *limiter
+	slots    *connlimit.Limiter
 	strays   []netip.Addr
 	restored bool
 }
@@ -65,7 +67,7 @@ func (x *Exposer) now() time.Time {
 func (x *Exposer) Restore(ctx context.Context) error {
 	x.mu.Lock()
 	defer x.mu.Unlock()
-	x.ctx, x.held, x.slots = ctx, map[netip.Addr]*held{}, newLimiter(maxProxyConns, maxPerSource)
+	x.ctx, x.held, x.slots = ctx, map[netip.Addr]*held{}, connlimit.New(maxProxyConns, maxPerSource)
 	x.restored = true
 	left, err := x.Link.Held()
 	if err != nil {

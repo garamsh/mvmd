@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/garamsh/mvmd/lib/connlimit"
 	"github.com/garamsh/mvmd/lib/wire"
 )
 
@@ -25,39 +26,6 @@ const (
 	maxProxyConns = 4096
 	maxPerSource  = 128
 )
-
-// limiter bounds the connections a host proxies in all and from each client address.
-type limiter struct {
-	mu            sync.Mutex
-	total, source int
-	n             int
-	by            map[netip.Addr]int
-}
-
-func newLimiter(total, source int) *limiter {
-	return &limiter{total: total, source: source, by: map[netip.Addr]int{}}
-}
-
-// acquire takes a slot for src, or reports that the host or src is at its limit.
-func (l *limiter) acquire(src netip.Addr) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.n >= l.total || l.by[src] >= l.source {
-		return false
-	}
-	l.n++
-	l.by[src]++
-	return true
-}
-
-func (l *limiter) release(src netip.Addr) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.n--
-	if l.by[src]--; l.by[src] <= 0 {
-		delete(l.by, src)
-	}
-}
 
 // idleConn closes a connection that is silent for idle in a direction: every read and write sets its
 // own deadline, so a client that sends nothing, or a peer that stopped reading, holds no slot for long.
@@ -89,7 +57,7 @@ type proxy struct {
 	ln          net.Listener
 	backendPort int
 	dial        func(ctx context.Context, addr string) (net.Conn, error)
-	limit       *limiter
+	limit       *connlimit.Limiter
 	idle        time.Duration
 	log         *slog.Logger
 	cancel      context.CancelFunc // closes the listener and every connection
@@ -139,12 +107,12 @@ func (p *proxy) serve(ctx context.Context) {
 		}
 		pause = 0
 		src, err := netip.ParseAddrPort(c.RemoteAddr().String())
-		if err != nil || !p.limit.acquire(src.Addr()) {
+		if err != nil || !p.limit.Acquire(src.Addr()) {
 			_ = c.Close()
 			continue
 		}
 		go func() {
-			defer p.limit.release(src.Addr())
+			defer p.limit.Release(src.Addr())
 			p.carry(ctx, c)
 		}()
 	}
