@@ -20,7 +20,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// startConsole runs `naructl console` as the root person against the orch of control Node 1, as a
+// startConsole runs `mvmctl console` as the root person against the orch of control Node 1, as a
 // long-running process the test stops, and returns the client that reaches it and its address.
 func (f *fleet) startConsole() (*http.Client, string) {
 	t := f.t
@@ -111,8 +111,8 @@ func TestFleet_MetricsAnswerFromInitHostdOrchdAndTheSigner(t *testing.T) {
 		port string
 		what string
 	}{
-		{1, "9100", "init on the control host"}, {h, "9100", "init on the host"}, {h, "9101", "naru-hostd"},
-		{1, "9102", "naru-orchd"}, {1, "9103", "naru-signer"},
+		{1, "9100", "init on the control host"}, {h, "9100", "init on the host"}, {h, "9101", "mvm-hostd"},
+		{1, "9102", "mvm-orchd"}, {1, "9103", "mvm-signer"},
 	} {
 		eventually(t, fmt.Sprintf("/metrics answers from %s", c.what), func() bool {
 			resp, err := http.Get("http://" + f.forward(c.node, c.port) + "/metrics")

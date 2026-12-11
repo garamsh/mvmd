@@ -1,7 +1,7 @@
 // Command naru-mvmdlist is the service the QEMU test of the host API configures (naru ADR 0028). It asks
 // mvmd's runtime API for its Machines, as mvmd's own ListMachines answers, and prints on the console
 // the Machine IDs and their states whenever the list changes. The test reads those lines to see what
-// mvmd holds, which naru-hostd's own answers cannot show.
+// mvmd holds, which mvm-hostd's own answers cannot show.
 package main
 
 import (

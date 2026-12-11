@@ -18,7 +18,7 @@ use (
 	./lib/orchapi
 	./lib/runtimeapi
 	./lib/wire
-	./naructl
+	./mvmctl
 	./node
 	./orch
 	./proxy

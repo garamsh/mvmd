@@ -1,4 +1,4 @@
-// Package signer is orch's client of naru-signer, which listens on a unix socket of the control
+// Package signer is orch's client of mvm-signer, which listens on a unix socket of the control
 // host and answers HTTP: POST /v1/host, a caller's POST /v1/caller and POST /v1/caller-renew, a
 // host's POST /v1/host-renew and POST /v1/host-retire, an orch member's POST /v1/orch-renew and
 // POST /v1/orch-retire, a person's POST /v1/person-renew, GET /v1/ca, and GET /v1/crl.
@@ -35,7 +35,7 @@ var ErrUnknownHost = errors.New("the signer holds no record of the host's certif
 // 409: a member's renewals are recorded only at the signer that issued them (naru ADR 0123).
 var ErrUnknownOrch = errors.New("the signer holds no record of the orch member's certificate")
 
-// signerUnknownHost and signerUnknownOrch are the messages naru-signer answers such requests with.
+// signerUnknownHost and signerUnknownOrch are the messages mvm-signer answers such requests with.
 const (
 	signerUnknownHost = "the signer holds no certificate for this host"
 	signerUnknownOrch = "the signer holds no certificate for this orch member"

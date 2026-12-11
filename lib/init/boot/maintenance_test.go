@@ -47,7 +47,7 @@ func anchor(t *testing.T, a boot.Anchor) []byte {
 func hostd(t *testing.T, r *recorder) config.Service {
 	t.Helper()
 	require.Len(t, r.startedSvc, 1, "calls: %v", r.calls)
-	assert.Equal(t, "naru-hostd", r.startedSvc[0].Name)
+	assert.Equal(t, "mvm-hostd", r.startedSvc[0].Name)
 	return r.startedSvc[0]
 }
 
@@ -60,13 +60,13 @@ func TestRun_ARefusedSeedlessHostThatKeptAnAnchorServesMaintenanceOnItsStoredNet
 
 	require.Error(t, err, "the refusal itself is unchanged")
 	svc := hostd(t, r)
-	assert.Equal(t, "/bin/naru-hostd", svc.Binary)
+	assert.Equal(t, "/bin/mvm-hostd", svc.Binary)
 	assert.Contains(t, svc.Args, "--maintenance")
 	assert.Contains(t, svc.Args, "--orch-url=https://orch.example.test:7500")
 	assert.Contains(t, svc.Args, "--orch-ca-sha256="+maintSHA)
-	assert.Contains(t, svc.Args, "--revocation-public-key=/run/naru-hostd/maintenance-revocation.pub")
+	assert.Contains(t, svc.Args, "--revocation-public-key=/run/mvm-hostd/maintenance-revocation.pub")
 	require.Len(t, r.wrote, 1)
-	assert.Equal(t, "/run/naru-hostd/maintenance-revocation.pub", r.wrote[0].Path)
+	assert.Equal(t, "/run/mvm-hostd/maintenance-revocation.pub", r.wrote[0].Path)
 	assert.Equal(t, maintKey, r.wrote[0].Content)
 	assert.Empty(t, r.api, "no Node API: only hostd's maintenance mode is served")
 }
@@ -165,8 +165,8 @@ func TestRun_MaintenanceIsToldWhatTheSeedSaysOfTheSigner(t *testing.T) {
 	stored := anchor(t, boot.Anchor{OrchURL: "https://orch.example.test:7500", OrchCASHA256: maintSHA, RevocationPublicKey: maintKey})
 	restoreFlags := []string{
 		"--signer-node=naru-control-1",
-		"--signer-restore=/run/naru-hostd/maintenance-restore.authorisation",
-		"--signer-restore-bundle=/run/naru-hostd/maintenance-restore.bundle",
+		"--signer-restore=/run/mvm-hostd/maintenance-restore.authorisation",
+		"--signer-restore-bundle=/run/mvm-hostd/maintenance-restore.bundle",
 	}
 	for name, c := range map[string]struct {
 		raw string
@@ -182,8 +182,8 @@ func TestRun_MaintenanceIsToldWhatTheSeedSaysOfTheSigner(t *testing.T) {
 		"a signer host with a restore": {
 			raw: named + signer + restore, flags: restoreFlags,
 			wrote: map[string]string{
-				"/run/naru-hostd/maintenance-restore.authorisation": `{"signed":"restore"}`,
-				"/run/naru-hostd/maintenance-restore.bundle":        "c2VhbGVk",
+				"/run/mvm-hostd/maintenance-restore.authorisation": `{"signed":"restore"}`,
+				"/run/mvm-hostd/maintenance-restore.bundle":        "c2VhbGVk",
 			},
 		},
 		"a seed that does not parse": {raw: "not: [a configuration", flags: []string{"--signer-unknown=the seed's user-data does not parse: "}},
@@ -206,8 +206,8 @@ func TestRun_MaintenanceIsToldWhatTheSeedSaysOfTheSigner(t *testing.T) {
 		"a signer host with a restore on a disk that holds the signer's directory keeps its flags": {
 			raw: named + signer + restore, holds: true, flags: restoreFlags,
 			wrote: map[string]string{
-				"/run/naru-hostd/maintenance-restore.authorisation": `{"signed":"restore"}`,
-				"/run/naru-hostd/maintenance-restore.bundle":        "c2VhbGVk",
+				"/run/mvm-hostd/maintenance-restore.authorisation": `{"signed":"restore"}`,
+				"/run/mvm-hostd/maintenance-restore.bundle":        "c2VhbGVk",
 			},
 		},
 	} {
@@ -230,7 +230,7 @@ func TestRun_MaintenanceIsToldWhatTheSeedSaysOfTheSigner(t *testing.T) {
 			}
 			wrote := map[string]string{}
 			for _, f := range r.wrote {
-				if f.Path != "/run/naru-hostd/maintenance-revocation.pub" {
+				if f.Path != "/run/mvm-hostd/maintenance-revocation.pub" {
 					wrote[f.Path] = f.Content
 				}
 			}
@@ -262,7 +262,7 @@ func TestRun_NoSecondHostdIsStartedInMaintenanceWhenHostdWasStartedAndTheBootRef
 	_, err := runStored(r)
 
 	require.Error(t, err)
-	assert.Equal(t, []string{"naru-hostd"}, r.started, "started once, by the boot")
+	assert.Equal(t, []string{"mvm-hostd"}, r.started, "started once, by the boot")
 }
 
 func TestRun_ABootThatSucceedsStoresTheAnchorOfItsOrch(t *testing.T) {

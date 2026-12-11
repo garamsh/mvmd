@@ -201,7 +201,7 @@ const (
 	lbService = "web"
 )
 
-// applyExposure declares the operator's exposure id with naructl.
+// applyExposure declares the operator's exposure id with mvmctl.
 func (f *fleet) applyExposure(id string, spec orchapi.ExposureSpec) result {
 	f.t.Helper()
 	b, err := json.Marshal(struct {
@@ -212,7 +212,7 @@ func (f *fleet) applyExposure(id string, spec orchapi.ExposureSpec) result {
 	return f.orch("exposure", "apply", "-f", f.file("exposure-"+id+".json", string(b)))
 }
 
-// exposureOf reads one exposure of network with naructl; ok is false when orch does not show it.
+// exposureOf reads one exposure of network with mvmctl; ok is false when orch does not show it.
 func (f *fleet) exposureOf(network, id string) (e orchapi.Exposure, ok bool) {
 	got := f.orch("exposure", "get", network, id)
 	if got.Err != nil {

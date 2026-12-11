@@ -193,7 +193,7 @@ func restoreRefusal(r SignerRestore, name string, now time.Time) string {
 	req, rfc := r.Request, time.RFC3339
 	switch {
 	case len(req.Nonce) < identity.MinNonceLen || len(req.Nonce) > identity.MaxNonceLen:
-		return fmt.Sprintf("the authorisation's nonce is not %d to %d characters; sign another with naructl signer restore", identity.MinNonceLen, identity.MaxNonceLen)
+		return fmt.Sprintf("the authorisation's nonce is not %d to %d characters; sign another with mvmctl signer restore", identity.MinNonceLen, identity.MaxNonceLen)
 	case req.HostID != name:
 		return fmt.Sprintf("the authorisation is for host %q, not this Node's metadata.name %q", req.HostID, name)
 	case req.BundleSHA256 != r.BundleSHA256:
@@ -203,7 +203,7 @@ func restoreRefusal(r SignerRestore, name string, now time.Time) string {
 	case r.ExpiresAt.Sub(req.NotBefore) > identity.MaxRestoreTTL:
 		return fmt.Sprintf("the authorisation lives from %s to %s, more than %s", req.NotBefore.UTC().Format(rfc), r.ExpiresAt.UTC().Format(rfc), identity.MaxRestoreTTL)
 	case r.ExpiresAt.Sub(now) < RestoreMargin:
-		return fmt.Sprintf("the authorisation expires at %s, less than %s from now, which the reboot before the signer restores needs; sign another with naructl signer restore", r.ExpiresAt.UTC().Format(rfc), RestoreMargin)
+		return fmt.Sprintf("the authorisation expires at %s, less than %s from now, which the reboot before the signer restores needs; sign another with mvmctl signer restore", r.ExpiresAt.UTC().Format(rfc), RestoreMargin)
 	}
 	return ""
 }

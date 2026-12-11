@@ -34,7 +34,7 @@ func TestUserData_AProxyHostRunsNaruProxyWithTheZonesKeyForItsUserAlone(t *testi
 			proxy = &cfg.Spec.Services[i]
 		}
 	}
-	require.NotNil(t, proxy, "init runs naru-proxy")
+	require.NotNil(t, proxy, "init runs mvm-proxy")
 	assert.Contains(t, proxy.Args, "--route-max-age=30m")
 	var key *config.File
 	for i, f := range cfg.Spec.Files {

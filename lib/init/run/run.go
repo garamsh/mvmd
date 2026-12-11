@@ -106,7 +106,7 @@ func Main() {
 	extensionSpecs := specsOf(&applied)
 	publish := func() {
 		if err := writeInitStatus(config.InitStatusFile, version(), upgrades); err != nil {
-			log.Warn("write the status naru-hostd reports", "file", config.InitStatusFile, "err", err)
+			log.Warn("write the status mvm-hostd reports", "file", config.InitStatusFile, "err", err)
 		}
 	}
 	upgrades = upgrade.NewWith(upgrade.Config{Version: version(), Started: started, Log: log, Changed: publish, Extensions: func() ([]upgrade.Entry, []upgrade.Image, error) {

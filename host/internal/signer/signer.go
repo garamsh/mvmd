@@ -1,4 +1,4 @@
-// Package signer is naru-signer (docs/architecture/naru/signer.md): the process that alone holds the
+// Package signer is mvm-signer (docs/architecture/naru/signer.md): the process that alone holds the
 // authority keys of naru's identities, issues certificates against signed requests and
 // admission statements, and keeps the revocation list.
 package signer

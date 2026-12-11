@@ -21,7 +21,7 @@ import (
 
 	"github.com/garamsh/mvmd/tooling/qemu/internal/fixture"
 	"github.com/garamsh/mvmd/tooling/qemu/internal/guest"
-	"github.com/garamsh/mvmd/tooling/qemu/internal/naructl"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/mvmctl"
 	"github.com/garamsh/mvmd/tooling/qemu/internal/release"
 )
 
@@ -56,36 +56,36 @@ func repoRoot(t *testing.T) string {
 }
 
 var (
-	naructlOnce sync.Once
-	naructlBin  string
-	naructlErr  error
+	mvmctlOnce sync.Once
+	mvmctlBin  string
+	mvmctlErr  error
 )
 
 func TestMain(m *testing.M) {
 	code := m.Run()
-	if naructlBin != "" {
-		_ = os.RemoveAll(filepath.Dir(naructlBin))
+	if mvmctlBin != "" {
+		_ = os.RemoveAll(filepath.Dir(mvmctlBin))
 	}
 	os.Exit(code)
 }
 
-// tool builds naructl from the checkout once, static, as a release does, and returns it.
-func tool(t *testing.T) naructl.Tool {
+// tool builds mvmctl from the checkout once, static, as a release does, and returns it.
+func tool(t *testing.T) mvmctl.Tool {
 	t.Helper()
-	naructlOnce.Do(func() {
-		dir, err := os.MkdirTemp("", "naru36-naructl-")
+	mvmctlOnce.Do(func() {
+		dir, err := os.MkdirTemp("", "naru36-mvmctl-")
 		if err != nil {
-			naructlErr = err
+			mvmctlErr = err
 			return
 		}
-		naructlBin = filepath.Join(dir, "naructl")
-		naructlErr = naructl.Build(repoRoot(t), naructlBin)
+		mvmctlBin = filepath.Join(dir, "mvmctl")
+		mvmctlErr = mvmctl.Build(repoRoot(t), mvmctlBin)
 	})
-	require.NoError(t, naructlErr)
-	return naructl.Tool{Bin: naructlBin}
+	require.NoError(t, mvmctlErr)
+	return mvmctl.Tool{Bin: mvmctlBin}
 }
 
-// userDataFiles is release.UserData with naructl and the test inputs.
+// userDataFiles is release.UserData with mvmctl and the test inputs.
 func userDataFiles(t *testing.T) (map[string][]byte, error) {
 	t.Helper()
 	dir := t.TempDir()
@@ -324,7 +324,7 @@ func fakeBuildInputs(t *testing.T, firecracker string) release.Options {
 	require.NoError(t, os.MkdirAll(filepath.Join(imageDir, fixture.ExtensionDir), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(imageDir, fixture.ExtensionDir, fixture.ExtensionImageName), []byte("squashfs"), 0o600))
 	require.NoError(t, os.WriteFile(filepath.Join(imageDir, fixture.ExtensionDir, fixture.ExtensionInfoName),
-		[]byte(`{"name":"naru-orch","version":"v9","sha256":"`+hexOf([]byte("squashfs"))+`","services":["naru-orchd","naru-signer"]}`), 0o600))
+		[]byte(`{"name":"naru-orch","version":"v9","sha256":"`+hexOf([]byte("squashfs"))+`","services":["mvm-orchd","mvm-signer"]}`), 0o600))
 	require.NoError(t, os.MkdirAll(filepath.Join(guestDir, "boot-sets", release.NodeBootSet), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(guestDir, "boot-sets", release.NodeBootSet, "vmlinux"), []byte("node kernel"), 0o600))
 	d := strings.Repeat("a", 64)
@@ -335,7 +335,7 @@ func fakeBuildInputs(t *testing.T, firecracker string) release.Options {
 	archive := filepath.Join(t.TempDir(), "source.tar")
 	require.NoError(t, os.WriteFile(archive, []byte("git archive"), 0o600))
 	return release.Options{
-		Root: repoRoot(t), ImageDir: imageDir, DiskDir: diskDir, GuestDir: guestDir, Out: t.TempDir(), Version: "v9", Naructl: tool(t).Bin,
+		Root: repoRoot(t), ImageDir: imageDir, DiskDir: diskDir, GuestDir: guestDir, Out: t.TempDir(), Version: "v9", Mvmctl: tool(t).Bin,
 		Epoch: 1794355200, Components: comps, Downloads: []string{downloads}, SourceArchive: archive,
 		Fetch: func(url, _ string) error { return fmt.Errorf("a test fetched %s", url) },
 	}
@@ -365,7 +365,7 @@ func TestBuild_WritesTheInputsAssetListsItInSHA256SUMSAndCarriesWhatWasStaged(t 
 	assert.Regexp(t, `(?m)^[0-9a-f]{64}  `+regexp.QuoteMeta(name)+`$`, string(sums), "SHA256SUMS lists it")
 }
 
-func TestBuild_ShipsNaructlAsAnExecutableAssetListedInSHA256SUMS(t *testing.T) {
+func TestBuild_ShipsMvmctlAsAnExecutableAssetListedInSHA256SUMS(t *testing.T) {
 	o := fakeBuildInputs(t, strings.Repeat("7", 64))
 
 	assets, err := release.Build(o)
@@ -373,9 +373,9 @@ func TestBuild_ShipsNaructlAsAnExecutableAssetListedInSHA256SUMS(t *testing.T) {
 	require.NoError(t, err)
 	name := "naructl-v9-linux-amd64"
 	st, err := os.Stat(filepath.Join(o.Out, name))
-	require.NoError(t, err, "the release holds the naructl asset")
+	require.NoError(t, err, "the release holds the mvmctl asset")
 	assert.Equal(t, os.FileMode(0o755), st.Mode().Perm())
-	want, err := os.ReadFile(o.Naructl)
+	want, err := os.ReadFile(o.Mvmctl)
 	require.NoError(t, err)
 	got, err := os.ReadFile(filepath.Join(o.Out, name))
 	require.NoError(t, err)
@@ -512,13 +512,13 @@ func TestBuild_RefusesAReleaseWhoseImageHasNoExtension(t *testing.T) {
 func TestBuild_RefusesAnExtensionWhoseDescriptionStatesAnotherDigestOrVersion(t *testing.T) {
 	o := fakeBuildInputs(t, strings.Repeat("7", 64))
 	info := filepath.Join(o.ImageDir, fixture.ExtensionDir, fixture.ExtensionInfoName)
-	require.NoError(t, os.WriteFile(info, []byte(`{"name":"naru-orch","version":"v9","sha256":"`+strings.Repeat("d", 64)+`","services":["naru-orchd"]}`), 0o600))
+	require.NoError(t, os.WriteFile(info, []byte(`{"name":"naru-orch","version":"v9","sha256":"`+strings.Repeat("d", 64)+`","services":["mvm-orchd"]}`), 0o600))
 
 	_, err := release.Build(o)
 
 	assert.ErrorContains(t, err, "states SHA-256 "+strings.Repeat("d", 64))
 
-	require.NoError(t, os.WriteFile(info, []byte(`{"name":"naru-orch","version":"v1","sha256":"`+hexOf([]byte("squashfs"))+`","services":["naru-orchd"]}`), 0o600))
+	require.NoError(t, os.WriteFile(info, []byte(`{"name":"naru-orch","version":"v1","sha256":"`+hexOf([]byte("squashfs"))+`","services":["mvm-orchd"]}`), 0o600))
 
 	_, err = release.Build(o)
 
@@ -599,7 +599,7 @@ func TestInitramfsList_CarriesNeitherOrchdNorTheSignerTheExtensionDoes(t *testin
 	list, err := os.ReadFile("../../../../image/pkgs/initramfs-host/initramfs.list")
 	require.NoError(t, err)
 
-	assert.Regexp(t, `(?m)^file /bin/naru-hostd `, string(list), "the list still installs the programs init runs from the initramfs")
-	assert.NotContains(t, string(list), "naru-orchd")
-	assert.NotContains(t, string(list), "naru-signer")
+	assert.Regexp(t, `(?m)^file /bin/mvm-hostd `, string(list), "the list still installs the programs init runs from the initramfs")
+	assert.NotContains(t, string(list), "mvm-orchd")
+	assert.NotContains(t, string(list), "mvm-signer")
 }

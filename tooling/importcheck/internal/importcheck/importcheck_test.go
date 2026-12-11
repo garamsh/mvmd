@@ -31,11 +31,11 @@ func TestCheck_UnitImportingAnotherUnitsInternalPackageFails(t *testing.T) {
 	res := check(t, "crossunit")
 	require.Len(t, res.Violations, 1)
 	v := res.Violations[0]
-	assert.Equal(t, "naructl/naructl.go", v.File)
+	assert.Equal(t, "mvmctl/mvmctl.go", v.File)
 	assert.Equal(t, "fixture.test/crossunit/host/internal/api", v.Import)
-	assert.Equal(t, "naructl", v.FromUnit)
+	assert.Equal(t, "mvmctl", v.FromUnit)
 	assert.Equal(t, "host", v.ToUnit)
-	assert.Contains(t, v.String(), "unit naructl/ imports fixture.test/crossunit/host/internal/api")
+	assert.Contains(t, v.String(), "unit mvmctl/ imports fixture.test/crossunit/host/internal/api")
 }
 
 func TestCheck_LibImportingAUnitFails(t *testing.T) {

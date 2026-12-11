@@ -88,7 +88,7 @@ func heartbeatStatus(addr, certFile, keyFile string) (int, error) {
 	return resp.StatusCode, nil
 }
 
-// servedCertificate is the certificate naru-hostd at addr presents, as PEM in a file of dir, and its CN.
+// servedCertificate is the certificate mvm-hostd at addr presents, as PEM in a file of dir, and its CN.
 func servedCertificate(t *testing.T, addr, dir, name string) (file, cn string) {
 	t.Helper()
 	conn, err := tls.Dial("tcp", addr, &tls.Config{InsecureSkipVerify: true})
@@ -136,7 +136,7 @@ func TestFleet_RotatingARunningHostDeliversTheNewPairBeforeTheOldIsRevoked(t *te
 	newCrt, _ := hostPairOnDisk(t, f.node(h), f.dir, "new")
 	newSerial := serialOfFile(t, newCrt)
 	assert.NotEqual(t, oldSerial, newSerial, "the host took a new pair")
-	assert.Contains(t, out, newSerial, "naructl reports the serial the host reports with")
+	assert.Contains(t, out, newSerial, "mvmctl reports the serial the host reports with")
 	eventually(t, "orch hears the host again with the new pair", func() bool { return lastSeen().After(before) })
 
 	// The old serial is revoked: orch refuses a client that presents the old pair.
@@ -149,7 +149,7 @@ func TestFleet_RotatingARunningHostDeliversTheNewPairBeforeTheOldIsRevoked(t *te
 	require.NoError(t, r.Err, r.Stderr)
 }
 
-// servedSerial is the serial, in hex, of the certificate naru-hostd at addr presents.
+// servedSerial is the serial, in hex, of the certificate mvm-hostd at addr presents.
 func servedSerial(t *testing.T, addr string) string {
 	t.Helper()
 	conn, err := tls.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}, "tcp", addr, &tls.Config{InsecureSkipVerify: true})
@@ -188,7 +188,7 @@ func TestFleet_RotatingAHostRevokesAnOfflinePairRegisteredBySerialAndTheHostServ
 
 	newSerial := servedSerial(t, api.Addr)
 	assert.NotEqual(t, oldSerial, newSerial, "the host serves the new pair")
-	assert.Contains(t, out, newSerial, "naructl reports the serial the host reports with")
+	assert.Contains(t, out, newSerial, "mvmctl reports the serial the host reports with")
 	r := hctl(provisioner, []string{"microvm", "list"})
 	require.NoError(t, r.Err, "the host stays reachable with the new pair: "+r.Stderr)
 
@@ -210,7 +210,7 @@ func TestFleet_RotatingAHostRevokesAnOfflinePairRegisteredBySerialAndTheHostServ
 }
 
 // Recovering a lost host (docs/operations/naru/recover-a-member-or-host.md part 2): the operator forgets the host
-// with `naructl host remove` and revokes its certificates by the host ID with `naructl signer revoke-host`,
+// with `mvmctl host remove` and revokes its certificates by the host ID with `mvmctl signer revoke-host`,
 // which needs no serial. Every serial the signer holds for the host reads revoked afterwards, and orch
 // answers 403 to a client that presents the host's pair: it checks the revocation list per request,
 // after the handshake (docs/architecture/naru/orch.md, §The API).

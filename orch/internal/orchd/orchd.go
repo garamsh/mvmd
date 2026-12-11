@@ -1,4 +1,4 @@
-// Package orchd composes one naru-orchd member: its etcd member, leader election, inventory, groups
+// Package orchd composes one mvm-orchd member: its etcd member, leader election, inventory, groups
 // and networks APIs, the Machine API on its own listener, the groups engine and the network
 // reconciler, and snapshots.
 package orchd
@@ -215,7 +215,7 @@ func Start(ctx context.Context, c Config, d Deps) (*Orchd, error) {
 	if err != nil {
 		return nil, err
 	}
-	// A joined host's naru-hostd trusts the authority orch's callers' certificates chain to.
+	// A joined host's mvm-hostd trusts the authority orch's callers' certificates chain to.
 	c.Limits.OrchCA = string(callersCA)
 	if d.RevocationKey != nil {
 		// A joined host is also told the key that signs the list, to check its clients against it.

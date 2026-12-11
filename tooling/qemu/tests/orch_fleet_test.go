@@ -34,7 +34,7 @@ import (
 // it covers.
 
 // get is a request to the orch of control Node i as root, over mutual TLS: the status and the body.
-// Root's key is in its person file only (naructl operator person removes the plain key), so the
+// Root's key is in its person file only (mvmctl operator person removes the plain key), so the
 // request opens the file with the fleet's passphrase.
 func (f *fleet) get(i int, method, path string) (int, []byte) {
 	f.t.Helper()

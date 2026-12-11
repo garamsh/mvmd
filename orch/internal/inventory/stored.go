@@ -24,7 +24,7 @@ func parseStored(b []byte) (layout.HostProfile, error) {
 
 // unreadable is ErrConflict for a stored profile that does not parse, and names the fix.
 func unreadable(err error) error {
-	return fmt.Errorf("%w: the stored host profile: %v; set it again with naructl host profile set", ErrConflict, err)
+	return fmt.Errorf("%w: the stored host profile: %v; set it again with mvmctl host profile set", ErrConflict, err)
 }
 
 // withoutRetired is b without its retired fields, and b itself when it has none or is no mapping,

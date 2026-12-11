@@ -17,7 +17,7 @@ import (
 
 	"github.com/garamsh/mvmd/lib/wire"
 	"github.com/garamsh/mvmd/tooling/qemu/internal/fixture"
-	"github.com/garamsh/mvmd/tooling/qemu/internal/naructl"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/mvmctl"
 )
 
 // ClusterSpec says what N Nodes on one network boot.
@@ -32,12 +32,12 @@ type ClusterSpec struct {
 	Inputs fixture.Inputs
 	// ProbeOn is the number of the Node that runs the probe, or 0 for none.
 	ProbeOn int
-	// GenNode gives the Nodes the user-data and the certificates Naructl writes (naru ADR 0015) in place
+	// GenNode gives the Nodes the user-data and the certificates Mvmctl writes (naru ADR 0015) in place
 	// of the stand-ins' (Config.NaruYAML): mvmd and the registry on each, and what the fields below
 	// add.
 	GenNode bool
-	// Naructl is the naructl binary, which GenNode requires.
-	Naructl naructl.Tool
+	// Mvmctl is the mvmctl binary, which GenNode requires.
+	Mvmctl mvmctl.Tool
 	// NodeAPI, with GenNode, has node-1 run the signer from the naru-orch extension, bootstrapped from
 	// a root request and a recovery key the cluster makes (signer.go): the signer issues its own Node
 	// the certificate node-1's Node API serves (naru ADR 0125), and node-1's API is reachable from the host
@@ -48,11 +48,11 @@ type ClusterSpec struct {
 	// image by its SHA-256 when empty.
 	SignerExtension string
 	// Host, with NodeAPI, has node-1's user-data carry spec.host (region HostRegion, labels HostLabels)
-	// and run naru-hostd, which serves the certificate node-1's signer issued, and node-1's host API
+	// and run mvm-hostd, which serves the certificate node-1's signer issued, and node-1's host API
 	// reachable from the host through a forward. node-1 also runs naru-mvmdlist, which prints the
 	// Machines its mvmd holds (naru ADR 0028).
 	Host bool
-	// Hosts, with Host, are the numbers of the Nodes that run naru-hostd, each with a host API of its
+	// Hosts, with Host, are the numbers of the Nodes that run mvm-hostd, each with a host API of its
 	// own, a route and a second NIC with forwards. Empty is Node 1 alone. A host other than node-1 runs
 	// no signer, and its pair is from the cluster's TEST-ONLY host authority (TestAuthority).
 	Hosts []int
@@ -66,15 +66,15 @@ type ClusterSpec struct {
 	TimeServers []string
 	// SerialSocket gives every Node's serial port a socket nothing reads (Spec.SerialSocket).
 	SerialSocket bool
-	// ExtraServices, with GenNode, are services appended to every Node's user-data, after naructl's.
+	// ExtraServices, with GenNode, are services appended to every Node's user-data, after mvmctl's.
 	ExtraServices []ExtraService
 	// MemoryMiB, when not 0, is every Node's memory in place of the default (Config.MemoryMiB): a host
 	// that runs a Node as a microVM needs the microVM's memory and its own.
 	MemoryMiB int
-	// HostMemoryMiB, when not 0, is the memory of the Nodes that run naru-hostd in place of MemoryMiB:
+	// HostMemoryMiB, when not 0, is the memory of the Nodes that run mvm-hostd in place of MemoryMiB:
 	// a fleet's control Nodes keep the default while a host adds its microVMs' memory to it.
 	HostMemoryMiB int
-	// HostCPUs, when not 0, is the virtual CPUs of the Nodes that run naru-hostd in place of the
+	// HostCPUs, when not 0, is the virtual CPUs of the Nodes that run mvm-hostd in place of the
 	// default (Config.CPUs): hostd offers its CPUs less those of the microVMs it runs to orch's
 	// placement, so a host that runs several microVMs needs their CPUs added to its own.
 	HostCPUs int
@@ -91,14 +91,14 @@ type ClusterSpec struct {
 	// AWSRegion, AWSTrustAnchor, AWSProfile and AWSRole, with Host, are every host's gen node --aws-*
 	// flags, all or none: the ARNs of a Roles Anywhere profile (fake ones, in a test).
 	AWSRegion, AWSTrustAnchor, AWSProfile, AWSRole string
-	// EditUserData, when set, changes the user-data naructl wrote for a GenNode Node before the Node
+	// EditUserData, when set, changes the user-data mvmctl wrote for a GenNode Node before the Node
 	// starts: the test adds files, such as a credential helper, or a service's arguments.
 	EditUserData func(c Config, file string) error
 	// GenFlags, when set, gives gen node further flags for the Node c names: the sections of spec that
-	// naructl has a flag for (--signer, --metrics-listen, --host-management-prefix).
+	// mvmctl has a flag for (--signer, --metrics-listen, --host-management-prefix).
 	GenFlags func(c Config) []string
 	// Configure, when set, changes each Node's Config before it starts, such as to give it routes.
-	// It does not apply to a GenNode cluster, whose user-data is naructl's.
+	// It does not apply to a GenNode cluster, whose user-data is mvmctl's.
 	Configure func(*Config)
 }
 
@@ -112,7 +112,7 @@ type Cluster struct {
 	signer *signerFiles
 	// Host is set when the cluster has Host: node-1's, or nil when node-1 is no host.
 	Host *HostAPI
-	// Hosts is the host API of each Node that runs naru-hostd, in the order of ClusterSpec.Hosts.
+	// Hosts is the host API of each Node that runs mvm-hostd, in the order of ClusterSpec.Hosts.
 	Hosts []*HostAPI
 	// HostCA is the certificate file of the cluster's test-only host authority, which the API
 	// certificates of the hosts other than node-1 chain to and which orch trusts for them
@@ -167,7 +167,7 @@ func StartCluster(spec ClusterSpec) (*Cluster, error) {
 		return nil, errors.New("Host needs NodeAPI: the hosts are reached as people node-1's signer issues")
 	}
 	if spec.NodeAPI && !spec.GenNode {
-		return nil, errors.New("NodeAPI needs GenNode: the user-data with spec.signer is naructl's")
+		return nil, errors.New("NodeAPI needs GenNode: the user-data with spec.signer is mvmctl's")
 	}
 	// The Nodes of one cluster meet on a multicast group and port of their own, so that
 	// clusters running side by side on one host do not share a network.
@@ -193,7 +193,7 @@ func StartCluster(spec ClusterSpec) (*Cluster, error) {
 	return c, nil
 }
 
-// startNode writes the user-data of Node i, when naructl writes it, and starts it.
+// startNode writes the user-data of Node i, when mvmctl writes it, and starts it.
 func (c *Cluster) startNode(spec ClusterSpec, gen *genFiles, i int) error {
 	name := fmt.Sprintf("node-%d", i)
 	cfg := Config{
@@ -256,7 +256,7 @@ type ExtraService struct {
 	Env          map[string]string
 }
 
-// hostNodes is the numbers of the Nodes that run naru-hostd.
+// hostNodes is the numbers of the Nodes that run mvm-hostd.
 func (spec ClusterSpec) hostNodes() []int {
 	switch {
 	case !spec.Host:
@@ -267,7 +267,7 @@ func (spec ClusterSpec) hostNodes() []int {
 	return spec.Hosts
 }
 
-// isHost reports whether Node i runs naru-hostd.
+// isHost reports whether Node i runs mvm-hostd.
 func (spec ClusterSpec) isHost(i int) bool { return slices.Contains(spec.hostNodes(), i) }
 
 // secondNIC reports whether Node i has the second NIC: node-1, whose Node API and time servers the
@@ -373,7 +373,7 @@ func newGenFiles(spec ClusterSpec) (*genFiles, error) {
 	return g, nil
 }
 
-// node has naructl write the user-data and network-config of the Node c names, on the shared
+// node has mvmctl write the user-data and network-config of the Node c names, on the shared
 // network. The serving certificate names the Nodes' address and the host forward's.
 func (g *genFiles) node(c Config, spec ClusterSpec) (userData, networkConfig []byte, err error) {
 	n := c.net()
@@ -382,7 +382,7 @@ func (g *genFiles) node(c Config, spec ClusterSpec) (userData, networkConfig []b
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, nil, err
 	}
-	a := naructl.Node{
+	a := mvmctl.Node{
 		Name:    c.Name,
 		Address: n.IP + "/" + strconv.Itoa(ones), MAC: n.MAC, Gateway: n.Gateway, Nameservers: n.Nameservers, Search: n.Search,
 		MachinePrefix: n.MachinePrefix.String(), Firecracker: spec.Inputs.FirecrackerSHA256,
@@ -412,9 +412,9 @@ func (g *genFiles) node(c Config, spec ClusterSpec) (userData, networkConfig []b
 		a.Extra = append(a.Extra, ext...)
 	}
 	for i, s := range c.Storage {
-		// naructl mounts the first disk where mvmd keeps its disks and the others under its own directory.
+		// mvmctl mounts the first disk where mvmd keeps its disks and the others under its own directory.
 		if i == 0 && s.MountPoint != "" && s.MountPoint != wire.MvmdStorageMount {
-			return nil, nil, fmt.Errorf("storage %q is mounted at %s; a Node naructl writes mounts its first disk at %s", s.Name, s.MountPoint, wire.MvmdStorageMount)
+			return nil, nil, fmt.Errorf("storage %q is mounted at %s; a Node mvmctl writes mounts its first disk at %s", s.Name, s.MountPoint, wire.MvmdStorageMount)
 		}
 		value := s.Device
 		if s.Serial != "" {
@@ -425,7 +425,7 @@ func (g *genFiles) node(c Config, spec ClusterSpec) (userData, networkConfig []b
 	if spec.GenFlags != nil {
 		a.Extra = append(a.Extra, spec.GenFlags(c)...)
 	}
-	if err := spec.Naructl.GenNode(a); err != nil {
+	if err := spec.Mvmctl.GenNode(a); err != nil {
 		return nil, nil, err
 	}
 	if testHost {
@@ -501,7 +501,7 @@ func yamlField(m *yaml.Node, key string) *yaml.Node {
 }
 
 // hostAPIFiles picks the host ports of each host Node's forwards and, when a host other than node-1
-// runs naru-hostd, makes the cluster's TEST-ONLY host authority, which signs those hosts' pairs, and
+// runs mvm-hostd, makes the cluster's TEST-ONLY host authority, which signs those hosts' pairs, and
 // writes its certificate to <dir>/host-ca.pem.
 func (g *genFiles) hostAPIFiles(spec ClusterSpec) error {
 	for _, i := range spec.hostNodes() {

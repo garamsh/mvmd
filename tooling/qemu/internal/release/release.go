@@ -30,7 +30,7 @@ import (
 
 	"github.com/garamsh/mvmd/lib/wire"
 	"github.com/garamsh/mvmd/tooling/qemu/internal/fixture"
-	"github.com/garamsh/mvmd/tooling/qemu/internal/naructl"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/mvmctl"
 	"github.com/garamsh/mvmd/tooling/qemu/internal/node"
 )
 
@@ -56,12 +56,12 @@ func Deployment(index int) Proxmox {
 // deployment only: its Nodes trust the authority of the data disk's test registry.
 func UserDataName(index int) string { return fmt.Sprintf("naru-node-%d.test.yaml", index) }
 
-// UserData has the naructl binary write the user-data files by name (UserDataName), each running
+// UserData has the mvmctl binary write the user-data files by name (UserDataName), each running
 // mvmd and the registry of the data disk, and routing to the other Node's Machines. They carry no
 // key: no Node runs a signer, so none serves the Node API or the host API. firecracker is the digest
 // of the Firecracker binary, and registryCA the path of the authority of the registry service, which
 // every Node trusts for the registry's address through spec.registries.
-func UserData(tool naructl.Tool, firecracker, registryCA string) (map[string][]byte, error) {
+func UserData(tool mvmctl.Tool, firecracker, registryCA string) (map[string][]byte, error) {
 	work, err := os.MkdirTemp("", "naru15-userdata-")
 	if err != nil {
 		return nil, err
@@ -71,7 +71,7 @@ func UserData(tool naructl.Tool, firecracker, registryCA string) (map[string][]b
 	for i := 1; i <= Nodes; i++ {
 		d := Deployment(i)
 		p := filepath.Join(work, UserDataName(i))
-		if err := tool.GenNode(naructl.Node{
+		if err := tool.GenNode(mvmctl.Node{
 			Name: d.Name, Address: d.Address, MachinePrefix: d.MachinePrefix,
 			Firecracker: firecracker, Peers: peers(i), Out: p,
 			Registries: []string{"host=" + fixture.RegistryAddr + ",ca=" + registryCA},
@@ -147,9 +147,9 @@ type Options struct {
 	Root, ImageDir, DiskDir, GuestDir, Out string
 	// Version names the assets: naru-host-<Version>.qcow2.
 	Version string
-	// Naructl is the naructl binary, built static for linux/amd64: it is an asset, and it writes the
+	// Mvmctl is the mvmctl binary, built static for linux/amd64: it is an asset, and it writes the
 	// user-data.
-	Naructl string
+	Mvmctl string
 	// PrevManifest is the path of the manifest.json of the previous release's upgrade bundle, or
 	// empty when there is none to check against. Build refuses a kernel that would not fit the
 	// trial slot of a Node installed from that release, unless RequiresRecreation is set, which
@@ -163,7 +163,7 @@ type Options struct {
 	// Epoch is SOURCE_DATE_EPOCH: the only time in the SBOM and the sources tar.
 	Epoch int64
 	// Binaries are the directories whose Go binaries the SBOM states the modules of, and Archives
-	// the gzip-compressed cpio archives (the initramfs) whose Go binaries it states too; Naructl is
+	// the gzip-compressed cpio archives (the initramfs) whose Go binaries it states too; Mvmctl is
 	// stated as well.
 	Binaries, Archives []string
 	// Downloads are the directories that hold the verified upstream tarballs make image fetched; a
@@ -308,7 +308,7 @@ func Build(o Options) ([]Asset, error) {
 	}
 	names = append(names, inputsAsset)
 
-	// The system extension that carries naru-orchd and naru-signer: an operator delivers the image
+	// The system extension that carries mvm-orchd and mvm-signer: an operator delivers the image
 	// to a Node and writes its SHA-256, which the JSON states, into spec.extensions (naru ADR 0055).
 	for suffix, from := range map[string]string{".sqfs": fixture.ExtensionImageName, ".json": fixture.ExtensionInfoName} {
 		asset := fixture.ReleaseExtensionName(o.Version, suffix)
@@ -321,10 +321,10 @@ func Build(o Options) ([]Asset, error) {
 		return nil, err
 	}
 
-	// naructl is the operator's tool and the one owner of the Node layout: the release ships the
+	// mvmctl is the operator's tool and the one owner of the Node layout: the release ships the
 	// binary and writes the test user-data with it.
 	tool := "naructl-" + o.Version + "-linux-amd64"
-	if err := copyFile(o.Naructl, filepath.Join(o.Out, tool)); err != nil {
+	if err := copyFile(o.Mvmctl, filepath.Join(o.Out, tool)); err != nil {
 		return nil, fmt.Errorf("the %s binary: %w", tool, err)
 	}
 	if err := os.Chmod(filepath.Join(o.Out, tool), 0o755); err != nil {
@@ -332,7 +332,7 @@ func Build(o Options) ([]Asset, error) {
 	}
 	names = append(names, tool)
 
-	files, err := UserData(naructl.Tool{Bin: o.Naructl}, inputs.FirecrackerSHA256, filepath.Join(inputs.Dir, "registry", "ca.pem"))
+	files, err := UserData(mvmctl.Tool{Bin: o.Mvmctl}, inputs.FirecrackerSHA256, filepath.Join(inputs.Dir, "registry", "ca.pem"))
 	if err != nil {
 		return nil, err
 	}
@@ -360,7 +360,7 @@ func Build(o Options) ([]Asset, error) {
 	}
 
 	// The SBOM and the sources are written last: they state what the other assets were built from.
-	bins, err := ReadGoBinaries(o.Binaries, []string{o.Naructl}, o.Archives)
+	bins, err := ReadGoBinaries(o.Binaries, []string{o.Mvmctl}, o.Archives)
 	if err != nil {
 		return nil, err
 	}

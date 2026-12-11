@@ -1,4 +1,4 @@
-// Package fence keeps mvmd's fencing deadline armed. naru-hostd is the one client that renews it
+// Package fence keeps mvmd's fencing deadline armed. mvm-hostd is the one client that renews it
 // (docs/architecture/naru/host.md): mvmd refuses to start a Machine while the deadline is not armed, and
 // stops every Machine by force when it passes, so a host whose hostd has stopped renewing stops its
 // Machines within Length.

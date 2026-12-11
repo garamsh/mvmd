@@ -52,7 +52,7 @@ func (f *fakeMounter) Unmount(dir string) error {
 }
 
 func manifest(name, version string) string {
-	return `{"name":"` + name + `","version":"` + version + `","services":["naru-orchd","naru-signer"]}`
+	return `{"name":"` + name + `","version":"` + version + `","services":["mvm-orchd","mvm-signer"]}`
 }
 
 func digestOf(content string) string {
@@ -86,7 +86,7 @@ func TestStore_PutKeepsTheImageUnderItsDigestWithItsManifest(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, extension.Image{SHA256: digestOf(content), Size: int64(len(content)), Manifest: extension.Manifest{
-		Name: "naru-orch", Version: version, Services: []string{"naru-orchd", "naru-signer"},
+		Name: "naru-orch", Version: version, Services: []string{"mvm-orchd", "mvm-signer"},
 	}}, img)
 	assert.ElementsMatch(t, []string{digestOf(content) + ".sqfs", digestOf(content) + ".json"}, names(t, filepath.Join(root, "extensions")), "nothing is left but the image and its manifest")
 	assert.Empty(t, m.mounted, "the probe mount is gone")
@@ -353,7 +353,7 @@ func TestManager_MountRefuses(t *testing.T) {
 		}, extension.ErrDigest.Error()},
 		{"an image whose manifest differs from the stored one", func(t *testing.T, n *node) string {
 			d := n.put(t, good)
-			require.NoError(t, os.WriteFile(filepath.Join(filepath.Dir(n.root), "extensions", d+".json"), []byte(manifest("naru-orch", version)[:len(good)-len(`,"services":["naru-orchd","naru-signer"]}`)]+`,"services":["naru-orchd"]}`), 0o600))
+			require.NoError(t, os.WriteFile(filepath.Join(filepath.Dir(n.root), "extensions", d+".json"), []byte(manifest("naru-orch", version)[:len(good)-len(`,"services":["mvm-orchd","mvm-signer"]}`)]+`,"services":["mvm-orchd"]}`), 0o600))
 			return d
 		}, "differs from the one stored"},
 	}

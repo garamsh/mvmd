@@ -59,7 +59,7 @@ func TestUserData_AJoinedHostHasNoPeers(t *testing.T) {
 }
 
 // naru runs no control plane (naru ADR 0114): the user-data names no spec.controlPlane, which init
-// refuses as true, and a Node runs mvmd, naru-hostd when it serves the host API, and the registry,
+// refuses as true, and a Node runs mvmd, mvm-hostd when it serves the host API, and the registry,
 // with no file but theirs.
 func TestUserData_NamesNoControlPlaneAndOnlyTheNodesOwnServicesAndFiles(t *testing.T) {
 	host, _ := hostNode(t)

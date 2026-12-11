@@ -30,7 +30,7 @@ const FileName = "store.yaml"
 // directory.
 const NetworkFileName = "network-config"
 
-// ResetFileName is the file naru-hostd writes to ask the next boot for a reset (naru ADR 0082), in the
+// ResetFileName is the file mvm-hostd writes to ask the next boot for a reset (naru ADR 0082), in the
 // same directory: the base name of wire.ResetMarker.
 const ResetFileName = "reset.json"
 

@@ -26,33 +26,33 @@ import (
 const (
 	// HostdService, OrchService and SignerService are the names of the services; the last two are
 	// derived from their sections, so no spec.services entry may keep them.
-	HostdService  = "naru-hostd"
-	OrchService   = "naru-orchd"
-	SignerService = "naru-signer"
+	HostdService  = "mvm-hostd"
+	OrchService   = "mvm-orchd"
+	SignerService = "mvm-signer"
 	// ProxyService is derived from spec.proxy, so no spec.services entry may keep it either.
-	ProxyService = "naru-proxy"
+	ProxyService = "mvm-proxy"
 
-	hostdBinary   = "/bin/naru-hostd"
-	orchBinary    = ExtensionsRoot + "/" + OrchExtension + "/bin/naru-orchd"
-	signerBinary  = ExtensionsRoot + "/" + OrchExtension + "/bin/naru-signer"
-	proxyBinary   = "/bin/naru-proxy"
+	hostdBinary   = "/bin/mvm-hostd"
+	orchBinary    = ExtensionsRoot + "/" + OrchExtension + "/bin/mvm-orchd"
+	signerBinary  = ExtensionsRoot + "/" + OrchExtension + "/bin/mvm-signer"
+	proxyBinary   = "/bin/mvm-proxy"
 	defaultTunnel = 51820
 
-	// SignerUID is the user and group naru-signer runs as, and the group orch joins to reach its
-	// socket; OrchUID is the user and group naru-orchd runs as.
+	// SignerUID is the user and group mvm-signer runs as, and the group orch joins to reach its
+	// socket; OrchUID is the user and group mvm-orchd runs as.
 	SignerUID uint32 = 6001
 	OrchUID   uint32 = 6002
 
 	// SignerDir holds the authority keys: mode 0700 and owned by SignerUID, so orch's user cannot read it.
 	SignerDir = wire.DataMount + "/signer"
 	// SignerRunDir holds the signer's socket and the files of spec.signer.bootstrap.
-	SignerRunDir = "/run/naru-signer"
-	// SignerSocket is the unix socket naru-signer serves, the one orch dials and the Node API forwards /v1/signer to.
+	SignerRunDir = "/run/mvm-signer"
+	// SignerSocket is the unix socket mvm-signer serves, the one orch dials and the Node API forwards /v1/signer to.
 	SignerSocket = SignerRunDir + "/signer.sock"
-	// SignerRestoreAuthorisationFile is spec.signer.restore's authorisation, which naru-signer
+	// SignerRestoreAuthorisationFile is spec.signer.restore's authorisation, which mvm-signer
 	// restore reads and hostd's reset checks names the host and has not expired (naru ADR 0129).
 	SignerRestoreAuthorisationFile = SignerRunDir + "/restore.authorisation"
-	// SignerRestoreBundleFile is spec.signer.restore's bundle, as base64 text, which naru-signer
+	// SignerRestoreBundleFile is spec.signer.restore's bundle, as base64 text, which mvm-signer
 	// restore opens and whose SHA-256 hostd's reset checks the authorisation names (naru ADR 0129).
 	SignerRestoreBundleFile = SignerRunDir + "/restore.bundle"
 	// SignerNodeDir holds the host certificate the signer issues its own Node when spec.signer.nodeNames
@@ -66,7 +66,7 @@ const (
 	// OrchDataDir holds orch's etcd data and snapshots: mode 0700 and owned by OrchUID.
 	OrchDataDir = wire.DataMount + "/orch"
 	// OrchRunDir holds orch's serving pair, authority and public keys.
-	OrchRunDir = "/run/naru-orchd"
+	OrchRunDir = "/run/mvm-orchd"
 	// OrchHostCAFile is the authority the hosts' API certificates chain to, from spec.orch.hostCA.
 	OrchHostCAFile = OrchRunDir + "/host-ca.crt"
 	// OrchKeyFile is orch's private key. It is the one file of this directory that spec.files
@@ -74,7 +74,7 @@ const (
 	OrchKeyFile = OrchRunDir + "/orch.key"
 
 	// HostdEnrollKeyFile is where init writes spec.host.orch.enrollKey, 0600 and root's, which is hostd's.
-	HostdEnrollKeyFile = "/run/naru-hostd/enroll.key"
+	HostdEnrollKeyFile = "/run/mvm-hostd/enroll.key"
 	// HostdClientCAStore is where hostd keeps the re-signings orch offers of its clients'
 	// authorities (naru ADR 0122), on the data disk, and what the Node API trusts beside spec.api.clientCA
 	// on a host enrolled with orch (naru ADR 0126).
@@ -185,14 +185,14 @@ type SignerSection struct {
 	Restore *SignerRestore `yaml:"restore,omitempty"`
 }
 
-// SignerRestore is what `naru-signer restore` takes. The recovery key and its passphrase are
+// SignerRestore is what `mvm-signer restore` takes. The recovery key and its passphrase are
 // files on the Node, such as spec.files entries owned by the signer's user, which it names by
 // path.
 type SignerRestore struct {
-	// Bundle is the base64 text of the sealed bundle naructl signer bundle wrote.
+	// Bundle is the base64 text of the sealed bundle mvmctl signer bundle wrote.
 	Bundle string `yaml:"bundle"`
 	// Authorisation is root's signed restore request for the bundle and the host ID that is
-	// metadata.name, as naructl signer restore wrote it.
+	// metadata.name, as mvmctl signer restore wrote it.
 	Authorisation string `yaml:"authorisation"`
 	// RecoveryKey is the absolute path of the recovery key file.
 	RecoveryKey string `yaml:"recoveryKey"`
@@ -200,7 +200,7 @@ type SignerRestore struct {
 	PassphraseFile string `yaml:"passphraseFile"`
 }
 
-// SignerBootstrap is what `naru-signer init` takes.
+// SignerBootstrap is what `mvm-signer init` takes.
 type SignerBootstrap struct {
 	// RecoveryPublicKey is the recovery key's public half, a JSON document.
 	RecoveryPublicKey string `yaml:"recoveryPublicKey"`
@@ -209,25 +209,25 @@ type SignerBootstrap struct {
 }
 
 // SignerReplica makes a signer that holds no authorities a replica of another signer. At its
-// first start init runs `naru-signer join-key`, which logs the public join key on the console; once
-// root has authorised that key (naructl signer authorise-replica), Join gives init what `naru-signer
+// first start init runs `mvm-signer join-key`, which logs the public join key on the console; once
+// root has authorised that key (mvmctl signer authorise-replica), Join gives init what `mvm-signer
 // join` takes. The two steps are two applies, and neither runs once the directory holds authorities.
 type SignerReplica struct {
 	Join *SignerJoin `yaml:"join,omitempty"`
 }
 
-// SignerJoin is what `naru-signer join` takes.
+// SignerJoin is what `mvm-signer join` takes.
 type SignerJoin struct {
 	// Peer is host:port of the peer listener (spec.signer.peerListen) of a signer that holds the authorities.
 	Peer string `yaml:"peer"`
 	// PeerCA is the PEM of the orch authority the peer's serving certificate chains to.
 	PeerCA string `yaml:"peerCA"`
-	// Authorisation is root's signed authorisation of this Node's join key, as naructl wrote it, for
+	// Authorisation is root's signed authorisation of this Node's join key, as mvmctl wrote it, for
 	// the host ID that is metadata.name.
 	Authorisation string `yaml:"authorisation"`
 }
 
-// HostOrch is spec.host.orch: what naru-hostd enrolls with orch from.
+// HostOrch is spec.host.orch: what mvm-hostd enrolls with orch from.
 type HostOrch struct {
 	// URL is the https URL of orch's API.
 	URL string `yaml:"url"`
@@ -238,7 +238,7 @@ type HostOrch struct {
 	EnrollKey string `yaml:"enrollKey"`
 }
 
-// Proxy is spec.proxy: the naru-proxy this Node runs, as user wire.ProxyUID. Its private key is
+// Proxy is spec.proxy: the mvm-proxy this Node runs, as user wire.ProxyUID. Its private key is
 // the spec.files entry at ProxyKeyFile.
 type Proxy struct {
 	// Listen are the addresses the proxy terminates TLS on. It is ["0.0.0.0:443"] when empty.
@@ -276,7 +276,7 @@ type Metrics struct {
 	Listen string `yaml:"listen"`
 }
 
-// HostNetwork is what naru-hostd's virtual networks are kept from.
+// HostNetwork is what mvm-hostd's virtual networks are kept from.
 type HostNetwork struct {
 	// ManagementPrefix is the prefix of the management plane, which no network may reach.
 	ManagementPrefix netip.Prefix `yaml:"managementPrefix"`
@@ -572,10 +572,10 @@ func (v *validation) signer(s *SignerSection) {
 			v.fail("spec.signer.restore", "excludes spec.signer.bootstrap and spec.signer.replica: a signer is initialised, replicated or restored, one of them")
 		}
 		if b, err := base64.StdEncoding.DecodeString(strings.TrimSpace(r.Bundle)); err != nil || len(b) == 0 {
-			v.fail("spec.signer.restore.bundle", "must be the base64 text of the sealed bundle naructl signer bundle wrote")
+			v.fail("spec.signer.restore.bundle", "must be the base64 text of the sealed bundle mvmctl signer bundle wrote")
 		}
 		if strings.TrimSpace(r.Authorisation) == "" {
-			v.fail("spec.signer.restore.authorisation", "must hold root's signed restore request, as naructl signer restore wrote it")
+			v.fail("spec.signer.restore.authorisation", "must hold root's signed restore request, as mvmctl signer restore wrote it")
 		}
 		for _, f := range []struct{ field, path string }{{"recoveryKey", r.RecoveryKey}, {"passphraseFile", r.PassphraseFile}} {
 			if !filepath.IsAbs(f.path) || filepath.Clean(f.path) != f.path {
@@ -591,7 +591,7 @@ func (v *validation) signer(s *SignerSection) {
 			v.fail("spec.signer.replica.join.peerCA", "must be the PEM of the orch authority's certificate")
 		}
 		if strings.TrimSpace(j.Authorisation) == "" {
-			v.fail("spec.signer.replica.join.authorisation", "must hold root's signed authorisation, as naructl signer authorise-replica wrote it")
+			v.fail("spec.signer.replica.join.authorisation", "must hold root's signed authorisation, as mvmctl signer authorise-replica wrote it")
 		}
 	}
 	if b := s.Bootstrap; b != nil {
@@ -709,10 +709,10 @@ func (v *validation) hostNetwork(spec Spec) {
 	}
 }
 
-// hostdOwned are the flags of naru-hostd that init writes, from spec.host, spec.signer and
+// hostdOwned are the flags of mvm-hostd that init writes, from spec.host, spec.signer and
 // spec.metrics. A stored configuration holds them in the service's args, so Parse removes them
 // and writes the ones the sections give: the flags follow the sections.
-// signerNodeArgs and signerNodeFiles are what init gives naru-hostd on a Node whose signer issues
+// signerNodeArgs and signerNodeFiles are what init gives mvm-hostd on a Node whose signer issues
 // it its certificate (naru ADR 0125): the flags in place of any the service entry sets, and the files
 // whose change restarts it. hostdSignerArgs are what init gives it on a Node that runs the signer,
 // which a reset of its data disk checks (naru ADR 0129).
@@ -725,7 +725,7 @@ var (
 // which hostd and the Node API serve (naru ADR 0125, naru ADR 0133).
 func (s Spec) ServesSignerPair() bool { return s.Signer != nil && len(s.Signer.NodeNames) > 0 }
 
-// hostdSignerArgs returns the flags that tell naru-hostd the Node runs the signer under node, its
+// hostdSignerArgs returns the flags that tell mvm-hostd the Node runs the signer under node, its
 // metadata.name, which a restore authorisation names, and where spec.signer.restore's
 // authorisation and bundle are, when the configuration holds one (naru ADR 0129).
 func hostdSignerArgs(s *SignerSection, node string) []string {
@@ -757,7 +757,7 @@ func (v *validation) hostdArgs(services []Service) {
 }
 
 // derive adds what the sections give to cfg: the files of spec.orch and spec.signer.bootstrap,
-// the services naru-signer and naru-orchd, and the flags of naru-hostd. It first removes what an
+// the services mvm-signer and mvm-orchd, and the flags of mvm-hostd. It first removes what an
 // earlier Parse added, which a stored configuration carries, so Parse of its own output returns
 // the same configuration.
 func derive(cfg NodeConfig) NodeConfig {
@@ -840,11 +840,11 @@ func derive(cfg NodeConfig) NodeConfig {
 	return cfg
 }
 
-// proxyOpenFiles is naru-proxy's limit of open files: two for each of the connections it carries
+// proxyOpenFiles is mvm-proxy's limit of open files: two for each of the connections it carries
 // at once, at most wire.ProxyMaxConns, and room for its listeners and files.
 const proxyOpenFiles = 2*wire.ProxyMaxConns + 1024
 
-// proxyService runs naru-proxy as wire.ProxyUID, able to bind port 443 and to hold a descriptor for
+// proxyService runs mvm-proxy as wire.ProxyUID, able to bind port 443 and to hold a descriptor for
 // each side of every connection it carries, with its own directory
 // for the revision file and the directory hostd writes the routes to in its group.
 func proxyService(p Proxy) (Service, File) {
@@ -869,7 +869,7 @@ func proxyService(p Proxy) (Service, File) {
 	}, File{Path: ProxyCertFile, Mode: "0644", Content: p.Certificate, Restart: []string{ProxyService}}
 }
 
-// hostdRevocation returns the flags and files that give naru-hostd the revocation list's key, max
+// hostdRevocation returns the flags and files that give mvm-hostd the revocation list's key, max
 // age, source and the list delivered with the configuration.
 func hostdRevocation(spec Spec) ([]string, []File) {
 	h := spec.Host

@@ -29,7 +29,7 @@ Responsibility documents:
 - [driver.md](./driver.md) — the VMM Driver contract
 - [image.md](./image.md) — image pull and conversion, MachineImage, node image cache, integrity
 - [guest.md](./guest.md) — the Guest Agent, guest boot order, guest kernel scope
-- [naru/README.md](./naru/README.md) — the index of naru's documents and decisions: the hosts, orch, the signer, the proxy, naructl and the Node image, whose units joined this repository (ADR 0077)
+- [naru/README.md](./naru/README.md) — the index of naru's documents and decisions: the hosts, orch, the signer, the proxy, mvmctl and the Node image, whose units joined this repository (ADR 0077)
 
 The steps an operator runs to install, upgrade and recover mvmd, and naru's operator steps, are in [../operations/README.md](../operations/README.md); they follow these documents and decide nothing in them.
 

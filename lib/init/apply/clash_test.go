@@ -79,7 +79,7 @@ spec:
 ` + cert + `    revocationPublicKey: |
 ` + pkitest.Indent(string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: pub})), 6) + `    recoveryPublicKey: '{"x25519":"AA","ed25519":"AA"}'
   files:
-    - path: /run/naru-orchd/orch.key
+    - path: /run/mvm-orchd/orch.key
       mode: "0600"
       content: not-a-real-key
       owner: {uid: 6002, gid: 6002}

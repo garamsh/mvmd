@@ -2,7 +2,7 @@
 
 A node-local microVM runtime daemon: the kind of component containerd is to Kubernetes, for microVMs. It runs Machines on one node through a VM-native runtime API that it defines and versions, and it does not know its clients: naru, the node OS of the same platform, starts it as a host service and calls it through `lib/runtimeapi`.
 
-The repository holds the daemon, the Guest Agent, the converter, the runtime API library and the end-to-end tests, with the conventions and the architecture they follow. It also holds naru's units, which joined it with their history: the host service, orch, the signer, the proxy, `naructl`, the Node image and their libraries (`docs/architecture/adr/0077-*`). They still carry naru's names until garamsh/mvmd#865 renames them.
+The repository holds the daemon, the Guest Agent, the converter, the runtime API library and the end-to-end tests, with the conventions and the architecture they follow. It also holds naru's units, which joined it with their history: the host service, orch, the signer, the proxy, `mvmctl`, the Node image and their libraries (`docs/architecture/adr/0077-*`). They still carry naru's names until garamsh/mvmd#865 renames them.
 
 ## What it does
 

@@ -78,13 +78,13 @@ type Spec struct {
 	// Storage lists the extra disks init prepares and mounts for mvmd's disks
 	// (docs/architecture/naru/adr/0027-a-node-offers-an-extra-disk-as-xfs-storage-for-mvmds-disks-formatted-when-blank-mounted-hardened-and-grown-at-boot.md).
 	Storage []Storage `yaml:"storage,omitempty"`
-	// Host is the region and labels naru-hostd reports. It is nil when the Node serves no host API.
+	// Host is the region and labels mvm-hostd reports. It is nil when the Node serves no host API.
 	Host *Host `yaml:"host,omitempty"`
-	// Orch makes init run naru-orchd (docs/architecture/naru/adr/0050-the-image-carries-orch-and-the-signer-and-init-runs-them-as-separate-users-from-spec-orch-spec-signer-and-spec-metrics.md). It is nil when the Node runs no orch member.
+	// Orch makes init run mvm-orchd (docs/architecture/naru/adr/0050-the-image-carries-orch-and-the-signer-and-init-runs-them-as-separate-users-from-spec-orch-spec-signer-and-spec-metrics.md). It is nil when the Node runs no orch member.
 	Orch *Orch `yaml:"orch,omitempty"`
-	// Signer makes init run naru-signer. It is nil when the Node runs no signer.
+	// Signer makes init run mvm-signer. It is nil when the Node runs no signer.
 	Signer *SignerSection `yaml:"signer,omitempty"`
-	// Proxy makes init run naru-proxy (docs/architecture/naru/proxy.md). It is nil when the Node runs no proxy.
+	// Proxy makes init run mvm-proxy (docs/architecture/naru/proxy.md). It is nil when the Node runs no proxy.
 	Proxy *Proxy `yaml:"proxy,omitempty"`
 	// Extensions are the system extension images init mounts read-only before any service starts
 	// (docs/architecture/naru/adr/0055-orch-and-the-signer-are-delivered-as-a-system-extension-a-squashfs-image-init-mounts-read-only.md).
@@ -130,7 +130,7 @@ func (s Storage) Mount() string {
 // DefaultAPIListen is where the Node API listens when spec.api names no address.
 const DefaultAPIListen = "0.0.0.0:" + wire.NodeAPIPort
 
-// API is how the Node serves its API (docs/architecture/naru/adr/0017-the-node-api-is-served-by-init-over-mutual-tls-from-its-own-authority-and-naructl-is-its-client.md).
+// API is how the Node serves its API (docs/architecture/naru/adr/0017-the-node-api-is-served-by-init-over-mutual-tls-from-its-own-authority-and-mvmctl-is-its-client.md).
 type API struct {
 	// Listen is the TCP address, an IP address and a port. It is DefaultAPIListen when empty.
 	Listen string `yaml:"listen,omitempty"`
@@ -217,7 +217,7 @@ type Service struct {
 	RestartOnChange []string `yaml:"restartOnChange,omitempty"`
 	// LogFiles lists files, each a clean absolute path, that the service or a program it runs
 	// writes its log to. init keeps the lines appended to one while the service runs as lines of
-	// the service, so `naructl logs` shows them.
+	// the service, so `mvmctl logs` shows them.
 	LogFiles []string `yaml:"logFiles,omitempty"`
 	// User is the user the service runs as. It runs as root when nil.
 	User *User `yaml:"user,omitempty"`

@@ -12,7 +12,7 @@ import (
 
 // writeInitStatus writes path, the body of hostapi.NaruInfo, which is the one definition of the
 // file's shape, with the version, the slot and the last upgrade of u, atomically, so
-// naru-hostd never reads half of it.
+// mvm-hostd never reads half of it.
 func writeInitStatus(path, version string, u *upgrade.Upgrader) error {
 	st := hostapi.NaruInfo{Version: version, Slot: u.Slot()}
 	if last, ok := u.Last(); ok {

@@ -43,7 +43,7 @@ const (
 // which of an exposure's backends run on a given network on this host; a host that runs none of
 // an exposure's backends on the exposure's network is no candidate for it. Silent is an admitted
 // host that did not answer this pass: it is no candidate for a new address, and keeps the ones
-// it holds for SilentGrace. Proxy is a host whose naru-proxy answered its health check, the only
+// it holds for SilentGrace. Proxy is a host whose mvm-proxy answered its health check, the only
 // candidate for a proxy exposure (naru ADR 0112 item 8).
 type Host struct {
 	ID       string
@@ -55,7 +55,7 @@ type Host struct {
 }
 
 // Lease is what a host is told to hold. ToProxy is a proxy exposure's, which has no network and
-// no backends: the host redirects its ports to its own naru-proxy.
+// no backends: the host redirects its ports to its own mvm-proxy.
 type Lease struct {
 	ToProxy       bool
 	Network       string

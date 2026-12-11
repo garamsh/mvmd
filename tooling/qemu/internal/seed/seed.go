@@ -1,5 +1,5 @@
 // Package seed edits the user-data of a Node that runs as a microVM, for the changes a scenario
-// makes that naructl writes no command for.
+// makes that mvmctl writes no command for.
 package seed
 
 import "go.yaml.in/yaml/v3"

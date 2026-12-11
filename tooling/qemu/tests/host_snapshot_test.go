@@ -14,13 +14,13 @@ import (
 	"github.com/garamsh/mvmd/tooling/qemu/internal/hostcli"
 )
 
-// Criterion "host: snapshot and resume". naructl has no snapshot command, so the test calls the host
-// API through lib/hostapi's client over the same client files naructl uses.
+// Criterion "host: snapshot and resume". mvmctl has no snapshot command, so the test calls the host
+// API through lib/hostapi's client over the same client files mvmctl uses.
 func TestNode_HostAPISnapshotsARunningMicroVMAndResumesItIntoANewOneAlsoAfterTheSourceIsDeleted(t *testing.T) {
 	c := hostCluster(t)
 	nd := c.Nodes[0]
 	prov, reader := c.Host.Provisioner, c.Host.Reader
-	require.NoError(t, nd.WaitFor(t.Context(), bootTimeout, "started", "service=naru-hostd"))
+	require.NoError(t, nd.WaitFor(t.Context(), bootTimeout, "started", "service=mvm-hostd"))
 	provisioner, err := hostcli.New(prov)
 	require.NoError(t, err)
 	readerClient, err := hostcli.New(reader)

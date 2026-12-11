@@ -22,7 +22,7 @@ const (
 )
 
 // A proxy exposure is stored as a Record of no network, whose ports go to the holding host's own
-// naru-proxy at the same numbers and which has no backends. It shares the pools' claims, and so
+// mvm-proxy at the same numbers and which has no backends. It shares the pools' claims, and so
 // their address space, with the networks' exposures.
 
 func proxyView(r Record) orchapi.ProxyExposure {

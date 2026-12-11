@@ -90,7 +90,7 @@ func (u *Upgrader) checkExtensions(version string) error {
 			ErrExtensions, version, strings.Join(ambiguous, ", "))
 	}
 	return fmt.Errorf("%w: the Node would refuse its boot on %s, since no stored image of %s is built for it and named in spec.extensions. "+
-		"A pinned entry needs its image delivered with `naructl extension add` and its entry added beside the old one with `naructl apply --mode staged`; "+
+		"A pinned entry needs its image delivered with `mvmctl extension add` and its entry added beside the old one with `mvmctl apply --mode staged`; "+
 		"an entry with no sha256 is satisfied by the image a bundle of the release carries (naru ADR 0084)",
 		ErrExtensions, version, strings.Join(missing, ", "))
 }

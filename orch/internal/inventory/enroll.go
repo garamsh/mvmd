@@ -36,7 +36,7 @@ func (s *service) Enroll(ctx context.Context, source string, req orchapi.EnrollR
 	// A certificate request can be sent again by whoever captured it, so the host proves it holds
 	// the private key now, before anything is written.
 	if err := orchapi.VerifyProof(req.PublicKey, orchapi.ProofEnroll, req.HostID, timeValue, signature, s.clock.Now()); err != nil {
-		reason := fmt.Errorf("%w: %w: update naru-hostd and set the host's clock within %s of orch's", ErrKeyRefused, err, orchapi.ProofSkew)
+		reason := fmt.Errorf("%w: %w: update mvm-hostd and set the host's clock within %s of orch's", ErrKeyRefused, err, orchapi.ProofSkew)
 		return orchapi.EnrollStatus{}, s.refused(ctx, key, req, reason)
 	}
 	if len(req.Address) > 255 {

@@ -118,7 +118,7 @@ func TestSigner_AnAdminReachesTheSignerWithMethodBodyAndHeaderAndGetsItsAnswerBa
 	require.Len(t, got, 1)
 	assert.Equal(t, http.MethodPost, got[0].method)
 	assert.Equal(t, "/v1/bundle", got[0].path, "the signer sees its own path")
-	assert.Equal(t, "naru-signer", got[0].host)
+	assert.Equal(t, "mvm-signer", got[0].host)
 	assert.Equal(t, `{"bundle":"AA"}`, string(got[0].body))
 	assert.Equal(t, "application/json", got[0].header.Get("Content-Type"))
 	assert.Equal(t, "c2lnbmVk", got[0].header.Get("X-Naru-Request"), "the signed request of a GET travels in this header")

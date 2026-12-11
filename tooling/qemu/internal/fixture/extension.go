@@ -9,7 +9,7 @@ import (
 	"regexp"
 )
 
-// The system extension that carries naru-orchd and naru-signer (naru ADR 0055). make image builds it as
+// The system extension that carries mvm-orchd and mvm-signer (naru ADR 0055). make image builds it as
 // ExtensionImageName and ExtensionInfoName in the image directory's ExtensionDir; the release
 // carries both under ReleaseExtensionName.
 const (

@@ -17,7 +17,7 @@ import (
 )
 
 // fakeRelease writes the assets ReadRelease reads: a boot disk, a data disk holding a small
-// inputs tree, the guest manifest, the inputs file, the naructl binary and the extension.
+// inputs tree, the guest manifest, the inputs file, the mvmctl binary and the extension.
 func fakeRelease(t *testing.T) string { return fakeReleaseOf(t, "v1") }
 
 // fakeReleaseOf is fakeRelease for the version, with the volume extension a release made after
@@ -45,7 +45,7 @@ func fakeReleaseOf(t *testing.T, version string) string {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "naructl-"+version+"-linux-amd64"), []byte("#!/bin/sh\n"), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, fixture.ReleaseExtensionName(version, ".sqfs")), []byte("squashfs"), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, fixture.ReleaseExtensionName(version, ".json")),
-		[]byte(`{"name":"naru-orch","version":"v1","sha256":"`+strings.Repeat("c", 64)+`","services":["naru-orchd","naru-signer"]}`), 0o644))
+		[]byte(`{"name":"naru-orch","version":"v1","sha256":"`+strings.Repeat("c", 64)+`","services":["mvm-orchd","mvm-signer"]}`), 0o644))
 	return dir
 }
 
@@ -64,15 +64,15 @@ func TestReadRelease_ReadsTheInputsTreeFromTheDataDiskAndTheFirecrackerDigestAnd
 	assert.Equal(t, "naru", r.Inputs.Guest.DefaultKernel)
 	ext := r.Inputs.Extension
 	assert.Equal(t, strings.Repeat("c", 64), ext.SHA256)
-	assert.Equal(t, []string{"naru-orchd", "naru-signer"}, ext.Services)
+	assert.Equal(t, []string{"mvm-orchd", "mvm-signer"}, ext.Services)
 	stored, err := os.ReadFile(filepath.Join(ext.StoreDir, ext.SHA256+".sqfs"))
 	require.NoError(t, err, "the image is stored under its digest")
 	assert.Equal(t, "squashfs", string(stored))
 	manifest, err := os.ReadFile(filepath.Join(ext.StoreDir, ext.SHA256+".json"))
 	require.NoError(t, err)
-	assert.JSONEq(t, `{"name":"naru-orch","version":"v1","services":["naru-orchd","naru-signer"]}`, string(manifest), "the manifest the Node's store keeps")
-	info, err = os.Stat(r.Naructl)
-	require.NoError(t, err, "the release's naructl asset")
+	assert.JSONEq(t, `{"name":"naru-orch","version":"v1","services":["mvm-orchd","mvm-signer"]}`, string(manifest), "the manifest the Node's store keeps")
+	info, err = os.Stat(r.Mvmctl)
+	require.NoError(t, err, "the release's mvmctl asset")
 	assert.Equal(t, os.FileMode(0o755), info.Mode().Perm(), "a downloaded asset is made executable")
 }
 
@@ -126,7 +126,7 @@ func TestReadRelease_NamesTheAssetAReleaseLacks(t *testing.T) {
 	assert.ErrorContains(t, err, "naru-inputs-v1.json")
 }
 
-func TestReadRelease_NamesTheNaructlAssetAReleaseLacks(t *testing.T) {
+func TestReadRelease_NamesTheMvmctlAssetAReleaseLacks(t *testing.T) {
 	dir := fakeRelease(t)
 	require.NoError(t, os.Remove(filepath.Join(dir, "naructl-v1-linux-amd64")))
 

@@ -18,7 +18,7 @@ import (
 )
 
 // exposureHosts is one host with a LAN interface and a microVM on each of the networks a and b,
-// and with proxy a healthy naru-proxy.
+// and with proxy a healthy mvm-proxy.
 type exposureHosts struct {
 	mu      sync.Mutex
 	leaseds map[string]exposures.Lease

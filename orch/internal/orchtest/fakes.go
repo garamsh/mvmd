@@ -21,7 +21,7 @@ import (
 	"github.com/garamsh/mvmd/orch/internal/signer"
 )
 
-// Signer stands in for naru-signer. It does what the signer does with a statement: verifies it
+// Signer stands in for mvm-signer. It does what the signer does with a statement: verifies it
 // with lib/identity against the authority and the revocation list, and signs the certificate
 // request only for the key the operator named.
 type Signer struct {
@@ -78,7 +78,7 @@ func (s *Signer) verifyHost(signed []byte, action string) (identity.Identity, []
 }
 
 // RenewHost issues a host certificate for a renewal the host signed, under its own key, as
-// naru-signer's POST /v1/host-renew does. A test's certificates live hours, so every one is due.
+// mvm-signer's POST /v1/host-renew does. A test's certificates live hours, so every one is due.
 func (s *Signer) RenewHost(_ context.Context, signed []byte) (identity.Issued, error) {
 	s.mu.Lock()
 	fail := s.failRenew
@@ -108,7 +108,7 @@ func (s *Signer) RenewHost(_ context.Context, signed []byte) (identity.Issued, e
 	return identity.Issued{Certificate: der, Serial: identity.SerialOf(cert), NotAfter: cert.NotAfter}, nil
 }
 
-// RenewPerson issues a person a certificate for a renewal it signed, for a new key, as naru-signer's
+// RenewPerson issues a person a certificate for a renewal it signed, for a new key, as mvm-signer's
 // POST /v1/person-renew does. A test's certificates live hours, so every one is due.
 func (s *Signer) RenewPerson(_ context.Context, signed []byte) (identity.Issued, error) {
 	s.mu.Lock()
@@ -147,7 +147,7 @@ func (s *Signer) RenewPerson(_ context.Context, signed []byte) (identity.Issued,
 	return identity.Issued{Certificate: der, Serial: identity.SerialOf(cert), NotAfter: cert.NotAfter}, nil
 }
 
-// RetireHost records the serial that signed a host's retire, as naru-signer's POST
+// RetireHost records the serial that signed a host's retire, as mvm-signer's POST
 // /v1/host-retire revokes every other.
 func (s *Signer) RetireHost(_ context.Context, signed []byte) error {
 	who, _, err := s.verifyHost(signed, identity.ActionRetireOwnHost)
@@ -281,7 +281,7 @@ func (s *Signer) IssueHost(_ context.Context, statement, csr []byte) ([]byte, er
 // CRL implements inventory.Signer.
 func (s *Signer) CRL(context.Context) ([]byte, error) { return s.CA.CRL() }
 
-// CRLReplica stands in for one naru-signer replica's revocation list: it takes lists with
+// CRLReplica stands in for one mvm-signer replica's revocation list: it takes lists with
 // PushCRL and merges them the way the signer does, serials and reissue nonces both, and Revoke adds
 // a serial to its own.
 type CRLReplica struct {
@@ -407,7 +407,7 @@ func (c *Clock) Advance(d time.Duration) {
 	c.now = c.now.Add(d)
 }
 
-// CallerToken is a registration token for the caller name, as root asks naru-signer for one. It is
+// CallerToken is a registration token for the caller name, as root asks mvm-signer for one. It is
 // taken once.
 func (s *Signer) CallerToken(name string) string {
 	s.mu.Lock()
@@ -421,7 +421,7 @@ func (s *Signer) CallerToken(name string) string {
 }
 
 // RegisterCaller spends a token CallerToken gave for a caller certificate of 90 days, as
-// naru-signer's POST /v1/caller-register does.
+// mvm-signer's POST /v1/caller-register does.
 func (s *Signer) RegisterCaller(_ context.Context, token string, csr []byte) (identity.Issued, error) {
 	s.mu.Lock()
 	name, ok := s.tokens[token]
@@ -434,7 +434,7 @@ func (s *Signer) RegisterCaller(_ context.Context, token string, csr []byte) (id
 }
 
 // RenewCaller issues a further caller certificate for a renewal signed in the last 30 days of the
-// signing certificate, for a new key, once per certificate, as naru-signer's POST /v1/caller-renew
+// signing certificate, for a new key, once per certificate, as mvm-signer's POST /v1/caller-renew
 // does.
 func (s *Signer) RenewCaller(_ context.Context, signed []byte) (identity.Issued, error) {
 	data, err := s.CA.CRL()

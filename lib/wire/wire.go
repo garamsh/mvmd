@@ -18,10 +18,10 @@ const (
 	// DataLabel and DataMount are the data disk's file system label and its mount point.
 	DataLabel = "NARUDATA"
 	DataMount = "/var/lib/naru"
-	// ResetMarker is the file naru-hostd writes to ask init for a reset at its next boot, in init's
+	// ResetMarker is the file mvm-hostd writes to ask init for a reset at its next boot, in init's
 	// store directory on the data disk (naru ADR 0082). Both read this one path.
 	ResetMarker = DataMount + "/config/reset.json"
-	// HostdDir is naru-hostd's directory on the data disk, which holds the host's key beside the
+	// HostdDir is mvm-hostd's directory on the data disk, which holds the host's key beside the
 	// certificate orch issued for it.
 	HostdDir = DataMount + "/hostd"
 	// MvmdStateDir is mvmd's state directory, on the data disk, whose file system has fs-verity for
@@ -46,7 +46,7 @@ const (
 // removes everything else. They are init's store, which holds the stored configuration; the system
 // extensions, images named by their digests that the stored configuration names; the file system's
 // lost+found; and the host's identity in HostdDir: its key, the certificate orch issued for it, the
-// serving pair a rotation or a renewal stored, and the serial of a retire not yet done. naru-hostd
+// serving pair a rotation or a renewal stored, and the serial of a retire not yet done. mvm-hostd
 // keeps the identity at these paths.
 var DataResetKeeps = []string{
 	DataMount + "/config",
@@ -60,7 +60,7 @@ var DataResetKeeps = []string{
 
 // The TCP ports of the APIs.
 const (
-	// HostAPIPort is the port naru-hostd serves the host API on (naru ADR 0028).
+	// HostAPIPort is the port mvm-hostd serves the host API on (naru ADR 0028).
 	HostAPIPort = "7443"
 	// NodeAPIPort is the port init serves the Node API on by default (naru ADR 0017).
 	NodeAPIPort = "50000"
@@ -68,9 +68,9 @@ const (
 	MachineAPIPort = "7600"
 )
 
-// What naru-hostd and naru-proxy share on a proxy host (naru ADR 0112 items 4 and 5).
+// What mvm-hostd and mvm-proxy share on a proxy host (naru ADR 0112 items 4 and 5).
 const (
-	// ProxyUID is the user and group naru-proxy runs as. The routes file is in its group.
+	// ProxyUID is the user and group mvm-proxy runs as. The routes file is in its group.
 	ProxyUID uint32 = 6003
 	// ProxyRoutesDir holds ProxyRoutesFile, the table hostd writes for the proxy (hostapi.RoutesFile),
 	// mode 0640 in ProxyUID's group. It is on the data disk, so a proxy that restarts forwards on
@@ -79,7 +79,7 @@ const (
 	ProxyRoutesFile = ProxyRoutesDir + "/routes.json"
 	// ProxyRunDir is the proxy's own directory, and ProxyRevisionFile in it the revision of the
 	// table the proxy has loaded, in decimal, which hostd answers orch's push with.
-	ProxyRunDir       = "/run/naru-proxy"
+	ProxyRunDir       = "/run/mvm-proxy"
 	ProxyRevisionFile = ProxyRunDir + "/revision"
 	// ProxyHealthAddr is where the proxy answers GET /healthz, on the host's loopback.
 	ProxyHealthAddr = "127.0.0.1:7480"
@@ -97,7 +97,7 @@ const (
 	ProxyRedirectPort   = 80
 )
 
-// ProxyMaxConns bounds the client connections naru-proxy holds at once, and ProxyMaxPerSource
+// ProxyMaxConns bounds the client connections mvm-proxy holds at once, and ProxyMaxPerSource
 // those of one client address, so one client cannot take every slot. They are hostd's exposure
 // proxy's figures.
 const (
@@ -106,7 +106,7 @@ const (
 )
 
 // Protocol is the transport of an exposed port, in upper case (TCP, UDP). Orch's
-// API, the host API and naru-hostd take it in this one spelling and no other (naru ADR 0107).
+// API, the host API and mvm-hostd take it in this one spelling and no other (naru ADR 0107).
 type Protocol string
 
 // The protocols an exposure carries.
@@ -159,7 +159,7 @@ const (
 
 // ProxyHeader returns the PROXY protocol v2 header for a TCP connection over IPv4 from src to dst:
 // the signature, the version and command, the family and transport, the length, and the addresses
-// and ports. naru-hostd's exposures and naru-proxy write it before a backend's first byte.
+// and ports. mvm-hostd's exposures and mvm-proxy write it before a backend's first byte.
 func ProxyHeader(src, dst netip.AddrPort) ([]byte, error) {
 	s, d := src.Addr().Unmap(), dst.Addr().Unmap()
 	if !s.Is4() || !d.Is4() {

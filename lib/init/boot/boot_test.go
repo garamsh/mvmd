@@ -600,7 +600,7 @@ spec:
 	require.NoError(t, run(r))
 	assert.True(t, r.formatted.FirstBlank)
 	assert.Equal(t, "NARUDATA", r.formatted.Label)
-	assert.Equal(t, []string{"naru-hostd"}, r.started)
+	assert.Equal(t, []string{"mvm-hostd"}, r.started)
 
 	// The control: a configuration that asks for formatBlank itself does not take the first disk.
 	r = &recorder{raw: replace(t, validConfig, "    label: NARUDATA\n", "    label: NARUDATA\n    formatBlank: true\n")}

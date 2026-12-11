@@ -20,7 +20,7 @@ import (
 	"github.com/garamsh/mvmd/orch/internal/renewal"
 )
 
-// TestEtcdRefusesAHostCertificateOnItsClientAndPeerPorts starts a member as naru-orchd does: --ca
+// TestEtcdRefusesAHostCertificateOnItsClientAndPeerPorts starts a member as mvm-orchd does: --ca
 // holds the host authority beside the orch authority, as spec.orch.ca must for the API, and etcd
 // trusts the file Prepare writes.
 func TestEtcdRefusesAHostCertificateOnItsClientAndPeerPorts(t *testing.T) {

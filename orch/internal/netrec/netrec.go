@@ -33,7 +33,7 @@ type Host struct {
 }
 
 // Tunnel is what a host reports of its tunnel: the key and port peers dial, and the prefixes it
-// holds for its own machines; and whether it runs naru-proxy, whose mesh address alone of the
+// holds for its own machines; and whether it runs mvm-proxy, whose mesh address alone of the
 // hosts' its peers let reach their microVMs (naru ADR 0112 item 7).
 type Tunnel struct {
 	PublicKey       string
@@ -58,7 +58,7 @@ type NetworkState struct {
 }
 
 // Peer is another host a host's tunnel reaches. Prefixes are the ones that host holds,
-// MeshAddress its own address on the tunnel, and Proxy whether it runs naru-proxy.
+// MeshAddress its own address on the tunnel, and Proxy whether it runs mvm-proxy.
 type Peer struct {
 	Name        string
 	PublicKey   string

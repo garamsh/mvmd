@@ -36,7 +36,7 @@ import (
 )
 
 // The Machines scenarios (#389, goal #378): a use drives the Machine API through machineapi.Client
-// alone, as the caller naructl caller credential issued, on a fleet of one control Node and two
+// alone, as the caller mvmctl caller credential issued, on a fleet of one control Node and two
 // proxy hosts. Its Machine has a volume and an http service, and the client on the LAN, the test host
 // through node 1's route to the management network, reaches it through the proxy exposure's address
 // by its stable name and its alias, under the proxies' zone.
@@ -134,7 +134,7 @@ func newMachineFleet(t *testing.T) *machineFleet {
 	return m
 }
 
-// callerClient has root issue the caller's pair with naructl caller credential, and returns the
+// callerClient has root issue the caller's pair with mvmctl caller credential, and returns the
 // Machine API's client of node 1's orch with it.
 func (m *machineFleet) callerClient() *machineapi.Client {
 	t := m.t
@@ -202,7 +202,7 @@ func (m *machineFleet) awaitRunning(what string) machineapi.Machine {
 	return got
 }
 
-// operatorView is the Machine as naructl machine get shows the operator: its binding and its move.
+// operatorView is the Machine as mvmctl machine get shows the operator: its binding and its move.
 func (m *machineFleet) operatorView() (orchapi.Machine, bool) {
 	r := m.orch("machine", "get", machineCaller+"/"+machineName)
 	var om orchapi.Machine
@@ -451,7 +451,7 @@ func TestFleet_ACutOffHostsMachineStopsAtTheOperatorsFenceBeforeAnyRebinding(t *
 	m.must(m.orch("machine", "move", machineCaller+"/"+machineName), "machine move")
 	for end := time.Now().Add(fenceHold); time.Now().Before(end); time.Sleep(2 * time.Second) {
 		om, ok := m.operatorView()
-		require.True(t, ok, "naructl machine get")
+		require.True(t, ok, "mvmctl machine get")
 		require.NotNil(t, om.Binding)
 		require.Equal(t, m.ids[cut], om.Binding.Host, "the Machine stays bound to the cut-off host")
 		require.NotNil(t, om.Move, "the operator's move waits")

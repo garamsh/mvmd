@@ -1,4 +1,4 @@
-// Package enroll is naru-hostd's enrollment with orch: it presents an enrollment key, shows the
+// Package enroll is mvm-hostd's enrollment with orch: it presents an enrollment key, shows the
 // pairing code a person checks, polls for the certificate orch's signer issues once an operator
 // admits the host, and then reports to orch with that certificate. A host that booted from the
 // install seed (Join) enrolls the same way, under an ID derived from its key and with a report of
@@ -348,7 +348,7 @@ func (a *Agent) enroll(ctx context.Context, key *ecdsa.PrivateKey) (*tls.Certifi
 	lastPrint := time.Time{}
 	for st.State != orchapi.StateAdmitted {
 		if now := a.c.Now(); lastPrint.IsZero() || now.Sub(lastPrint) >= a.c.CodeEvery {
-			_, _ = fmt.Fprintf(a.c.Out, "naru-hostd: host %s waits for admission, pairing code %s\n", a.c.HostID, st.Code)
+			_, _ = fmt.Fprintf(a.c.Out, "mvm-hostd: host %s waits for admission, pairing code %s\n", a.c.HostID, st.Code)
 			lastPrint = now
 		}
 		if !sleep(ctx, a.c.PollEvery) {

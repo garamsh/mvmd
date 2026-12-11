@@ -19,7 +19,7 @@ import (
 
 // The ingress scenario (#387, naru ADR 0112 item 7): of the hosts' own addresses on the mesh, only a
 // proxy host's reaches a Machine, and only on the ports its ingress admits. Three hosts take mesh
-// addresses: the first runs naru-proxy, the second runs two microVMs as the reconciler creates a
+// addresses: the first runs mvm-proxy, the second runs two microVMs as the reconciler creates a
 // Machine's, each admitting the mesh pool to one port (8080, where naru-entry's probe listens, and
 // 9999, where nothing does), and the third runs neither. naru-meshprobe on each host connects from
 // its mesh address to both microVMs' 8080: from the proxy host the first answers and the second,

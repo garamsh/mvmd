@@ -26,9 +26,9 @@ import (
 )
 
 // The fleet is the control hosts and the hosts of the multi-host scenarios (docs/architecture/naru/image.md,
-// "Fleets"): control Nodes 1..controls run the signer and orchd, the Nodes after them run naru-hostd,
+// "Fleets"): control Nodes 1..controls run the signer and orchd, the Nodes after them run mvm-hostd,
 // and every Node is on the QEMU multicast network at 10.78.0.<n>. The scenarios drive the product the
-// way an operator does: the keys are throwaway ones the test makes with naructl, the root certificate
+// way an operator does: the keys are throwaway ones the test makes with mvmctl, the root certificate
 // and the revocation key are read from the signer's console, orch's pair is issued by root through the
 // signer's socket, and the hosts enroll with an enrollment key and are admitted with the pairing code
 // their console shows.
@@ -41,7 +41,7 @@ const (
 	signerPeerPort = node.SignerPeerPort
 )
 
-// metricsPorts are the fixed ports of init, naru-hostd, naru-orchd and naru-signer.
+// metricsPorts are the fixed ports of init, mvm-hostd, mvm-orchd and mvm-signer.
 var metricsPorts = []string{"9100", "9101", "9102", "9103"}
 
 // The management prefix of the QEMU network, which every host's spec.host.network names.
@@ -87,7 +87,7 @@ type fleetOpts struct {
 	// seam for what orch's restore adds.
 	orchExtra func(i int) map[string]any
 	// orchJoin makes control Nodes 2 and up join Node 1's orch with spec.orch.join in place of a static
-	// initial cluster, as an image does for a cluster that grows, so each runs naru-orchd with --join,
+	// initial cluster, as an image does for a cluster that grows, so each runs mvm-orchd with --join,
 	// and has Node 1 start alone, its initial cluster itself.
 	orchJoin bool
 	// harnessHosts boots the hosts from user-data the harness writes, with the probes and the services
@@ -95,7 +95,7 @@ type fleetOpts struct {
 	// host authority (node.ClusterSpec.Hosts), in place of the installation seed every other fleet's
 	// hosts boot from (seed_hosts_test.go). A host the seed installs carries nothing of the harness's.
 	harnessHosts bool
-	// signerHost, with harnessHosts, has node-1 run naru-hostd too, as a Machine host that runs the
+	// signerHost, with harnessHosts, has node-1 run mvm-hostd too, as a Machine host that runs the
 	// signer, serving the pair its signer issued.
 	signerHost bool
 }
@@ -116,7 +116,7 @@ type fleet struct {
 	rootCert, revPub string
 	rootCertFile     string
 	// orchCA is the orch authority's certificate, PEM, which signs orch's certificate and which the
-	// operator reads with `naructl signer ca`; orchCAFile holds it and caSHA is its SHA-256.
+	// operator reads with `mvmctl signer ca`; orchCAFile holds it and caSHA is its SHA-256.
 	orchCA, orchCAFile, caSHA string
 	// orchTrust is the authorities spec.orch.ca holds: the orch authority, which signs the members'
 	// certificates, the operator authority, which signs the callers', and the host authority, which signs the hosts'.
@@ -266,11 +266,11 @@ func (f *fleet) viaNode() []string {
 	return []string{"--host-ca", f.c.Root.HostCA, "--endpoint", f.c.API.Addr}
 }
 
-// readOrchCA reads the authorities' certificates from the first signer with `naructl signer ca`,
+// readOrchCA reads the authorities' certificates from the first signer with `mvmctl signer ca`,
 // through the Node API's /v1/signer route as the admin, as an operator reads them.
 func (f *fleet) readOrchCA() {
 	var out string
-	eventually(f.t, "the first signer answers `naructl signer ca` through the Node API", func() bool {
+	eventually(f.t, "the first signer answers `mvmctl signer ca` through the Node API", func() bool {
 		r := nrun(append([]string{"signer", "ca"}, f.c.API.Admin.Args()...)...)
 		out = r.Stdout
 		return r.Err == nil
@@ -296,7 +296,7 @@ func (f *fleet) readOrchCA() {
 	f.orchCAFile = f.file("orch-ca.pem", f.orchCA)
 	sum := sha256.Sum256(orch.RawSubjectPublicKeyInfo)
 	f.caSHA = hex.EncodeToString(sum[:])
-	// `naructl orch ca` prints the same certificate and the key pin a seed carries (naru ADR 0122).
+	// `mvmctl orch ca` prints the same certificate and the key pin a seed carries (naru ADR 0122).
 	only := f.must(nrun(append([]string{"orch", "ca"}, f.c.API.Admin.Args()...)...), "orch ca")
 	require.Equal(f.t, "# orch authority, key SHA-256 "+f.caSHA+"\n"+f.orchCA, only)
 }
@@ -340,7 +340,7 @@ func (f *fleet) genFlags(c node.Config) []string {
 }
 
 // edit changes Node i's user-data and boots it again with it: the operator's edit of the spec in the
-// hypervisor's console and a restart, which stands in for naructl apply on a Node whose Node API the
+// hypervisor's console and a restart, which stands in for mvmctl apply on a Node whose Node API the
 // harness does not forward.
 func (f *fleet) edit(i int, change func(file string) error) {
 	f.t.Helper()
@@ -367,7 +367,7 @@ func joinKeyOn(console string) string {
 		if !strings.Contains(low, "join") || !strings.Contains(low, "key") {
 			continue
 		}
-		// naru-signer join-key prints a line that names the key and the key on the line after it.
+		// mvm-signer join-key prints a line that names the key and the key on the line after it.
 		for _, l := range lines[i:min(i+2, len(lines))] {
 			for _, tok := range base64Token.FindAllString(l, -1) {
 				if len(tok) > len(best) {
@@ -425,7 +425,7 @@ func (f *fleet) hostCAs() string {
 func (f *fleet) orchKeyFile(i int) map[string]any {
 	key, err := os.ReadFile(f.keys[i])
 	require.NoError(f.t, err)
-	return map[string]any{"path": "/run/naru-orchd/orch.key", "mode": "0600", "content": string(key), "owner": map[string]any{"uid": 6002, "gid": 6002}}
+	return map[string]any{"path": "/run/mvm-orchd/orch.key", "mode": "0600", "content": string(key), "owner": map[string]any{"uid": 6002, "gid": 6002}}
 }
 
 // issueOrch has root issue orch's certificate for control Node i through the first signer's socket.
@@ -441,7 +441,7 @@ func (f *fleet) issueOrch(i int) string {
 
 // authorise has root authorise the signer of replica Node i from the join key its first boot logged,
 // and returns the authorisation text. The host ID is the Node's metadata.name, "naru-" and the harness's
-// name, which `naru-signer join` presents and the bundle is sealed to.
+// name, which `mvm-signer join` presents and the bundle is sealed to.
 func (f *fleet) authorise(i int) string {
 	nd := f.node(i)
 	eventually(f.t, nd.Name+"'s signer logs its join key", func() bool { return joinKeyOn(nd.Console()) != "" })
@@ -560,14 +560,14 @@ var (
 	secretLine  = regexp.MustCompile(`(?m)^secret\s+(\S+)`)
 )
 
-// hostClientCA is the file of naru-hostd's trust of its clients: the host authority's certificate, then
+// hostClientCA is the file of mvm-hostd's trust of its clients: the host authority's certificate, then
 // the authorities orch trusts its callers by (spec.orch.ca), which is what orch gives a host that joined
 // from a seed as its client trust: orch's own, and the operator authority the signer's people are
 // issued under (naru ADR 0080). The signer's root is made after the Nodes' first boot, so enroll sets it.
-const hostClientCA = "/run/naru-hostd/client-ca.crt"
+const hostClientCA = "/run/mvm-hostd/client-ca.crt"
 
 // enroll has host Node i enroll with the enrollment key: its spec.host.orch carries orch's address, the
-// authority's SHA-256 and the key, naru-hostd trusts the orch authority for orch's own certificate, and
+// authority's SHA-256 and the key, mvm-hostd trusts the orch authority for orch's own certificate, and
 // spec.host.revocationPublicKey is the signer's, which gen node's --host-revocation-public-key writes when
 // the key exists at generation (naru ADR 0062).
 // It returns the pairing code the host's console shows.
@@ -601,7 +601,7 @@ func (f *fleet) enrollmentKey() string {
 	return m[1]
 }
 
-// hostID is the ID of the pending host that shows the code, from `naructl host pending`.
+// hostID is the ID of the pending host that shows the code, from `mvmctl host pending`.
 func (f *fleet) hostID(code string) string {
 	var id string
 	eventually(f.t, "orch lists the host with the code pending", func() bool {
@@ -652,7 +652,7 @@ func (f *fleet) enrollAndAdmit(region string, labels ...string) map[int]string {
 
 func (f *fleet) orchURL(i int) string { return "https://" + f.forward(i, orchPort) }
 
-// orchAs runs naructl as the person against the orch of control Node i.
+// orchAs runs mvmctl as the person against the orch of control Node i.
 func (f *fleet) orchAs(p person, i int, args ...string) result {
 	return nrun(append(append([]string{}, args...), "--orch-url", f.orchURL(i), "--orch-ca", f.orchCAFile, "--identity", p.file, "--passphrase-file", f.pass)...)
 }

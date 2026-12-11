@@ -26,7 +26,7 @@ import (
 )
 
 // The network scenario (#100): one control Node and two hosts, networks neta and netb declared on orch
-// with naructl, and a microVM of each network on each host. The microVMs run naru-entry's probe, which the
+// with mvmctl, and a microVM of each network on each host. The microVMs run naru-entry's probe, which the
 // test host drives through the harness route of the host the microVM is on: a microVM dials a TCP
 // address, sends a datagram, sends a datagram with a forged source, and lists the datagrams it received.
 // naru-nftprobe prints the host's nftables counters on its console, and the capture of the shared

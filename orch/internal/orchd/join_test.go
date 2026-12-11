@@ -110,8 +110,8 @@ func TestAdmittingAHostFromTheSeedBuildsItsConfigurationAndHandsItOverOnPoll(t *
 		assert.NotContains(t, cfg.Spec, section, "the host's configuration is the host's, not orch's or the seed's")
 	}
 	files := cfg.files(t)
-	assert.Equal(t, string(st.Certificate), files["/run/naru-hostd/tls.crt"], "the certificate orch issued is in the configuration")
-	assert.Equal(t, string(o.c.CA.PEM()), files["/run/naru-hostd/client-ca.crt"], "naru-hostd trusts the authority orch's callers chain to")
+	assert.Equal(t, string(st.Certificate), files["/run/mvm-hostd/tls.crt"], "the certificate orch issued is in the configuration")
+	assert.Equal(t, string(o.c.CA.PEM()), files["/run/mvm-hostd/client-ca.crt"], "mvm-hostd trusts the authority orch's callers chain to")
 	assert.NotContains(t, string(st.Config), "PRIVATE KEY")
 	host, _ := cfg.Spec["host"].(map[string]any)
 	wantKey, err := identity.EncodeRevocationPublic(o.c.CA.RevocationKey())

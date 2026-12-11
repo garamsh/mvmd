@@ -14,7 +14,7 @@ import (
 )
 
 // joinService is the derived service that joins the host to an orch (config.joinService).
-const joinService = "naru-hostd"
+const joinService = "mvm-hostd"
 
 // exits tells when a service has exited with status 0 and stays stopped.
 type exits interface {

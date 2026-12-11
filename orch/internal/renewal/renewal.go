@@ -168,7 +168,7 @@ func (c Config) warnUnusable(ctx context.Context, first *x509.Certificate) {
 		}
 	}
 	if why != "" {
-		c.log().Error("the member's first certificate will be refused: have the signer issue a new one (POST /v1/orch, naructl orch issue) and place it in spec.orch.certificate",
+		c.log().Error("the member's first certificate will be refused: have the signer issue a new one (POST /v1/orch, mvmctl orch issue) and place it in spec.orch.certificate",
 			"why", why, "serial", identity.SerialOf(first), "not_after", first.NotAfter)
 	}
 }

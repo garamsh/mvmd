@@ -43,7 +43,7 @@ type BootSetFileJSON struct {
 	Bytes  int64  `json:"bytes"`
 }
 
-// BootSetJSON is naru-node-<version>.json: the boot set a host is given with `naructl host
+// BootSetJSON is naru-node-<version>.json: the boot set a host is given with `mvmctl host
 // boot-set add`. File names the asset beside the manifest that holds the file.
 type BootSetJSON struct {
 	Name      string          `json:"name"`

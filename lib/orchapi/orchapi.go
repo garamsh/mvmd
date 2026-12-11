@@ -1,5 +1,5 @@
-// Package orchapi is the contract of naru-orchd's HTTPS API: the request and response types, the
-// proof an enrolling host signs, and a Go client for naructl, the console and naru-hostd.
+// Package orchapi is the contract of mvm-orchd's HTTPS API: the request and response types, the
+// proof an enrolling host signs, and a Go client for mvmctl, the console and mvm-hostd.
 package orchapi
 
 import (

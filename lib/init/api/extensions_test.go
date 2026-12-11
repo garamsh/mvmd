@@ -36,7 +36,7 @@ func (f *fakeExtensions) Put(body io.Reader, digest string) (extension.Entry, er
 	if f.err != nil {
 		return extension.Entry{}, f.err
 	}
-	return extension.Entry{Image: extension.Image{SHA256: digest, Size: int64(len(b)), Manifest: extension.Manifest{Name: "naru-orch", Version: "v1.2.3", Services: []string{"naru-orchd"}}}}, nil
+	return extension.Entry{Image: extension.Image{SHA256: digest, Size: int64(len(b)), Manifest: extension.Manifest{Name: "naru-orch", Version: "v1.2.3", Services: []string{"mvm-orchd"}}}}, nil
 }
 
 func (f *fakeExtensions) Delete(digest string) error {
@@ -123,8 +123,8 @@ func TestServer_DeleteExtensionAnswers204(t *testing.T) {
 func TestServer_GetExtensionsListsWhatIsStoredAndMounted(t *testing.T) {
 	r := newRig(t)
 	r.withExtensions(t, &fakeExtensions{list: []extension.Entry{
-		{Image: extension.Image{SHA256: orchDigest, Size: 7, Manifest: extension.Manifest{Name: "naru-orch", Version: "v1.2.3", Services: []string{"naru-orchd", "naru-signer"}}}, Mounted: true, MountPoint: "/usr/lib/naru/extensions/naru-orch"},
-		{Image: extension.Image{SHA256: "ff", Size: 9, Manifest: extension.Manifest{Name: "naru-orch", Version: "v1.3.0", Services: []string{"naru-orchd"}}}},
+		{Image: extension.Image{SHA256: orchDigest, Size: 7, Manifest: extension.Manifest{Name: "naru-orch", Version: "v1.2.3", Services: []string{"mvm-orchd", "mvm-signer"}}}, Mounted: true, MountPoint: "/usr/lib/naru/extensions/naru-orch"},
+		{Image: extension.Image{SHA256: "ff", Size: 9, Manifest: extension.Manifest{Name: "naru-orch", Version: "v1.3.0", Services: []string{"mvm-orchd"}}}},
 	}})
 
 	status, body := r.do(t, r.client(t, r.clientCA, "naru:reader"), http.MethodGet, "/v1/extensions", "")
@@ -137,7 +137,7 @@ func TestServer_GetExtensionsListsWhatIsStoredAndMounted(t *testing.T) {
 	assert.Equal(t, "v1.2.3", first["version"])
 	assert.Equal(t, true, first["mounted"])
 	assert.Equal(t, "/usr/lib/naru/extensions/naru-orch", first["mountPoint"])
-	assert.Equal(t, []any{"naru-orchd", "naru-signer"}, first["services"])
+	assert.Equal(t, []any{"mvm-orchd", "mvm-signer"}, first["services"])
 	second := list[1].(map[string]any)
 	assert.Equal(t, false, second["mounted"])
 	assert.NotContains(t, second, "mountPoint")
@@ -197,9 +197,9 @@ func TestServer_ExtensionsAre501OnANodeWithoutAStore(t *testing.T) {
 
 func TestServer_ServicesNameTheExtensionTheirBinaryComesFrom(t *testing.T) {
 	r := newRig(t)
-	r.services.status = append(r.services.status, service.Status{Name: "naru-orchd", State: service.StateRunning, PID: 7})
+	r.services.status = append(r.services.status, service.Status{Name: "mvm-orchd", State: service.StateRunning, PID: 7})
 	r.chosen.Config.Spec.Services = append(r.chosen.Config.Spec.Services,
-		config.Service{Name: "naru-orchd", Binary: "/usr/lib/naru/extensions/naru-orch/bin/naru-orchd"})
+		config.Service{Name: "mvm-orchd", Binary: "/usr/lib/naru/extensions/naru-orch/bin/mvm-orchd"})
 	r.engine.cfg = r.chosen.Config
 	r.start(t)
 
@@ -211,6 +211,6 @@ func TestServer_ServicesNameTheExtensionTheirBinaryComesFrom(t *testing.T) {
 		m := s.(map[string]any)
 		byName[m["name"].(string)] = m
 	}
-	assert.Equal(t, "naru-orch", byName["naru-orchd"]["extension"])
+	assert.Equal(t, "naru-orch", byName["mvm-orchd"]["extension"])
 	assert.NotContains(t, byName["mvmd"], "extension", "a service of the image names none")
 }

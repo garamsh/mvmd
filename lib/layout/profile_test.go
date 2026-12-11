@@ -78,7 +78,7 @@ func TestHostProfileNode_BuildsAHostConfigWithNoSignerOrchJoinOrPKISection(t *te
 	var names []string
 	for _, s := range parsed.Spec.Services {
 		names = append(names, s.Name)
-		if s.Name == "naru-hostd" {
+		if s.Name == "mvm-hostd" {
 			i := slices.Index(s.Args, "--key")
 			require.GreaterOrEqual(t, i, 0)
 			assert.Equal(t, layout.HostKeyFile, s.Args[i+1], "the key stays where the host made it")
@@ -87,14 +87,14 @@ func TestHostProfileNode_BuildsAHostConfigWithNoSignerOrchJoinOrPKISection(t *te
 	slices.Sort(names)
 	// A joined host has no inputs tree and so no naru-registry binary to run: a service for it would
 	// fail to start and be restarted by init for ever.
-	assert.Equal(t, []string{"mvmd", "naru-hostd"}, names)
+	assert.Equal(t, []string{"mvmd", "mvm-hostd"}, names)
 	files := map[string]string{}
 	for _, f := range parsed.Spec.Files {
 		files[f.Path] = f.Content
 	}
-	assert.Equal(t, h.Certificate, files["/run/naru-hostd/tls.crt"])
-	assert.Equal(t, h.OrchCA, files["/run/naru-hostd/client-ca.crt"])
-	assert.NotContains(t, files, "/run/naru-hostd/tls.key", "a private key is never carried")
+	assert.Equal(t, h.Certificate, files["/run/mvm-hostd/tls.crt"])
+	assert.Equal(t, h.OrchCA, files["/run/mvm-hostd/client-ca.crt"])
+	assert.NotContains(t, files, "/run/mvm-hostd/tls.key", "a private key is never carried")
 	assert.NotContains(t, string(data), "PRIVATE KEY")
 }
 

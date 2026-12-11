@@ -1,4 +1,4 @@
-// Package proxy is naru-proxy: it terminates TLS for Machines' stable names and aliases, routes
+// Package proxy is mvm-proxy: it terminates TLS for Machines' stable names and aliases, routes
 // each connection or request by the table hostd writes, and forwards it to the Machine over the
 // host mesh (docs/architecture/naru/proxy.md, naru ADR 0112 item 4).
 package proxy

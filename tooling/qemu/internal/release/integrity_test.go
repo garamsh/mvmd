@@ -136,7 +136,7 @@ func TestSBOM_IsSPDXWithEveryComponentAndTheModulesOfEveryGoBinaryAndNoTimeButTh
 	comps, _ := fakeComponents(t)
 	bins, err := release.ReadGoBinaries(nil, []string{tool(t).Bin}, nil)
 	require.NoError(t, err)
-	require.Len(t, bins, 1, "naructl is a Go binary")
+	require.Len(t, bins, 1, "mvmctl is a Go binary")
 
 	a, err := release.SBOM("v9", epoch, comps, bins)
 	require.NoError(t, err)
@@ -156,7 +156,7 @@ func TestSBOM_IsSPDXWithEveryComponentAndTheModulesOfEveryGoBinaryAndNoTimeButTh
 	require.NoError(t, json.Unmarshal(a, &doc))
 	assert.Equal(t, "SPDX-2.3", doc.SPDXVersion)
 	assert.Equal(t, "2026-11-11T00:00:00Z", doc.CreationInfo.Created, "SOURCE_DATE_EPOCH")
-	var gpl, naructlPkg bool
+	var gpl, mvmctlPkg bool
 	modules := 0
 	for _, p := range doc.Packages {
 		switch {
@@ -167,13 +167,13 @@ func TestSBOM_IsSPDXWithEveryComponentAndTheModulesOfEveryGoBinaryAndNoTimeButTh
 			require.Len(t, p.Checksums, 1)
 			assert.Equal(t, comps[0].SHA256, p.Checksums[0].ChecksumValue)
 		case p.Name == filepath.Base(tool(t).Bin):
-			naructlPkg = true
+			mvmctlPkg = true
 		case strings.Contains(p.Name, "."):
 			modules++
 		}
 	}
 	assert.True(t, gpl, "a component is a package")
-	assert.True(t, naructlPkg, "a Go binary is a package")
+	assert.True(t, mvmctlPkg, "a Go binary is a package")
 	assert.Positive(t, modules, "its modules are packages")
 	assert.Contains(t, string(a), "DEPENDS_ON")
 }
@@ -394,19 +394,19 @@ func newc(t *testing.T, members [][2]string) string {
 func TestReadGoBinaries_ReadsTheGoBinariesOfAnInitramfsAndNamesInitByItsProgram(t *testing.T) {
 	text := filepath.Join(t.TempDir(), "notgo")
 	require.NoError(t, os.WriteFile(text, []byte("#!/bin/sh\n"), 0o600))
-	archive := newc(t, [][2]string{{"init", tool(t).Bin}, {"bin/script", text}, {"bin/naructl2", tool(t).Bin}})
+	archive := newc(t, [][2]string{{"init", tool(t).Bin}, {"bin/script", text}, {"bin/mvmctl2", tool(t).Bin}})
 
 	bins, err := release.ReadGoBinaries(nil, nil, []string{archive})
 
 	require.NoError(t, err)
 	require.Len(t, bins, 2, "the script is not a Go binary")
-	assert.Equal(t, "naructl", bins[0].Name, "/init is named by the program it was built from")
-	assert.Equal(t, "naructl2", bins[1].Name)
+	assert.Equal(t, "mvmctl", bins[0].Name, "/init is named by the program it was built from")
+	assert.Equal(t, "mvmctl2", bins[1].Name)
 	assert.NotEmpty(t, bins[0].Modules)
 }
 
 func TestReadGoBinaries_FailsOnAFileItCannotReadInsteadOfSkippingIt(t *testing.T) {
-	_, err := release.ReadGoBinaries(nil, []string{"/nonexistent-naructl"}, nil)
+	_, err := release.ReadGoBinaries(nil, []string{"/nonexistent-mvmctl"}, nil)
 	require.Error(t, err, "a missing file")
 	_, err = release.ReadGoBinaries([]string{"/nonexistent-dir"}, nil, nil)
 	require.Error(t, err, "a missing directory")
@@ -423,7 +423,7 @@ func TestBuild_TheSBOMNamesTheGoBinariesOfTheInitramfsArchives(t *testing.T) {
 	require.NoError(t, err)
 	b, err := os.ReadFile(filepath.Join(o.Out, release.SBOMName(o.Version)))
 	require.NoError(t, err)
-	assert.True(t, strings.Contains(string(b), `"SPDXRef-Bin-2-helper"`), "naructl as an asset is the first binary, the one in the archive the second")
+	assert.True(t, strings.Contains(string(b), `"SPDXRef-Bin-2-helper"`), "mvmctl as an asset is the first binary, the one in the archive the second")
 }
 
 func TestWriteSources_RefusesTwoPinsWhoseTarballsHaveTheSameName(t *testing.T) {

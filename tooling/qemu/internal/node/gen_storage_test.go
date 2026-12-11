@@ -11,12 +11,12 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/garamsh/mvmd/lib/wire"
-	"github.com/garamsh/mvmd/tooling/qemu/internal/naructl"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/mvmctl"
 )
 
-// fakeNaructl records the arguments of gen node and writes a user-data with no services and an empty
+// fakeMvmctl records the arguments of gen node and writes a user-data with no services and an empty
 // network-config where it is told to.
-func fakeNaructl(t *testing.T) (tool naructl.Tool, args string) {
+func fakeMvmctl(t *testing.T) (tool mvmctl.Tool, args string) {
 	t.Helper()
 	dir := t.TempDir()
 	args = filepath.Join(dir, "args")
@@ -30,22 +30,22 @@ while [ $# -gt 0 ]; do
   shift
 done
 `
-	bin := filepath.Join(dir, "naructl")
+	bin := filepath.Join(dir, "mvmctl")
 	require.NoError(t, os.WriteFile(bin, []byte(script), 0o755))
-	return naructl.Tool{Bin: bin}, args
+	return mvmctl.Tool{Bin: bin}, args
 }
 
 func genNode(t *testing.T, c Config) (userData []byte, line string, err error) {
 	t.Helper()
-	tool, args := fakeNaructl(t)
-	spec := ClusterSpec{N: 1, GenNode: true, Dir: t.TempDir(), Naructl: tool}
+	tool, args := fakeMvmctl(t)
+	spec := ClusterSpec{N: 1, GenNode: true, Dir: t.TempDir(), Mvmctl: tool}
 	c.Name = "node-1"
 	userData, _, err = (&genFiles{}).node(c, spec)
 	b, _ := os.ReadFile(args)
 	return userData, string(b), err
 }
 
-func TestGenNode_StorageIsPassedToNaructlAndItsProbeIsAnAppendedService(t *testing.T) {
+func TestGenNode_StorageIsPassedToMvmctlAndItsProbeIsAnAppendedService(t *testing.T) {
 	c := cfg(1, 1, false)
 	c.Storage = []Storage{{Name: "vmdisks", Device: "/dev/vdb", MountPoint: wire.MvmdStorageMount}}
 	c.StorageProbe = wire.MvmdStorageMount
@@ -65,7 +65,7 @@ func TestGenNode_StorageIsPassedToNaructlAndItsProbeIsAnAppendedService(t *testi
 	assert.Equal(t, []string{"-dir", wire.MvmdStorageMount}, doc.Spec.Services[0].Args)
 }
 
-func TestGenNode_WithoutStorageNaructlIsToldOfNoneAndNoProbeIsAdded(t *testing.T) {
+func TestGenNode_WithoutStorageMvmctlIsToldOfNoneAndNoProbeIsAdded(t *testing.T) {
 	userData, line, err := genNode(t, cfg(1, 1, false))
 
 	require.NoError(t, err)
@@ -73,7 +73,7 @@ func TestGenNode_WithoutStorageNaructlIsToldOfNoneAndNoProbeIsAdded(t *testing.T
 	assert.False(t, strings.Contains(string(userData), "storageprobe"))
 }
 
-func TestGenNode_AFirstDiskMountedWhereNaructlDoesNotMountItIsRefused(t *testing.T) {
+func TestGenNode_AFirstDiskMountedWhereMvmctlDoesNotMountItIsRefused(t *testing.T) {
 	c := cfg(1, 1, false)
 	c.Storage = []Storage{{Name: "vmdisks", Device: "/dev/vdb", MountPoint: "/mnt/elsewhere"}}
 

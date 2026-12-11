@@ -19,11 +19,11 @@ import (
 	"github.com/garamsh/mvmd/tooling/qemu/internal/node"
 )
 
-// The tests of a Node's state (naru ADR 0047): `naructl get config` prints one YAML document with the
+// The tests of a Node's state (naru ADR 0047): `mvmctl get config` prints one YAML document with the
 // status of the Node beside its configuration, an apply naming the status is refused, and the Node
 // has no login path.
 
-// document is what `naructl get config` prints.
+// document is what `mvmctl get config` prints.
 type document struct {
 	Metadata struct{ Name string }
 	Status   struct {
@@ -42,7 +42,7 @@ type serviceStatus struct {
 	Restarts int
 }
 
-// documentOf reads the one document `naructl get config` prints, and fails when it prints more.
+// documentOf reads the one document `mvmctl get config` prints, and fails when it prints more.
 func documentOf(t *testing.T, file reach) document {
 	t.Helper()
 	r := ctl(file, "get", "config")
@@ -67,7 +67,7 @@ func TestNode_GetConfigPrintsOneDocumentWhoseStatusIsTheVersionTheBootAndTheServ
 	doc := documentOf(t, c.API.Reader)
 
 	version, bootID := versionOf(t, c.API.Reader)
-	assert.Equal(t, version, doc.Status.Version, "status.version is what `naructl version` prints")
+	assert.Equal(t, version, doc.Status.Version, "status.version is what `mvmctl version` prints")
 	assert.Equal(t, want, doc.Status.Version)
 	assert.Equal(t, bootID, doc.Status.BootID)
 	assert.Equal(t, "default", doc.Status.Slot)
@@ -76,7 +76,7 @@ func TestNode_GetConfigPrintsOneDocumentWhoseStatusIsTheVersionTheBootAndTheServ
 	assert.Equal(t, "naru-node-1", doc.Metadata.Name, "the configuration is in the same document")
 	running := pids(t, c.API.Reader)
 	for _, s := range doc.Status.Services {
-		assert.Contains(t, running, s.Name, "the status lists what `naructl services` lists running")
+		assert.Contains(t, running, s.Name, "the status lists what `mvmctl services` lists running")
 	}
 }
 

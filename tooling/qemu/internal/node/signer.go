@@ -20,7 +20,7 @@ const SignerPeerPort = "7601"
 
 // Root is root of a cluster whose node-1 runs the signer: its person file at node-1's Node API, the
 // key and request the signer issued its first certificate for, what the signer logged on node-1's
-// console, and the recovery key naructl orch init made for the signer's bootstrap.
+// console, and the recovery key mvmctl orch init made for the signer's bootstrap.
 type Root struct {
 	Person
 	Key, CSR string
@@ -56,7 +56,7 @@ func newSignerFiles(spec ClusterSpec) (*signerFiles, error) {
 	if err := os.WriteFile(pass, []byte(hex.EncodeToString(secret)+"\n"), 0o600); err != nil {
 		return nil, err
 	}
-	s := &signerFiles{people: people{tool: spec.Naructl, dir: dir, pass: pass}}
+	s := &signerFiles{people: people{tool: spec.Mvmctl, dir: dir, pass: pass}}
 	var err error
 	if s.key, s.csr, err = s.request("root"); err != nil {
 		return nil, err

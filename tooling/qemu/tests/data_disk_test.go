@@ -24,7 +24,7 @@ const dataDiskGrownSize = 10 << 30
 func TestNode_ADataDiskGrownBetweenBootsHasItsFileSystemGrownAtTheNextBoot(t *testing.T) {
 	dir := t.TempDir()
 	c, err := node.StartCluster(node.ClusterSpec{
-		N: 1, Disk: filepath.Join(os.Getenv("NARU_IMAGE_DIR"), "naru.img"), Dir: dir, Inputs: inputs, Naructl: tool,
+		N: 1, Disk: filepath.Join(os.Getenv("NARU_IMAGE_DIR"), "naru.img"), Dir: dir, Inputs: inputs, Mvmctl: tool,
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() {

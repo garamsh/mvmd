@@ -38,7 +38,7 @@ const (
 	regPassword = "naru-password"
 )
 
-// userDataEdit is a change to the user-data naructl wrote for a Node.
+// userDataEdit is a change to the user-data mvmctl wrote for a Node.
 type userDataEdit func(doc *yaml.Node) error
 
 // editUserData returns the ClusterSpec.EditUserData that applies edits to every Node's file.
@@ -160,7 +160,7 @@ func pullMachine(t *testing.T, spec node.ClusterSpec) (*node.Cluster, *node.Node
 	nd := c.Nodes[0]
 	ctx := context.Background()
 	require.NoError(t, nd.WaitFor(ctx, bootTimeout, "started", "service=registry"))
-	require.NoError(t, nd.WaitFor(ctx, bootTimeout, "started", "service=naru-hostd"))
+	require.NoError(t, nd.WaitFor(ctx, bootTimeout, "started", "service=mvm-hostd"))
 	eventually(t, "the host API answers a reader", func() bool { return hctl(c.Host.Reader, []string{"host"}).Err == nil })
 	made := hctl(c.Host.Provisioner, []string{"microvm", "create"}, "--name", "hello", "--image", inputs.Image.Repository+"@"+inputs.Image.Digest, "--disk", "data=1048576")
 	return c, nd, made
@@ -294,7 +294,7 @@ func TestNode_MvmdTrustsARootThatTheImagesBundleHolds(t *testing.T) {
 	served(t, nd)
 }
 
-// hostPair writes a certificate and its key into dir as naructl writes naru-hostd's serving pair,
+// hostPair writes a certificate and its key into dir as mvmctl writes mvm-hostd's serving pair,
 // tls.crt and tls.key, and returns their paths.
 func hostPair(t *testing.T, dir string) (crt, key string) {
 	t.Helper()
@@ -316,7 +316,7 @@ func hostPair(t *testing.T, dir string) (crt, key string) {
 }
 
 // TestNode_AwsSigningHelperAcceptsNaruHostdsPairAsCertificateAndKey checks, with the helper the image
-// carries, that naru-hostd's tls.crt and tls.key serve as --certificate and --private-key, which is
+// carries, that mvm-hostd's tls.crt and tls.key serve as --certificate and --private-key, which is
 // how aws-credentials uses them (naru ADR 0029). It stops before any network call: read-certificate-data
 // and sign-string only read the files.
 func TestNode_AwsSigningHelperAcceptsNaruHostdsPairAsCertificateAndKey(t *testing.T) {
@@ -363,7 +363,7 @@ func fakeAWS(spec node.ClusterSpec) node.ClusterSpec {
 	return spec
 }
 
-// kept is what `naructl logs name` prints for the Node API's reader.
+// kept is what `mvmctl logs name` prints for the Node API's reader.
 func kept(c *node.Cluster, name string) string { return ctl(c.API.Reader, "logs", name).Stdout }
 
 // TestNode_AnEcrLoginPullLogsWhereTheOperatorReadsItAndAWSCredentialsLogsItsOwnFailure gives the
@@ -378,10 +378,10 @@ func TestNode_AnEcrLoginPullLogsWhereTheOperatorReadsItAndAWSCredentialsLogsItsO
 		EditUserData: editUserData(authArgs),
 	}), "ecr-login")
 
-	eventually(t, "naructl logs mvmd shows the line ecr-login wrote to its log file", func() bool {
+	eventually(t, "mvmctl logs mvmd shows the line ecr-login wrote to its log file", func() bool {
 		return strings.Contains(kept(c, "mvmd"), "Error parsing the serverURL")
 	})
-	eventually(t, "naructl logs aws-credentials shows the helper's own failure", func() bool {
+	eventually(t, "mvmctl logs aws-credentials shows the helper's own failure", func() bool {
 		return strings.Contains(kept(c, "aws-credentials"), "failed to generate initial credentials")
 	})
 	out := kept(c, "aws-credentials")
@@ -392,7 +392,7 @@ func TestNode_AnEcrLoginPullLogsWhereTheOperatorReadsItAndAWSCredentialsLogsItsO
 }
 
 // TestFleet_AWSCredentialsRestartsWhenNaruHostdsCertificateChanges joins a host from the seed with a
-// host profile whose spec.aws makes aws-credentials read naru-hostd's certificate, the one its admission
+// host profile whose spec.aws makes aws-credentials read mvm-hostd's certificate, the one its admission
 // issued, which orch's configuration carries in spec.files, and rewrites that file through the host's
 // Node API. aws-credentials runs the image's stand-in, which stays up, so that what restarts it is the
 // file it reads changing and not an exit: init logs that the watched file changed. The signer's own
@@ -423,7 +423,7 @@ func TestFleet_AWSCredentialsRestartsWhenNaruHostdsCertificateChanges(t *testing
 			crt = f.Content
 		}
 	}
-	require.NotEmpty(t, crt, "the configuration orch built carries naru-hostd's certificate")
+	require.NotEmpty(t, crt, "the configuration orch built carries mvm-hostd's certificate")
 	assert.Equal(t, before, changed(), "control: nothing changed the file yet")
 	patch, err := json.Marshal(map[string]any{"spec": map[string]any{"files": []any{map[string]any{"path": hostCertFile, "content": crt + "\n"}}}})
 	require.NoError(t, err)
@@ -495,10 +495,10 @@ const signerNodeCertFile = "/var/lib/naru/signer/node/tls.crt"
 // watchedChange is init's line that a file aws-credentials watches changed.
 var watchedChange = regexp.MustCompile(`msg="a watched file changed, restarting" service=aws-credentials`)
 
-// hostCertFile is naru-hostd's serving certificate, which aws-credentials watches.
-const hostCertFile = "/run/naru-hostd/tls.crt"
+// hostCertFile is mvm-hostd's serving certificate, which aws-credentials watches.
+const hostCertFile = "/run/mvm-hostd/tls.crt"
 
-// dev6Form turns the user-data into what a v0.1.0-dev.6 naructl wrote for a spec.aws Node: no
+// dev6Form turns the user-data into what a v0.1.0-dev.6 mvmctl wrote for a spec.aws Node: no
 // aws-credentials service, no restartOnChange or logFiles, and mvmd's environment naming a
 // credential_process profile that nothing writes any more.
 func dev6Form(doc *yaml.Node) error {
@@ -532,13 +532,13 @@ func dev6Form(doc *yaml.Node) error {
 }
 
 // TestNode_UserDataOfDev6FormWithSpecAWSBootsWithoutAWSCredentials checks that user-data written
-// before aws-credentials existed still boots: init accepts it, starts its services, naru-hostd among
+// before aws-credentials existed still boots: init accepts it, starts its services, mvm-hostd among
 // them, and no aws-credentials runs.
 func TestNode_UserDataOfDev6FormWithSpecAWSBootsWithoutAWSCredentials(t *testing.T) {
 	c := start(t, fakeAWS(node.ClusterSpec{N: 1, GenNode: true, NodeAPI: true, Host: true, EditUserData: editUserData(dev6Form)}))
 	nd := c.Nodes[0]
 
-	require.NoError(t, nd.WaitFor(context.Background(), bootTimeout, "started", "service=naru-hostd"))
+	require.NoError(t, nd.WaitFor(context.Background(), bootTimeout, "started", "service=mvm-hostd"))
 	assert.NotContains(t, pids(t, c.API.Reader), "aws-credentials")
 	assert.NotContains(t, nd.Console(), "service=aws-credentials")
 }

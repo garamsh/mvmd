@@ -7,12 +7,12 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/mvmd/tooling/qemu/internal/naructl"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/mvmctl"
 )
 
-// refusingNaructl writes no key over one that is there, as naructl does, and refuses the first
+// refusingMvmctl writes no key over one that is there, as mvmctl does, and refuses the first
 // operator add, as node-1's Node API does before init has started it.
-func refusingNaructl(t *testing.T) naructl.Tool {
+func refusingMvmctl(t *testing.T) mvmctl.Tool {
 	t.Helper()
 	dir := t.TempDir()
 	script := `#!/bin/sh
@@ -30,13 +30,13 @@ if [ "$cmd" = add ] && [ ! -e ` + filepath.Join(dir, "refused") + ` ]; then
   exit 1
 fi
 `
-	bin := filepath.Join(dir, "naructl")
+	bin := filepath.Join(dir, "mvmctl")
 	require.NoError(t, os.WriteFile(bin, []byte(script), 0o755))
-	return naructl.Tool{Bin: bin}
+	return mvmctl.Tool{Bin: bin}
 }
 
 func TestPeopleAdd_ARetryAfterARefusedAddSendsTheFirstRequestAgain(t *testing.T) {
-	p := people{tool: refusingNaructl(t), dir: t.TempDir(), pass: "pass"}
+	p := people{tool: refusingMvmctl(t), dir: t.TempDir(), pass: "pass"}
 
 	_, err := p.add(Person{}, "reader", "reader")
 	require.ErrorContains(t, err, "connection refused", "the first add is refused")

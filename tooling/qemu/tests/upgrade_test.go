@@ -20,14 +20,14 @@ import (
 	"github.com/garamsh/mvmd/lib/init/extension"
 	"github.com/garamsh/mvmd/lib/wire"
 	"github.com/garamsh/mvmd/tooling/qemu/internal/fixture"
-	"github.com/garamsh/mvmd/tooling/qemu/internal/naructl"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/mvmctl"
 	"github.com/garamsh/mvmd/tooling/qemu/internal/node"
 	"github.com/garamsh/mvmd/tooling/qemu/internal/release"
 	"github.com/garamsh/mvmd/tooling/qemu/internal/seed"
 )
 
 // The tests of the in-place upgrade (naru ADR 0025) run one Node on the boot disk the build made, with
-// its ESP writable and the Node API on, and send it a bundle with the naructl of the checkout. The
+// its ESP writable and the Node API on, and send it a bundle with the mvmctl of the checkout. The
 // bundles hold the kernels `make image-upgrade` builds: the same tree stamped with another
 // version, and a naru-init that cannot find its configuration drive. QEMU runs with -no-reboot, so
 // a guest that reboots ends its QEMU process, and the test starts the Node again on its disks, as a
@@ -40,21 +40,21 @@ const upgradeTimeout = 6 * time.Minute
 const storeFile = wire.DataMount + "/config/store.yaml"
 
 // startUpgradeNode boots one Node with the Node API, on a copy of the boot
-// disk of the build with its ESP writable, with the user-data of the naructl of the checkout. It
+// disk of the build with its ESP writable, with the user-data of the mvmctl of the checkout. It
 // returns the Node and the admin's client file once the Node answers.
 func startUpgradeNode(t *testing.T) (*node.Node, reach) {
 	t.Helper()
 	return startUpgradeNodeOn(t, tool, inputs, copyBootDisk(t), addNothing)
 }
 
-// startUpgradeNodeOn is startUpgradeNode for the naructl bin, which writes the user-data, the inputs
-// the data disk carries, and the boot disk to boot, which the Node writes to. The naructl of a release
-// that makes the Node API's authority (naructl.Tool.Authorities) writes it and the admin's client
+// startUpgradeNodeOn is startUpgradeNode for the mvmctl bin, which writes the user-data, the inputs
+// the data disk carries, and the boot disk to boot, which the Node writes to. The mvmctl of a release
+// that makes the Node API's authority (mvmctl.Tool.Authorities) writes it and the admin's client
 // file too; for the checkout's, the harness signs both under a TEST-ONLY authority (testNodeAPI),
 // since the Node runs no signer. configure sets what the case adds to the Node's configuration and
 // to the host `gen node` writes the user-data of, as node.ClusterSpec.Configure does for a cluster;
 // the plain case passes addNothing.
-func startUpgradeNodeOn(t *testing.T, bin naructl.Tool, inputs fixture.Inputs, disk string, configure func(*node.Config, *naructl.Node)) (*node.Node, reach) {
+func startUpgradeNodeOn(t *testing.T, bin mvmctl.Tool, inputs fixture.Inputs, disk string, configure func(*node.Config, *mvmctl.Node)) (*node.Node, reach) {
 	t.Helper()
 	dir := t.TempDir()
 	caDir := filepath.Join(dir, "ca")
@@ -76,7 +76,7 @@ func startUpgradeNodeOn(t *testing.T, bin naructl.Tool, inputs fixture.Inputs, d
 	ones, _ := net.IPMask(net.ParseIP(n.Netmask).To4()).Size()
 	nodeDir := filepath.Join(dir, "node-1")
 	require.NoError(t, os.MkdirAll(nodeDir, 0o755))
-	gen := naructl.Node{
+	gen := mvmctl.Node{
 		CA: caDir, Name: "node-1",
 		Address: n.IP + "/" + strconv.Itoa(ones), MAC: n.MAC, Gateway: n.Gateway, Nameservers: n.Nameservers, Search: n.Search,
 		MachinePrefix: n.MachinePrefix.String(), Firecracker: inputs.FirecrackerSHA256,
@@ -110,7 +110,7 @@ func startUpgradeNodeOn(t *testing.T, bin naructl.Tool, inputs fixture.Inputs, d
 }
 
 // addNothing is the configure of a Node with nothing added.
-func addNothing(*node.Config, *naructl.Node) {}
+func addNothing(*node.Config, *mvmctl.Node) {}
 
 func freeLoopbackPort(t *testing.T) int {
 	t.Helper()
@@ -129,7 +129,7 @@ func bundleFor(t *testing.T, kind, version string) (bundle, sums string) {
 
 // bundleWithExtensionFor is bundleFor with the naru-orch extension that make image-upgrade built for
 // the kernel's version, as the release's bundle carries it (naru ADR 0084). It also returns the extension's
-// SHA-256, which `naructl extension list` shows.
+// SHA-256, which `mvmctl extension list` shows.
 func bundleWithExtensionFor(t *testing.T, kind, version string) (bundle, sums, extSHA string) {
 	t.Helper()
 	dir := os.Getenv("NARU_UPGRADE_DIR")
@@ -140,10 +140,10 @@ func bundleWithExtensionFor(t *testing.T, kind, version string) (bundle, sums, e
 	return bundle, sums, fmt.Sprintf("%x", sha256.Sum256(raw))
 }
 
-// upgradeState is what `naructl upgrade --status` prints.
+// upgradeState is what `mvmctl upgrade --status` prints.
 type upgradeState struct{ Version, BootID, Slot, Outcome, Reason string }
 
-func statusOf(bin naructl.Tool, admin reach) (upgradeState, error) {
+func statusOf(bin mvmctl.Tool, admin reach) (upgradeState, error) {
 	r := ctlWith(bin, admin, "upgrade", "--status")
 	if r.Err != nil {
 		return upgradeState{}, r.Err
@@ -151,7 +151,7 @@ func statusOf(bin naructl.Tool, admin reach) (upgradeState, error) {
 	return parseUpgradeState(r.Stdout)
 }
 
-// parseUpgradeState reads what `naructl upgrade --status` printed.
+// parseUpgradeState reads what `mvmctl upgrade --status` printed.
 func parseUpgradeState(stdout string) (upgradeState, error) {
 	var s upgradeState
 	for line := range strings.SplitSeq(stdout, "\n") {
@@ -454,7 +454,7 @@ func TestNode_UpgradeOfAHostWhoseRevisionZeroPinsAnExtensionIsRefusedUpFrontWith
 	require.Error(t, r.Err, "the pinned entry of the running configuration is counted though no revision is stored")
 	assert.Contains(t, r.refusal(), "422", "refused before the slot is written, not rolled back after a trial")
 	assert.Contains(t, r.refusal(), "naru-orch", "the refusal names the extension")
-	assert.Contains(t, r.refusal(), "naructl apply --mode staged", "and the step")
+	assert.Contains(t, r.refusal(), "mvmctl apply --mode staged", "and the step")
 	after, err := statusOf(tool, admin)
 	require.NoError(t, err)
 	assert.Equal(t, before.BootID, after.BootID, "the Node was not rebooted")

@@ -10,7 +10,7 @@ import (
 const (
 	// ExtensionsRoot is the directory a system extension is mounted under, as ExtensionsRoot/<name>.
 	ExtensionsRoot = "/usr/lib/naru/extensions"
-	// OrchExtension is the extension that carries naru-orchd and naru-signer.
+	// OrchExtension is the extension that carries mvm-orchd and mvm-signer.
 	OrchExtension = "naru-orch"
 )
 
@@ -81,7 +81,7 @@ func (v *validation) extensions(spec Spec) {
 		if spec.Orch == nil {
 			section = "spec.signer"
 		}
-		v.fail("spec.extensions", "needs an entry named %s: %s runs naru-orchd and naru-signer from it", OrchExtension, section)
+		v.fail("spec.extensions", "needs an entry named %s: %s runs mvm-orchd and mvm-signer from it", OrchExtension, section)
 	}
 	for i, svc := range spec.Services {
 		if name := ExtensionOf(svc); name != "" && !names[name] {

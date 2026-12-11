@@ -1,4 +1,4 @@
-// Package api is the host API of naru-hostd (docs/architecture/naru/host.md): HTTPS and JSON over
+// Package api is the host API of mvm-hostd (docs/architecture/naru/host.md): HTTPS and JSON over
 // mutual TLS, TLS 1.3 only, with the role of a client taken from its certificate's Organization as
 // the Node API does (naru ADR 0017), and mvmd behind it.
 package api
@@ -53,10 +53,10 @@ type Deps struct {
 	Exposures Exposures
 	// LANInterface is the interface the host announces exposed addresses on, as /v1/host reports it.
 	LANInterface string
-	// ProxyHealthy asks the host's naru-proxy whether it answers its health check, which /v1/host
+	// ProxyHealthy asks the host's mvm-proxy whether it answers its health check, which /v1/host
 	// reports for a proxy exposure's candidacy (naru ADR 0112 item 8). Nil means the host runs no proxy.
 	ProxyHealthy func(ctx context.Context) bool
-	// Routes is where the host hands orch's routing table to its naru-proxy. Nil means the host
+	// Routes is where the host hands orch's routing table to its mvm-proxy. Nil means the host
 	// runs no proxy: PUT /v1/routes is 501.
 	Routes *Routes
 	// Virtualization is the value of hostapi.LabelVirtualization /v1/host reports, read once at

@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// microVMState is the state `naructl microvm get` reads for name.
+// microVMState is the state `mvmctl microvm get` reads for name.
 func microVMState(t *testing.T, file reach, name string) string {
 	t.Helper()
 	r := hctl(file, []string{"microvm", "get"}, name)
@@ -45,7 +45,7 @@ func TestNode_HostAPIStopsAndStartsAMicroVMAndMvmdListsItStoppedThenRunning(t *t
 	c := hostCluster(t)
 	nd := c.Nodes[0]
 	prov, reader := c.Host.Provisioner, c.Host.Reader
-	require.NoError(t, nd.WaitFor(t.Context(), bootTimeout, "started", "service=naru-hostd"))
+	require.NoError(t, nd.WaitFor(t.Context(), bootTimeout, "started", "service=mvm-hostd"))
 	made := hctl(prov, []string{"microvm", "create"}, "-f", requestFile(t, "web", false))
 	require.NoError(t, made.Err, made.refusal())
 	eventually(t, "mvmd lists the Machine Running", func() bool { return strings.Contains(machines(nd), "web=RUNNING") })
@@ -76,7 +76,7 @@ func TestNode_ARestartOnBootMicroVMIsRunningAgainAfterTheHostRebootsAndAStoppedO
 	c := hostCluster(t)
 	nd := c.Nodes[0]
 	prov, reader := c.Host.Provisioner, c.Host.Reader
-	require.NoError(t, nd.WaitFor(t.Context(), bootTimeout, "started", "service=naru-hostd"))
+	require.NoError(t, nd.WaitFor(t.Context(), bootTimeout, "started", "service=mvm-hostd"))
 	for name, restart := range map[string]bool{"up": true, "down": true, "plain": false} {
 		made := hctl(prov, []string{"microvm", "create"}, "-f", requestFile(t, name, restart))
 		require.NoError(t, made.Err, made.refusal())

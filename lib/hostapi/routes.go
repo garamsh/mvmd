@@ -134,7 +134,7 @@ const (
 	CodeLateTable  = "late-table"
 )
 
-// RoutesFile is what naru-hostd writes to wire.ProxyRoutesFile for naru-proxy: the table it took,
+// RoutesFile is what mvm-hostd writes to wire.ProxyRoutesFile for mvm-proxy: the table it took,
 // the time it took it by the host's clock, from which the proxy counts the table's age, and the
 // host's mesh address, which the proxy connects to Machines from. MeshAddress is absent on a host
 // that has none.

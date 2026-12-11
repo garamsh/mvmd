@@ -79,7 +79,7 @@ func TestOrch_AHeartbeatOfAnAbandonedHostIsGoneAndRecordedOnce(t *testing.T) {
 	assert.Equal(t, "pending: the signer failed: signer unreachable", beats[0].Detail["revocation"])
 }
 
-// revokeHost is who's signed request to revoke the host of id, as naructl host abandon makes it.
+// revokeHost is who's signed request to revoke the host of id, as mvmctl host abandon makes it.
 func revokeHost(t *testing.T, who orchtest.Identity, action, id string) []byte {
 	t.Helper()
 	signed, err := identity.SignRequest(action, identity.HostSerialsRequest{HostID: id}, time.Now().Add(5*time.Minute), who.TLS.PrivateKey.(crypto.Signer), who.Cert)

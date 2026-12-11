@@ -93,11 +93,11 @@ type Options struct {
 	NewMachineHosts func(inv inventory.Service) machines.Hosts
 	MachineInterval time.Duration
 	HostReserve     machines.Reserve
-	// TrustPools makes every member warn of its CA pool, which ends within a day, as naru-orchd
+	// TrustPools makes every member warn of its CA pool, which ends within a day, as mvm-orchd
 	// warns of --ca; NewTrustHosts gives the leader the hosts whose pools it warns of too.
 	TrustPools    bool
 	NewTrustHosts func(inv inventory.Service) trust.Hosts
-	// CAStore gives every member a store of authorities beside its CA, as naru-orchd's
+	// CAStore gives every member a store of authorities beside its CA, as mvm-orchd's
 	// --ca-store, which MemberStore names and which is absent until a test writes it.
 	CAStore bool
 }
@@ -255,7 +255,7 @@ func (c *Cluster) member(t testing.TB, i, peerPort, clientPort int) (orchd.Confi
 	return cfg, deps
 }
 
-// AddMember starts a member that joins the running cluster through member 0, as naru-orchd does
+// AddMember starts a member that joins the running cluster through member 0, as mvm-orchd does
 // with --initial-cluster-state existing and --join, and returns its index once it has a quorum.
 func (c *Cluster) AddMember(t testing.TB) int {
 	t.Helper()

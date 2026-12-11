@@ -236,7 +236,7 @@ func TestResetFileName_IsTheBaseOfThePathHostdWrites(t *testing.T) {
 }
 
 // A host's store as init wrote it before naru ADR 0114 (testdata, saved by the store of the commit before,
-// d32ddc7b, from the user-data naructl wrote then for a host; its keys are left out) names
+// d32ddc7b, from the user-data mvmctl wrote then for a host; its keys are left out) names
 // controlPlane false on the Node and on every service, and an empty spec.pki: every field init wrote
 // whole. An upgraded host reads it, and writes it again without them.
 func TestStore_AHostsStoreWrittenBeforeADR0114LoadsAndIsWrittenAgainWithoutItsRetiredFields(t *testing.T) {

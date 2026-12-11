@@ -10,6 +10,6 @@
 !node
 !orch
 !proxy
-!naructl
+!mvmctl
 !tooling
 **/*_test.go

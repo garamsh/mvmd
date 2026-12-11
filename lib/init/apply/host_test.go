@@ -54,8 +54,8 @@ metadata:
   name: node-1
 spec:
   services:
-    - name: naru-hostd
-      binary: /bin/naru-hostd
+    - name: mvm-hostd
+      binary: /bin/mvm-hostd
   dataDisk:
     label: NARUDATA
     mountPoint: /var/lib/naru

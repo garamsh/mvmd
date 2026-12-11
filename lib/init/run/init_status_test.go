@@ -17,7 +17,7 @@ import (
 func TestWriteInitStatus_CarriesTheVersionTheSlotAndTheLastUpgradeWhenThereIsOne(t *testing.T) {
 	state := t.TempDir()
 	u := upgrade.NewWith(upgrade.Config{Version: "v0.1.0-dev.14", StateDir: state})
-	path := filepath.Join(t.TempDir(), "run", "naru-hostd", "init.json")
+	path := filepath.Join(t.TempDir(), "run", "mvm-hostd", "init.json")
 
 	require.NoError(t, writeInitStatus(path, "v0.1.0-dev.14", u))
 	got, err := os.ReadFile(path)

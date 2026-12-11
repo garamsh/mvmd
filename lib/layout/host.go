@@ -14,30 +14,30 @@ import (
 	"github.com/garamsh/mvmd/lib/wire"
 )
 
-// Where naru-hostd's files are (docs/architecture/naru/host.md).
+// Where mvm-hostd's files are (docs/architecture/naru/host.md).
 const (
-	// HostDir is the directory init writes naru-hostd's serving pair and client CA to.
-	HostDir = "/run/naru-hostd"
-	// HostService is naru-hostd's name in spec.services, and HostBinary its executable in the image.
-	HostService = "naru-hostd"
-	HostBinary  = "/bin/naru-hostd"
+	// HostDir is the directory init writes mvm-hostd's serving pair and client CA to.
+	HostDir = "/run/mvm-hostd"
+	// HostService is mvm-hostd's name in spec.services, and HostBinary its executable in the image.
+	HostService = "mvm-hostd"
+	HostBinary  = "/bin/mvm-hostd"
 )
 
 // Host is what makes a Node serve the host API: the region and labels /v1/host reports, and the
-// pair naru-hostd serves. That pair is the one the Node's signer issues it (naru ADR 0125), or the
+// pair mvm-hostd serves. That pair is the one the Node's signer issues it (naru ADR 0125), or the
 // certificate a joined host was issued for a key it made (Certificate and KeyFile).
 type Host struct {
 	Region string
 	Labels map[string]string
 	// Certificate is that certificate, PEM, and KeyFile the absolute path of the key the host made: the
-	// key is never carried. Both or neither; with them naru-hostd serves from them and trusts ClientCA
+	// key is never carried. Both or neither; with them mvm-hostd serves from them and trusts ClientCA
 	// alone for its clients.
 	Certificate string
 	KeyFile     string
 	// APIClientCA, with Certificate, is the PEM of the authority the Node API's clients' certificates
 	// chain to: spec.api serves with Certificate and KeyFile.
 	APIClientCA string
-	// ClientCA is the PEM of the authority orch's certificate chains to, which naru-hostd trusts
+	// ClientCA is the PEM of the authority orch's certificate chains to, which mvm-hostd trusts
 	// for its clients beside the host authority; empty trusts the host authority alone.
 	ClientCA string
 	// RevocationPublicKey is the PKIX PEM of the key that signs the revocation list, and
@@ -68,15 +68,15 @@ var (
 )
 
 // check reports the first thing init would refuse in spec.host, which would stop the Node booting.
-// signerPair is whether the Node's signer issues the pair naru-hostd serves, with the pool it
+// signerPair is whether the Node's signer issues the pair mvm-hostd serves, with the pool it
 // trusts, so the host has neither an authority nor a client CA of its own.
 func (h Host) check(signerPair bool) error {
 	if signerPair {
 		switch {
 		case h.Certificate != "" || h.KeyFile != "":
-			return fmt.Errorf("naru-hostd serves the certificate the Node's signer issues it: it has no certificate of its own")
+			return fmt.Errorf("mvm-hostd serves the certificate the Node's signer issues it: it has no certificate of its own")
 		case h.ClientCA != "":
-			return fmt.Errorf("naru-hostd trusts the pool the Node's signer writes, which holds the orch authority: it takes no client authority")
+			return fmt.Errorf("mvm-hostd trusts the pool the Node's signer writes, which holds the orch authority: it takes no client authority")
 		}
 	} else if issued := h.Certificate != "" || h.KeyFile != ""; issued {
 		switch {
@@ -88,7 +88,7 @@ func (h Host) check(signerPair bool) error {
 			return fmt.Errorf("a host with an issued certificate trusts only the authority orch's certificate chains to: it is not set")
 		}
 	} else {
-		return fmt.Errorf("naru-hostd needs a pair: the Node's signer issues it one, or a joined host's issued certificate")
+		return fmt.Errorf("mvm-hostd needs a pair: the Node's signer issues it one, or a joined host's issued certificate")
 	}
 	if h.APIClientCA != "" && (h.Certificate == "" || !x509.NewCertPool().AppendCertsFromPEM([]byte(h.APIClientCA))) {
 		return fmt.Errorf("the Node API's client authority needs a PEM certificate and a host with an issued certificate")
@@ -97,7 +97,7 @@ func (h Host) check(signerPair bool) error {
 		return fmt.Errorf("the host region %q is not a DNS label", h.Region)
 	}
 	if h.ClientCA != "" && !x509.NewCertPool().AppendCertsFromPEM([]byte(h.ClientCA)) {
-		return fmt.Errorf("the authority naru-hostd trusts for orch is not a PEM certificate")
+		return fmt.Errorf("the authority mvm-hostd trusts for orch is not a PEM certificate")
 	}
 	if (h.RevocationList != "") && h.RevocationPublicKey == "" {
 		return fmt.Errorf("a revocation list needs the key that signed it")
@@ -164,7 +164,7 @@ func (n Node) hostFiles() []file {
 	}
 }
 
-// hostPair is the certificate and key naru-hostd serves with: the pair the Node's signer issues it,
+// hostPair is the certificate and key mvm-hostd serves with: the pair the Node's signer issues it,
 // or the certificate a joined host was issued, which hostFiles writes, and the key it made, which
 // stays in its file.
 func (n Node) hostPair() (cert, key string) {
@@ -174,7 +174,7 @@ func (n Node) hostPair() (cert, key string) {
 	return path.Join(HostDir, "tls.crt"), n.Host.KeyFile
 }
 
-// hostService is naru-hostd, which dials mvmd's socket and runs nft from the image's /bin.
+// hostService is mvm-hostd, which dials mvmd's socket and runs nft from the image's /bin.
 func (n Node) hostService() service {
 	args := []string{
 		"--listen", "0.0.0.0:" + wire.HostAPIPort,

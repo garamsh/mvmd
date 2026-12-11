@@ -114,7 +114,7 @@ func (a *authority) issueFor(t *testing.T, cn string, pub *ecdsa.PublicKey, notB
 	return parse(t, der)
 }
 
-// fakeSigner verifies a renewal and a retire as naru-signer does, against the authority, and
+// fakeSigner verifies a renewal and a retire as mvm-signer does, against the authority, and
 // issues the renewal for the key the request is of.
 type fakeSigner struct {
 	t     *testing.T

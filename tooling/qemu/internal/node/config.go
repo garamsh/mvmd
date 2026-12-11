@@ -44,7 +44,7 @@ type Config struct {
 	// Node API's port on the same NIC.
 	APIHostPort int
 	// HostAPIHostPort, when not 0 and with HostNIC, adds a forward of the host's loopback port to
-	// naru-hostd's port on the same NIC (naru ADR 0028).
+	// mvm-hostd's port on the same NIC (naru ADR 0028).
 	HostAPIHostPort int
 	// RouteHostPort, when not 0 and with HostNIC, adds a forward of the host's loopback port to
 	// naru-mvmroute's port on the same NIC, the test host's route to the microVMs' addresses.
@@ -235,7 +235,7 @@ type file struct {
 }
 
 // NaruYAML is the Node's naru.yaml, which is its NoCloud user-data, for the Nodes that run the
-// tests' own services; a Node of a GenNode cluster has the user-data naructl writes. It carries
+// tests' own services; a Node of a GenNode cluster has the user-data mvmctl writes. It carries
 // mvmd's configuration as a file for init to write under /run. Its services, in this order: mvmd;
 // the registry that serves the test image; a stand-in that waits for mvmd's socket and for the next
 // Node's stand-in; and, where asked, the probe.

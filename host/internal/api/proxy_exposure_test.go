@@ -18,7 +18,7 @@ import (
 	"github.com/garamsh/mvmd/lib/wire"
 )
 
-// startProxyHost starts a server whose host has a LAN interface and, with proxy, a naru-proxy
+// startProxyHost starts a server whose host has a LAN interface and, with proxy, a mvm-proxy
 // whose health is healthy.
 func startProxyHost(t *testing.T, proxy bool, healthy *atomic.Bool) exposureServer {
 	t.Helper()

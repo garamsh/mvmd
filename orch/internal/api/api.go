@@ -1,4 +1,4 @@
-// Package api is naru-orchd's HTTPS API. It authenticates the caller's certificate, checks the
+// Package api is mvm-orchd's HTTPS API. It authenticates the caller's certificate, checks the
 // role against the endpoint's action, calls the services and translates every failure to a status
 // once, in writeError.
 package api

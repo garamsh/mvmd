@@ -1,4 +1,4 @@
-// Package mvmd is naru-hostd's view of mvmd: the calls it makes over mvmd's local gRPC socket
+// Package mvmd is mvm-hostd's view of mvmd: the calls it makes over mvmd's local gRPC socket
 // (runtime API v1alpha2), in the types the host API needs, and the errors it maps mvmd's outcomes to.
 package mvmd
 

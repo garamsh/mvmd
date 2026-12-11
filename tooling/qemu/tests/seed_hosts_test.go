@@ -147,7 +147,7 @@ func (f *fleet) joined(i int, id string) {
 	require.NoError(f.t, nd.WaitFor(f.t.Context(), bootTimeout, joinApplied), nd.Name+" applied its configuration")
 	f.seed.firstBoot[i] = nd.Console()
 	awaitRestarting(f.t, nd, nd.Name+" reports to orch with its admission certificate", func() bool {
-		if !strings.Contains(nd.Console(), "naru-hostd serving") {
+		if !strings.Contains(nd.Console(), "mvm-hostd serving") {
 			return false
 		}
 		for _, h := range f.hostList(1) {
@@ -194,7 +194,7 @@ func (f *fleet) joinedAPI(i int) *node.HostAPI {
 	return h
 }
 
-// hostAs are naructl's flags that reach the API of host Node i as p.
+// hostAs are mvmctl's flags that reach the API of host Node i as p.
 func (f *fleet) hostAs(i int, p person) []string {
 	h := f.hostOfNode(i)
 	who := h.Provisioner

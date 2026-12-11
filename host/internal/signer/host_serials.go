@@ -80,7 +80,7 @@ func (s *Signer) nodeSerial(hostID string) []string {
 func (a *authorities) hostSerials(hostID string, node ...string) (identity.HostSerials, error) {
 	held := slices.Concat(a.hosts[hostID], node)
 	if len(held) == 0 {
-		return identity.HostSerials{}, fmt.Errorf("%w: %s; register the serial of its offline pair with naructl signer register-host", ErrUnknownHost, hostID)
+		return identity.HostSerials{}, fmt.Errorf("%w: %s; register the serial of its offline pair with mvmctl signer register-host", ErrUnknownHost, hostID)
 	}
 	out := identity.HostSerials{HostID: hostID, Serials: make([]identity.HostSerial, 0, len(held))}
 	for _, serial := range held {

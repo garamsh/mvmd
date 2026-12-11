@@ -16,8 +16,8 @@ const awsBlock = `  aws:
     trustAnchorArn: arn:aws:rolesanywhere:ap-northeast-2:1:trust-anchor/a
     profileArn: arn:aws:rolesanywhere:ap-northeast-2:1:profile/b
     roleArn: arn:aws:iam::1:role/r
-    certificate: /run/naru-hostd/tls.crt
-    key: /run/naru-hostd/tls.key
+    certificate: /run/mvm-hostd/tls.crt
+    key: /run/mvm-hostd/tls.key
 `
 
 func TestParse_AcceptsRegistriesAndAWS(t *testing.T) {

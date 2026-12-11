@@ -5,9 +5,9 @@ go 1.26.0
 require github.com/stretchr/testify v1.12.1
 
 require (
-	github.com/garamsh/mvmd/lib/runtimeapi v0.1.0-dev.3
 	github.com/garamsh/mvmd/lib/machineapi v0.0.0-00010101000000-000000000000
 	github.com/garamsh/mvmd/lib/orchapi v0.0.0-00010101000000-000000000000
+	github.com/garamsh/mvmd/lib/runtimeapi v0.1.0-dev.3
 	go.yaml.in/yaml/v3 v3.0.5
 )
 
