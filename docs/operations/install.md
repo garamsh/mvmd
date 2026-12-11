@@ -40,6 +40,7 @@ A release carries mvmd and the host daemons as `.deb` and `.rpm` packages for x8
 | `mvm-guest` | the guest kernel and its `.config`, the Guest Agent's and the converter's initrds, and `guest.json`, under `/usr/lib/mvmd/guest/` |
 | `mvmd` | `mvmd`, `/usr/libexec/mvmd/mvmd-supervisor`, `mvmd.service` and the example template `/usr/share/mvmd/mvmd.json.tmpl` |
 | `mvm-hostd`, `mvm-signer`, `mvm-orchd`, `mvm-proxy` | the daemon and its unit; the last three also their system user |
+| `mvm-egress` | the egress gateway `mvm-egress`, its unit `mvm-egress.service` and its system user; `mvm-hostd` depends on it ([naru/egress.md](../architecture/naru/egress.md)) |
 
 Every package of a release depends on the others it needs at that exact version, so install them from one release. No package carries a VMM binary.
 
@@ -52,10 +53,10 @@ Every package of a release depends on the others it needs at that exact version,
    ```
 
    On Fedora or the RHEL 10 family: `curl -fsSLo /etc/yum.repos.d/mvmd.repo https://garamsh.github.io/mvmd/mvmd.repo`. The key is served over HTTPS beside the repository, and the project publishes its fingerprint nowhere else yet.
-2. **Install** what the host runs: `apt install mvmd mvm-hostd` (or `dnf install`), and `mvm-signer`, `mvm-orchd` or `mvm-proxy` where the host runs them. From the assets: `apt install ./mvmctl_<version>_amd64.deb ./mvm-guest_<version>_amd64.deb ./mvmd_<version>_amd64.deb ...`, or `dnf install ./*.rpm`. Installing starts nothing and enables nothing.
+2. **Install** what the host runs: `apt install mvmd mvm-hostd` (or `dnf install`), which also installs `mvm-egress`, and `mvm-signer`, `mvm-orchd` or `mvm-proxy` where the host runs them. From the assets: `apt install ./mvmctl_<version>_amd64.deb ./mvm-guest_<version>_amd64.deb ./mvmd_<version>_amd64.deb ./mvm-egress_<version>_amd64.deb ...`, or `dnf install ./*.rpm`. Installing starts nothing and enables nothing.
 3. **Install a VMM** at a path of your choosing, and take its digest with `sha256sum`.
 4. **Write mvmd's template.** Copy `/usr/share/mvmd/mvmd.json.tmpl` to `/etc/mvmd/mvmd.json.tmpl` and set the VMM's path and digest, the network and the rest as Write the configuration below says. Leave the `{{json ...}}` actions: at each start of `mvmd.service`, `mvmctl gen mvmd-config` executes the template over `/usr/lib/mvmd/guest/guest.json` and writes `/run/mvmd/config.json`, so the guest kernel's and initrds' paths and digests are always those of the installed `mvm-guest`. A key the manifest lacks, or a result that is not JSON, fails the start with the reason in the journal. The template keeps the supervisors in `/sys/fs/cgroup/mvmd-supervisors` and the VMMs in `/sys/fs/cgroup/mvmd-vmm`, top-level cgroups outside every unit, which is what keeps Machines running across a restart of mvmd; change them only to other paths outside every unit.
-5. **Write each daemon's flags** in `/etc/mvmd/<unit>.env`: `MVM_HOSTD_ARGS=...` in `mvm-hostd.env`, `MVM_SIGNER_ARGS`, `MVM_ORCHD_ARGS` and `MVM_PROXY_ARGS` in theirs. The units run `mvm-hostd $MVM_HOSTD_ARGS`, `mvm-signer serve $MVM_SIGNER_ARGS`, and so on. The signer keeps its state in `/var/lib/naru/signer` and orch in `/var/lib/naru/orch`, as the users `mvm-signer` and `mvm-orchd`; `mvm-proxy` runs as `mvm-proxy`, whose user and group must be 6003, the group hostd writes the routing file for. The install fails, naming the IDs, when the host already has a `mvm-proxy` with another.
+5. **Write each daemon's flags** in `/etc/mvmd/<unit>.env`: `MVM_HOSTD_ARGS=...` in `mvm-hostd.env`, `MVM_SIGNER_ARGS`, `MVM_ORCHD_ARGS`, `MVM_PROXY_ARGS` and `MVM_EGRESS_ARGS` in theirs. The units run `mvm-hostd $MVM_HOSTD_ARGS`, `mvm-signer serve $MVM_SIGNER_ARGS`, and so on. The signer keeps its state in `/var/lib/naru/signer` and orch in `/var/lib/naru/orch`, as the users `mvm-signer` and `mvm-orchd`; `mvm-proxy` runs as `mvm-proxy`, whose user and group must be 6003, the group hostd writes the routing file for. `mvm-egress` runs as `mvm-egress`, whose user and group must be 6004, with no capability, and serves its control socket at `/run/mvm-egress/control.sock`, which only root reaches; it needs no flag. The install fails, naming the IDs, when the host already has a `mvm-proxy` or a `mvm-egress` with another.
 6. **Check the host and start the units:**
 
    ```
@@ -64,7 +65,7 @@ Every package of a release depends on the others it needs at that exact version,
    systemctl enable --now mvmd mvm-hostd
    ```
 
-   Each daemon's unit requires `mvm-host-check.service`, so a host that misses a condition starts none of them, and `journalctl -u mvm-host-check` holds the check's lines. The check reads mvmd's state directory at `/var/lib/mvmd`; a host whose template names another adds a drop-in that runs `mvmctl host check --state-dir <dir>`.
+   `mvm-hostd.service` wants `mvm-egress.service`, so starting hostd starts the egress gateway; `systemctl is-active mvm-egress` prints `active` once it runs. Each daemon's unit requires `mvm-host-check.service`, so a host that misses a condition starts none of them, and `journalctl -u mvm-host-check` holds the check's lines. The check reads mvmd's state directory at `/var/lib/mvmd`; a host whose template names another adds a drop-in that runs `mvmctl host check --state-dir <dir>`.
 
 Then check it as Start it and check it below says.
 
