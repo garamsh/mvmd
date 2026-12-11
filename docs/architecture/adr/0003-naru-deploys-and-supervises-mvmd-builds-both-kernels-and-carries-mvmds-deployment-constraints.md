@@ -1,6 +1,6 @@
 # ADR 0003: naru deploys and supervises mvmd, builds both kernels, and carries mvmd's deployment constraints
 
-> Status: accepted
+> Status: accepted; item 1 superseded by [ADR 0144](./0144-naru-is-installed-and-upgraded-as-signed-deb-and-rpm-packages-that-run-its-daemons-as-systemd-units-and-the-guest-kernel-ships-as-a-package-with-its-sources.md) and item 2's host kernel by [ADR 0143](./0143-a-host-runs-naru-when-its-kernel-meets-a-checked-list-of-conditions-and-the-first-distributions-are-debian-13-ubuntu-fedora-and-the-rhel-10-family.md)
 > Date: 2026-11-11
 
 Append-only: once merged, the body below is not rewritten. A fact later found wrong is corrected in an appended note, not edited out; a revised decision is a new ADR that supersedes this one.

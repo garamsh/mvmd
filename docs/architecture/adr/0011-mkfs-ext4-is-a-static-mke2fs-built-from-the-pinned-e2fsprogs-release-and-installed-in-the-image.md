@@ -1,6 +1,6 @@
 # ADR 0011: mkfs.ext4 is a static mke2fs built from the pinned e2fsprogs release and installed in the image
 
-> Status: accepted
+> Status: superseded by [ADR 0142](./0142-naru-is-a-service-on-a-general-linux-host-and-no-longer-a-node-operating-system.md)
 > Date: 2026-11-12
 
 Append-only: once merged, the body below is not rewritten. A fact later found wrong is corrected in an appended note, not edited out; a revised decision is a new ADR that supersedes this one.

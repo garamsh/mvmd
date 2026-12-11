@@ -1,6 +1,6 @@
 # ADR 0036: a re-print carries at most the newest 16 KiB of the console log, and naru-vip's liveness probe is a TLS request the API server can answer
 
-> Status: proposed
+> Status: superseded by [ADR 0142](./0142-naru-is-a-service-on-a-general-linux-host-and-no-longer-a-node-operating-system.md)
 > Date: 2026-11-14
 
 Append-only: once merged, the body below is not rewritten. A fact later found wrong is corrected in an appended note, not edited out; a revised decision is a new ADR that supersedes this one.

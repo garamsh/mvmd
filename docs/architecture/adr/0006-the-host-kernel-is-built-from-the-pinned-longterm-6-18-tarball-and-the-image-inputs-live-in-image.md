@@ -1,6 +1,6 @@
 # ADR 0006: The host kernel is built from a pinned longterm 6.18 tarball, and the image's non-Go inputs live in `image/`
 
-> Status: accepted
+> Status: superseded by [ADR 0143](./0143-a-host-runs-naru-when-its-kernel-meets-a-checked-list-of-conditions-and-the-first-distributions-are-debian-13-ubuntu-fedora-and-the-rhel-10-family.md)
 > Date: 2026-11-11
 
 Append-only: once merged, the body below is not rewritten. A fact later found wrong is corrected in an appended note, not edited out; a revised decision is a new ADR that supersedes this one.

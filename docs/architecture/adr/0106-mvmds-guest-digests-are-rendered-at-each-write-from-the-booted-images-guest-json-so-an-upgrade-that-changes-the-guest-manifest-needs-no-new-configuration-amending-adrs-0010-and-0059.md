@@ -1,6 +1,6 @@
 # ADR 0106: mvmd's guest digests are rendered at each write from the booted image's guest.json, so an upgrade that changes the guest manifest needs no new configuration
 
-> Status: accepted; amended in part by [ADR 0140](./0140-a-stored-host-profile-with-the-retired-guest-field-is-read-without-it-and-a-write-with-it-stays-refused-amending-adr-0106.md) (a stored profile with `guest:` is read without it)
+> Status: superseded by [ADR 0144](./0144-naru-is-installed-and-upgraded-as-signed-deb-and-rpm-packages-that-run-its-daemons-as-systemd-units-and-the-guest-kernel-ships-as-a-package-with-its-sources.md)
 > Date: 2026-11-23
 
 Append-only: once merged, the body below is not rewritten. A fact later found wrong is corrected in an appended note, not edited out; a revised decision is a new ADR that supersedes this one.

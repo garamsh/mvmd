@@ -1,6 +1,6 @@
 # ADR 0018: a Node's configuration is a base and numbered revisions stored on the data disk, and is changed by merge patch
 
-> Status: accepted
+> Status: superseded by [ADR 0145](./0145-the-host-api-is-internal-to-one-release-and-the-node-api-ends-with-init.md)
 > Date: 2026-11-12
 
 Append-only: once merged, the body below is not rewritten. A fact later found wrong is corrected in an appended note, not edited out; a revised decision is a new ADR that supersedes this one.

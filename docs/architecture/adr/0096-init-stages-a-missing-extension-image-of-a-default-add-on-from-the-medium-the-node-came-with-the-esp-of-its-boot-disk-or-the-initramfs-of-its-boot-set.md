@@ -1,6 +1,6 @@
 # ADR 0096: init stages a missing extension image of a default add-on from the medium the Node came with, the ESP of its boot disk or the initramfs of its boot set
 
-> Status: accepted
+> Status: superseded by [ADR 0142](./0142-naru-is-a-service-on-a-general-linux-host-and-no-longer-a-node-operating-system.md)
 > Date: 2026-11-23
 
 Append-only: once merged, the body below is not rewritten. A fact later found wrong is corrected in an appended note, not edited out; a revised decision is a new ADR that supersedes this one.

@@ -1,6 +1,6 @@
 # ADR 0017: the Node API is served by init over mutual TLS from its own authority, and naructl is its client
 
-> Status: accepted; items 2 (the trust of `spec.api.clientCA` alone) and 4 (the Node API's own authority) superseded in part by [ADR 0125](./0125-a-signer-issues-its-own-node-a-host-certificate-which-the-node-api-and-hostd-serve-and-the-apis-trust-the-signers-operator-and-orch-authorities-so-no-person-makes-their-authorities-superseding-adr-0017-and-0121-in-part.md)
+> Status: superseded by [ADR 0145](./0145-the-host-api-is-internal-to-one-release-and-the-node-api-ends-with-init.md)
 > Date: 2026-11-12
 
 Append-only: once merged, the body below is not rewritten. A fact later found wrong is corrected in an appended note, not edited out; a revised decision is a new ADR that supersedes this one.

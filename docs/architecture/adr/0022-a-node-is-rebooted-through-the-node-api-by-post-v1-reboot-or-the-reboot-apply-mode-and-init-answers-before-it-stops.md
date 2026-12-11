@@ -1,6 +1,6 @@
 # ADR 0022: a Node is rebooted through the Node API by POST /v1/reboot or the reboot apply mode, and init answers before it stops
 
-> Status: accepted
+> Status: superseded by [ADR 0145](./0145-the-host-api-is-internal-to-one-release-and-the-node-api-ends-with-init.md)
 > Date: 2026-11-13
 
 Append-only: once merged, the body below is not rewritten. A fact later found wrong is corrected in an appended note, not edited out; a revised decision is a new ADR that supersedes this one.

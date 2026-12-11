@@ -1,6 +1,6 @@
 # ADR 0125: a signer issues its own Node a host certificate, which the Node API and hostd serve, and the APIs trust the signer's operator and orch authorities, so no person makes their authorities, superseding ADR 0017 and ADR 0121 in part
 
-> Status: accepted; item 5 (a pair `spec.api` names, and the extra `clientCA`) and item 8 (the refusal of every `spec.api.clientCA`) superseded in part by [ADR 0133](./0133-the-person-made-client-authorities-are-refused-where-naru-does-not-write-them-and-a-joined-hosts-derived-client-ca-stays-superseding-adr-0125-in-part.md)
+> Status: accepted; item 5 (a pair `spec.api` names, and the extra `clientCA`) and item 8 (the refusal of every `spec.api.clientCA`) superseded in part by [ADR 0133](./0133-the-person-made-client-authorities-are-refused-where-naru-does-not-write-them-and-a-joined-hosts-derived-client-ca-stays-superseding-adr-0125-in-part.md); item 5 as it names the Node API, and items 6 and 7, superseded by [ADR 0145](./0145-the-host-api-is-internal-to-one-release-and-the-node-api-ends-with-init.md)
 > Date: 2026-11-29
 
 Append-only: once merged, the body below is not rewritten. A fact later found wrong is corrected in an appended note, not edited out; a revised decision is a new ADR that supersedes this one.

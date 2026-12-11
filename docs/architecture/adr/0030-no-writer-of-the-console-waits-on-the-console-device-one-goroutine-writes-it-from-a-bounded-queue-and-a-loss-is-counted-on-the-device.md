@@ -1,6 +1,6 @@
 # ADR 0030: no writer of the console waits on the console device, one goroutine writes it from a bounded queue, and a loss is counted on the device
 
-> Status: accepted
+> Status: superseded by [ADR 0142](./0142-naru-is-a-service-on-a-general-linux-host-and-no-longer-a-node-operating-system.md)
 > Date: 2026-11-13
 
 Append-only: once merged, the body below is not rewritten. A fact later found wrong is corrected in an appended note, not edited out; a revised decision is a new ADR that supersedes this one.

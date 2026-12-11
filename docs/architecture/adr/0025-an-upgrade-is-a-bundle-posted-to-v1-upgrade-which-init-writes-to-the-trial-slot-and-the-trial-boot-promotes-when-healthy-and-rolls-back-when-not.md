@@ -1,6 +1,6 @@
 # ADR 0025: an upgrade is a bundle posted to POST /v1/upgrade, which init writes to the trial slot, and the trial boot promotes itself when healthy and is rolled back when not
 
-> Status: accepted
+> Status: superseded by [ADR 0144](./0144-naru-is-installed-and-upgraded-as-signed-deb-and-rpm-packages-that-run-its-daemons-as-systemd-units-and-the-guest-kernel-ships-as-a-package-with-its-sources.md)
 > Date: 2026-11-13
 
 Append-only: once merged, the body below is not rewritten. A fact later found wrong is corrected in an appended note, not edited out; a revised decision is a new ADR that supersedes this one.

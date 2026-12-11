@@ -1,6 +1,6 @@
 # ADR 0037: the ESP has room for a trial kernel twice the size of the one it was built with, and a release refuses a kernel the previous image cannot take
 
-> Status: accepted
+> Status: superseded by [ADR 0144](./0144-naru-is-installed-and-upgraded-as-signed-deb-and-rpm-packages-that-run-its-daemons-as-systemd-units-and-the-guest-kernel-ships-as-a-package-with-its-sources.md)
 > Date: 2026-11-14
 
 Append-only: once merged, the body below is not rewritten. A fact later found wrong is corrected in an appended note, not edited out; a revised decision is a new ADR that supersedes this one.

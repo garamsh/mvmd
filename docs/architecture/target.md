@@ -1,42 +1,34 @@
 # Target
 
-Which of the eight concepts of a Node operating system naru took as its target are built, which two were removed, and the sketch of the one that is not.
+Where each of the eight concepts of a Node operating system, naru's target until 2026-12-11, goes now that naru is a service on a general Linux host.
 
-Claims about this repository's code and documents hold at commit `40cc9170e7fe6f91fb8954e0ceea92748a4b0ee6`; they promise nothing about later versions. The concepts are those of the Talos Linux Node operating system, cited by concept and not copied. Goal garamsh/naru#44 decided the eight (decision 1). The Node here is the glossary's ([glossary.md](./glossary.md)).
+The concepts are those of the Talos Linux Node operating system, cited by concept and not copied; goal garamsh/naru#44 decided the eight (decision 1). The Node here is the glossary's ([glossary.md](./glossary.md)).
 
 ## Current decisions
 
-- **Five of the eight are built, and their responsibility documents describe them.** Each row below names the ADR that decided it and the document that holds the present state; this file holds neither.
-- **The Node API is init's.** It is a package of init, now `lib/init/api`, and not a unit ([structure.md](./structure.md) §Units; [ADR 0017](./adr/0017-the-node-api-is-served-by-init-over-mutual-tls-from-its-own-authority-and-naructl-is-its-client.md)).
-- **The unit that owns each concept is the unit that owns its state.** Init owns what runs on a Node (services, files, certificates, the store, the API). `naructl` owns what is written for a Node before it runs and what an operator sends it. `image/` and `tooling/disk` own what is on the boot disk. Orch owns what is placed across hosts ([orch.md](./orch.md)).
-- **No concept puts orchestrator logic in init** ([ADR 0002](./adr/0002-gaon-depends-on-naru-one-way-through-the-node-api-and-naru-has-no-control-plane.md) item 6). Where a follow-up needs a decision across Nodes (a join, the peers of a cluster), the sketch places it outside init.
+- **A Node operating system is no longer naru's target** ([ADR 0142](./adr/0142-naru-is-a-service-on-a-general-linux-host-and-no-longer-a-node-operating-system.md)). naru is a set of daemons on a host the operator installs and keeps, and each concept is either the distribution's, a daemon's, or gone.
+- **The built concepts stay in the tree until garamsh/mvmd#867 deletes them.** Their responsibility documents ([init.md](./init.md), [image.md](./image.md), [config.md](./config.md)) describe that code; nothing new is built on it.
+- **No orchestrator logic runs outside orch and hostd** ([ADR 0114](./adr/0114-naru-runs-no-kubernetes-or-gaon-and-their-layouts-programs-images-tests-and-documents-are-removed.md)).
 
 ## The eight concepts
 
-| Concept | State | Decided in | Present state in |
-|---|---|---|---|
-| 1. Node API | built | [ADR 0017](./adr/0017-the-node-api-is-served-by-init-over-mutual-tls-from-its-own-authority-and-naructl-is-its-client.md) | [init.md](./init.md) |
-| 2. Configuration model | built | [ADR 0018](./adr/0018-a-nodes-configuration-is-a-base-and-numbered-revisions-stored-on-the-data-disk-and-changed-by-merge-patch.md) | [config.md](./config.md), [init.md](./init.md) |
-| The reboot endpoint and mode, the step three others needed | built | [ADR 0022](./adr/0022-a-node-is-rebooted-through-the-node-api-by-post-v1-reboot-or-the-reboot-apply-mode-and-init-answers-before-it-stops.md) | [init.md](./init.md) |
-| 3. Reset, wipe and recovery (a host's; a Node is replaced, not reset) | built | [ADR 0082](./adr/0082-a-host-resets-its-store-its-data-disk-or-both-through-post-v1-reset-at-its-next-boot-and-a-refused-host-serves-maintenance-mode-to-operators-under-orchs-host-ca.md) | [host.md](./host.md), [init.md](./init.md) |
-| 4. A/B image upgrade with automatic rollback | built | [ADR 0020](./adr/0020-a-node-boots-one-kernel-file-per-slot-of-the-esp-with-the-initramfs-embedded-and-a-trial-slot-is-reached-once-by-bootnext.md), [ADR 0025](./adr/0025-an-upgrade-is-a-bundle-posted-to-v1-upgrade-which-init-writes-to-the-trial-slot-and-the-trial-boot-promotes-when-healthy-and-rolls-back-when-not.md) | [image.md](./image.md), [init.md](./init.md) |
-| 5. System extensions | built | [ADR 0055](./adr/0055-orch-and-the-signer-are-delivered-as-a-system-extension-a-squashfs-image-init-mounts-read-only.md) | [init.md](./init.md) |
-| 8. Control-plane HA (several etcd members and a virtual address) | removed with the cluster | [ADR 0114](./adr/0114-naru-runs-no-kubernetes-or-gaon-and-their-layouts-programs-images-tests-and-documents-are-removed.md) | none |
-| 6. Dynamic Node join | removed with the cluster's tokens | [ADR 0114](./adr/0114-naru-runs-no-kubernetes-or-gaon-and-their-layouts-programs-images-tests-and-documents-are-removed.md) | none |
-| 7. Discovery and membership | sketch | none | below |
-
-## The sketch
-
-It is not decided; it is a proposal the PM files and an ADR decides.
-
-7. **Discovery and membership.** Nodes know each other: the set of peers of a cluster, for the etcd peers of a control plane whose members change and for a call forwarded through one Node. The first form is a static list the operator's tool writes, `naructl` as the source; a Node-to-Node protocol waits for a need a list cannot meet. Owner: `naructl` (the list), init (reading it, and forwarding if it comes to that). Depends on: the Node API; forwarding also reopens ADR 0017 item 1. Supersedes: nothing, for the static list. A forwarding init would supersede ADR 0017 item 1.
+| Concept | Was decided in | Now |
+|---|---|---|
+| 1. Node API | [ADR 0017](./adr/0017-the-node-api-is-served-by-init-over-mutual-tls-from-its-own-authority-and-naructl-is-its-client.md) | ends with init ([ADR 0145](./adr/0145-the-host-api-is-internal-to-one-release-and-the-node-api-ends-with-init.md)): systemd and the package manager do its calls |
+| 2. Configuration model | [ADR 0018](./adr/0018-a-nodes-configuration-is-a-base-and-numbered-revisions-stored-on-the-data-disk-and-changed-by-merge-patch.md) | each daemon's own configuration files (garamsh/mvmd#863) |
+| Reboot, the step three others needed | [ADR 0022](./adr/0022-a-node-is-rebooted-through-the-node-api-by-post-v1-reboot-or-the-reboot-apply-mode-and-init-answers-before-it-stops.md) | the operator's |
+| 3. Reset, wipe and recovery | [ADR 0082](./adr/0082-a-host-resets-its-store-its-data-disk-or-both-through-post-v1-reset-at-its-next-boot-and-a-refused-host-serves-maintenance-mode-to-operators-under-orchs-host-ca.md), [ADR 0129](./adr/0129-a-reset-of-scope-data-keeps-the-hosts-identity-the-system-extensions-and-the-stored-configuration-and-a-signer-host-is-reset-only-of-its-data-with-a-restore-for-it-superseding-adr-0082-in-part.md) | the operator's, by stopping the units and removing their state |
+| 4. A/B image upgrade with automatic rollback | [ADR 0020](./adr/0020-a-node-boots-one-kernel-file-per-slot-of-the-esp-with-the-initramfs-embedded-and-a-trial-slot-is-reached-once-by-bootnext.md), [ADR 0025](./adr/0025-an-upgrade-is-a-bundle-posted-to-v1-upgrade-which-init-writes-to-the-trial-slot-and-the-trial-boot-promotes-when-healthy-and-rolls-back-when-not.md) | a package upgrade, with no automatic rollback ([ADR 0144](./adr/0144-naru-is-installed-and-upgraded-as-signed-deb-and-rpm-packages-that-run-its-daemons-as-systemd-units-and-the-guest-kernel-ships-as-a-package-with-its-sources.md)) |
+| 5. System extensions | [ADR 0055](./adr/0055-orch-and-the-signer-are-delivered-as-a-system-extension-a-squashfs-image-init-mounts-read-only.md) | packages ([ADR 0144](./adr/0144-naru-is-installed-and-upgraded-as-signed-deb-and-rpm-packages-that-run-its-daemons-as-systemd-units-and-the-guest-kernel-ships-as-a-package-with-its-sources.md)) |
+| 6. Dynamic Node join | [ADR 0114](./adr/0114-naru-runs-no-kubernetes-or-gaon-and-their-layouts-programs-images-tests-and-documents-are-removed.md) | removed with the cluster; a host still joins orch by `naru-hostd --join` ([host.md](./host.md)) |
+| 7. Discovery and membership | none | not pursued: orch keeps the hosts and the mesh ([orch.md](./orch.md)) |
+| 8. Control-plane HA | [ADR 0114](./adr/0114-naru-runs-no-kubernetes-or-gaon-and-their-layouts-programs-images-tests-and-documents-are-removed.md) | removed with the cluster |
 
 ## Rationale
 
-- [ADR 0017](./adr/0017-the-node-api-is-served-by-init-over-mutual-tls-from-its-own-authority-and-naructl-is-its-client.md): why init serves the API, why a separate authority, and the signs it was wrong.
-- [ADR 0018](./adr/0018-a-nodes-configuration-is-a-base-and-numbered-revisions-stored-on-the-data-disk-and-changed-by-merge-patch.md): why a base with revisions, the boot choice, and the signs it was wrong.
-- [ADR 0002](./adr/0002-gaon-depends-on-naru-one-way-through-the-node-api-and-naru-has-no-control-plane.md): why no concept puts orchestrator logic in init. ADR 0114 supersedes it with the boundary it drew, and this rule stays.
+- [ADR 0142](./adr/0142-naru-is-a-service-on-a-general-linux-host-and-no-longer-a-node-operating-system.md): why naru stops being a Node operating system.
+- [ADR 0144](./adr/0144-naru-is-installed-and-upgraded-as-signed-deb-and-rpm-packages-that-run-its-daemons-as-systemd-units-and-the-guest-kernel-ships-as-a-package-with-its-sources.md) and [ADR 0145](./adr/0145-the-host-api-is-internal-to-one-release-and-the-node-api-ends-with-init.md): what takes the upgrade, the extensions and the Node API's calls.
 
 ## Open questions
 
-- **How an upgrade bundle is signed.** The call carries the bundle, checked against the release's SHA-256 ([ADR 0025](./adr/0025-an-upgrade-is-a-bundle-posted-to-v1-upgrade-which-init-writes-to-the-trial-slot-and-the-trial-boot-promotes-when-healthy-and-rolls-back-when-not.md)); a signature over it ([image.md](./image.md) §Open questions, Signing) is not decided.
+- **How a host joins orch without init's handoff** ([ADR 0058](./adr/0058-a-host-boots-from-a-join-form-that-names-an-orch-and-an-enrollment-key-and-init-applies-the-configuration-hostd-brings-back.md) items 2, 3 and 5 to 8 superseded): garamsh/mvmd#863.

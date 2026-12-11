@@ -1,6 +1,6 @@
 # ADR 0057: an operator reaches the signer through the Node API's admin role, which forwards `/v1/signer/` to the signer's unix socket and adds no authority
 
-> Status: accepted
+> Status: superseded by [ADR 0145](./0145-the-host-api-is-internal-to-one-release-and-the-node-api-ends-with-init.md)
 > Date: 2026-11-15
 
 Append-only: once merged, the body below is not rewritten. A fact later found wrong is corrected in an appended note, not edited out; a revised decision is a new ADR that supersedes this one.
