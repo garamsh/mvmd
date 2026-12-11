@@ -70,6 +70,8 @@ const (
 	// vmmDir holds each VMM package's binary and vmm.json, under the key of mvmd's configuration
 	// that names the binary (ADR 0090).
 	vmmDir = "/usr/lib/mvmd/vmm/"
+	// guestLicences is the licences of the kernel and of the mkfs.erofs the converter initrd carries (ADR 0093).
+	guestLicences = "GPL-2.0-only AND GPL-2.0-or-later AND MIT AND BSD-2-Clause AND Unlicense"
 	// upstreamVMM is the licence of both VMMs as their upstream releases state it (ADR 0090).
 	upstreamVMM = "Apache-2.0 AND BSD-3-Clause"
 )
@@ -78,7 +80,7 @@ const (
 var specs = []spec{
 	{name: "mvmctl", scripts: true, files: map[string]fs.FileMode{
 		"/usr/bin/mvmctl": exe, unit + "mvm-host-check.service": data, unit + "mvm.slice": data}},
-	{name: "mvm-guest", license: "GPL-2.0-only AND " + proprietary, files: map[string]fs.FileMode{
+	{name: "mvm-guest", license: guestLicences + " AND " + proprietary, files: map[string]fs.FileMode{
 		"/usr/lib/mvmd/guest/kernels/naru/vmlinux": data, "/usr/lib/mvmd/guest/kernels/naru/config": data,
 		"/usr/lib/mvmd/guest/guest-initrd.cpio": data, "/usr/lib/mvmd/guest/converter-initrd.cpio": data,
 		"/usr/lib/mvmd/guest/guest.json": data, "/usr/share/doc/mvm-guest/SOURCES": data}},
