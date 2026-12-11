@@ -61,7 +61,7 @@ func (f *Fake) routes() {
 		if err := decode(r, &e); err != nil {
 			return 0, nil, err
 		}
-		out, err := f.exec(c, r.PathValue("name"), e)
+		out, err := f.exec(r.Context(), c, r.PathValue("name"), e)
 		return http.StatusOK, out, err
 	}))
 	m.HandleFunc("GET "+p+"machines/{name}/files", f.handle(func(c string, r *http.Request) (int, any, error) {

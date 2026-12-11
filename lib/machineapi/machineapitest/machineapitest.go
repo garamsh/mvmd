@@ -57,6 +57,10 @@ type Config struct {
 	// replacing whatever path held, as code running in the guest would: an exec of "ln -sfn" in a
 	// guest that has ln.
 	Symlink func(t *testing.T, machine, path, target string)
+	// Stall returns a command the guest of Spec runs that writes output to its stdout and then runs
+	// until it is ended, as sh -c 'printf %s "$1"; exec sleep 3600' sh <output> does in a guest
+	// that has sh and sleep.
+	Stall func(output string) []string
 	// HTTP presents Caller's certificate to the implementation at URL, its https base URL, for
 	// the scenarios that send a request or read an answer the client cannot.
 	HTTP *http.Client
@@ -85,6 +89,7 @@ func Run(t *testing.T, c Config) {
 		{"OtherRole", OtherRole},
 		{"Secrets", Secrets},
 		{"RunningOnly", RunningOnly},
+		{"ExecTimeout", ExecTimeout},
 		{"FileWrites", FileWrites},
 		{"Aliases", Aliases},
 		{"GatewaySecrets", GatewaySecrets},

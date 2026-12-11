@@ -259,8 +259,9 @@ const MaxExecSeconds = 600
 const MaxGuestBytes = 16 << 20
 
 // ExecResult is what an exec returns, whole. A command a signal ended has Signal, its number as on
-// Linux, and ExitCode 128 plus it, as a shell gives; TimedOut is a command ended with SIGKILL at its
-// timeout. A command that did not start has ExitCode 127 and the reason in Stderr.
+// Linux, and ExitCode 128 plus it, as a shell gives. A command still running at its timeout is ended
+// with SIGKILL and is a result, not an error: TimedOut, Signal 9, ExitCode 137, and the Stdout and
+// Stderr it wrote until then. A command that did not start has ExitCode 127 and the reason in Stderr.
 type ExecResult struct {
 	ExitCode int32  `json:"exitCode"`
 	Signal   int32  `json:"signal,omitempty"`
