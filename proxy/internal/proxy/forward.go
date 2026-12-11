@@ -41,17 +41,24 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// A connection may carry requests for another name than its handshake's, and outlive a
-	// revocation, so each request is checked by its own route and the table in force.
+	// revocation, so each request is checked by its own route and the table in force, and again
+	// by each table loaded until it is answered (ADR 0094).
 	if rt.Caller != "" {
 		if r.TLS == nil || len(r.TLS.VerifiedChains) == 0 {
 			http.Error(w, "this connection presented no caller certificate for "+host, http.StatusMisdirectedRequest)
 			return
 		}
-		if err := t.callers.admit(r.TLS.VerifiedChains, rt.Caller); err != nil {
+		ctx, cancel := context.WithCancelCause(r.Context())
+		defer cancel(nil)
+		u := &underWay{host: host, peers: r.TLS.PeerCertificates, remote: r.RemoteAddr, end: func() { cancel(errNoLongerAdmitted) }}
+		leave, err := s.join(u)
+		if err != nil {
 			s.conf.Log.Debug("refused a caller", "host", host, "remote", r.RemoteAddr, "err", err)
 			http.Error(w, "only the Machine's caller is served at "+host, http.StatusForbidden)
 			return
 		}
+		defer leave()
+		r = r.WithContext(ctx)
 	}
 	if t.expired(s.conf.Now(), s.conf.MaxAge) {
 		http.Error(w, "the proxy's routes are out of date", http.StatusServiceUnavailable)
@@ -110,6 +117,10 @@ func (s *Server) reverseProxy(header bool) *httputil.ReverseProxy {
 		},
 		Transport: transport,
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+			if errors.Is(context.Cause(r.Context()), errNoLongerAdmitted) {
+				http.Error(w, "only the Machine's caller is served at "+hostOf(r.Host), http.StatusForbidden)
+				return
+			}
 			s.conf.Log.Warn("could not reach the Machine", "host", hostOf(r.Host), "err", err)
 			http.Error(w, "the Machine did not answer", http.StatusBadGateway)
 		},

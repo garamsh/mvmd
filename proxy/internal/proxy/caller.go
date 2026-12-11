@@ -43,6 +43,41 @@ func (c *callers) admit(chains [][]*x509.Certificate, want string) error {
 	return nil
 }
 
+// admitPeers verifies peers, the chain a client presented with its own certificate first, against
+// c's authorities now, and admits it as admit does. A chain the handshake verified is verified
+// again because the authorities may have changed since.
+func (c *callers) admitPeers(peers []*x509.Certificate, want string) error {
+	if c == nil {
+		return errors.New("no authorities to check a caller against")
+	}
+	if len(peers) == 0 {
+		return identity.ErrNoChain
+	}
+	inter := x509.NewCertPool()
+	for _, p := range peers[1:] {
+		inter.AddCert(p)
+	}
+	chains, err := peers[0].Verify(x509.VerifyOptions{Roots: c.pool, Intermediates: inter, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}})
+	if err != nil {
+		return err
+	}
+	return c.admit(chains, want)
+}
+
+// admits checks a caller-only connection or request routed by host, whose client presented peers,
+// as a new one is checked: the name has a route, and a caller-only route admits only a current
+// certificate of its caller. A route that is no longer caller-only admits any client.
+func (t *table) admits(host string, peers []*x509.Certificate) error {
+	r, ok := t.lookup(host)
+	if !ok {
+		return fmt.Errorf("the table has no route for %s", host)
+	}
+	if r.Caller == "" {
+		return nil
+	}
+	return t.callers.admitPeers(peers, r.Caller)
+}
+
 // requireCaller makes conf's handshake take only a client that presents a certificate of the
 // caller named want.
 func (c *callers) requireCaller(conf *tls.Config, want string) {

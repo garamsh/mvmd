@@ -105,6 +105,15 @@ func (c *clientConn) CloseWrite() error {
 	return nil
 }
 
+// reset closes the connection with a TCP reset and no TLS close_notify, so its client reads a cut
+// and not the end of the stream, which a client may take from a close without close_notify.
+func (c *clientConn) reset() {
+	if tc, ok := c.Conn.(*net.TCPConn); ok {
+		_ = tc.SetLinger(0)
+	}
+	_ = c.Close()
+}
+
 // Close closes the connection and gives back its slot, once.
 func (c *clientConn) Close() error {
 	c.once.Do(c.release)

@@ -70,6 +70,8 @@ type Server struct {
 	// withHeader carries a service with the PROXY protocol, whose header names one client: it keeps
 	// no connection to the Machine for another request.
 	withHeader *httputil.ReverseProxy
+	// underWay is the caller-only connections and requests each table loaded checks again.
+	underWay underWays
 }
 
 // noCertificate is the configuration of a handshake for a name the proxy has no route or
@@ -90,7 +92,8 @@ func New(conf Config) *Server {
 	if conf.Dial == nil {
 		conf.Dial = dialFrom
 	}
-	s := &Server{conf: conf, conns: newConnQueue(), limit: connlimit.New(conf.MaxConns, conf.MaxPerSource)}
+	s := &Server{conf: conf, conns: newConnQueue(), limit: connlimit.New(conf.MaxConns, conf.MaxPerSource), underWay: underWays{set: map[*underWay]struct{}{}}}
+	conf.Routes.onLoad(s.recheck)
 	s.plain = s.reverseProxy(false)
 	s.withHeader = s.reverseProxy(true)
 	s.http = &http.Server{
