@@ -23,8 +23,6 @@ file /bin/mvmd-supervisor @OUT@/mvmd-supervisor 0755 0 0
 file /bin/firecracker @OUT@/firecracker 0755 0 0
 file /bin/mkfs.ext4 @OUT@/mkfs.ext4 0755 0 0
 file /bin/mkfs.xfs @OUT@/mkfs.xfs 0755 0 0
-file /bin/docker-credential-ecr-login @OUT@/docker-credential-ecr-login 0755 0 0
-file /bin/aws_signing_helper @OUT@/aws_signing_helper 0755 0 0
 file /etc/ssl/certs/ca-certificates.crt @OUT@/ca-certificates.crt 0644 0 0
 file /bin/naru-standin @OUT@/naru-standin 0755 0 0
 file /bin/mvm-hostd @OUT@/mvm-hostd 0755 0 0

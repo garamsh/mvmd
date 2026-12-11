@@ -73,8 +73,6 @@ type Spec struct {
 	API *API `yaml:"api,omitempty"`
 	// Registries are the container registries the Node trusts and presents a credential to.
 	Registries []Registry `yaml:"registries,omitempty"`
-	// AWS is the identity the credential helpers use. It is nil when the Node has none.
-	AWS *AWS `yaml:"aws,omitempty"`
 	// Storage lists the extra disks init prepares and mounts for mvmd's disks
 	// (docs/architecture/naru/adr/0027-a-node-offers-an-extra-disk-as-xfs-storage-for-mvmds-disks-formatted-when-blank-mounted-hardened-and-grown-at-boot.md).
 	Storage []Storage `yaml:"storage,omitempty"`
@@ -213,7 +211,7 @@ type Service struct {
 	Env          map[string]string `yaml:"env"`
 	// RestartOnChange lists files, each a clean absolute path, that something other than init
 	// writes and the service reads once at start. init restarts the service when the content of
-	// one changes, or the file appears or goes missing (docs/architecture/naru/adr/0029-aws-credentials-is-a-service-serving-the-instance-metadata-endpoint-to-mvmd.md).
+	// one changes, or the file appears or goes missing (docs/architecture/adr/0100-a-node-takes-a-registry-credential-only-from-its-configuration-or-a-named-helper-and-runs-no-cloud-specific-credential-service.md).
 	RestartOnChange []string `yaml:"restartOnChange,omitempty"`
 	// LogFiles lists files, each a clean absolute path, that the service or a program it runs
 	// writes its log to. init keeps the lines appended to one while the service runs as lines of

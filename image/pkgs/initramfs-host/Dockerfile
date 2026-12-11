@@ -28,8 +28,6 @@ COPY --from=mvmd /usr/bin/mvmd /usr/bin/mvmd-supervisor /usr/bin/firecracker /st
 COPY --from=e2fsprogs /usr/sbin/mke2fs /stage/mkfs.ext4
 COPY --from=xfsprogs /usr/sbin/mkfs.xfs /stage/
 COPY --from=nftables /usr/sbin/nft /stage/
-COPY --from=ecr-login /usr/bin/docker-credential-ecr-login /stage/
-COPY --from=rolesanywhere /usr/bin/aws_signing_helper /stage/
 COPY --from=cacert /etc/ssl/certs/ca-certificates.crt /cacert.crt
 COPY --from=testroot / /testroot/
 # The guest files and the Node's boot set, as the package lays them out under /out/guest.
@@ -39,8 +37,7 @@ COPY --from=guest-initrds /guest-initrd.cpio /converter-initrd.cpio /guest/
 COPY --from=initramfs-node /node-initrd.cpio.gz /node-initrd.cpio.gz
 COPY kernels.env boot-set.env initramfs.list /
 RUN { cat /cacert.crt; if [ -f /testroot/ca.pem ]; then cat /testroot/ca.pem; fi; } >/stage/ca-certificates.crt \
- && for f in naru-init mvmd mvmd-supervisor firecracker mkfs.ext4 mkfs.xfs naru-standin mvm-hostd mvm-proxy \
-      docker-credential-ecr-login aws_signing_helper; do \
+ && for f in naru-init mvmd mvmd-supervisor firecracker mkfs.ext4 mkfs.xfs naru-standin mvm-hostd mvm-proxy; do \
       file "/stage/$f" | grep -Eq 'statically linked|static-pie linked' || { echo "initramfs: $f is not a static executable" >&2; exit 1; }; \
     done
 COPY assemble.sh /assemble.sh

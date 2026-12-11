@@ -89,9 +89,6 @@ type ClusterSpec struct {
 	// Registries are the gen node --registry values of every Node of a GenNode cluster. When nil, each
 	// Node trusts the registry service's authority for RegistryAddr through its configuration.
 	Registries []string
-	// AWSRegion, AWSTrustAnchor, AWSProfile and AWSRole, with Host, are every host's gen node --aws-*
-	// flags, all or none: the ARNs of a Roles Anywhere profile (fake ones, in a test).
-	AWSRegion, AWSTrustAnchor, AWSProfile, AWSRole string
 	// EditUserData, when set, changes the user-data mvmctl wrote for a GenNode Node before the Node
 	// starts: the test adds files, such as a credential helper, or a service's arguments.
 	EditUserData func(c Config, file string) error
@@ -396,7 +393,6 @@ func (g *genFiles) node(c Config, spec ClusterSpec) (userData, networkConfig []b
 	testHost := spec.isHost(c.Index) && c.Index != 1
 	if spec.isHost(c.Index) {
 		a.HostRegion, a.HostLabels = HostRegion, HostLabels
-		a.AWSRegion, a.AWSTrustAnchor, a.AWSProfile, a.AWSRole = spec.AWSRegion, spec.AWSTrustAnchor, spec.AWSProfile, spec.AWSRole
 	}
 	if testHost {
 		a.Extra = append(a.Extra, testHostFlags(c, spec.Inputs.Extension)...)

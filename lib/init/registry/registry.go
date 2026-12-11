@@ -1,5 +1,5 @@
 // Package registry writes the files mvmd and the credential helpers read for the registries of a
-// Node (docs/architecture/naru/adr/0026-a-node-takes-registry-credentials-and-trust-as-configuration-an-ecr-credential-comes-from-iam-roles-anywhere-and-an-agent-pair-without-the-required-organization-is-set-aside.md):
+// Node (docs/architecture/adr/0047-a-pull-reads-the-registry-credentials-and-ca-at-each-lookup-and-takes-a-credential-from-a-helper.md):
 // the credentials file, the CA bundle and the home directory of mvmd and the credential helpers
 // it runs.
 package registry

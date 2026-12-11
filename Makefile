@@ -471,9 +471,7 @@ in_builder = $(BUILDER) make $(1) IMAGE_VERSION='$(IMAGE_VERSION)' TEST_ROOT='$(
 # into $(IMAGE) (image/pkgs/layout.sh): bzImage (the kernel with the initramfs inside it, naru ADR 0020;
 # bzImage.bare is the kernel before that), initramfs.cpio.gz, node-initrd.cpio.gz, boot-sets.json,
 # inputs.env (the Firecracker pin the tests read), guest/ (guest.json and what it names, which the
-# initramfs carries of the guests), extensions/ (the naru-orch system extension, naru ADR 0055), and the
-# directory of programs the tests and the release take: regtools/ (the credential helpers, naru ADR 0026,
-# and the root bundle).
+# initramfs carries of the guests) and extensions/ (the naru-orch system extension, naru ADR 0055).
 GUEST := $(IMAGE)/guest
 # TEST_ROOT, empty for the release, is the PEM file of a throwaway root appended to the bundle: the
 # test image's, which test-qemu builds and no release carries.
@@ -508,7 +506,7 @@ image image-upgrade disk image-release:
 
 in-builder-image:
 	cd tooling/disk && $(GOBUILD) -o $(abspath $(BUILD))/naru-pkg ./cmd/naru-pkg
-	NARU_TEST_ROOT='$(TEST_ROOT)' image/pkgs/layout.sh $(BUILD)/naru-pkg $(PKGS) $(PKGROOT) $(IMAGE)
+	image/pkgs/layout.sh $(BUILD)/naru-pkg $(PKGS) $(PKGROOT) $(IMAGE)
 
 # in-builder-image-upgrade lays out the two kernels the upgrade tests (naru ADR 0025) put on a running Node,
 # which the upgrade group of image/pkgs builds from the programs and the kernel of the image:
@@ -604,7 +602,7 @@ in-builder-image-release: in-builder-disk
 	rm -rf $(PKGROOT)/naru
 	$(BUILD)/naru-pkg unpack $(PKGROOT) $(PKGS)/naru.tar
 	cd mvmctl && $(GOBUILD) -o $(abspath $(BUILD))/mvmctl/mvmctl ./cmd/mvmctl
-	cd tooling/qemu && go run ./cmd/naru-release -root $(CURDIR) -image $(IMAGE) -disk $(IMAGE) -guest $(GUEST) -mvmctl $(BUILD)/mvmctl/mvmctl -out $(IMAGE_RELEASE) -version $(IMAGE_VERSION) -notes-figures $(BUILD)/release-figures.env -epoch $$(. $(CURDIR)/image/build.env && echo $$SOURCE_DATE_EPOCH) -binaries $(IMAGE)/regtools,$(PKGROOT)/naru/usr/bin -archives $(IMAGE)/initramfs.cpio.gz,$(IMAGE)/node-initrd.cpio.gz -source-archive $(SOURCE_ARCHIVE) $(if $(PREV_MANIFEST),-prev-manifest $(abspath $(PREV_MANIFEST))) $(if $(RECREATE),-requires-recreation)
+	cd tooling/qemu && go run ./cmd/naru-release -root $(CURDIR) -image $(IMAGE) -disk $(IMAGE) -guest $(GUEST) -mvmctl $(BUILD)/mvmctl/mvmctl -out $(IMAGE_RELEASE) -version $(IMAGE_VERSION) -notes-figures $(BUILD)/release-figures.env -epoch $$(. $(CURDIR)/image/build.env && echo $$SOURCE_DATE_EPOCH) -binaries $(PKGROOT)/naru/usr/bin -archives $(IMAGE)/initramfs.cpio.gz,$(IMAGE)/node-initrd.cpio.gz -source-archive $(SOURCE_ARCHIVE) $(if $(PREV_MANIFEST),-prev-manifest $(abspath $(PREV_MANIFEST))) $(if $(RECREATE),-requires-recreation)
 
 # test-qemu boots Nodes of the image under QEMU, as the user, and reads their consoles. It needs
 # /dev/kvm with nested virtualization and the host's mkfs.ext4 (for the data disk), and fails,

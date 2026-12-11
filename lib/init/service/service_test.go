@@ -211,7 +211,7 @@ func TestManager_RestartsAServiceWhenAWatchedFileChanges(t *testing.T) {
 			}
 			r := newRig()
 			t.Cleanup(r.manager.StopAll)
-			svc := config.Service{Name: "aws-credentials", Binary: "/bin/aws_signing_helper", RestartOnChange: []string{file}}
+			svc := config.Service{Name: "watcher", Binary: "/bin/watcher", RestartOnChange: []string{file}}
 			require.NoError(t, r.manager.Start(svc))
 			first := recv(t, r.launcher.launched)
 			tick := recv(t, r.clock.timers)
@@ -230,7 +230,7 @@ func TestManager_RestartsAServiceWhenAWatchedFileChanges(t *testing.T) {
 			assert.NotEqual(t, first.proc.PID(), second.proc.PID())
 			// The next timer is the watch again, not a backoff before the start.
 			assert.Equal(t, 5*time.Second, recv(t, r.clock.timers).d)
-			kills, _ := r.cgroups.leaf("aws-credentials").counts()
+			kills, _ := r.cgroups.leaf("watcher").counts()
 			assert.Equal(t, 1, kills, "what the first process left in its cgroup is killed")
 		})
 	}
@@ -241,7 +241,7 @@ func TestManager_RestartsAServiceWhenAWatchedFileGoesMissing(t *testing.T) {
 	require.NoError(t, os.WriteFile(file, []byte("x"), 0o600))
 	r := newRig()
 	t.Cleanup(r.manager.StopAll)
-	require.NoError(t, r.manager.Start(config.Service{Name: "aws-credentials", Binary: "/bin/h", RestartOnChange: []string{file}}))
+	require.NoError(t, r.manager.Start(config.Service{Name: "watcher", Binary: "/bin/h", RestartOnChange: []string{file}}))
 	recv(t, r.launcher.launched)
 	tick := recv(t, r.clock.timers)
 

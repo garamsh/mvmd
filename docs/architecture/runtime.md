@@ -115,7 +115,7 @@ How the supervisor confines the VMM process it starts, Machine and converter ali
 What the node's `registry` configuration section makes mvmd read and run on the node; the pull itself is [image.md](./image.md) §Pull image.
 
 - **Three keys**: `credentials_file`, `credential_helpers` and `ca_file`, each checked at start and read again at each use, so a credential or a CA bundle that is rewritten reaches the next pull without a restart ([ADR 0047](./adr/0047-a-pull-reads-the-registry-credentials-and-ca-at-each-lookup-and-takes-a-credential-from-a-helper.md)).
-- **A helper is a process of mvmd's node**: `docker-credential-<name>`, found on mvmd's `PATH`, run with mvmd's environment inherited whole and nothing filtered (`PATH`, `AWS_CONFIG_FILE`, `AWS_PROFILE`, `AWS_REGION` among it), and free to run other programs, such as `credential_process`. Installing the helper and its AWS identity is the node's, not mvmd's.
+- **A helper is a process of mvmd's node**: `docker-credential-<name>`, found on mvmd's `PATH`, run with mvmd's environment inherited whole and nothing filtered, and free to run other programs. Installing the helper and any identity it needs is the node's, not mvmd's; naru's image ships no helper of its own ([ADR 0100](./adr/0100-a-node-takes-a-registry-credential-only-from-its-configuration-or-a-named-helper-and-runs-no-cloud-specific-credential-service.md)).
 
 ## Invariants
 

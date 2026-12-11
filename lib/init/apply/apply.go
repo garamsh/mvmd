@@ -90,7 +90,7 @@ type Routes interface {
 	DeleteRoute(config.Route) error
 }
 
-// Registries writes the files of spec.registries and spec.aws.
+// Registries writes the files of spec.registries.
 type Registries interface {
 	WriteRegistries(config.Spec) error
 }

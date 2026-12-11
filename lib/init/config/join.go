@@ -130,7 +130,6 @@ func otherFields(s Spec) []string {
 		{"time", s.Time != nil},
 		{"api", s.API != nil},
 		{"registries", len(s.Registries) > 0},
-		{"aws", s.AWS != nil},
 		{"storage", len(s.Storage) > 0},
 		{"host", s.Host != nil},
 		{"orch", s.Orch != nil},

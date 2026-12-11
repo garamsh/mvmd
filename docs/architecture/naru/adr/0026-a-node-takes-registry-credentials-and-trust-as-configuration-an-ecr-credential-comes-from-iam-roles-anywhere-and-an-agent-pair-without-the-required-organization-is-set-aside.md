@@ -1,6 +1,6 @@
 # ADR 0026: a Node takes registry credentials and trust as configuration, an ECR credential is renewed through IAM Roles Anywhere with the agent's pair, the image carries a pinned root bundle, and a kept agent pair without the required organization is set aside
 
-> Status: accepted
+> Status: accepted; items 2, 5 and 6, item 4's AWS variables, item 10's `spec.aws` and item 12's `--aws-*` flags superseded by [mvmd ADR 0100](../../adr/0100-a-node-takes-a-registry-credential-only-from-its-configuration-or-a-named-helper-and-runs-no-cloud-specific-credential-service.md)
 > Date: 2026-11-13
 
 Append-only: once merged, the body below is not rewritten. A fact later found wrong is corrected in an appended note, not edited out; a revised decision is a new ADR that supersedes this one.

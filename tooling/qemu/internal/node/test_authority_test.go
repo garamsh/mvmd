@@ -78,12 +78,3 @@ func TestPlaceTestHostPair_InitTakesAHostThatServesTheTestAuthoritysPair(t *test
 	assert.NoError(t, cert.VerifyHostname(c.Name), "it names the host, as a peer fetching a volume from it checks")
 	assert.NotEmpty(t, files[testHostKey])
 }
-
-func TestPlaceTestHostPair_RefusesAHostWithAnAWSProfile(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "naru.yaml")
-	require.NoError(t, os.WriteFile(file, []byte("spec:\n  aws:\n    region: r\n  services:\n    - name: mvm-hostd\n"), 0o600))
-	a, err := testca.New("host authority")
-	require.NoError(t, err)
-
-	assert.ErrorContains(t, placeTestHostPair(file, a, "node-2", []net.IP{net.IPv4(127, 0, 0, 1)}), "spec.aws")
-}

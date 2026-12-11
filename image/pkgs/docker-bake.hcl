@@ -39,7 +39,7 @@ group "guest-kernel" {
 
 group "default" {
   targets = ["builder", "toolchain", "util-linux", "e2fsprogs", "liburcu", "libinih", "xfsprogs", "libmnl", "libnftnl", "jansson", "nftables", "cacert",
-    "naru", "extension", "ecr-login", "rolesanywhere",
+    "naru", "extension",
     "mvmd", "guest-initrds",
     "kernel-host", "kernel-node", "kernel-guest-naru",
     "initramfs-node", "initramfs-host", "bzImage"]
@@ -190,18 +190,6 @@ target "extension-refuse" {
   output   = ["type=oci,dest=${OUT}/extension-refuse.tar,rewrite-timestamp=true,compression=uncompressed"]
 }
 
-target "ecr-login" {
-  inherits = ["_package"]
-  context  = "ecr-login"
-  output   = ["type=oci,dest=${OUT}/ecr-login.tar,rewrite-timestamp=true,compression=uncompressed"]
-}
-
-target "rolesanywhere" {
-  inherits = ["_ctoolchain"]
-  context  = "rolesanywhere"
-  output   = ["type=oci,dest=${OUT}/rolesanywhere.tar,rewrite-timestamp=true,compression=uncompressed"]
-}
-
 target "mvmd" {
   inherits = ["_package"]
   context  = "mvmd"
@@ -277,8 +265,6 @@ target "_initramfs" {
     xfsprogs               = "target:xfsprogs"
     nftables               = "target:nftables"
     util-linux             = "target:util-linux"
-    ecr-login              = "target:ecr-login"
-    rolesanywhere          = "target:rolesanywhere"
     cacert                 = "target:cacert"
   }
 }

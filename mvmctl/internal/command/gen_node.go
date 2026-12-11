@@ -21,7 +21,7 @@ type nodeFlags struct {
 	n layout.Node
 
 	address, gateway, machinePrefix, extraNIC, out, networkConfig                                    string
-	awsRegion, awsTrustAnchor, awsProfile, awsRole, hostRegion, hostRevocation                       string
+	hostRegion, hostRevocation                                                                       string
 	nameservers, serving, timeServers, peers, registries, storage, noMasquerade, hostLabels, disable list
 }
 
@@ -53,10 +53,6 @@ func (f *nodeFlags) declare(fs *pflag.FlagSet) {
 	fs.Var(&f.timeServers, "time-server", "an SNTP server init sets the clock from, host or host:port, repeatable and asked in order (none: the clock is not set)")
 	fs.Var(&f.disable, "disable", "a service to leave out: registry, the only one a Node runs that it can do without, for Nodes that pull from elsewhere")
 	fs.Var(&f.registries, "registry", "a registry mvmd pulls from, host=<host[:port]> then any of ca=<PEM file>, username=<name> with password-file=<file>, or helper=<name> (a username with a helper is refused), comma-separated, repeatable")
-	fs.StringVar(&f.awsRegion, "aws-region", "", "the AWS region of the IAM Roles Anywhere profile the credential helpers use (with the other --aws flags: all four or none)")
-	fs.StringVar(&f.awsTrustAnchor, "aws-trust-anchor", "", "the ARN of the IAM Roles Anywhere trust anchor")
-	fs.StringVar(&f.awsProfile, "aws-profile", "", "the ARN of the IAM Roles Anywhere profile")
-	fs.StringVar(&f.awsRole, "aws-role", "", "the ARN of the IAM role; the certificate and key are mvm-hostd's, so the --aws flags need --host-region")
 	fs.StringVar(&f.hostRegion, "host-region", "", "the Node serves the host API (mvm-hostd) and reports this region, a DNS label; it needs --signer, whose certificate for the Node mvm-hostd serves")
 	fs.Var(&f.hostLabels, "host-label", "a label of the host, <key>=<value>, repeatable (with --host-region)")
 	fs.StringVar(&f.hostMgmt, "host-management-prefix", "", "spec.host.network: the prefix of the management plane, which no virtual network may reach, such as 192.168.0.0/24 (with --host-region)")
@@ -109,9 +105,6 @@ func (f *nodeFlags) declare(fs *pflag.FlagSet) {
 // check refuses what the flags given say nothing of, or say twice.
 func (f *nodeFlags) check(fs *pflag.FlagSet) error {
 	if err := require(fs, "name", "address", "machine-prefix", "firecracker-sha256", "out"); err != nil {
-		return err
-	}
-	if err := awsTogether(fs); err != nil {
 		return err
 	}
 	for _, g := range [][]string{
@@ -244,7 +237,7 @@ func (f *nodeFlags) network() error {
 	return nil
 }
 
-// services reads the disks, the time servers, the registries and the AWS profile.
+// services reads the disks, the time servers and the registries.
 func (f *nodeFlags) services() error {
 	n := &f.n
 	for _, s := range f.storage {
@@ -267,9 +260,6 @@ func (f *nodeFlags) services() error {
 			return fmt.Errorf("--registry: %w", err)
 		}
 		n.Registries = append(n.Registries, reg)
-	}
-	if f.awsRegion != "" {
-		n.AWS = &layout.AWS{Region: f.awsRegion, TrustAnchorArn: f.awsTrustAnchor, ProfileArn: f.awsProfile, RoleArn: f.awsRole}
 	}
 	return nil
 }

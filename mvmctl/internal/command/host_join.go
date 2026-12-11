@@ -56,20 +56,15 @@ func hostInstallSeed(fs *pflag.FlagSet) runner {
 // none for what is one host's own.
 func genHostProfile(fs *pflag.FlagSet) runner {
 	var (
-		p                                              layout.HostProfile
-		timeServers, registries, storage, extensions   list
-		awsRegion, awsTrustAnchor, awsProfile, awsRole string
-		hostMgmt, hostEgress, apiClientCA, pool, out   string
-		meshPool                                       string
-		hostTunnelPort                                 int
+		p                                            layout.HostProfile
+		timeServers, registries, storage, extensions list
+		hostMgmt, hostEgress, apiClientCA, pool, out string
+		meshPool                                     string
+		hostTunnelPort                               int
 	)
 	fs.StringVar(&p.FirecrackerSHA256, "firecracker-sha256", "", "the SHA-256 of the Firecracker binary the image carries")
 	fs.Var(&timeServers, "time-server", "an SNTP server init sets the clock from, host or host:port, repeatable and asked in order")
 	fs.Var(&registries, "registry", "a registry mvmd pulls from, host=<host[:port]> then any of ca=<PEM file>, username=<name> with password-file=<file>, or helper=<name>, comma-separated, repeatable; the profile then carries the password, so its file is 0600")
-	fs.StringVar(&awsRegion, "aws-region", "", "the AWS region of the IAM Roles Anywhere profile the credential helpers use (with the other --aws flags: all four or none)")
-	fs.StringVar(&awsTrustAnchor, "aws-trust-anchor", "", "the ARN of the IAM Roles Anywhere trust anchor")
-	fs.StringVar(&awsProfile, "aws-profile", "", "the ARN of the IAM Roles Anywhere profile")
-	fs.StringVar(&awsRole, "aws-role", "", "the ARN of the IAM role; the host's certificate and key are the pair")
 	fs.StringVar(&p.MetricsListen, "metrics-listen", "", "spec.metrics: the IP address init and the daemons serve /metrics on")
 	fs.StringVar(&hostMgmt, "host-management-prefix", "", "spec.host.network: the prefix of the management plane, which no virtual network may reach, such as 192.168.0.0/24")
 	fs.StringVar(&hostEgress, "host-egress-interface", "", "spec.host.network: the interface the virtual networks' egress leaves by (with --host-management-prefix)")
@@ -88,9 +83,6 @@ func genHostProfile(fs *pflag.FlagSet) runner {
 		}
 		if fs.NArg() != 0 {
 			return errors.New("gen host-profile takes no argument")
-		}
-		if err := awsTogether(fs); err != nil {
-			return err
 		}
 		if err := needs(fs, "host-management-prefix", "host-egress-interface", "host-tunnel-port"); err != nil {
 			return err
@@ -113,9 +105,6 @@ func genHostProfile(fs *pflag.FlagSet) runner {
 				return fmt.Errorf("--registry: %w", err)
 			}
 			p.Registries = append(p.Registries, reg)
-		}
-		if awsRegion != "" {
-			p.AWS = &layout.AWS{Region: awsRegion, TrustAnchorArn: awsTrustAnchor, ProfileArn: awsProfile, RoleArn: awsRole}
 		}
 		if hostMgmt != "" {
 			prefix, err := netip.ParsePrefix(hostMgmt)

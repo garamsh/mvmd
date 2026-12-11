@@ -37,7 +37,6 @@ func shown(p layout.HostProfile) layout.HostProfile {
 	out := layout.HostProfile{
 		FirecrackerSHA256: p.FirecrackerSHA256,
 		TimeServers:       p.TimeServers,
-		AWS:               p.AWS,
 		MetricsListen:     p.MetricsListen,
 		Network:           p.Network,
 		Storage:           p.Storage,

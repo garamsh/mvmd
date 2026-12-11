@@ -151,10 +151,10 @@ func TestFirecracker_ConfigParses(t *testing.T) {
 	assert.Equal(t, &app.RegistryConfig{CredentialsFile: "/etc/mvmd/registry.json"}, cfg.Registry)
 	assert.Equal(t, "45m", cfg.PullTimeout)
 
-	allKeys := strings.Replace(rawConfig("firecracker", fcSection+cvSection+dkSection+nwSection, fcSupervise), `"driver"`, `"registry":{"credentials_file":"/etc/mvmd/registry.json","credential_helpers":{"1.dkr.ecr.r.amazonaws.com":"ecr-login"},"ca_file":"/etc/mvmd/ca.pem"},"driver"`, 1)
+	allKeys := strings.Replace(rawConfig("firecracker", fcSection+cvSection+dkSection+nwSection, fcSupervise), `"driver"`, `"registry":{"credentials_file":"/etc/mvmd/registry.json","credential_helpers":{"helper.example":"example"},"ca_file":"/etc/mvmd/ca.pem"},"driver"`, 1)
 	cfg, err = app.ParseConfig([]byte(allKeys))
 	require.NoError(t, err)
-	assert.Equal(t, &app.RegistryConfig{CredentialsFile: "/etc/mvmd/registry.json", CredentialHelpers: map[string]string{"1.dkr.ecr.r.amazonaws.com": "ecr-login"}, CAFile: "/etc/mvmd/ca.pem"}, cfg.Registry)
+	assert.Equal(t, &app.RegistryConfig{CredentialsFile: "/etc/mvmd/registry.json", CredentialHelpers: map[string]string{"helper.example": "example"}, CAFile: "/etc/mvmd/ca.pem"}, cfg.Registry)
 }
 
 func TestFirecracker_ConfigRefuses(t *testing.T) {

@@ -33,16 +33,9 @@ const (
 
 	// RegistryFilesDir is where init writes what mvmd reads for spec.registries.
 	RegistryFilesDir = "/run/naru"
-	// MvmdHome is mvmd's HOME, which init makes with mode 0700 under RegistryFilesDir: the
-	// docker-credential-ecr-login it runs writes its log to $HOME/.ecr/log/ecr-login.log.
+	// MvmdHome is mvmd's HOME, which init makes with mode 0700 under RegistryFilesDir: a credential
+	// helper mvmd runs may keep its files under it.
 	MvmdHome = RegistryFilesDir + "/registry/home"
-	// EcrLoginLog is that log, which init keeps as lines of mvmd so `mvmctl logs mvmd` shows it.
-	EcrLoginLog = MvmdHome + "/.ecr/log/ecr-login.log"
-	// AWSCredentialsPort is the loopback TCP port the aws-credentials service serves the instance
-	// metadata endpoint on, and AWSCredentialsEndpoint what mvmd's AWS_EC2_METADATA_SERVICE_ENDPOINT
-	// is (naru ADR 0029). 9911 is aws_signing_helper's default; no other service of a Node uses it.
-	AWSCredentialsPort     = "9911"
-	AWSCredentialsEndpoint = "http://127.0.0.1:" + AWSCredentialsPort
 	// HelperPath is mvmd's PATH: the image's programs and /run/bin, where a file in spec.files may
 	// add a credential helper.
 	HelperPath = "/bin:/run/bin"
@@ -126,9 +119,6 @@ type Node struct {
 	// Each one's CA is the PEM, not a path. The registry service of the Node is one of them, by
 	// the host RegistryAddr, when the Node is given its CA; a Joined Node runs none.
 	Registries []Registry
-	// AWS is the IAM Roles Anywhere profile the credential helpers use, spec.aws. The certificate
-	// and key are mvm-hostd's, so a Node with AWS serves the host API.
-	AWS *AWS
 	// Storage are the extra disks the Node offers as XFS, found by file system or partition label.
 	// The first is mounted at wire.MvmdStorageMount, where mvmd's disks, snapshots and run
 	// directories go; the others under init's storage root.
@@ -142,14 +132,6 @@ type Registry struct {
 	Username string `yaml:"username,omitempty"`
 	Password string `yaml:"password,omitempty"`
 	Helper   string `yaml:"helper,omitempty"`
-}
-
-// AWS is spec.aws without the paths of the pair.
-type AWS struct {
-	Region         string `yaml:"region"`
-	TrustAnchorArn string `yaml:"trustAnchorArn"`
-	ProfileArn     string `yaml:"profileArn"`
-	RoleArn        string `yaml:"roleArn"`
 }
 
 // StorageDisk is an extra disk: its name, and the label, the device path or the serial number that
@@ -168,9 +150,6 @@ type service struct {
 	Env    map[string]string `yaml:"env,omitempty"`
 	// RestartPolicy is "on-failure" for a service that runs until it succeeds, and empty for one init keeps running.
 	RestartPolicy string `yaml:"restartPolicy,omitempty"`
-	// RestartOnChange and LogFiles are files init watches or follows for the service.
-	RestartOnChange []string `yaml:"restartOnChange,omitempty"`
-	LogFiles        []string `yaml:"logFiles,omitempty"`
 }
 
 type registryEntry struct {
@@ -183,15 +162,6 @@ type credential struct {
 	Username string `yaml:"username,omitempty"`
 	Password string `yaml:"password,omitempty"`
 	Helper   string `yaml:"helper,omitempty"`
-}
-
-type awsSpec struct {
-	Region         string `yaml:"region"`
-	TrustAnchorArn string `yaml:"trustAnchorArn"`
-	ProfileArn     string `yaml:"profileArn"`
-	RoleArn        string `yaml:"roleArn"`
-	Certificate    string `yaml:"certificate"`
-	Key            string `yaml:"key"`
 }
 
 // storage is an entry of spec.storage.
@@ -242,13 +212,11 @@ type nodeConfig struct {
 			Forwarding []string `yaml:"forwarding"`
 			Routes     []route  `yaml:"routes,omitempty"`
 		} `yaml:"network"`
-		Services []service `yaml:"services"`
-		Files    []file    `yaml:"files"`
-		API      *apiSpec  `yaml:"api,omitempty"`
-		Time     *timeSpec `yaml:"time,omitempty"`
-		// Registries and AWS are spec.registries and spec.aws.
+		Services   []service       `yaml:"services"`
+		Files      []file          `yaml:"files"`
+		API        *apiSpec        `yaml:"api,omitempty"`
+		Time       *timeSpec       `yaml:"time,omitempty"`
 		Registries []registryEntry `yaml:"registries,omitempty"`
-		AWS        *awsSpec        `yaml:"aws,omitempty"`
 		Storage    []storage       `yaml:"storage,omitempty"`
 		Host       *hostSpec       `yaml:"host,omitempty"`
 		Signer     *signerSpec     `yaml:"signer,omitempty"`
@@ -270,8 +238,6 @@ func (n Node) Check() error {
 		return errors.New("the address is not an IPv4 address with a prefix length")
 	case !n.MachinePrefix.IsValid() || !n.MachinePrefix.Addr().Is4():
 		return errors.New("the Machine prefix is not an IPv4 prefix")
-	case n.AWS != nil && n.Host == nil:
-		return errors.New("spec.aws takes mvm-hostd's certificate and key: a Node with an IAM Roles Anywhere profile serves the host API")
 	}
 	if err := n.checkJoined(); err != nil {
 		return err
@@ -362,7 +328,7 @@ func (n Node) checkPeers() error {
 // UserData is the Node's naru.yaml, its NoCloud user-data. It carries mvmd's configuration as a
 // file for init to write under /run; its services, in the order init starts them, are mvmd,
 // mvm-hostd when the Node serves the host API, the registry mvmd pulls from on its own Node (a
-// Joined Node runs none: its registries are its profile's), and aws-credentials with spec.aws.
+// Joined Node runs none: its registries are its profile's).
 func (n Node) UserData() ([]byte, error) {
 	if err := n.Check(); err != nil {
 		return nil, err
@@ -398,10 +364,6 @@ func (n Node) UserData() ([]byte, error) {
 		c.Spec.Time = &timeSpec{Servers: n.TimeServers}
 	}
 	c.Spec.Registries = n.registryEntries()
-	if a := n.AWS; a != nil {
-		cert, key := n.hostPair()
-		c.Spec.AWS = &awsSpec{Region: a.Region, TrustAnchorArn: a.TrustAnchorArn, ProfileArn: a.ProfileArn, RoleArn: a.RoleArn, Certificate: cert, Key: key}
-	}
 	for i, d := range n.Storage {
 		e := storage{Name: d.Name, Label: d.Label, Device: d.Device, Serial: d.Serial}
 		if i == 0 {
@@ -415,12 +377,11 @@ func (n Node) UserData() ([]byte, error) {
 }
 
 // services are the Node's, in the order init starts them: mvmd; mvm-hostd, which dials it, when
-// the Node serves the host API; the registry, on a Node that has an inputs tree; aws-credentials,
-// whose session mvmd's credential helper reads.
+// the Node serves the host API; the registry, on a Node that has an inputs tree.
 func (n Node) services() []service {
 	list := []service{{
 		Name: "mvmd", Binary: "/bin/mvmd", Args: []string{"-config", MvmdConfig},
-		Env: n.mvmdEnv(), LogFiles: []string{EcrLoginLog},
+		Env: map[string]string{"PATH": HelperPath, "HOME": MvmdHome},
 	}}
 	if n.Host != nil {
 		list = append(list, n.hostService())
@@ -433,38 +394,7 @@ func (n Node) services() []service {
 			Args: []string{"-listen", RegistryAddr, "-dir", path.Join(InputsDir, "registry")},
 		})
 	}
-	if a := n.AWS; a != nil {
-		list = append(list, n.awsCredentials(*a))
-	}
 	return list
-}
-
-// awsCredentials is the service that serves the Node's IAM Roles Anywhere session on the
-// loopback, as the instance metadata endpoint the AWS SDK reads (naru ADR 0029). mvm-hostd's pair is
-// its certificate and key; a new certificate restarts it.
-func (n Node) awsCredentials(a AWS) service {
-	cert, key := n.hostPair()
-	return service{
-		Name: "aws-credentials", Binary: "/bin/aws_signing_helper",
-		Args: []string{
-			"serve", "--certificate", cert, "--private-key", key,
-			"--trust-anchor-arn", a.TrustAnchorArn, "--profile-arn", a.ProfileArn, "--role-arn", a.RoleArn,
-			"--region", a.Region, "--port", AWSCredentialsPort,
-		},
-		RestartOnChange: []string{cert},
-	}
-}
-
-// mvmdEnv is mvmd's environment: PATH, for the credential helpers it runs; HOME, where they write
-// their logs; and with spec.aws the region and the endpoint the AWS SDK reads its credential from
-// (naru ADR 0029).
-func (n Node) mvmdEnv() map[string]string {
-	env := map[string]string{"PATH": HelperPath, "HOME": MvmdHome}
-	if a := n.AWS; a != nil {
-		env["AWS_EC2_METADATA_SERVICE_ENDPOINT"] = AWSCredentialsEndpoint
-		env["AWS_REGION"] = a.Region
-	}
-	return env
 }
 
 // registryEntries is spec.registries.

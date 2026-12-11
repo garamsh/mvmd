@@ -146,8 +146,6 @@ type Node struct {
 	Extensions []string
 	// Registries are gen node --registry values: host=H,ca=FILE,username=U,password=P or helper=NAME.
 	Registries []string
-	// AWSRegion, AWSTrustAnchor, AWSProfile and AWSRole are gen node's --aws-* flags, all or none.
-	AWSRegion, AWSTrustAnchor, AWSProfile, AWSRole string
 	// HostRegion and HostLabels (key=value) are gen node's --host-region and --host-label.
 	HostRegion string
 	HostLabels []string
@@ -201,12 +199,6 @@ func (t Tool) GenNode(n Node) error {
 	flag("extension", n.Extensions...)
 	flag("registry", n.Registries...)
 	flag("storage", n.Storage...)
-	if n.AWSRegion != "" {
-		flag("aws-region", n.AWSRegion)
-		flag("aws-trust-anchor", n.AWSTrustAnchor)
-		flag("aws-profile", n.AWSProfile)
-		flag("aws-role", n.AWSRole)
-	}
 	if n.HostRegion != "" {
 		flag("host-region", n.HostRegion)
 		flag("host-label", n.HostLabels...)

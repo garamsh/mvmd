@@ -21,20 +21,13 @@ func node(t *testing.T, change func(*layout.Node)) layout.Node {
 	return n
 }
 
-var awsProfile = &layout.AWS{Region: "eu-west-1", TrustAnchorArn: "arn:ta", ProfileArn: "arn:p", RoleArn: "arn:r"}
-
 func TestUserData_RefusesWhatTheNodeCannotRun(t *testing.T) {
 	_, err := node(t, func(*layout.Node) {}).UserData()
 	require.NoError(t, err, "the control: the Node alone is accepted")
-	host, _ := hostNode(t)
-	host.AWS = awsProfile
-	_, err = host.UserData()
-	require.NoError(t, err, "the control: a host with an IAM Roles Anywhere profile is accepted")
 	for name, c := range map[string]struct {
 		change func(*layout.Node)
 		want   string
 	}{
-		"spec.aws without the host API": {func(n *layout.Node) { n.AWS = awsProfile }, "serves the host API"},
 		"a joined host with no certificate": {func(n *layout.Node) {
 			n.Joined, n.Host = true, &layout.Host{Region: "eu-1"}
 		}, "the certificate it was issued"},

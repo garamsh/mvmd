@@ -18,13 +18,13 @@ func TestShownKeepsOnlyWhatIsListedAndRedactsEveryPassword(t *testing.T) {
 		MachinePool:       netip.MustParsePrefix("10.200.0.0/16"),
 		Registries: []layout.Registry{
 			{Host: "r.example", Username: "robot", Password: secret, CA: "ca-pem"},
-			{Host: "ecr.example", Helper: "ecr-login"},
+			{Host: "helper.example", Helper: "example"},
 		},
 	}
 	got := shown(p)
 	require.Equal(t, []layout.Registry{
 		{Host: "r.example", Username: "robot", Password: layout.Redacted, CA: "ca-pem"},
-		{Host: "ecr.example", Helper: "ecr-login"},
+		{Host: "helper.example", Helper: "example"},
 	}, got.Registries)
 	b, err := got.Marshal()
 	require.NoError(t, err)
@@ -36,7 +36,7 @@ func TestShownKeepsOnlyWhatIsListedAndRedactsEveryPassword(t *testing.T) {
 // person who adds the field decides whether it may be shown.
 func TestEveryFieldOfTheProfileIsDecidedForShown(t *testing.T) {
 	var shownFields = map[string]bool{
-		"FirecrackerSHA256": true, "TimeServers": true, "Registries": true, "AWS": true,
+		"FirecrackerSHA256": true, "TimeServers": true, "Registries": true,
 		"MetricsListen": true, "Network": true, "Storage": true, "Extensions": true, "Orch": true,
 		"APIClientCA": true, "MachinePool": true, "MeshPool": true,
 	}

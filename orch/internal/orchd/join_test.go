@@ -269,7 +269,7 @@ func TestTheProfileNoRoleReadsBackHoldsNoSecretAndOneWithTheRedactionIsRefused(t
 	rootClient := o.c.Client(t, 0, &root)
 	require.NoError(t, o.op.SetProfile(t.Context(), profileYAML(t, "10.200.0.0/16",
 		layout.Registry{Host: "registry.example:5000", Username: "robot", Password: password},
-		layout.Registry{Host: "other.example", Helper: "ecr-login"})))
+		layout.Registry{Host: "other.example", Helper: "example"})))
 
 	for name, c := range map[string]*orchapi.Client{"reader": o.reader, "operator": o.op, "root": rootClient} {
 		t.Run(name, func(t *testing.T) {
@@ -281,7 +281,7 @@ func TestTheProfileNoRoleReadsBackHoldsNoSecretAndOneWithTheRedactionIsRefused(t
 			assert.ErrorIs(t, err, layout.ErrRedacted)
 			require.Len(t, p.Registries, 2, "the shape stays")
 			assert.Equal(t, layout.Registry{Host: "registry.example:5000", Username: "robot", Password: layout.Redacted}, p.Registries[0])
-			assert.Equal(t, layout.Registry{Host: "other.example", Helper: "ecr-login"}, p.Registries[1], "no secret, nothing to redact")
+			assert.Equal(t, layout.Registry{Host: "other.example", Helper: "example"}, p.Registries[1], "no secret, nothing to redact")
 
 			// Setting what was read is refused, and keeps the stored profile.
 			assert.Equal(t, http.StatusUnprocessableEntity, status(o.op.SetProfile(t.Context(), got.Profile)))
