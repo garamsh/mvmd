@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -17,22 +18,27 @@ const mvmdGuest = `{
   "converter_initrd": {"path": "/usr/lib/mvmd/guest/converter-initrd.cpio", "sha256": "3333333333333333333333333333333333333333333333333333333333333333"}
 }`
 
+const firecrackerManifest = `{"version": "v1.17.0", "path": "/usr/lib/mvmd/vmm/firecracker/firecracker", "sha256": "4444444444444444444444444444444444444444444444444444444444444444"}`
+
 func writeIn(t *testing.T, dir, name, content string) string {
 	t.Helper()
 	p := filepath.Join(dir, name)
+	require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o755))
 	require.NoError(t, os.WriteFile(p, []byte(content), 0o644))
 	return p
 }
 
-// The template the mvmd package ships renders over the guest manifest into mvmd's configuration,
-// carrying the manifest's paths and digests.
+// The template the mvmd package ships renders over the guest manifest and the VMM the
+// mvm-vmm-firecracker package names into mvmd's configuration, carrying their paths and digests.
 func TestGenMvmdConfig_RendersThePackagedTemplate(t *testing.T) {
 	dir := t.TempDir()
 	guest := writeIn(t, dir, "guest.json", mvmdGuest)
+	writeIn(t, dir, "vmm/firecracker/vmm.json", firecrackerManifest)
 	out := filepath.Join(dir, "run", "mvmd.json")
 	require.NoError(t, os.MkdirAll(filepath.Dir(out), 0o755))
 
-	got, err := run(t, "gen", "mvmd-config", "--template", "../../../packaging/mvmd.json.tmpl", "--guest", guest, "--out", out)
+	got, err := run(t, "gen", "mvmd-config", "--template", "../../../packaging/mvmd.json.tmpl", "--guest", guest,
+		"--vmm-dir", filepath.Join(dir, "vmm"), "--out", out)
 	require.NoError(t, err, got)
 	assert.Equal(t, "wrote "+out+"\n", got)
 
@@ -43,6 +49,8 @@ func TestGenMvmdConfig_RendersThePackagedTemplate(t *testing.T) {
 	require.NoError(t, err)
 	var cfg struct {
 		Firecracker struct {
+			Binary        string                                   `json:"binary"`
+			BinarySHA256  string                                   `json:"binary_sha256"`
 			Kernels       map[string]struct{ Path, SHA256 string } `json:"kernels"`
 			DefaultKernel string                                   `json:"default_kernel"`
 			Initrd        string                                   `json:"initrd"`
@@ -55,6 +63,8 @@ func TestGenMvmdConfig_RendersThePackagedTemplate(t *testing.T) {
 		} `json:"conversion"`
 	}
 	require.NoError(t, json.Unmarshal(raw, &cfg))
+	assert.Equal(t, "/usr/lib/mvmd/vmm/firecracker/firecracker", cfg.Firecracker.Binary)
+	assert.Equal(t, "4444444444444444444444444444444444444444444444444444444444444444", cfg.Firecracker.BinarySHA256)
 	assert.Equal(t, "naru", cfg.Firecracker.DefaultKernel)
 	assert.Equal(t, "/usr/lib/mvmd/guest/kernels/naru/vmlinux", cfg.Firecracker.Kernels["naru"].Path)
 	assert.Equal(t, "/usr/lib/mvmd/guest/guest-initrd.cpio", cfg.Firecracker.Initrd)
@@ -89,6 +99,74 @@ func TestGenMvmdConfig_Refuses(t *testing.T) {
 			out := writeIn(t, dir, "mvmd.json", "last start")
 
 			got, err := run(t, "gen", "mvmd-config", "--template", tmpl, "--guest", guest, "--out", out)
+			require.Error(t, err)
+			assert.Contains(t, got, tc.want)
+			raw, err := os.ReadFile(out)
+			require.NoError(t, err)
+			assert.Equal(t, "last start", string(raw))
+		})
+	}
+}
+
+// Each subdirectory of --vmm-dir is a VMM by its name, and one installed beside another is offered
+// beside it, so a template can name either. A --vmm-dir that does not exist is a host with no VMM
+// package: the packaged template, which names Firecracker's, then fails naming the key. Without
+// --vmm-dir the template is executed over the guest manifest alone, as before ADR 0087.
+func TestGenMvmdConfig_OffersEachInstalledVMMByItsDirectory(t *testing.T) {
+	dir := t.TempDir()
+	guest := writeIn(t, dir, "guest.json", mvmdGuest)
+	writeIn(t, dir, "vmm/firecracker/vmm.json", firecrackerManifest)
+	writeIn(t, dir, "vmm/cloud_hypervisor/vmm.json",
+		`{"version": "v54.0", "path": "/usr/lib/mvmd/vmm/cloud_hypervisor/cloud-hypervisor", "sha256": "5555555555555555555555555555555555555555555555555555555555555555"}`)
+	writeIn(t, dir, "vmm/README", "a file beside the directories is not a VMM")
+	tmpl := writeIn(t, dir, "mvmd.json.tmpl",
+		`{"fc": {{json .vmm.firecracker.path}}, "ch": {{json .vmm.cloud_hypervisor.sha256}}, "v": {{json .vmm.cloud_hypervisor.version}}, "k": {{json .default_kernel}}}`)
+	out := filepath.Join(dir, "mvmd.json")
+
+	got, err := run(t, "gen", "mvmd-config", "--template", tmpl, "--guest", guest, "--vmm-dir", filepath.Join(dir, "vmm"), "--out", out)
+	require.NoError(t, err, got)
+	raw, err := os.ReadFile(out)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"fc": "/usr/lib/mvmd/vmm/firecracker/firecracker",
+		"ch": "5555555555555555555555555555555555555555555555555555555555555555", "v": "v54.0", "k": "naru"}`, string(raw))
+
+	got, err = run(t, "gen", "mvmd-config", "--template", "../../../packaging/mvmd.json.tmpl", "--guest", guest,
+		"--vmm-dir", filepath.Join(dir, "none"), "--out", out)
+	require.Error(t, err)
+	assert.Contains(t, got, `map has no entry for key "firecracker"`)
+
+	plain := writeIn(t, dir, "plain.tmpl", `{"k": {{json .default_kernel}}}`)
+	got, err = run(t, "gen", "mvmd-config", "--template", plain, "--guest", guest, "--out", out)
+	require.NoError(t, err, got)
+	got, err = run(t, "gen", "mvmd-config", "--template", tmpl, "--guest", guest, "--out", out)
+	require.Error(t, err)
+	assert.Contains(t, got, `map has no entry for key "vmm"`)
+}
+
+// A VMM directory without a manifest, or with one that names no version, a path that is not
+// absolute or a digest that is not one, writes nothing, nor does a guest manifest that has the key
+// --vmm-dir gives.
+func TestGenMvmdConfig_RefusesAVMMItCannotRead(t *testing.T) {
+	for name, tc := range map[string]struct{ guest, manifest, want string }{
+		"no manifest":     {mvmdGuest, "", "vmm.json: no such file or directory"},
+		"not a manifest":  {mvmdGuest, `{"path": "/x", "sha256": "` + strings.Repeat("4", 64) + `", "version": "v1", "extra": 1}`, `unknown field "extra"`},
+		"no version":      {mvmdGuest, `{"path": "/x", "sha256": "` + strings.Repeat("4", 64) + `"}`, "names no version"},
+		"relative path":   {mvmdGuest, `{"version": "v1", "path": "x", "sha256": "` + strings.Repeat("4", 64) + `"}`, `the path "x" is not absolute and clean`},
+		"unclean path":    {mvmdGuest, `{"version": "v1", "path": "/a/../x", "sha256": "` + strings.Repeat("4", 64) + `"}`, `the path "/a/../x" is not absolute and clean`},
+		"bad digest":      {mvmdGuest, `{"version": "v1", "path": "/x", "sha256": "` + strings.Repeat("A", 64) + `"}`, "is not 64 lowercase hex digits"},
+		"guest names vmm": {`{"default_kernel": "naru", "vmm": {}}`, firecrackerManifest, "has the key vmm, which --vmm-dir gives"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			guest := writeIn(t, dir, "guest.json", tc.guest)
+			require.NoError(t, os.MkdirAll(filepath.Join(dir, "vmm/firecracker"), 0o755))
+			if tc.manifest != "" {
+				writeIn(t, dir, "vmm/firecracker/vmm.json", tc.manifest)
+			}
+			tmpl := writeIn(t, dir, "mvmd.json.tmpl", `{"k": {{json .default_kernel}}}`)
+			out := writeIn(t, dir, "mvmd.json", "last start")
+
+			got, err := run(t, "gen", "mvmd-config", "--template", tmpl, "--guest", guest, "--vmm-dir", filepath.Join(dir, "vmm"), "--out", out)
 			require.Error(t, err)
 			assert.Contains(t, got, tc.want)
 			raw, err := os.ReadFile(out)

@@ -11,10 +11,13 @@
 # Usage: fetch.sh [--firecracker-only] <output-dir>
 # <output-dir> keeps the downloads in dl/ and receives firecracker, vmlinux and inputs.env, which names both with the digests
 # pinned here and not the ones read back from the files, so a test that checks a file against
-# them checks it against the pin. Files already there that match their pins are not fetched again.
-# --firecracker-only fetches and verifies the Firecracker binary alone: nothing is requested from the
-# Kata Containers release (its tarball is about 1 GB), no vmlinux is written, and inputs.env names
-# only MVMD_FIRECRACKER and MVMD_FIRECRACKER_SHA256.
+# them checks it against the pin, and names Firecracker's version. It also receives
+# firecracker-notices/, the licence notices the Firecracker release tarball carries (LICENSE, NOTICE
+# and THIRD-PARTY), each verified by its own pin, which the mvm-vmm-firecracker package installs
+# beside the binary (ADR 0087). Files already there that match their pins are not fetched again.
+# --firecracker-only fetches and verifies the Firecracker binary and its notices alone: nothing is
+# requested from the Kata Containers release (its tarball is about 1 GB), no vmlinux is written, and
+# inputs.env names only MVMD_FIRECRACKER, MVMD_FIRECRACKER_SHA256 and MVMD_FIRECRACKER_VERSION.
 set -euo pipefail
 
 # Firecracker v1.17.0. The tarball digest is the one the GitHub release lists for the asset; the
@@ -25,6 +28,12 @@ FIRECRACKER_TGZ_SHA256_x86_64=06094a1108ae9e82aa4c23a775aa92758f53f1175d422270d9
 FIRECRACKER_BIN_SHA256_x86_64=99ad0f5cd0514a88aad0e9ae8cfdb3cc3b4ab9d190e1194602406c786b5de7a5
 FIRECRACKER_TGZ_SHA256_aarch64=e351ebe4f7a16b5873bbd51005d2e6767103cff4d5ebc829df2d3f95a93e2256
 FIRECRACKER_BIN_SHA256_aarch64=fe726e0b43c04363ac07e358be4dee982c3947c65ed3ae10c770fef5e1cd756c
+# The licence notices in each tarball, the same files for both architectures: the lines of the
+# release's own SHA256SUMS for ./LICENSE, ./NOTICE and ./THIRD-PARTY.
+FIRECRACKER_NOTICES="LICENSE NOTICE THIRD-PARTY"
+FIRECRACKER_LICENSE_SHA256=cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
+FIRECRACKER_NOTICE_SHA256=0f443af83ca8226c7ec44e2ade3a09fa3eed8c9b923b6c014b6d439816b6f1c2
+FIRECRACKER_THIRD_PARTY_SHA256=a6d3ebd1c2f37d4fd83d0676621f695fc0cc2d8c6e646cdbb831b46e0650c208
 
 # Kata Containers 4.3.1, kernel 6.18.56 (guest.md, "Kernel candidates checked"). The tarball
 # digests are the ones the GitHub release lists; the kernels' are the SHA-256 of
@@ -94,16 +103,36 @@ download() {
   downloaded=$file
 }
 
+# notice_sha256 prints the pin of a notice file, FIRECRACKER_<name>_SHA256 with "-" as "_".
+notice_sha256() { local name=FIRECRACKER_${1//-/_}_SHA256; echo "${!name}"; }
+
 fc_bin_sha256=$(pin FIRECRACKER_BIN_SHA256)
-if digest_is "$out/firecracker" "$fc_bin_sha256"; then
-  echo "fetch.sh: $out/firecracker is the pinned Firecracker $FIRECRACKER_VERSION"
+have=1
+digest_is "$out/firecracker" "$fc_bin_sha256" || have=0
+for n in $FIRECRACKER_NOTICES; do
+  digest_is "$out/firecracker-notices/$n" "$(notice_sha256 "$n")" || have=0
+done
+if [ "$have" = 1 ]; then
+  echo "fetch.sh: $out/firecracker is the pinned Firecracker $FIRECRACKER_VERSION, with its notices"
 else
   tgz=firecracker-$FIRECRACKER_VERSION-$arch.tgz
   download "$FIRECRACKER_URL_BASE/$tgz" "$(pin FIRECRACKER_TGZ_SHA256)"
-  tar -xzf "$downloaded" -C "$work" "release-$FIRECRACKER_VERSION-$arch/firecracker-$FIRECRACKER_VERSION-$arch"
-  verified "$work/release-$FIRECRACKER_VERSION-$arch/firecracker-$FIRECRACKER_VERSION-$arch" "$fc_bin_sha256"
-  install -m 0755 "$work/release-$FIRECRACKER_VERSION-$arch/firecracker-$FIRECRACKER_VERSION-$arch" "$out/firecracker"
-  echo "fetch.sh: fetched Firecracker $FIRECRACKER_VERSION, SHA-256 $fc_bin_sha256"
+  release=release-$FIRECRACKER_VERSION-$arch
+  members=("$release/firecracker-$FIRECRACKER_VERSION-$arch")
+  for n in $FIRECRACKER_NOTICES; do
+    members+=("$release/$n")
+  done
+  tar -xzf "$downloaded" -C "$work" "${members[@]}"
+  verified "$work/$release/firecracker-$FIRECRACKER_VERSION-$arch" "$fc_bin_sha256"
+  for n in $FIRECRACKER_NOTICES; do
+    verified "$work/$release/$n" "$(notice_sha256 "$n")"
+  done
+  install -m 0755 "$work/$release/firecracker-$FIRECRACKER_VERSION-$arch" "$out/firecracker"
+  mkdir -p "$out/firecracker-notices"
+  for n in $FIRECRACKER_NOTICES; do
+    install -m 0644 "$work/$release/$n" "$out/firecracker-notices/$n"
+  done
+  echo "fetch.sh: fetched Firecracker $FIRECRACKER_VERSION, SHA-256 $fc_bin_sha256, with its notices"
 fi
 
 if [ "$with_kernel" = 1 ]; then
@@ -124,6 +153,7 @@ fi
 {
   echo "MVMD_FIRECRACKER=$out/firecracker"
   echo "MVMD_FIRECRACKER_SHA256=$fc_bin_sha256"
+  echo "MVMD_FIRECRACKER_VERSION=$FIRECRACKER_VERSION"
   if [ "$with_kernel" = 1 ]; then
     echo "MVMD_KERNEL=$out/vmlinux"
     echo "MVMD_KERNEL_SHA256=$kernel_sha256"

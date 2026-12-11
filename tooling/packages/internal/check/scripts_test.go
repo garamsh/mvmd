@@ -15,6 +15,13 @@ import (
 	"github.com/garamsh/mvmd/tooling/packages/internal/pkgfile"
 )
 
+// scriptCall is one call of a package's scripts by a package manager, and what it asks systemd.
+type scriptCall struct {
+	by   string
+	args []string
+	want string
+}
+
 // TestScripts_RestartTheUnitOnAnUpgradeAndStopItOnARemovalAsEachPackageManagerCallsThem runs the
 // scripts of mvmd's .deb, as dpkg and rpm call them, and its Arch package's .INSTALL, as pacman calls
 // it, with a systemctl and a systemd-sysctl that record what they are asked, and reads what each call
@@ -22,10 +29,63 @@ import (
 // points at a directory of its own, and run systemd-sysctl by its path, which the test points at its
 // stand-in.
 func TestScripts_RestartTheUnitOnAnUpgradeAndStopItOnARemovalAsEachPackageManagerCallsThem(t *testing.T) {
+	// mvmd's post-install script applies its sysctl.d file before it reloads systemd (ADR 0087).
+	const (
+		install = "sysctl 60-mvmd.conf\ndaemon-reload\n"
+		restart = install + "try-restart mvmd.service\n"
+	)
+	runScripts(t, build(t), "mvmd", []scriptCall{
+		{"dpkg", []string{"sh", "postinst", "configure"}, install},
+		{"dpkg", []string{"sh", "postinst", "configure", "0.0.9"}, restart},
+		{"dpkg", []string{"sh", "prerm", "upgrade", "0.1.1"}, ""},
+		{"dpkg", []string{"sh", "prerm", "remove"}, "disable --now mvmd.service\n"},
+		{"dpkg", []string{"sh", "postrm", "remove"}, "daemon-reload\n"},
+		{"rpm", []string{"sh", "postinst", "1"}, install},
+		{"rpm", []string{"sh", "postinst", "2"}, restart},
+		{"rpm", []string{"sh", "prerm", "1"}, ""},
+		{"rpm", []string{"sh", "prerm", "0"}, "disable --now mvmd.service\n"},
+		{"pacman", []string{"bash", "-c", `. ./INSTALL; post_install 0.1.0rc.1-1`}, install},
+		{"pacman", []string{"bash", "-c", `. ./INSTALL; post_install 12.0.0-1`}, install},
+		{"pacman", []string{"bash", "-c", `. ./INSTALL; post_upgrade 0.1.0rc.1-1 0.0.9-1`}, restart},
+		{"pacman", []string{"bash", "-c", `. ./INSTALL; pre_remove 0.1.0rc.1-1`}, "disable --now mvmd.service\n"},
+		{"pacman", []string{"bash", "-c", `. ./INSTALL; post_remove 0.1.0rc.1-1`}, "daemon-reload\n"},
+	})
+}
+
+// A VMM package's upgrade restarts mvmd.service, which renders its configuration again with the new
+// binary's digest and leaves the Machines running; its install restarts nothing, and its removal
+// stops nothing, so mvmd and the Machines whose VMM started from the removed binary go on (ADR 0087).
+// The control is mvmd's own scripts above, whose removal does stop its unit.
+func TestScripts_RestartMvmdOnAVMMUpgradeAndStopNothingOnItsRemoval(t *testing.T) {
+	const restart = "daemon-reload\ntry-restart mvmd.service\n"
 	built := build(t)
-	deb, err := pkgfile.Read(filepath.Join(built, "mvmd_0.1.0~rc.1_amd64.deb"))
+	for _, name := range []string{"mvm-vmm-firecracker", "mvm-vmm-cloud-hypervisor"} {
+		t.Run(name, func(t *testing.T) {
+			runScripts(t, built, name, []scriptCall{
+				{"dpkg", []string{"sh", "postinst", "configure"}, "daemon-reload\n"},
+				{"dpkg", []string{"sh", "postinst", "configure", "0.0.9"}, restart},
+				{"dpkg", []string{"sh", "prerm", "upgrade", "0.1.1"}, ""},
+				{"dpkg", []string{"sh", "prerm", "remove"}, ""},
+				{"dpkg", []string{"sh", "postrm", "remove"}, "daemon-reload\n"},
+				{"rpm", []string{"sh", "postinst", "1"}, "daemon-reload\n"},
+				{"rpm", []string{"sh", "postinst", "2"}, restart},
+				{"rpm", []string{"sh", "prerm", "0"}, ""},
+				{"pacman", []string{"bash", "-c", `. ./INSTALL; post_install 0.1.0rc.1-1`}, "daemon-reload\n"},
+				{"pacman", []string{"bash", "-c", `. ./INSTALL; post_upgrade 0.1.0rc.1-1 0.0.9-1`}, restart},
+				{"pacman", []string{"bash", "-c", `. ./INSTALL; pre_remove 0.1.0rc.1-1`}, ""},
+				{"pacman", []string{"bash", "-c", `. ./INSTALL; post_remove 0.1.0rc.1-1`}, "daemon-reload\n"},
+			})
+		})
+	}
+}
+
+// runScripts runs the scripts of the package name in built as each call says, and fails unless each
+// asks systemd what the call wants.
+func runScripts(t *testing.T, built, name string, calls []scriptCall) {
+	t.Helper()
+	deb, err := pkgfile.Read(filepath.Join(built, name+"_0.1.0~rc.1_amd64.deb"))
 	require.NoError(t, err)
-	installScript := archMember(t, filepath.Join(built, "mvmd-0.1.0rc.1-1-x86_64.pkg.tar.zst"), ".INSTALL")
+	install := archMember(t, filepath.Join(built, name+"-0.1.0rc.1-1-x86_64.pkg.tar.zst"), ".INSTALL")
 
 	dir := t.TempDir()
 	booted := filepath.Join(dir, "systemd")
@@ -45,37 +105,13 @@ func TestScripts_RestartTheUnitOnAnUpgradeAndStopItOnARemovalAsEachPackageManage
 	}
 	files := map[string]string{
 		"postinst": point(deb.Scripts[pkgfile.PostInstall]), "prerm": point(deb.Scripts[pkgfile.PreRemove]),
-		"postrm": point(deb.Scripts[pkgfile.PostRemove]), "INSTALL": point(installScript),
+		"postrm": point(deb.Scripts[pkgfile.PostRemove]), "INSTALL": point(install),
 	}
 	for name, content := range files {
 		write(t, filepath.Join(dir, name), content, 0o755)
 	}
 
-	// mvmd's post-install script applies its sysctl.d file before it reloads systemd (ADR 0087).
-	const (
-		install = "sysctl 60-mvmd.conf\ndaemon-reload\n"
-		restart = install + "try-restart mvmd.service\n"
-	)
-	for _, c := range []struct {
-		by   string
-		args []string
-		want string
-	}{
-		{"dpkg", []string{"sh", "postinst", "configure"}, install},
-		{"dpkg", []string{"sh", "postinst", "configure", "0.0.9"}, restart},
-		{"dpkg", []string{"sh", "prerm", "upgrade", "0.1.1"}, ""},
-		{"dpkg", []string{"sh", "prerm", "remove"}, "disable --now mvmd.service\n"},
-		{"dpkg", []string{"sh", "postrm", "remove"}, "daemon-reload\n"},
-		{"rpm", []string{"sh", "postinst", "1"}, install},
-		{"rpm", []string{"sh", "postinst", "2"}, restart},
-		{"rpm", []string{"sh", "prerm", "1"}, ""},
-		{"rpm", []string{"sh", "prerm", "0"}, "disable --now mvmd.service\n"},
-		{"pacman", []string{"bash", "-c", `. ./INSTALL; post_install 0.1.0rc.1-1`}, install},
-		{"pacman", []string{"bash", "-c", `. ./INSTALL; post_install 12.0.0-1`}, install},
-		{"pacman", []string{"bash", "-c", `. ./INSTALL; post_upgrade 0.1.0rc.1-1 0.0.9-1`}, restart},
-		{"pacman", []string{"bash", "-c", `. ./INSTALL; pre_remove 0.1.0rc.1-1`}, "disable --now mvmd.service\n"},
-		{"pacman", []string{"bash", "-c", `. ./INSTALL; post_remove 0.1.0rc.1-1`}, "daemon-reload\n"},
-	} {
+	for _, c := range calls {
 		require.NoError(t, os.RemoveAll(log))
 		cmd := exec.Command(c.args[0], c.args[1:]...)
 		cmd.Dir = dir

@@ -32,9 +32,10 @@ import (
 // each condition a scenario polls.
 const bootTimeout = 5 * time.Minute
 
-// packages are the packages every host installs: all eight (ADR 0080, and mvm-egress of ADR 0083).
-// Their units are not enabled at install, so a host runs only what the harness enables for its role.
-var packages = []string{"mvmctl", "mvm-guest", "mvmd", "mvm-hostd", "mvm-signer", "mvm-orchd", "mvm-proxy", "mvm-egress"}
+// packages are the packages every host installs: the eight of ADR 0080 and ADR 0083 (mvm-egress),
+// and the Firecracker of ADR 0087, which mvmd depends on. Their units are not enabled at install, so
+// a host runs only what the harness enables for its role.
+var packages = []string{"mvmctl", "mvm-guest", "mvmd", "mvm-hostd", "mvm-signer", "mvm-orchd", "mvm-proxy", "mvm-egress", "mvm-vmm-firecracker"}
 
 // The run's inputs, which TestMain stages once.
 var (
@@ -47,7 +48,8 @@ var (
 	inputsDisk string
 	// debian is the pinned Debian image every host's root disk is backed by.
 	debian string
-	// firecrackerSHA256 is the digest of bin/firecracker on the inputs disk, mvmd's binary_sha256.
+	// firecrackerSHA256 is the pinned Firecracker's digest, which the mvm-vmm-firecracker package
+	// installs and names in its vmm.json, and the host profiles name.
 	firecrackerSHA256 string
 	// sshKey is the test host's key, which every host authorises for root.
 	sshKey ed25519.PrivateKey
@@ -75,7 +77,7 @@ func run(m *testing.M) int {
 // writes the inputs disk.
 func stage(dir string) error {
 	env := map[string]string{}
-	for _, k := range []string{"MVM_ROOT", "MVM_PACKAGES_DIR", "MVM_DEBIAN_IMAGE", "MVM_DEBIAN_IMAGE_SHA256", "MVMD_FIRECRACKER", "MVMD_FIRECRACKER_SHA256"} {
+	for _, k := range []string{"MVM_ROOT", "MVM_PACKAGES_DIR", "MVM_DEBIAN_IMAGE", "MVM_DEBIAN_IMAGE_SHA256", "MVMD_FIRECRACKER_SHA256"} {
 		if env[k] = os.Getenv(k); env[k] == "" {
 			return fmt.Errorf("%s is required; make test-fleet sets it", k)
 		}
@@ -92,9 +94,6 @@ func stage(dir string) error {
 	tree := filepath.Join(dir, "inputs")
 	var err error
 	if image, err = fixture.StageFleet(env["MVM_ROOT"], tree); err != nil {
-		return err
-	}
-	if err := copyChecked(env["MVMD_FIRECRACKER"], filepath.Join(tree, "bin/firecracker"), firecrackerSHA256, 0o755); err != nil {
 		return err
 	}
 	debs := filepath.Join(tree, "debs")
