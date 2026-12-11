@@ -38,8 +38,9 @@ import (
 // the install guide: it writes each daemon's flags in /etc/mvmd/<unit>.env and its files under
 // /etc/mvmd, and enables the units. The keys are throwaway ones the test makes with mvmctl; the
 // signer is bootstrapped with `mvm-signer init` and reached through its socket, which the harness
-// forwards over SSH (ADR 0145); the hosts enroll with an enrollment key and are admitted with the
-// pairing code their journal shows.
+// forwards over SSH (ADR 0145, ADR 0091); the hosts enroll with an enrollment key and are admitted
+// with the pairing code their journal shows. With fleetOpts.cluster the control hosts are instead
+// the members of a new cluster, each running all of them, as docs/operations/new-cluster.md has it.
 
 // The ports of the fleet's services.
 const (
@@ -102,6 +103,11 @@ type fleetOpts struct {
 	// proxy, when set, picks the hosts that run mvm-proxy with the zone's pair, its TLS listener on
 	// proxyTLSPort, and hostd with the flags that make the host a proxy exposure's candidate.
 	proxy func(i int) bool
+	// cluster makes the control hosts the members of a new cluster of package hosts, as
+	// docs/operations/new-cluster.md has the operator bootstrap one (ADR 0091): each runs the signer,
+	// orch and hostd and its Machines, with each unit's flags from mvmctl gen cluster-host over one
+	// cluster file, and hostd serves the pair its own signer issues, with no harness authority.
+	cluster bool
 }
 
 type fleet struct {
@@ -125,8 +131,10 @@ type fleet struct {
 	orchTrust string
 	// hostAuthority is the signer's host authority, PEM.
 	hostAuthority string
-	// hostCA is the harness's test-only authority of the hosts' serving pairs, which orch's
-	// --host-ca trusts beside the signer's (the join without init is #867's).
+	// hostCA is the harness's test-only authority of the serving pairs of the hosts that run no
+	// signer, which orch's --host-ca trusts beside the signer's: such a host's first pair without
+	// init is #977's. A member of a cluster (fleetOpts.cluster) serves its own signer's pair and
+	// uses none.
 	hostCA *testca.Authority
 	// zoneCert and zoneKey are the proxies' wildcard pair, PEM, when fleetOpts.proxy is set.
 	zoneCert, zoneKey string
@@ -144,6 +152,14 @@ type person struct {
 
 func (f *fleet) controls() []int { return seq(1, f.opts.controls) }
 func (f *fleet) hosts() []int    { return seq(f.opts.controls+1, f.opts.controls+f.opts.hosts) }
+
+// machineHosts are the hosts that run Machines: the members of a cluster, else the hosts.
+func (f *fleet) machineHosts() []int {
+	if f.opts.cluster {
+		return f.controls()
+	}
+	return f.hosts()
+}
 
 func seq(from, to int) []int {
 	var s []int
@@ -234,6 +250,9 @@ func newFleet(t *testing.T, o fleetOpts) *fleet {
 		f.zoneCert, f.zoneKey = zonePair(t)
 	}
 	f.boot()
+	if o.cluster {
+		f.writeClusterFile()
+	}
 	f.bootstrapSigner()
 	f.readOrchCA()
 	return f
@@ -252,7 +271,7 @@ func (f *fleet) boot() {
 		key, err := distro.NewHostKey()
 		require.NoError(t, err)
 		mem, cpus := defaultHostMiB, 2
-		if i > f.opts.controls {
+		if i > f.opts.controls || f.opts.cluster {
 			mem += f.opts.vmMiB + 1024
 			if f.opts.vmCPUs > 0 {
 				cpus = f.opts.vmCPUs
@@ -338,14 +357,19 @@ func (f *fleet) signerDirs(i int) {
 }
 
 // startSigner writes the signer's flags on control host i and starts it: its socket, its peer
-// listener at the host's address, and its metrics on the harness NIC.
+// listener at the host's address, and its metrics on the harness NIC; a member of a cluster takes
+// the flags mvmctl gen cluster-host renders.
 func (f *fleet) startSigner(i int) {
 	args := []string{
 		"--dir=" + signerDir, "--socket=" + signerSocket, "--socket-mode=0660",
 		"--peer-listen=" + net.JoinHostPort(nodeIP(i), signerPeerPort), "--peer-name=" + nodeIP(i),
 		"--metrics-addr=" + net.JoinHostPort(distro.HarnessAddress, signerMetricsPort),
 	}
-	f.put(i, "/etc/mvmd/mvm-signer.env", 0o644, "root", "MVM_SIGNER_ARGS="+strings.Join(args, " ")+"\n")
+	if f.opts.cluster {
+		f.genUnit(i, "signer")
+	} else {
+		f.put(i, "/etc/mvmd/mvm-signer.env", 0o644, "root", "MVM_SIGNER_ARGS="+strings.Join(args, " ")+"\n")
+	}
 	f.sh(i, "systemctl enable --now mvm-signer.service")
 	eventually(f.t, hostName(i)+"'s signer listens on its socket", func() bool {
 		return f.node(i).Run(context.Background(), "test -S "+signerSocket, nil).Err == nil
@@ -420,8 +444,12 @@ func (f *fleet) hostAs(i int, p person) []string {
 }
 
 // hostCAs is a file of the test host that holds both authorities a host's pair may be of: the
-// harness's and the signer's host authority.
+// harness's and the signer's host authority; a member of a cluster serves its signer's pair alone,
+// so the harness's is left out.
 func (f *fleet) hostCAs() string {
+	if f.opts.cluster {
+		return f.file("host-cas.pem", f.hostAuthority)
+	}
 	return f.file("host-cas.pem", string(f.hostCA.CertPEM)+f.hostAuthority)
 }
 
@@ -527,8 +555,13 @@ func (f *fleet) runOrch(i int, args []string) {
 	f.put(i, orchEtc+"/ca.crt", 0o644, "root", f.orchTrust)
 	f.put(i, orchEtc+"/revocation.pub", 0o644, "root", f.revPub)
 	f.put(i, orchEtc+"/recovery.pub", 0o644, "root", string(recPub))
-	f.put(i, orchEtc+"/host-ca.crt", 0o644, "root", f.hostAuthority+string(f.hostCA.CertPEM))
-	f.put(i, "/etc/mvmd/mvm-orchd.env", 0o644, "root", "MVM_ORCHD_ARGS="+strings.Join(args, " ")+"\n")
+	if f.opts.cluster {
+		f.put(i, orchEtc+"/host-ca.crt", 0o644, "root", f.hostAuthority)
+		f.genUnit(i, "orchd")
+	} else {
+		f.put(i, orchEtc+"/host-ca.crt", 0o644, "root", f.hostAuthority+string(f.hostCA.CertPEM))
+		f.put(i, "/etc/mvmd/mvm-orchd.env", 0o644, "root", "MVM_ORCHD_ARGS="+strings.Join(args, " ")+"\n")
+	}
 	f.sh(i, "systemctl enable --no-block --now mvm-orchd.service")
 }
 
@@ -609,7 +642,7 @@ func (f *fleet) mvmdTemplate(i int) string {
 		"ipv4_prefix": machinePrefix(i), "ipv4_gateway": fmt.Sprintf("10.77.%d.1", i), "resolvers": []string{fmt.Sprintf("10.77.%d.1", i)},
 	}
 	var others []string
-	for _, h := range f.hosts() {
+	for _, h := range f.machineHosts() {
 		if h != i {
 			others = append(others, machinePrefix(h))
 		}
@@ -697,19 +730,27 @@ func selfSigned(t *testing.T, name string) (cert, key string) {
 
 // enroll configures host i as an operator does with the install guide and starts mvmd and mvm-hostd,
 // which starts the egress gateway it wants, mvm-egress.service, and enrolls with the enrollment key.
-// It returns the pairing code hostd's journal shows.
+// It returns the pairing code hostd's journal shows. A member of a cluster serves the pair its own
+// signer issued and takes the flags mvmctl gen cluster-host renders.
 func (f *fleet) enroll(i int, key string) string {
-	crt, tlsKey, err := f.hostCA.Serving(hostName(i), net.ParseIP(nodeIP(i)))
-	require.NoError(f.t, err)
 	f.put(i, "/etc/mvmd/mvmd.json.tmpl", 0o644, "root", f.mvmdTemplate(i))
 	f.sh(i, "install -d -m 0700 "+hostdEtc)
-	f.put(i, hostdEtc+"/tls.crt", 0o644, "root", string(crt))
-	f.put(i, hostdEtc+"/tls.key", 0o600, "root", string(tlsKey))
-	f.put(i, hostdEtc+"/client-ca.crt", 0o644, "root", string(f.hostCA.CertPEM)+f.orchTrust)
-	f.put(i, hostdEtc+"/host.json", 0o644, "root", `{"region":"eu-1","labels":{}}`+"\n")
 	f.put(i, hostdEtc+"/revocation.pub", 0o644, "root", f.revPub)
 	f.put(i, hostdEtc+"/enroll.key", 0o600, "root", key+"\n")
-	f.put(i, "/etc/mvmd/mvm-hostd.env", 0o644, "root", "MVM_HOSTD_ARGS="+strings.Join(f.hostdArgs(i), " ")+"\n")
+	if f.opts.cluster {
+		eventually(f.t, hostName(i)+"'s signer has issued its host the pair hostd serves", func() bool {
+			return f.node(i).Run(context.Background(), "test -s /var/lib/naru/signer/node/tls.crt", nil).Err == nil
+		})
+		f.genUnit(i, "hostd", "--orch-ca-sha256", f.caSHA)
+	} else {
+		crt, tlsKey, err := f.hostCA.Serving(hostName(i), net.ParseIP(nodeIP(i)))
+		require.NoError(f.t, err)
+		f.put(i, hostdEtc+"/tls.crt", 0o644, "root", string(crt))
+		f.put(i, hostdEtc+"/tls.key", 0o600, "root", string(tlsKey))
+		f.put(i, hostdEtc+"/client-ca.crt", 0o644, "root", string(f.hostCA.CertPEM)+f.orchTrust)
+		f.put(i, hostdEtc+"/host.json", 0o644, "root", `{"region":"eu-1","labels":{}}`+"\n")
+		f.put(i, "/etc/mvmd/mvm-hostd.env", 0o644, "root", "MVM_HOSTD_ARGS="+strings.Join(f.hostdArgs(i), " ")+"\n")
+	}
 	f.put(i, "/etc/systemd/system/naru-registry.service", 0o644, "root", registryUnit)
 	f.sh(i, "systemctl daemon-reload && systemctl enable --now naru-registry.service mvmd.service mvm-hostd.service")
 	require.Equal(f.t, "active", strings.TrimSpace(f.sh(i, "systemctl is-active mvm-egress.service")), "mvm-egress on %s", hostName(i))

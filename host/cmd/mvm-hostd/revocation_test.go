@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
@@ -154,4 +155,33 @@ func TestChooseServing_ASignersPairIsServedOverAStoredOneAndADeliveryIsRefused(t
 	assert.Equal(t, signerCrt, s.File(), "the signer's pair is served over the stored one")
 	assert.Error(t, s.Replace(mustRead(t, storedCrt), mustRead(t, storedKey)), "a delivered pair is refused")
 	assert.Equal(t, signerCrt, s.File())
+}
+
+// On a Node whose signer issues the pair, hostd serves what the signer's files hold after a
+// renewal; without --signer-pair the pair read at start stands until a delivery replaces it.
+func TestStartServing_FollowsTheSignersPairOnlyWithSignerPair(t *testing.T) {
+	dir := t.TempDir()
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	hostKey := filepath.Join(dir, "host.key")
+	crt, key := pairFiles(t, dir, "node", 0x2a)
+	followed, err := startServing(t.Context(), listRevoking(t), log, crt, key, hostKey, true)
+	require.NoError(t, err)
+	fixed, err := startServing(t.Context(), listRevoking(t), log, crt, key, hostKey, false)
+	require.NoError(t, err)
+
+	renewed := t.TempDir()
+	newCrt, newKey := pairFiles(t, renewed, "node", 0x2b)
+	require.NoError(t, os.Rename(newKey, key))
+	require.NoError(t, os.Rename(newCrt, crt))
+	serial := func(s interface {
+		GetCertificate(*tls.ClientHelloInfo) (*tls.Certificate, error)
+	}) string {
+		pair, err := s.GetCertificate(nil)
+		require.NoError(t, err)
+		c, err := x509.ParseCertificate(pair.Certificate[0])
+		require.NoError(t, err)
+		return c.SerialNumber.Text(16)
+	}
+	assert.Equal(t, "2b", serial(followed), "the renewed pair is served")
+	assert.Equal(t, "2a", serial(fixed), "control: without --signer-pair the pair read at start stands")
 }

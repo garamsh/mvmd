@@ -62,3 +62,59 @@ func TestIdentity_PutAlsoReplacesTheServingPair(t *testing.T) {
 	require.Equal(t, 200, code, string(b))
 	assert.Equal(t, serving.stored, serving.File())
 }
+
+// A followed pair is read from its files again once they change, as the signer renews the pair it
+// issues its own host in place and revokes the old serial; files that hold no pair, as between the
+// writes of the key and of the certificate, leave the pair that was served.
+func TestServing_FollowServesThePairItsFilesHoldOnceTheyChange(t *testing.T) {
+	dir := t.TempDir()
+	ca := newAuthority(t, "servers")
+	oldPair, oldCrt, oldKey := ca.issue(t, nil, true)
+	newPair, newCrt, newKey := ca.issue(t, nil, true)
+	c, k := writePair(t, dir, "node", oldCrt, oldKey)
+	s, err := NewServing(c, k, "")
+	require.NoError(t, err)
+	require.NoError(t, s.Follow())
+	got, err := s.GetCertificate(nil)
+	require.NoError(t, err)
+	require.Equal(t, oldPair.Certificate[0], got.Certificate[0], "control: the files' pair is served first")
+
+	require.NoError(t, os.WriteFile(k, append([]byte("\n"), newKey...), 0o600))
+	got, _ = s.GetCertificate(nil)
+	assert.Equal(t, oldPair.Certificate[0], got.Certificate[0], "a new key beside the old certificate is no pair: the old one is served")
+
+	require.NoError(t, os.WriteFile(c, newCrt, 0o600))
+	got, _ = s.GetCertificate(nil)
+	assert.Equal(t, newPair.Certificate[0], got.Certificate[0], "the renewed pair is served from the next handshake")
+	assert.Equal(t, c, s.File())
+
+	require.NoError(t, os.Remove(c))
+	got, _ = s.GetCertificate(nil)
+	assert.Equal(t, newPair.Certificate[0], got.Certificate[0], "a file that is gone leaves the pair served")
+}
+
+// Without Follow, the pair read at start is served whatever its files hold later: hostd's own pair
+// changes only by Replace.
+func TestServing_WithoutFollowTheFilesAreReadOnce(t *testing.T) {
+	dir := t.TempDir()
+	ca := newAuthority(t, "servers")
+	oldPair, oldCrt, oldKey := ca.issue(t, nil, true)
+	_, newCrt, newKey := ca.issue(t, nil, true)
+	c, k := writePair(t, dir, "tls", oldCrt, oldKey)
+	s, err := NewServing(c, k, filepath.Join(dir, "serving.pem"))
+	require.NoError(t, err)
+	writePair(t, dir, "tls", newCrt, newKey)
+	got, _ := s.GetCertificate(nil)
+	assert.Equal(t, oldPair.Certificate[0], got.Certificate[0])
+}
+
+func TestServing_FollowNeedsItsFiles(t *testing.T) {
+	dir := t.TempDir()
+	ca := newAuthority(t, "servers")
+	_, crt, key := ca.issue(t, nil, true)
+	c, k := writePair(t, dir, "node", crt, key)
+	s, err := NewServing(c, k, "")
+	require.NoError(t, err)
+	require.NoError(t, os.Remove(k))
+	assert.Error(t, s.Follow())
+}
