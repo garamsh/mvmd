@@ -17,6 +17,7 @@ require (
 require (
 	github.com/garamsh/mvmd/lib/init v0.0.0-00010101000000-000000000000
 	github.com/garamsh/mvmd/lib/machineapi v0.0.0-00010101000000-000000000000
+	golang.org/x/sys v0.50.0
 )
 
 require (

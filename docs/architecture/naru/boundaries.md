@@ -20,7 +20,7 @@ The words Node, host, microVM and Machine are those of the [glossary](./glossary
 ### With mvmd
 
 - **naru packages mvmd and runs it as a systemd unit** ([ADR 0144](./adr/0144-naru-is-installed-and-upgraded-as-signed-deb-and-rpm-packages-that-run-its-daemons-as-systemd-units-and-the-guest-kernel-ships-as-a-package-with-its-sources.md)). mvmd keeps no kernel configuration or patches.
-- **naru builds the guest kernel; the host kernel is the distribution's,** checked against the conditions of [ADR 0143](./adr/0143-a-host-runs-naru-when-its-kernel-meets-a-checked-list-of-conditions-and-the-first-distributions-are-debian-13-ubuntu-fedora-and-the-rhel-10-family.md).
+- **naru builds the guest kernel; the host kernel is the distribution's,** checked against the conditions of [ADR 0143](./adr/0143-a-host-runs-naru-when-its-kernel-meets-a-checked-list-of-conditions-and-the-first-distributions-are-debian-13-ubuntu-fedora-and-the-rhel-10-family.md) by `mvmctl host check`, which a package host runs before its daemons start ([ADR 0144](./adr/0144-naru-is-installed-and-upgraded-as-signed-deb-and-rpm-packages-that-run-its-daemons-as-systemd-units-and-the-guest-kernel-ships-as-a-package-with-its-sources.md) item 4, [config.md](./config.md) §Operator tooling: mvmctl).
 - **mvmd's deployment constraints are obligations on naru.** Each row below is one a reviewer looks for in naru's packages, units and host check, with its source in mvmd's `docs/architecture/`. A kernel row is a condition of the host that the check reads, not a line of a kernel naru builds.
 
 | Obligation | mvmd source |
