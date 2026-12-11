@@ -181,6 +181,12 @@ func TestSBOM_RefusesALicenseRefItHasNoDefinitionOfAndNamesThePin(t *testing.T) 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "LicenseRef-Unknown")
 	assert.Contains(t, err.Error(), "image/odd/pin.env")
+
+	// The control: the same component naming a LicenseRef- the SBOM defines is accepted, so the
+	// refusal above is the unknown reference's and not the expression's or the component's.
+	comps[0].License = "MIT AND LicenseRef-Proprietary"
+	_, err = release.SBOM("v9", epoch, comps, nil)
+	require.NoError(t, err)
 }
 
 func TestSBOM_IsSPDXWithEveryComponentAndTheModulesOfEveryGoBinaryAndNoTimeButTheEpoch(t *testing.T) {
