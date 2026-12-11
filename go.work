@@ -1,7 +1,7 @@
 go 1.26.0
 
 // Moved by a PM review on each Go minor release; Dependabot lists no update of a Go toolchain directive.
-toolchain go1.26.10
+toolchain go1.26.12
 
 use ./lib/runtimeapi
 use ./daemon
