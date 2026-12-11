@@ -1,6 +1,7 @@
 package orchtest
 
 import (
+	"cmp"
 	"context"
 	"crypto"
 	"crypto/rand"
@@ -26,7 +27,10 @@ import (
 // request only for the key the operator named.
 type Signer struct {
 	CA *CA
-	mu sync.Mutex
+	// HostCA, when set, is the host authority: it issues and verifies the hosts' certificates in
+	// CA's place, as mvm-signer's host authority does.
+	HostCA *CA
+	mu     sync.Mutex
 	// calls counts IssueHost calls, so a test can tell a refusal at orch from one at the signer.
 	calls int
 	// fail, when set, is what IssueHost answers instead of signing.
@@ -60,6 +64,9 @@ func (s *Signer) FailRenew(err error) {
 	s.failRenew = err
 }
 
+// hosts is the authority of the hosts' certificates.
+func (s *Signer) hosts() *CA { return cmp.Or(s.HostCA, s.CA) }
+
 // verifyHost verifies a request a host signed for action, as the signer does.
 func (s *Signer) verifyHost(signed []byte, action string) (identity.Identity, []byte, error) {
 	data, err := s.CA.CRL()
@@ -70,7 +77,7 @@ func (s *Signer) verifyHost(signed []byte, action string) (identity.Identity, []
 	if err != nil {
 		return identity.Identity{}, nil, err
 	}
-	who, raw, err := identity.VerifyRequest(signed, action, s.CA.Pool(), crl, time.Now())
+	who, raw, err := identity.VerifyRequest(signed, action, s.hosts().Pool(), crl, time.Now())
 	if err != nil || who.Role != identity.RoleHost {
 		return identity.Identity{}, nil, fmt.Errorf("%w: not a host's %s: %v", inventory.ErrSignerRefused, action, err)
 	}
@@ -101,7 +108,7 @@ func (s *Signer) RenewHost(_ context.Context, signed []byte) (identity.Issued, e
 	if k, ok := csr.PublicKey.(interface{ Equal(crypto.PublicKey) bool }); !ok || !k.Equal(who.PublicKey) {
 		return identity.Issued{}, fmt.Errorf("%w: a host renews under its own key", signer.ErrInvalid)
 	}
-	cert, der, err := s.CA.sign(who.Subject, string(identity.RoleHost), csr.PublicKey, who.IPAddresses)
+	cert, der, err := s.hosts().sign(who.Subject, string(identity.RoleHost), csr.PublicKey, who.IPAddresses)
 	if err != nil {
 		return identity.Issued{}, err
 	}
@@ -170,10 +177,10 @@ func (s *Signer) Retired() []string {
 	return slices.Clone(s.retired)
 }
 
-// Authorities answers the one test authority as each of the signer's three.
+// Authorities answers CA as the operator and orch authorities and the hosts' as the host authority.
 func (s *Signer) Authorities(context.Context) (identity.Authorities, error) {
 	raw := s.CA.cert.Raw
-	return identity.Authorities{Host: raw, Operator: raw, Orch: raw, RevocationKey: s.CA.RevocationKey()}, nil
+	return identity.Authorities{Host: s.hosts().cert.Raw, Operator: raw, Orch: raw, RevocationKey: s.CA.RevocationKey()}, nil
 }
 
 // FailRevoke makes RevokeHost answer err from now on; nil makes it revoke again.
@@ -275,7 +282,7 @@ func (s *Signer) IssueHost(_ context.Context, statement, csr []byte) ([]byte, er
 	if hex.EncodeToString(sum[:]) != adm.HostKeySHA256 {
 		return nil, fmt.Errorf("%w: the statement names another key", inventory.ErrSignerRefused)
 	}
-	return s.CA.SignCSR(csr, adm.HostID, identity.RoleHost)
+	return s.hosts().SignCSR(csr, adm.HostID, identity.RoleHost)
 }
 
 // CRL implements inventory.Signer.
