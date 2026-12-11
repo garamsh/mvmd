@@ -49,7 +49,7 @@ func NewServing(certFile, keyFile, stored string) (*Serving, error) {
 }
 
 // Follow has the pair follow its files: at each handshake after a change of either file, the pair
-// is read from them again (ADR 0089 item 4). It is for a pair another process renews in place, the
+// is read from them again (ADR 0091 item 4). It is for a pair another process renews in place, the
 // one the host's own signer issues it (naru ADR 0125), whose old serial the signer revokes as it
 // writes the new one, with no init left to restart hostd on the change. Files that do not hold a
 // pair, as between the signer's write of the key and of the certificate, leave the pair that was

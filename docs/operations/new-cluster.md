@@ -1,6 +1,6 @@
 # Bootstrapping a new cluster of package hosts
 
-The operator's steps from three provisioned package hosts to one cluster: the first host's signer initialised, the others' joined to it, orch one etcd cluster of the three, and each host's `mvm-hostd` enrolled and admitted. No init and no Node API take part, and nothing joins an existing cluster: the cluster is new, and an old one's data is not carried over ([ADR 0089](../architecture/adr/0089-a-new-cluster-of-package-hosts-is-bootstrapped-from-one-cluster-file-each-member-runs-the-signer-orch-and-hostd-serving-its-own-signers-pair-and-root-reaches-the-signer-through-its-socket-forwarded-over-ssh.md)).
+The operator's steps from three provisioned package hosts to one cluster: the first host's signer initialised, the others' joined to it, orch one etcd cluster of the three, and each host's `mvm-hostd` enrolled and admitted. No init and no Node API take part, and nothing joins an existing cluster: the cluster is new, and an old one's data is not carried over ([ADR 0091](../architecture/adr/0091-a-new-cluster-of-package-hosts-is-bootstrapped-from-one-cluster-file-each-member-runs-the-signer-orch-and-hostd-serving-its-own-signers-pair-and-root-reaches-the-signer-through-its-socket-forwarded-over-ssh.md)).
 
 Checked as [README.md](./README.md) states. The commands' flags are checked against `mvmctl` by its tests; the fleet scenario `TestFleet_ThreePackageHostsBootstrapANewClusterFromOneFileAndEachServesItsOwnSignersPair` (`tooling/qemu/fleet`) runs these steps on three VMs, with the harness in the operator's place, and needs KVM. Where a step was not run that way it says so.
 
@@ -68,7 +68,7 @@ Checked as [README.md](./README.md) states. The commands' flags are checked agai
    ssh -N -o StreamLocalBindUnlink=yes -L <dir>/signer.sock:/run/mvm-signer/signer.sock root@<first>
    ```
 
-   The socket adds no authority: each request root makes is signed on the workstation with root's person file (ADR 0089 item 3). (read: the fleet harness forwards the socket the same way, with its own SSH client.)
+   The socket adds no authority: each request root makes is signed on the workstation with root's person file (ADR 0091 item 3). (read: the fleet harness forwards the socket the same way, with its own SSH client.)
 7. **The authorities**, read from the signer:
 
    ```
@@ -178,7 +178,7 @@ For each member:
     systemctl enable --now mvmd mvm-hostd
     ```
 
-    On a member other than the first, copy `<dir>/revocation.pub` to `/etc/mvmd/hostd/revocation.pub` instead. `test -s` succeeds once the member's signer has issued its host the pair hostd serves (steps 3 and 10). `gen cluster-host` prints `wrote /etc/mvmd/mvm-hostd.env` and `wrote /etc/mvmd/hostd/host.json`. hostd serves the signer's pair with `--signer-pair`, reads it again when the signer renews it (ADR 0089 item 4), enrolls with the member's own orch under the member's name, and starts `mvm-egress`; `systemctl is-active mvm-egress` prints `active`. `journalctl -u mvm-hostd` shows `mvm-hostd: host <name> waits for admission, pairing code <code>`.
+    On a member other than the first, copy `<dir>/revocation.pub` to `/etc/mvmd/hostd/revocation.pub` instead. `test -s` succeeds once the member's signer has issued its host the pair hostd serves (steps 3 and 10). `gen cluster-host` prints `wrote /etc/mvmd/mvm-hostd.env` and `wrote /etc/mvmd/hostd/host.json`. hostd serves the signer's pair with `--signer-pair`, reads it again when the signer renews it (ADR 0091 item 4), enrolls with the member's own orch under the member's name, and starts `mvm-egress`; `systemctl is-active mvm-egress` prints `active`. `journalctl -u mvm-hostd` shows `mvm-hostd: host <name> waits for admission, pairing code <code>`.
 17. **On the workstation**, admit it with the code its journal shows, in the cluster file's region and with its labels:
 
     ```

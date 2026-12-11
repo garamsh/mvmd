@@ -15,7 +15,7 @@ import (
 )
 
 // genClusterHost renders one unit's flags on a member of a new cluster of package hosts from the
-// cluster file every member is given alike (ADR 0089), so the flags are mvmd's, of the release
+// cluster file every member is given alike (ADR 0091), so the flags are mvmd's, of the release
 // installed, and the operator's input is the file alone.
 func genClusterHost(fs *pflag.FlagSet) runner {
 	var file, host, unit, outDir, pin string

@@ -1,6 +1,6 @@
 # The input of a new cluster's hosts
 
-What the provisioning of each host of a new cluster of package hosts puts on it before the operator runs [new-cluster.md](./new-cluster.md): the packages, the state disk, the network, the cluster file and mvmd's template. aurora's Terraform (garamsh/aurora#1078) writes these; this repository writes none of them on a host. Why the cluster is built this way is [ADR 0089](../architecture/adr/0089-a-new-cluster-of-package-hosts-is-bootstrapped-from-one-cluster-file-each-member-runs-the-signer-orch-and-hostd-serving-its-own-signers-pair-and-root-reaches-the-signer-through-its-socket-forwarded-over-ssh.md).
+What the provisioning of each host of a new cluster of package hosts puts on it before the operator runs [new-cluster.md](./new-cluster.md): the packages, the state disk, the network, the cluster file and mvmd's template. aurora's Terraform (garamsh/aurora#1078) writes these; this repository writes none of them on a host. Why the cluster is built this way is [ADR 0091](../architecture/adr/0091-a-new-cluster-of-package-hosts-is-bootstrapped-from-one-cluster-file-each-member-runs-the-signer-orch-and-hostd-serving-its-own-signers-pair-and-root-reaches-the-signer-through-its-socket-forwarded-over-ssh.md).
 
 Checked as [README.md](./README.md) states. The cluster file's format is what `mvmctl gen cluster-host` reads, and the example in section 4 is read and checked by `mvmctl/internal/cluster`'s tests; the rest is read, not run on a host.
 

@@ -2,7 +2,7 @@
 
 The operator's steps from nothing to a control plane and the first hosts of a fleet, each host installed from one seed and admitted with its pairing code.
 
-These are the steps for hosts that boot the naru-host image under init. A new cluster of package hosts, with no init, is bootstrapped as [new-cluster.md](../new-cluster.md) says ([ADR 0089](../../architecture/adr/0089-a-new-cluster-of-package-hosts-is-bootstrapped-from-one-cluster-file-each-member-runs-the-signer-orch-and-hostd-serving-its-own-signers-pair-and-root-reaches-the-signer-through-its-socket-forwarded-over-ssh.md)).
+These are the steps for hosts that boot the naru-host image under init. A new cluster of package hosts, with no init, is bootstrapped as [new-cluster.md](../new-cluster.md) says ([ADR 0091](../../architecture/adr/0091-a-new-cluster-of-package-hosts-is-bootstrapped-from-one-cluster-file-each-member-runs-the-signer-orch-and-hostd-serving-its-own-signers-pair-and-root-reaches-the-signer-through-its-socket-forwarded-over-ssh.md)).
 
 No fleet test runs these steps any more: the fleet tests on package hosts (`tooling/qemu/fleet`) configure the control hosts and the hosts as the install guide does ([install.md](../install.md)) and install no host from a seed (naru ADR 0142). Where the test and a real fleet differ, the step says so. Every command prints a line when it succeeds; the line each step shows is the one to look for before the next step.
 

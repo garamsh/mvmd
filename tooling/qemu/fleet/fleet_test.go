@@ -38,7 +38,7 @@ import (
 // the install guide: it writes each daemon's flags in /etc/mvmd/<unit>.env and its files under
 // /etc/mvmd, and enables the units. The keys are throwaway ones the test makes with mvmctl; the
 // signer is bootstrapped with `mvm-signer init` and reached through its socket, which the harness
-// forwards over SSH (ADR 0145, ADR 0089); the hosts enroll with an enrollment key and are admitted
+// forwards over SSH (ADR 0145, ADR 0091); the hosts enroll with an enrollment key and are admitted
 // with the pairing code their journal shows. With fleetOpts.cluster the control hosts are instead
 // the members of a new cluster, each running all of them, as docs/operations/new-cluster.md has it.
 
@@ -104,7 +104,7 @@ type fleetOpts struct {
 	// proxyTLSPort, and hostd with the flags that make the host a proxy exposure's candidate.
 	proxy func(i int) bool
 	// cluster makes the control hosts the members of a new cluster of package hosts, as
-	// docs/operations/new-cluster.md has the operator bootstrap one (ADR 0089): each runs the signer,
+	// docs/operations/new-cluster.md has the operator bootstrap one (ADR 0091): each runs the signer,
 	// orch and hostd and its Machines, with each unit's flags from mvmctl gen cluster-host over one
 	// cluster file, and hostd serves the pair its own signer issues, with no harness authority.
 	cluster bool

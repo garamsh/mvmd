@@ -64,7 +64,7 @@ func (f *fleet) verifiedSerial(i int) (string, error) {
 }
 
 // Three package hosts bootstrap a new cluster from one cluster file with no init and no harness
-// authority (ADR 0089, #963): the first initialises the signer, the others join it as replicas,
+// authority (ADR 0091, #963): the first initialises the signer, the others join it as replicas,
 // orch is one static cluster of the three, and each host's hostd serves the pair its own signer
 // issued, enrolls with its own member and is admitted. The cluster is three etcd members: with the
 // first host gone, the other two keep a quorum and answer.

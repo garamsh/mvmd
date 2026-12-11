@@ -159,7 +159,7 @@ func servingStore(hostKey string, signerPair bool) string {
 
 // startServing is the pair the host API starts with: chooseServing's over servingStore, which on a
 // Node whose signer issues the pair also follows its files, since the signer renews it in place and
-// revokes the old serial as it does, and no init restarts hostd on the change (ADR 0089 item 4).
+// revokes the old serial as it does, and no init restarts hostd on the change (ADR 0091 item 4).
 func startServing(ctx context.Context, list *identity.RevocationList, log *slog.Logger, certFile, keyFile, hostKey string, signerPair bool) (*api.Serving, error) {
 	s, err := chooseServing(ctx, list, log, certFile, keyFile, servingStore(hostKey, signerPair))
 	if err != nil || !signerPair {

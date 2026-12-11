@@ -1,6 +1,6 @@
 // Package cluster reads the cluster file, the one input every member of a new cluster of package
 // hosts is given alike, and renders from it each member's flags for mvm-signer, mvm-orchd and
-// mvm-hostd (ADR 0089). The file names the members, their addresses and Machine prefixes, and the
+// mvm-hostd (ADR 0091). The file names the members, their addresses and Machine prefixes, and the
 // network every member shares; the first member listed bootstraps the cluster and the others join
 // it. What the members are given later, the keys and certificates root issues, are files at the
 // paths below, which the operator writes and this package only names.

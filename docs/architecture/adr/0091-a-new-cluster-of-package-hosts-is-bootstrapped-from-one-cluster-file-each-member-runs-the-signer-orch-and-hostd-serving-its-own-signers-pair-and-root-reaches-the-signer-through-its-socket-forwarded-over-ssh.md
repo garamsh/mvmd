@@ -1,4 +1,4 @@
-# ADR 0089: A new cluster of package hosts is bootstrapped from one cluster file, each member runs the signer, orch and hostd serving its own signer's pair, and root reaches the signer through its socket forwarded over SSH
+# ADR 0091: A new cluster of package hosts is bootstrapped from one cluster file, each member runs the signer, orch and hostd serving its own signer's pair, and root reaches the signer through its socket forwarded over SSH
 
 > Status: accepted
 > Date: 2026-12-11
