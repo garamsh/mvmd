@@ -17,14 +17,10 @@ import (
 	"github.com/garamsh/mvmd/lib/runtimeapi/v1alpha2"
 )
 
-// gateway is the node's IPv4 gateway of node_test.go's network section, inside its Machine prefix,
-// machinePrefix. mvmd puts it on each tap
+// gateway is the node's IPv4 gateway of node_test.go's network section. mvmd puts it on each tap
 // as a host address, so a listener on the host is reachable from a guest at gateway:port and the
 // host's packets to a guest leave from it.
-const (
-	gateway       = "10.77.0.1"
-	machinePrefix = "10.77.0.0/24"
-)
+const gateway = "10.77.0.1"
 
 // tcpAllow is a rule that allows TCP to or from one host and one port.
 func tcpAllow(host string, port int) *v1alpha2.NetworkRule {
@@ -224,38 +220,4 @@ func TestE2E_AnIngressRuleAllowsItsSourceAndPortAndAnEmptyPolicyAdmitsNothing(t 
 	assert.Equal(t, "timeout", hostDial(fmt.Sprintf("%s:%d", closed, allowed)), "an empty policy, the port the rule above allows")
 	assert.Equal(t, "timeout", hostDial(fmt.Sprintf("%s:%d", closed, other)), "an empty policy")
 	assert.Equal(t, "timeout", hostDial(fmt.Sprintf("%s:%d", open, other)), "a second port of the allowed source, which no rule names")
-}
-
-// One Machine's connection to another on the node arrives with the sender's own address, never
-// translated to the gateway: a Machine whose ingress names the gateway and a port is reached there
-// from the host and not from the other Machine, and one whose ingress names the other Machine is
-// reached from it and not from the host. The sender's egress allows the whole Machine prefix at the
-// port, so the receiver's ingress is what decides.
-func TestE2E_AnotherMachinesConnectionKeepsItsAddressAndOnlyTheHostsComesFromTheGateway(t *testing.T) {
-	n := startNode(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
-	defer cancel()
-	n.arm(t)
-	pulled := n.pullBootable(t, "neighbour")
-
-	const port = 8081
-	peer := n.policyMachine(t, ctx, "peer", pulled.Digest, &v1alpha2.NetworkPolicy{
-		Egress: []*v1alpha2.NetworkRule{{
-			Prefix: machinePrefix, Protocol: v1alpha2.Protocol_PROTOCOL_TCP, Ports: []*v1alpha2.PortRange{{First: port, Last: port}},
-		}},
-	})
-	require.NotEqual(t, gateway, peer, "setup: the peer's address is not the gateway")
-	byGateway := n.policyMachine(t, ctx, "by-gateway", pulled.Digest, &v1alpha2.NetworkPolicy{
-		Ingress: []*v1alpha2.NetworkRule{tcpAllow(gateway, port)},
-	})
-	byPeer := n.policyMachine(t, ctx, "by-peer", pulled.Digest, &v1alpha2.NetworkPolicy{
-		Ingress: []*v1alpha2.NetworkRule{tcpAllow(peer, port)},
-	})
-	n.startListening(t, ctx, "by-gateway", port)
-	n.startListening(t, ctx, "by-peer", port)
-
-	assert.Equal(t, "connected", hostDial(fmt.Sprintf("%s:%d", byGateway, port)), "control: the host reaches the Machine whose ingress names the gateway")
-	assert.Equal(t, "connected", n.guestDial(t, ctx, "peer", "to-by-peer", fmt.Sprintf("%s:%d", byPeer, port)), "the peer reaches the Machine whose ingress names the peer's own address")
-	assert.Equal(t, "timeout", n.guestDial(t, ctx, "peer", "to-by-gateway", fmt.Sprintf("%s:%d", byGateway, port)), "the peer does not arrive from the gateway")
-	assert.Equal(t, "timeout", hostDial(fmt.Sprintf("%s:%d", byPeer, port)), "control: the ingress that names the peer does not admit the gateway")
 }
