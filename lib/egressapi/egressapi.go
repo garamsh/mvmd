@@ -72,12 +72,14 @@ type Rules struct {
 	bySource  map[netip.Addr]Allowed
 }
 
-// Allowed is what one workspace may reach: its id, its destinations, and the destinations among
-// them that a secret it binds may be put in for, which a CA made for it permits (ADR 0081 item 13).
+// Allowed is what one workspace may reach: its id, its destinations, the destinations among them
+// that a secret it binds may be put in for, which a CA made for it permits (ADR 0081 item 13), and
+// the placeholders it binds.
 type Allowed struct {
 	ID           string
 	Destinations []Destination
 	Intercepted  []Destination
+	Bindings     []Bound
 }
 
 // Check returns the rules of t, or refuses t whole: a listen address that is not IPv4 or is
@@ -130,7 +132,11 @@ func (t Table) Check() (Rules, error) {
 		if err != nil {
 			return Rules{}, fmt.Errorf("workspaces[%d]: %w", i, err)
 		}
-		a.Intercepted = intersect(a.Destinations, bound)
+		var hosts []Destination
+		for _, b := range bound {
+			hosts = append(hosts, b.Hosts...)
+		}
+		a.Intercepted, a.Bindings = intersect(a.Destinations, hosts), bound
 		ids[w.ID] = true
 		r.bySource[w.Source] = a
 	}

@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -50,7 +51,7 @@ type refusal struct {
 	reason string
 }
 
-func (g *Gateway) refuse(c net.Conn, rec record, r refusal) {
+func (g *Gateway) refuse(c io.Writer, rec record, r refusal) {
 	g.conf.Log.Warn("egress refused", append(rec.attrs(), "outcome", "refused", "status", r.status, "reason", r.reason)...)
 	body := r.reason + "\n"
 	_, _ = fmt.Fprintf(c, "HTTP/1.1 %d %s\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s",
@@ -87,8 +88,7 @@ func (g *Gateway) serve(c net.Conn) {
 	}
 	rec.workspace = ws.ID
 	if req.Method != http.MethodConnect {
-		rec.host = hostOf(req)
-		g.refuse(c, rec, refusal{http.StatusNotImplemented, "the gateway carries only CONNECT tunnels for now"})
+		g.forward(c, req, limited, st, ws, rec)
 		return
 	}
 	host, port, ok := splitAuthority(req.RequestURI)
@@ -113,7 +113,7 @@ func (g *Gateway) serve(c net.Conn) {
 	_ = c.SetReadDeadline(time.Time{})
 	limited.N = math.MaxInt64
 	if a := st.authorities[ws.ID]; a != nil && a.Covers(host, port) {
-		g.intercept(&bufferedConn{Conn: c, r: br}, up, a, rec)
+		g.intercept(&bufferedConn{Conn: c, r: br}, up, ws, a, rec)
 		return
 	}
 	if _, err := io.WriteString(c, established); err != nil {
@@ -121,6 +121,62 @@ func (g *Gateway) serve(c net.Conn) {
 	}
 	sent, received := tunnel(c, br, up)
 	g.conf.Log.Info("egress tunnel", append(rec.attrs(), "outcome", "carried", "bytesSent", sent, "bytesReceived", received)...)
+}
+
+// forward carries one request in absolute form, http://, which req is, to its host (ADR 0081 item
+// 5). To a host a secret the workspace binds is allowed for, it goes over TLS that verifies the
+// host's certificate, with the secrets put in, so the workspace needs no CA (item 13); to another
+// of the workspace's hosts, as plain HTTP with nothing put in. A URL that names no port is the
+// entry of port 443 when a bound secret is allowed for it, and of port 80 otherwise
+// (docs/architecture/naru/egress.md). limited bounds what is read of c until the request is taken.
+func (g *Gateway) forward(c net.Conn, req *http.Request, limited *io.LimitedReader, st *state, ws egressapi.Allowed, rec record) {
+	rec.host = hostOf(req)
+	if req.URL == nil || req.URL.Scheme != "http" || req.URL.Host == "" {
+		g.refuse(c, rec, refusal{http.StatusBadRequest, "a request other than CONNECT names an http:// URL in absolute form"})
+		return
+	}
+	to, ok := route(req.URL, ws)
+	rec.port = to.port
+	if !ok {
+		g.refuse(c, rec, refusal{http.StatusForbidden, "the destination is not one of the workspace's hosts"})
+		return
+	}
+	up, r := g.connect(to.host, to.port, &st.Rules)
+	if up == nil {
+		g.refuse(c, rec, r)
+		return
+	}
+	defer func() { _ = up.Close() }()
+	stopUp := context.AfterFunc(g.ctx, func() { _ = up.Close() })
+	defer stopUp()
+	if to.verified {
+		upTLS, r := g.upstreamTLS(up, to.host)
+		if upTLS == nil {
+			g.refuse(c, rec, r)
+			return
+		}
+		up = upTLS
+	}
+	_ = c.SetReadDeadline(time.Time{})
+	limited.N = math.MaxInt64
+	g.relay(c, req, up, ws, to, rec)
+}
+
+// route returns where an http:// URL goes for the workspace ws, and false when ws may not reach it.
+func route(u *url.URL, ws egressapi.Allowed) (destination, bool) {
+	host := strings.ToLower(u.Hostname())
+	if p := u.Port(); p != "" {
+		n, err := strconv.ParseUint(p, 10, 16)
+		if err != nil || n == 0 {
+			return destination{host: host}, false
+		}
+		port := uint16(n)
+		return destination{host, port, ws.Intercepts(host, port)}, ws.Permits(host, port)
+	}
+	if ws.Intercepts(host, 443) {
+		return destination{host, 443, true}, true
+	}
+	return destination{host, 80, false}, ws.Permits(host, 80)
 }
 
 // established is the answer to a CONNECT the gateway carries.

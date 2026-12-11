@@ -312,14 +312,14 @@ func TestGateway_RefusesAConnectionFromASourceNoWorkspaceHolds(t *testing.T) {
 	assert.Equal(t, http.StatusOK, resp.StatusCode, "control: the same request from a workspace's source is carried")
 }
 
-func TestGateway_RefusesARequestThatIsNotConnectWithoutItsPathOrQueryInTheLog(t *testing.T) {
+func TestGateway_RefusesAnHTTPURLToAPortTheWorkspaceDoesNotNameWithoutItsPathOrQueryInTheLog(t *testing.T) {
 	f := newFixture(t)
 	f.names["api.example.com"] = []netip.Addr{publicAddr}
 	require.NoError(t, f.gw.SetTable(table("api.example.com")))
 
 	resp, _, _ := f.send("GET http://api.example.com/private/path?token=query-secret HTTP/1.1\r\nHost: api.example.com\r\nAuthorization: Bearer header-secret\r\n\r\n")
-	assert.Equal(t, http.StatusNotImplemented, resp.StatusCode)
-	assert.Contains(t, body(t, resp), "only CONNECT")
+	assert.Equal(t, http.StatusForbidden, resp.StatusCode, "an http:// URL with no port is port 80, which the list's api.example.com (443) does not name")
+	assert.Contains(t, body(t, resp), "not one of the workspace's hosts")
 	line := f.waitLine("egress refused")
 	assert.Equal(t, http.MethodGet, line["method"])
 	assert.Equal(t, "api.example.com", line["host"])
