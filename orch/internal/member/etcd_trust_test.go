@@ -39,7 +39,8 @@ func TestEtcdRefusesAHostCertificateOnItsClientAndPeerPorts(t *testing.T) {
 	var peer, client string
 	var err error
 	for range 5 {
-		peer, client = fmt.Sprintf("https://127.0.0.1:%d", freePort(t)), fmt.Sprintf("https://127.0.0.1:%d", freePort(t))
+		ports := orchtest.EtcdPorts(t, 2)
+		peer, client = fmt.Sprintf("https://127.0.0.1:%d", ports[0]), fmt.Sprintf("https://127.0.0.1:%d", ports[1])
 		m, err = member.Start(t.Context(), member.Config{
 			Name: "m1", DataDir: dir + "/etcd", PeerURL: peer, ClientURL: client, InitialCluster: "m1=" + peer, State: member.StateNew,
 			Cert: cfg.CertFile, Key: cfg.Key, CA: cfg.EtcdCA,

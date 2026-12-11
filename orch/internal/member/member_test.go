@@ -3,7 +3,6 @@ package member_test
 import (
 	"errors"
 	"fmt"
-	"net"
 	"syscall"
 	"testing"
 
@@ -14,14 +13,6 @@ import (
 	"github.com/garamsh/mvmd/orch/internal/orchtest"
 )
 
-func freePort(t *testing.T) int {
-	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-	defer l.Close()
-	return l.Addr().(*net.TCPAddr).Port
-}
-
 func TestStart_RunsEtcdWithPeriodicCompactionABoundedQuotaAndFewFiles(t *testing.T) {
 	ca := orchtest.NewCA(t)
 	dir := t.TempDir()
@@ -29,12 +20,13 @@ func TestStart_RunsEtcdWithPeriodicCompactionABoundedQuotaAndFewFiles(t *testing
 	var m *member.Member
 	var err error
 	for range 5 {
-		peer, client := fmt.Sprintf("https://127.0.0.1:%d", freePort(t)), fmt.Sprintf("https://127.0.0.1:%d", freePort(t))
+		ports := orchtest.EtcdPorts(t, 2)
+		peer, client := fmt.Sprintf("https://127.0.0.1:%d", ports[0]), fmt.Sprintf("https://127.0.0.1:%d", ports[1])
 		m, err = member.Start(t.Context(), member.Config{
 			Name: "m1", DataDir: dir + "/etcd", PeerURL: peer, ClientURL: client, InitialCluster: "m1=" + peer, State: member.StateNew,
 			Cert: files.Cert, Key: files.Key, CA: files.CA,
 		})
-		// Another test's socket may take a port between its choice and etcd's bind: choose again.
+		// A socket bound to a port by number may take it between its choice and etcd's bind: choose again.
 		if !errors.Is(err, syscall.EADDRINUSE) {
 			break
 		}

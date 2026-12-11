@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"net"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -103,25 +102,7 @@ type Options struct {
 }
 
 // pickPorts is how a cluster chooses its ports; a test replaces it to make a port taken.
-var pickPorts = freePorts
-
-func freePorts(t testing.TB, n int) []int {
-	t.Helper()
-	var ls []net.Listener
-	var ports []int
-	for range n {
-		l, err := net.Listen("tcp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
-		}
-		ls = append(ls, l)
-		ports = append(ports, l.Addr().(*net.TCPAddr).Port)
-	}
-	for _, l := range ls {
-		_ = l.Close()
-	}
-	return ports
-}
+var pickPorts = EtcdPorts
 
 // Start runs the cluster and returns once every member serves. Members stop when the test ends.
 func Start(t testing.TB, o Options) *Cluster {
@@ -147,8 +128,8 @@ func Start(t testing.TB, o Options) *Cluster {
 	if o.CA == nil {
 		o.CA = NewCA(t)
 	}
-	// A port is free when it is chosen and etcd binds it a moment later, so another test's socket
-	// can take it between the two. The cluster is started again on fresh ports when that happens.
+	// A port is free when it is chosen and etcd binds it later, so a socket a process binds to that
+	// port by number can take it between the two. The cluster is started again on fresh ports then.
 	var err error
 	for range bindAttempts {
 		var c *Cluster
