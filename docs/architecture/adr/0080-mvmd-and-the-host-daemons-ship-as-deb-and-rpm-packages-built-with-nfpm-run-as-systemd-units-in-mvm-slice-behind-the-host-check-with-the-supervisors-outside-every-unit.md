@@ -1,6 +1,6 @@
 # ADR 0080: mvmd and the host daemons ship as .deb and .rpm packages built with nfpm, run as systemd units in `mvm.slice` behind the host check with the supervisors outside every unit, and are served from a signed repository
 
-> Status: accepted
+> Status: accepted; the licence sentence of item 1 amended by [ADR 0085](./0085-mvmd-carries-no-open-source-licence-and-its-packages-and-the-images-sbom-declare-its-own-code-licenseref-proprietary-amending-adr-0080-item-1.md)
 > Date: 2026-12-11
 
 Append-only: once merged, the body below is not rewritten. A fact later found wrong is corrected in an appended note, not edited out; a revised decision is a new ADR that supersedes this one.
