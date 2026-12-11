@@ -9,16 +9,16 @@ import (
 	"bufio"
 	"bytes"
 	"compress/gzip"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
-
-	"github.com/cavaliergopher/rpm"
 )
 
 // The scripts a package runs, by the name nfpm's configuration gives them.
@@ -174,51 +174,180 @@ func parseControl(control string) (name, version string, depends []string) {
 	return name, version, depends
 }
 
-// The header tags of an rpm's scripts (rpm's lib/rpmtag.h).
-var rpmScripts = map[int]string{1024: PostInstall, 1025: PreRemove, 1026: PostRemove}
+// The header tags pkgfile reads (rpm's lib/rpmtag.h).
+const (
+	rpmName         = 1000
+	rpmVersion      = 1001
+	rpmRelease      = 1002
+	rpmFileModes    = 1030
+	rpmFileUsers    = 1039
+	rpmFileGroups   = 1040
+	rpmRequireFlags = 1048
+	rpmRequireNames = 1049
+	rpmRequireEVRs  = 1050
+	rpmDirIndexes   = 1116
+	rpmBaseNames    = 1117
+	rpmDirNames     = 1118
+)
+
+// The header tags of an rpm's scripts.
+var rpmScripts = map[uint32]string{1024: PostInstall, 1025: PreRemove, 1026: PostRemove}
+
+// rpmComparisons spells a dependency's comparison by its flags' less, greater and equal bits
+// (rpm's lib/rpmds.h).
+var rpmComparisons = map[uint64]string{2: "<", 4: ">", 8: "=", 2 | 8: "<=", 4 | 8: ">="}
 
 func readRPM(name string) (Package, error) {
-	r, err := rpm.Open(name)
+	b, err := os.ReadFile(name)
+	if err != nil {
+		return Package{}, err
+	}
+	p, err := parseRPM(b)
 	if err != nil {
 		return Package{}, fmt.Errorf("%s: %w", name, err)
 	}
-	p := Package{Name: r.Name(), Version: r.Version() + "-" + r.Release(), Files: map[string]File{}, Scripts: map[string]string{}}
-	for _, d := range r.Requires() {
+	return p, nil
+}
+
+// parseRPM reads an rpm's 96-byte lead, its signature header and its header, which starts on the
+// next multiple of 8, and none of its payload.
+func parseRPM(b []byte) (Package, error) {
+	const lead = 96
+	if len(b) < lead || !bytes.HasPrefix(b, []byte{0xed, 0xab, 0xee, 0xdb}) {
+		return Package{}, errors.New("not an rpm: no lead")
+	}
+	_, n, err := readRPMHeader(b[lead:])
+	if err != nil {
+		return Package{}, fmt.Errorf("signature header: %w", err)
+	}
+	start := lead + (n+7)/8*8
+	if start > len(b) {
+		return Package{}, errors.New("header: cut short")
+	}
+	h, _, err := readRPMHeader(b[start:])
+	if err != nil {
+		return Package{}, fmt.Errorf("header: %w", err)
+	}
+
+	p := Package{Files: map[string]File{}, Scripts: map[string]string{}}
+	var nvr [3]string
+	for i, tag := range []uint32{rpmName, rpmVersion, rpmRelease} {
+		v := h.strings[tag]
+		if len(v) != 1 {
+			return Package{}, fmt.Errorf("header: tag %d holds %d string(s), not 1", tag, len(v))
+		}
+		nvr[i] = v[0]
+	}
+	p.Name, p.Version = nvr[0], nvr[1]+"-"+nvr[2]
+
+	names, flags, evrs := h.strings[rpmRequireNames], h.ints[rpmRequireFlags], h.strings[rpmRequireEVRs]
+	if len(flags) != len(names) || len(evrs) != len(names) {
+		return Package{}, fmt.Errorf("header: %d required name(s), %d flag(s) and %d version(s)", len(names), len(flags), len(evrs))
+	}
+	for i, d := range names {
 		// rpm adds what the scripts and the format need, such as /bin/sh and rpmlib(...).
-		if strings.HasPrefix(d.Name(), "/") || strings.HasPrefix(d.Name(), "rpmlib(") {
+		if strings.HasPrefix(d, "/") || strings.HasPrefix(d, "rpmlib(") {
 			continue
 		}
-		p.Depends = append(p.Depends, rpmDependency(d))
+		// As rpm -qR spells it: the name, then the comparison and the [epoch:]version[-release].
+		if op, ok := rpmComparisons[flags[i]&(2|4|8)]; ok && evrs[i] != "" {
+			d += " " + op + " " + evrs[i]
+		}
+		p.Depends = append(p.Depends, d)
 	}
-	for _, f := range r.Files() {
-		if f.Mode().IsRegular() {
-			p.Files[f.Name()] = File{Mode: f.Mode(), Owner: f.Owner(), Group: f.Group()}
+
+	bases, dirs, indexes := h.strings[rpmBaseNames], h.strings[rpmDirNames], h.ints[rpmDirIndexes]
+	modes, users, groups := h.ints[rpmFileModes], h.strings[rpmFileUsers], h.strings[rpmFileGroups]
+	for _, n := range []int{len(indexes), len(modes), len(users), len(groups)} {
+		if n != len(bases) {
+			return Package{}, fmt.Errorf("header: %d file name(s) but a file tag of %d entries", len(bases), n)
 		}
 	}
+	for i, base := range bases {
+		if indexes[i] >= uint64(len(dirs)) {
+			return Package{}, fmt.Errorf("header: file %s names directory %d of %d", base, indexes[i], len(dirs))
+		}
+		if m, ok := rpmFileMode(modes[i]); ok {
+			p.Files[dirs[indexes[i]]+base] = File{Mode: m, Owner: users[i], Group: groups[i]}
+		}
+	}
+
 	for tag, s := range rpmScripts {
-		if t := r.Header.GetTag(tag); t != nil {
-			p.Scripts[s] = t.String()
+		if v := h.strings[tag]; len(v) == 1 {
+			p.Scripts[s] = v[0]
 		}
 	}
 	return p, nil
 }
 
-// rpmDependency spells d as rpm -qR does: the name, then the comparison and the version-release.
-func rpmDependency(d rpm.Dependency) string {
-	ops := []struct {
-		flag int
-		op   string
-	}{{rpm.DepFlagLesserOrEqual, "<="}, {rpm.DepFlagGreaterOrEqual, ">="}, {rpm.DepFlagLesser, "<"}, {rpm.DepFlagGreater, ">"}, {rpm.DepFlagEqual, "="}}
-	var s strings.Builder
-	s.WriteString(d.Name())
-	for _, o := range ops {
-		if d.Flags()&o.flag == o.flag && d.Version() != "" {
-			s.WriteString(" " + o.op + " " + d.Version())
-			if d.Release() != "" {
-				s.WriteString("-" + d.Release())
-			}
-			break
+// rpmFileMode converts the st_mode an rpm records for a file, and reports whether the file is a
+// regular one.
+func rpmFileMode(mode uint64) (fs.FileMode, bool) {
+	m := fs.FileMode(mode & 0o777)
+	for bit, fm := range map[uint64]fs.FileMode{0o4000: fs.ModeSetuid, 0o2000: fs.ModeSetgid, 0o1000: fs.ModeSticky} {
+		if mode&bit != 0 {
+			m |= fm
 		}
 	}
-	return s.String()
+	return m, mode&0o170000 == 0o100000
+}
+
+// rpmHeader is an rpm header's entries by tag: those of a string type as strings, those of an
+// integer type as integers, and none of another type.
+type rpmHeader struct {
+	strings map[uint32][]string
+	ints    map[uint32][]uint64
+}
+
+// readRPMHeader reads the header structure at the start of b and returns it with its length.
+func readRPMHeader(b []byte) (rpmHeader, int, error) {
+	if len(b) < 16 {
+		return rpmHeader{}, 0, errors.New("cut short")
+	}
+	if !bytes.HasPrefix(b, []byte{0x8e, 0xad, 0xe8, 0x01}) {
+		return rpmHeader{}, 0, errors.New("no header magic")
+	}
+	// The counts are 32-bit, so the length cannot overflow an int64.
+	count, size := int64(binary.BigEndian.Uint32(b[8:])), int64(binary.BigEndian.Uint32(b[12:]))
+	if 16+16*count+size > int64(len(b)) {
+		return rpmHeader{}, 0, errors.New("cut short")
+	}
+	index, store := b[16:16+16*count], b[16+16*count:16+16*count+size]
+	h := rpmHeader{strings: map[uint32][]string{}, ints: map[uint32][]uint64{}}
+	for e := range slices.Chunk(index, 16) {
+		tag, kind := binary.BigEndian.Uint32(e), binary.BigEndian.Uint32(e[4:])
+		offset, n := int64(binary.BigEndian.Uint32(e[8:])), int64(binary.BigEndian.Uint32(e[12:]))
+		if offset > size {
+			return rpmHeader{}, 0, fmt.Errorf("tag %d starts past the data", tag)
+		}
+		data := store[offset:]
+		switch kind {
+		case 2, 3, 4, 5: // INT8, INT16, INT32, INT64
+			width := int64(1) << (kind - 2)
+			if n*width > int64(len(data)) {
+				return rpmHeader{}, 0, fmt.Errorf("tag %d runs past the data", tag)
+			}
+			for v := range slices.Chunk(data[:n*width], int(width)) {
+				h.ints[tag] = append(h.ints[tag], bigEndian(v))
+			}
+		case 6, 8, 9: // STRING, STRING_ARRAY, I18NSTRING
+			for range n {
+				s, rest, ok := bytes.Cut(data, []byte{0})
+				if !ok {
+					return rpmHeader{}, 0, fmt.Errorf("tag %d runs past the data", tag)
+				}
+				h.strings[tag], data = append(h.strings[tag], string(s)), rest
+			}
+		}
+	}
+	return h, int(16 + 16*count + size), nil
+}
+
+// bigEndian reads the unsigned big-endian integer b of up to 8 bytes.
+func bigEndian(b []byte) uint64 {
+	var v uint64
+	for _, c := range b {
+		v = v<<8 | uint64(c)
+	}
+	return v
 }
