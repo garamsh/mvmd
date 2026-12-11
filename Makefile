@@ -1,4 +1,4 @@
-.PHONY: lint format format-apply test build audit generate generate-check ci release
+.PHONY: lint lint-imports lint-modules format format-apply test test-cgroup build audit generate generate-check ci release
 
 # The one statement of the Go toolchain is the toolchain line of go.work.
 export GOTOOLCHAIN := $(shell sed -n 's/^toolchain //p' go.work)
@@ -10,6 +10,22 @@ BUF = $(TOOL_ENV) go tool -modfile=$(PROTOGEN) buf
 # The modules every check covers: the ones go.work lists, so a new module
 # joins by adding its use line there.
 MODULES := $(shell GOTOOLCHAIN=$(GOTOOLCHAIN) go list -m -f '{{.Dir}}')
+
+# The modules that stay out of go.work on purpose: the generator's, pinned in a module of its own.
+# lint-imports reads them all the same.
+OUTSIDE_WORK := tooling/protogen
+
+# The build tags of the tests that need real infrastructure: test-firecracker,
+# test-cloud-hypervisor, test-e2e and the QEMU targets. vet, go fix and govulncheck read the files
+# behind them in a pass of their own.
+REAL_TAGS := firecracker_real,cloud_hypervisor_real,e2e_real,qemu_real
+
+# Where build puts the static binaries of naru's units.
+BIN := $(CURDIR)/bin
+
+# Where the image targets keep their downloads, sources and outputs; git ignores it.
+BUILD := $(CURDIR)/build
+IMAGE := $(BUILD)/image
 
 define each_module
 @set -e; \
@@ -53,11 +69,21 @@ echo "$@: $$ws: --workspace selects $$m member(s) per cargo metadata --no-deps";
 if [ "$$m" -eq 0 ]; then echo "$@: $$ws: no members" >&2; exit 1; fi
 endef
 
-# The tests of test-firecracker, test-cloud-hypervisor and test-e2e are behind build tags (e2e_real for e2e/), so vet reads them again with them.
+# govulncheck is run from source at this version: the module checksum database verifies it. Moved
+# by the PM with the other pins (.github/workflows/ci.yml).
+GOVULNCHECK := golang.org/x/vuln/cmd/govulncheck@v1.9.0
+
+# lint is go mod tidy -diff over every module (it fails, and changes nothing, when go.mod or go.sum
+# is not tidy); go vet and go fix -diff over every module, the second pass with REAL_TAGS; buf lint
+# where a module or workspace has a buf.yaml; clippy over every Rust workspace; shellcheck over the
+# scripts of image/ (it must be installed; the GitHub-hosted runner has it); and govulncheck over
+# every module, with REAL_TAGS. No golangci-lint is configured: the repository holds no //nolint
+# directive.
 lint:
-	$(call each_module, $(count_packages); (cd "$$dir" && go vet ./... && go vet -tags firecracker_real,cloud_hypervisor_real,e2e_real ./... && \
-	  { fix=$$(go fix -diff -tags firecracker_real,cloud_hypervisor_real,e2e_real ./... 2>&1) || { echo "$$fix" >&2; echo "$@: $$dir: go fix would change the files above; run go fix with the tags" >&2; exit 1; }; } && \
-	  echo "$@: $$dir: go fix -diff over the $$p package(s) of ./... with the build tags found nothing to change" && \
+	$(call each_module, (cd "$$dir" && go mod tidy -diff))
+	$(call each_module, $(count_packages); (cd "$$dir" && go vet ./... && go vet -tags $(REAL_TAGS) ./... && \
+	  { fix=$$(go fix -diff -tags $(REAL_TAGS) ./... 2>&1) || { echo "$$fix" >&2; echo "$@: $$dir: go fix would change the files above; run go fix with the tags" >&2; exit 1; }; } && \
+	  echo "$@: $$dir: go fix -diff over the $$p package(s) of ./... with $(REAL_TAGS) found nothing to change" && \
 	  if [ -f buf.yaml ]; then \
 	    lib=$$($(TOOL_ENV) go list -m -f '{{.Version}}' google.golang.org/protobuf); \
 	    gen=$$($(TOOL_ENV) go list -modfile=$(PROTOGEN) -m -f '{{.Version}}' google.golang.org/protobuf); \
@@ -70,6 +96,24 @@ lint:
 	  if [ -f buf.yaml ]; then \
 	    (cd $(CURDIR)/tooling/protogen && $(BUF) lint "$(CURDIR)/$$ws") && echo "$@: $$ws: buf lint ok"; \
 	  fi)
+	@set -e; \
+	command -v shellcheck >/dev/null || { echo "$@: shellcheck is not installed" >&2; exit 1; }; \
+	n=$$(git ls-files --cached --others --exclude-standard -z -- 'image/*.sh' | tr -cd '\0' | wc -c); \
+	echo "$@: $$(shellcheck --version | sed -n 2p): $$n script(s) selected by git ls-files --cached --others --exclude-standard 'image/*.sh'"; \
+	if [ "$$n" -eq 0 ]; then echo "$@: no script under image/" >&2; exit 1; fi; \
+	git ls-files --cached --others --exclude-standard -z -- 'image/*.sh' | xargs -0 shellcheck -x -P SCRIPTDIR
+	$(call each_module, (cd "$$dir" && go run $(GOVULNCHECK) -tags $(REAL_TAGS) ./...))
+
+# lint-imports fails when a unit imports another unit, when lib/ imports a unit
+# (docs/architecture/structure.md), or when a module under the root is neither in go.work's use list
+# nor in OUTSIDE_WORK. It reads every Go file of every module under the root, and prints how many.
+lint-imports:
+	cd tooling/importcheck && go run ./cmd/importcheck -root $(CURDIR) $(addprefix -outside ,$(OUTSIDE_WORK))
+
+# lint-modules fails when two modules of go.work require one dependency at different versions, or a
+# go.mod's go directive is not go.work's. It prints how many dependencies it compared.
+lint-modules:
+	cd tooling/importcheck && go run ./cmd/modcheck -root $(CURDIR)
 
 format:
 	$(call each_module, \
@@ -111,13 +155,42 @@ test: export CONVERTER_CHANNEL := $(CURDIR)/converter/target/debug/converter-cha
 # two places, since a unit reads only its own files. The first step of test fails unless the two are
 # equal.
 GLOB_CASES := guest-agent/crates/guest-agent/testdata/glob_cases.tsv daemon/internal/machine/memory/testdata/glob_cases.tsv
+# TEST_TIMEOUT bounds each package's test binary: go test prints every goroutine of a package that
+# runs past it and fails it. ci.yml sets it below the job's timeout, so a hung test is named in the log.
+TEST_TIMEOUT ?= 60m
+
+# The Go tests need neither root nor a VM. Those that need a delegated cgroup are skipped here and
+# run by test-cgroup; those that need PID 1 run in the QEMU tests of the image; those that need KVM
+# run in test-firecracker, test-cloud-hypervisor and test-e2e. The timeout is above go test's 10
+# minutes because tooling/disk builds four disks and sgdisk ends each with sync(2), which waits for
+# every dirty page of the machine: on a machine others write to, one build took 40 minutes. One go
+# test run takes every module's packages, so its package pool is shared: a module's slowest package
+# does not wait for the previous module's.
 test: erofs-utils
 	@cmp $(GLOB_CASES)
 	@echo "$@: the glob cases of the Guest Agent and of the in-memory Guest are one file of $$(grep -vc '^#' $(firstword $(GLOB_CASES))) case(s)"
 	$(call each_rust, $(count_members); $(CARGO) test --workspace --locked)
 	cd guest-agent && $(CARGO) build --locked -p guest-agent --bin guest-agent-channel
 	cd converter && $(CARGO) build --locked -p converter --bin converter-channel
-	$(call each_module, $(count_packages); (cd "$$dir" && go test -v ./...))
+	$(call each_module, $(count_packages))
+	go test -race -count=1 -timeout $(TEST_TIMEOUT) $(addsuffix /...,$(MODULES))
+
+# test-cgroup runs the tests that use real cgroups, in a cgroup the user
+# delegates to itself with systemd-run --user. They are not part of ci: a
+# runner without a user systemd would fail them. It fails, and never skips,
+# when the test did not run.
+test-cgroup:
+	@set -e; \
+	bin=$$(mktemp -d); trap 'rm -rf "$$bin"' EXIT; \
+	(cd lib/init && go test -c -o "$$bin/linux.test" ./linux); \
+	log=$$(mktemp); trap 'rm -rf "$$bin" "$$log"' EXIT; \
+	if ! systemd-run --user --scope --quiet -p Delegate=yes sh -c \
+	  'NARU_TEST_CGROUP_ROOT=/sys/fs/cgroup$$(cut -d: -f3 /proc/self/cgroup) exec "$$0" -test.v -test.run "^TestCgroups_" -test.count=1' \
+	  "$$bin/linux.test" >"$$log" 2>&1; then cat "$$log"; exit 1; fi; \
+	cat "$$log"; \
+	n=$$(grep -c '^--- PASS: TestCgroups_' "$$log" || true); \
+	echo "$@: $$n test(s) passed, selected by -test.run '^TestCgroups_' in a delegated cgroup"; \
+	if [ "$$n" -eq 0 ]; then echo "$@: no test ran" >&2; exit 1; fi
 
 # test-firecracker boots the pinned Firecracker on the pinned kernel with the Guest Agent's initrd,
 # through the Driver, as the user running it. It needs read and write access to /dev/kvm, and it is
@@ -198,8 +271,20 @@ test-e2e: guest-initrd converter-initrd
 	echo "$@: $$n test(s) passed under $(E2E_DRIVER), selected by -run '^TestE2E_' under the e2e_real tag"; \
 	if [ "$$n" -eq 0 ]; then echo "$@: no test ran" >&2; exit 1; fi
 
+# build builds every module on its own, outside the workspace, so a module that builds only with
+# go.work's help fails here. naru-init (both), naru-signer and naru-orchd are static: each is
+# carried by an initramfs with no libc. naructl is static too: an operator runs it on any Linux amd64
+# host.
 build: rebuild-erofs-utils
-	$(call each_module, $(count_packages); (cd "$$dir" && go build ./...))
+	$(call each_module, $(count_packages); (cd "$$dir" && GOWORK=off go build ./...))
+	CGO_ENABLED=0 go build -trimpath -o $(BIN)/host/naru-init ./host/cmd/naru-init
+	CGO_ENABLED=0 go build -trimpath -o $(BIN)/node/naru-init ./node/cmd/naru-init
+	CGO_ENABLED=0 go build -trimpath -o $(BIN)/host/naru-signer ./host/cmd/naru-signer
+	CGO_ENABLED=0 go build -trimpath -o $(BIN)/orch/naru-orchd ./orch/cmd/naru-orchd
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -buildvcs=false -o $(BIN)/naructl ./naructl/cmd/naructl
+	@for b in host/naru-init node/naru-init host/naru-signer orch/naru-orchd naructl; do \
+	  echo "build: $(BIN)/$$b: $$(file -b $(BIN)/$$b | cut -d, -f1-4)"; \
+	done
 	$(call each_rust, $(count_members); $(CARGO) build --workspace --locked; \
 	  for pair in $(RUST_BINARIES); do \
 	    if [ "$${pair%%:*}" = "$$ws" ]; then \
@@ -287,4 +372,215 @@ release: guest-initrd converter-initrd
 	if [ "$$n" -ne 4 ]; then echo "$@: expected 4 assets" >&2; exit 1; fi; \
 	cat $(RELEASE_DIR)/SHA256SUMS
 
-ci: lint format generate-check test build
+# The image targets run in the builder container (docs/architecture/naru/image.md §The builder, naru ADR 0063):
+# image, image-upgrade, disk, image-release and image-repro start image/builder/run.sh, which runs the
+# target of the same name with the in-builder- prefix in the container with the repository mounted
+# at /naru. Those prefixed targets are the recipes; run them by hand only inside the builder.
+# in_builder runs one of them with the variables the recipes read. A path given in a variable must
+# be inside the repository, and the container sees it under /naru.
+.PHONY: image image-upgrade disk image-release image-repro source-archive nodes judge-serial test-qemu test-fleet test-count test-release-upgrade in-builder-image in-builder-image-upgrade in-builder-disk in-builder-image-release
+BUILDER := image/builder/run.sh
+container_path = $(if $(1),$(if $(filter $(CURDIR)/%,$(abspath $(1))),/naru/$(patsubst $(CURDIR)/%,%,$(abspath $(1))),$(error $(1) is outside the repository, which is all the builder container sees)))
+in_builder = $(BUILDER) make $(1) IMAGE_VERSION='$(IMAGE_VERSION)' TEST_ROOT='$(call container_path,$(TEST_ROOT))' PREV_MANIFEST='$(call container_path,$(PREV_MANIFEST))' RECREATE='$(RECREATE)' $(2)
+
+# The packages of image/pkgs are the build (naru ADR 0075): every program, kernel and archive of the image
+# is one package, built from pinned sources in BuildKit by image/pkgs/build.sh, which needs the Docker
+# daemon and so runs on the host before the builder container starts. in-builder-image lays them out
+# into $(IMAGE) (image/pkgs/layout.sh): bzImage (the kernel with the initramfs inside it, naru ADR 0020;
+# bzImage.bare is the kernel before that), initramfs.cpio.gz, node-initrd.cpio.gz, boot-sets.json,
+# inputs.env (the Firecracker pin the tests read), guest/ (guest.json and what it names, which the
+# initramfs carries of the guests), extensions/ (the naru-orch system extension, naru ADR 0055), and the
+# directory of programs the tests and the release take: regtools/ (the credential helpers, naru ADR 0026,
+# and the root bundle).
+GUEST := $(IMAGE)/guest
+# TEST_ROOT, empty for the release, is the PEM file of a throwaway root appended to the bundle: the
+# test image's, which test-qemu builds and no release carries.
+TEST_ROOT ?=
+# PKGS holds the packages as OCI tars, which image/pkgs/build.sh writes, and PKGROOT what naru-pkg
+# unpacks from them.
+PKGS := $(BUILD)/pkgs
+# GOBUILD builds one static program of this repository with the builder's Go: nothing but the flags and
+# the sources enters the bytes.
+GOBUILD := CGO_ENABLED=0 GOFLAGS=-mod=readonly go build -trimpath -buildvcs=false -ldflags='-s -w'
+PKGROOT := $(BUILD)/pkgroot
+# PKGS_GROUPS names the groups of image/pkgs/docker-bake.hcl that build.sh builds: default is what
+# make image needs and upgrade adds the kernels of make image-upgrade.
+PKGS_GROUPS := default
+image-upgrade: PKGS_GROUPS := default upgrade
+# IMAGE_VERSION is the version naru-init reports on the Node API and the image's release assets
+# carry: `git describe --tags --always`, or IMAGE_VERSION=. It is not VERSION, which `make release` takes
+# and which has no default.
+IMAGE_VERSION ?= $(shell git describe --tags --always)
+export NARU_VERSION := $(IMAGE_VERSION)
+# source-archive writes the git archive of HEAD that the release's sources tar carries (naru ADR 0076). It runs on the
+# host: a worktree's .git is outside the builder container's view of the repository.
+SOURCE_ARCHIVE := $(CURDIR)/build/source.tar
+source-archive:
+	mkdir -p $(dir $(SOURCE_ARCHIVE))
+	git archive --format=tar -o $(SOURCE_ARCHIVE) HEAD
+
+image-release: source-archive
+image image-upgrade disk image-release:
+	NARU_TEST_ROOT='$(if $(TEST_ROOT),$(abspath $(TEST_ROOT)))' image/pkgs/build.sh $(PKGS) $(PKGS_GROUPS)
+	$(call in_builder,in-builder-$@)
+
+in-builder-image:
+	cd tooling/disk && $(GOBUILD) -o $(abspath $(BUILD))/naru-pkg ./cmd/naru-pkg
+	NARU_TEST_ROOT='$(TEST_ROOT)' image/pkgs/layout.sh $(BUILD)/naru-pkg $(PKGS) $(PKGROOT) $(IMAGE)
+
+# in-builder-image-upgrade lays out the two kernels the upgrade tests (naru ADR 0025) put on a running Node,
+# which the upgrade group of image/pkgs builds from the programs and the kernel of the image:
+# next/bzImage is the same tree with the version $(IMAGE_VERSION)-next stamped in, refuse/bzImage a
+# naru-init that cannot find its data disk (the linker flag is REFUSE_LDFLAGS of the bake file), so a
+# trial boot of it refuses, with a seed or without, and rolls back by itself, and guest/bzImage the
+# tree with the version $(IMAGE_VERSION)-guest on a guest initrd of another digest, with its guest.json
+# beside it, which the test of a changed guest manifest compares with the image's (naru ADR 0106). next/extensions/ is the
+# naru-orch extension built for that version, which a bundle of it carries (naru ADR 0084); so does
+# refuse/extensions/.
+UPGRADE := $(BUILD)/upgrade
+in-builder-image-upgrade: in-builder-image
+	@set -e; \
+	for v in next refuse guest; do \
+	  rm -rf $(UPGRADE)/$$v; mkdir -p $(UPGRADE)/$$v; \
+	  $(BUILD)/naru-pkg unpack $(PKGROOT) $(PKGS)/bzImage-$$v.tar; \
+	  cp $(PKGROOT)/bzImage-$$v/bzImage $(UPGRADE)/$$v/; \
+	  $(BUILD)/naru-pkg unpack $(PKGROOT) $(PKGS)/extension-$$v.tar; \
+	  cp -r $(PKGROOT)/extension-$$v/extensions $(UPGRADE)/$$v/extensions; \
+	done; \
+	$(BUILD)/naru-pkg unpack $(PKGROOT) $(PKGS)/initramfs-host-guest.tar; \
+	cp $(PKGROOT)/initramfs-host-guest/guest/guest.json $(UPGRADE)/guest/guest.json
+
+# in-builder-disk builds the UEFI disk image from image's outputs: naru.img, a raw GPT
+# disk whose ESP holds the kernel as \EFI\BOOT\BOOTX64.EFI and has room for a second one, and
+# naru.qcow2, the same disk for Proxmox's import_from. It needs mkfs.fat,
+# sgdisk and qemu-img, and neither root nor mtools.
+in-builder-disk: in-builder-image
+	image/host/disk/build.sh $(BUILD)/disk $(IMAGE)
+
+# image-repro shows that the release assets do not depend on the machine. Without REFERENCE it runs
+# `make image-release` twice, in two builder containers with empty build directories, and fails unless the
+# SHA256SUMS of both agree (image/repro.sh names the assets that are not reproducible, and why).
+# With REFERENCE=<the SHA256SUMS of a release another machine built from this commit> and the
+# IMAGE_VERSION of that release, it builds once and compares with that file: `gh release download <tag>
+# --pattern SHA256SUMS` fetches the release workflow's.
+REFERENCE ?=
+image-repro:
+	@set -e; \
+	$(MAKE) source-archive; \
+	if [ -n "$(REFERENCE)" ]; then \
+	  $(MAKE) image-release; \
+	  image/repro.sh "$(REFERENCE)" $(IMAGE_RELEASE)/SHA256SUMS; \
+	else \
+	  for i in 1 2; do \
+	    rm -rf $(BUILD)/repro/$$i; \
+	    NARU_PKGS_NO_CACHE=1 image/pkgs/build.sh $(BUILD)/repro/$$i/pkgs; \
+	    $(call in_builder,in-builder-image-release,BUILD=/naru/build/repro/$$i); \
+	  done; \
+	  image/repro.sh $(BUILD)/repro/1/image-release/SHA256SUMS $(BUILD)/repro/2/image-release/SHA256SUMS $(BUILD)/repro/1/pkgs $(BUILD)/repro/2/pkgs; \
+	fi
+
+# nodes boots N (default 2) Nodes of the image under QEMU on one network, as
+# the user, and keeps them up until interrupted. Their disks and consoles are
+# under $(BUILD)/nodes.
+N ?= 2
+nodes: disk
+	rm -rf $(BUILD)/nodes
+	cd tooling/qemu && go run ./cmd/naru-nodes -n $(N) -root $(CURDIR) -image $(IMAGE) -guest $(GUEST) -dir $(BUILD)/nodes
+
+# judge-serial reads the serial logs of two Nodes, node-1 first, and exits 0 only when they show
+# what the QEMU tests assert (tooling/qemu/internal/judge). The logs are raw captures: Proxmox's
+# termproxy or `qm terminal`, or the console.log of a `make nodes` run started with -probe. With
+# JUDGE_RELEASE=1 they are the logs of Nodes started from the release's naru-node-<n>.test.yaml,
+# which run mvmd and the registry in place of the stand-ins and the probe. JUDGE_NODE_API=listening|off also requires init's Node API
+# line on both Nodes, that it serves the API or that it says the API is off (the release's test
+# user-data has no spec.api, so off); left out, the line is not judged.
+judge-serial:
+	@test -n "$(NODE1)" -a -n "$(NODE2)" || { echo "judge-serial: usage: make judge-serial NODE1=<log> NODE2=<log>" >&2; exit 2; }
+	cd tooling/qemu && go run ./cmd/naru-judge $(if $(JUDGE_RELEASE),-release) $(if $(JUDGE_NODE_API),-node-api $(JUDGE_NODE_API)) -node1 "$(abspath $(NODE1))" -node2 "$(abspath $(NODE2))"
+
+# in-builder-image-release writes the assets of a deployment into $(IMAGE_RELEASE): naru-host-<version>.qcow2 (the boot disk),
+# naru-host-upgrade-<version>.tar (the upgrade bundle: the kernel and a manifest of its digest),
+# naru-node-kernel-<version>, naru-node-initramfs-<version> and naru-node-<version>.json (the Node boot
+# set a host takes with `naructl host boot-set add`, naru ADR 0046), naru-data-<version>.qcow2 (the one data
+# disk both Nodes attach), naru-guest-<version>.json,
+# naru-inputs-<version>.json (the inputs tree of the data disk, which the release-upgrade tests read),
+# naructl-<version>-linux-amd64 (the operator's tool, which also writes the test user-data below),
+# naru-node-1.test.yaml and naru-node-2.test.yaml (example user-data for Proxmox, which carry no key)
+# and SHA256SUMS. $(BUILD)/release-figures.env,
+# outside $(IMAGE_RELEASE) because every file there is an asset, holds the ESP size and the largest in-place
+# upgrade kernel, which the release workflow puts in the notes. IMAGE_VERSION is defined above image.
+# PREV_MANIFEST is the path of the manifest.json of the previous release's upgrade bundle: the
+# release is refused when its kernel would not fit the trial slot of a Node installed from that
+# release's image (naru ADR 0037), unless RECREATE=1, which says the release's notes tell those Nodes to
+# be recreated. Without PREV_MANIFEST nothing is checked, and the command says so.
+IMAGE_RELEASE := $(BUILD)/image-release
+PREV_MANIFEST ?=
+RECREATE ?=
+in-builder-image-release: in-builder-disk
+	rm -rf $(IMAGE_RELEASE)
+	mkdir -p $(BUILD)/naructl
+	rm -rf $(PKGROOT)/naru
+	$(BUILD)/naru-pkg unpack $(PKGROOT) $(PKGS)/naru.tar
+	cd naructl && $(GOBUILD) -o $(abspath $(BUILD))/naructl/naructl ./cmd/naructl
+	cd tooling/qemu && go run ./cmd/naru-release -root $(CURDIR) -image $(IMAGE) -disk $(IMAGE) -guest $(GUEST) -naructl $(BUILD)/naructl/naructl -out $(IMAGE_RELEASE) -version $(IMAGE_VERSION) -notes-figures $(BUILD)/release-figures.env -epoch $$(. $(CURDIR)/image/build.env && echo $$SOURCE_DATE_EPOCH) -binaries $(IMAGE)/regtools,$(PKGROOT)/naru/usr/bin -archives $(IMAGE)/initramfs.cpio.gz,$(IMAGE)/node-initrd.cpio.gz -source-archive $(SOURCE_ARCHIVE) $(if $(PREV_MANIFEST),-prev-manifest $(abspath $(PREV_MANIFEST))) $(if $(RECREATE),-requires-recreation)
+
+# test-qemu boots Nodes of the image under QEMU, as the user, and reads their consoles. It needs
+# /dev/kvm with nested virtualization and the host's mkfs.ext4 (for the data disk), and fails,
+# never skips, when no test ran. It runs on a test image: the release's image with a throwaway
+# root appended to the bundle (TEST_ROOT, naru ADR 0026), made here and read by the test that has a
+# Node trust a root through the bundle. `make image` and `make image-release` build the image with no
+# such root.
+TESTROOT := $(BUILD)/testroot
+test-qemu:
+	@set -e; \
+	(cd tooling/qemu && go run ./cmd/naru-testroot -out $(TESTROOT)); \
+	$(MAKE) --no-print-directory disk image-upgrade TEST_ROOT=$(TESTROOT)/ca.pem; \
+	log=$$(mktemp); trap 'rm -f "$$log"' EXIT; \
+	if ! (cd tooling/qemu && NARU_ROOT=$(CURDIR) NARU_IMAGE_DIR=$(IMAGE) NARU_GUEST_DIR=$(GUEST) NARU_UPGRADE_DIR=$(UPGRADE) NARU_TESTROOT=$(TESTROOT) go test -tags qemu_real -count=1 -v -timeout 60m -run '^TestNode_' ./tests) >"$$log" 2>&1; then cat "$$log"; exit 1; fi; \
+	cat "$$log"; \
+	$(MAKE) --no-print-directory test-count TARGET=$@ LOG="$$log" PATTERN='TestNode_'
+
+# test-fleet runs the TestFleet_ scenarios: several Nodes, hosts and an orch under QEMU, on the
+# image test-qemu runs on. It has a timeout of its own and the same count check as test-qemu.
+test-fleet:
+	@set -e; \
+	(cd tooling/qemu && go run ./cmd/naru-testroot -out $(TESTROOT)); \
+	$(MAKE) --no-print-directory disk image-upgrade TEST_ROOT=$(TESTROOT)/ca.pem; \
+	log=$$(mktemp); trap 'rm -f "$$log"' EXIT; \
+	if ! (cd tooling/qemu && NARU_ROOT=$(CURDIR) NARU_IMAGE_DIR=$(IMAGE) NARU_GUEST_DIR=$(GUEST) NARU_UPGRADE_DIR=$(UPGRADE) NARU_TESTROOT=$(TESTROOT) go test -tags qemu_real -count=1 -v -timeout 90m -run '^TestFleet_' ./tests) >"$$log" 2>&1; then cat "$$log"; exit 1; fi; \
+	cat "$$log"; \
+	$(MAKE) --no-print-directory test-count TARGET=$@ LOG="$$log" PATTERN='TestFleet_'
+
+# test-count judges the log of a `go test -v` run of the QEMU tests, for the targets above and
+# below: it prints how many tests matching PATTERN passed and how many skipped, and fails when none
+# passed or when a test skipped that SKIP_ALLOW (test names, space-separated) does not name. Nothing
+# is allowed to skip now. Usage: make test-count TARGET=<name> LOG=<file> PATTERN=<test name prefix>
+SKIP_ALLOW :=
+test-count:
+	@test -n "$(TARGET)" -a -n "$(LOG)" -a -n "$(PATTERN)" || { echo "usage: make $@ TARGET=<name> LOG=<go test -v log> PATTERN=<test name prefix, as -run takes it without ^>" >&2; exit 2; }
+	@set -e; \
+	pass=$$(grep -Ec '^--- PASS: $(PATTERN)' "$(LOG)" || true); \
+	skipped=$$(grep -E '^ *--- SKIP: $(PATTERN)' "$(LOG)" | sed -E 's/^ *--- SKIP: ([^ ]+).*/\1/' || true); \
+	skip=0; bad=""; \
+	for s in $$skipped; do \
+	  skip=$$((skip+1)); \
+	  case " $(SKIP_ALLOW) " in *" $$s "*) ;; *) bad="$$bad $$s" ;; esac; \
+	done; \
+	echo "$(TARGET): $$pass test(s) passed, $$skip skipped, selected by -run '^$(PATTERN)' with -tags qemu_real"; \
+	if [ -n "$$bad" ]; then echo "$(TARGET): skipped, and not in SKIP_ALLOW:$$bad" >&2; exit 1; fi; \
+	if [ "$$pass" -eq 0 ]; then echo "$(TARGET): no test ran" >&2; exit 1; fi
+
+# test-release-upgrade installs the release in FROM and upgrades the Node in place to the release in
+# TO, both directories as `gh release download <tag>` writes them (docs/architecture/naru/image.md). It
+# is run before a release is cut, on the previous release and the candidate. It needs what test-qemu
+# needs, builds nothing and fails when no test passed or when a test skipped but the control-host
+# one, which skips for a FROM that predates naru ADR 0084 (fixture.FirstCarriedExtensions).
+test-release-upgrade:
+	@test -n "$(FROM)" -a -n "$(TO)" || { echo "usage: make $@ FROM=<release dir> TO=<release dir>" >&2; exit 2; }
+	@set -e; \
+	log=$$(mktemp); trap 'rm -f "$$log"' EXIT; \
+	if ! (cd tooling/qemu && NARU_FROM_RELEASE_DIR=$(abspath $(FROM)) NARU_TO_RELEASE_DIR=$(abspath $(TO)) go test -tags qemu_real -count=1 -v -timeout 30m -run '^TestRelease_' ./tests) >"$$log" 2>&1; then cat "$$log"; exit 1; fi; \
+	cat "$$log"; \
+	$(MAKE) --no-print-directory test-count TARGET=$@ LOG="$$log" PATTERN='TestRelease_' SKIP_ALLOW=TestRelease_AControlHostRunningTheExtensionUpgradesWithTheBundleAloneAndMountsTheNewImage
+
+ci: lint lint-imports lint-modules format generate-check test build

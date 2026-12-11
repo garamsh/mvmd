@@ -14,6 +14,19 @@ Checked against commit 01ddc72743a984b10756284d9e848e08bef6f4b9 of garamsh/mvmd,
 
 These are the steps. Why mvmd behaves as it does is in `docs/architecture/`, which each step names.
 
+naru's operator steps, for the hosts, the control members, the signer and the Machines across hosts, joined this repository with naru ([ADR 0077](../architecture/adr/0077-naru-joins-this-repository-with-its-history-its-units-keep-their-paths-and-its-decisions-keep-their-numbers-under-docs-architecture-naru.md)) and are in [naru/](./naru/), as naru wrote them:
+
+| File | Covers |
+|---|---|
+| [naru/first-hosts.md](./naru/first-hosts.md) | The first hosts |
+| [naru/run-machines-across-hosts.md](./naru/run-machines-across-hosts.md) | Running Machines across hosts |
+| [naru/upgrade-a-host.md](./naru/upgrade-a-host.md) | Upgrading a host |
+| [naru/rotate-a-host.md](./naru/rotate-a-host.md) | Rotating a host's key pair |
+| [naru/renew-or-revoke-a-person.md](./naru/renew-or-revoke-a-person.md) | Renewing or revoking a person |
+| [naru/recover-a-member-or-host.md](./naru/recover-a-member-or-host.md) | Recovering a lost control member or host |
+| [naru/recover-the-control-plane.md](./naru/recover-the-control-plane.md) | Recovering the control plane |
+| [naru/verify-a-release.md](./naru/verify-a-release.md) | Verifying a naru release |
+
 ## What mvmd keeps
 
 | What | Where | Survives an mvmd restart | Survives a host reboot |
