@@ -1,4 +1,4 @@
-# ADR 0081: In single-host mode a Machine admits the host's machine gateway at its services' ports, and the host's caller trust is the signer's, amending naru ADR 0146 item 7
+# ADR 0082: In single-host mode a Machine admits the host's machine gateway at its services' ports, and the host's caller trust is the signer's, amending naru ADR 0146 item 7
 
 > Status: accepted
 > Date: 2026-12-11

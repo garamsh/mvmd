@@ -253,7 +253,7 @@ func (s *Server) request(m *machine) (hostapi.CreateRequest, string) {
 		req.NetworkPolicy.Egress = append(req.NetworkPolicy.Egress, out)
 	}
 	// The services admit the gateway, the host's proxy, to their own ports and nothing else. Another
-	// Machine of the host keeps its own address on the way, so it is not admitted (ADR 0081).
+	// Machine of the host keeps its own address on the way, so it is not admitted (ADR 0082).
 	if gw := s.o.Gateway; gw.IsValid() {
 		for _, svc := range spec.Services {
 			port := uint32(svc.Port)

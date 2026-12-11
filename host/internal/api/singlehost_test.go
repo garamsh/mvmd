@@ -149,7 +149,7 @@ func TestSingleHost_PassesTheMachineAPIConformanceScenarios(t *testing.T) {
 	})
 
 	// Each service's port admits the gateway, from which the host's proxy dials, and nothing else
-	// admits anything (ADR 0081).
+	// admits anything (ADR 0082).
 	t.Run("Ingress", func(t *testing.T) {
 		spec := singleSpec()
 		spec.Services = append(spec.Services, machineapi.Service{Name: "ssh", Port: 2222, Protocol: machineapi.ServiceTCP})

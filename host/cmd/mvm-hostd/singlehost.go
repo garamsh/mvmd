@@ -41,7 +41,7 @@ func (a aliasDomains) Set(v string) error {
 
 // checkSingleHost refuses single-host mode where it cannot run: beside an orch, which a single host
 // has none of, without a revocation list to check its callers against, and beside a proxy with no
-// gateway, the one source a Machine admits at its services' ports (ADR 0081).
+// gateway, the one source a Machine admits at its services' ports (ADR 0082).
 func checkSingleHost(orchURL string, revocations *identity.RevocationList, proxy bool, gateway netip.Addr) error {
 	switch {
 	case orchURL != "":
