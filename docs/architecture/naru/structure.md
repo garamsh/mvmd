@@ -33,6 +33,7 @@ The repository holds these top-level folders (garamsh/discussions Discussion #3 
   - `lib/machineapi`: the Machine API's types and Go client, `machines/v1alpha1`, which `orch/` is to serve (#381) and garam requires as an external module, with its conformance test `machineapitest` and its in-memory implementation `machineapifake`: a family of three packages, as ADR 0108 item 2 names them ([machines.md](./machines.md) §The API).
   - `lib/atomicfile`: the one write that replaces a file whole: a temporary file, fsync, rename and fsync of the directory, linked by `host/`, `node/`, `orch/`, `mvmctl/`, `tooling/qemu` and `lib/init`.
   - `lib/metrics`: a daemon's Prometheus registry and the listener that serves it, linked by every daemon that serves `/metrics` on its `--metrics-addr`.
+  - `lib/connlimit`: the bound on the connections a proxy holds at once, in all and from one client address, linked by `host/` for its exposure proxy and by `proxy/`.
 - **Non-Go build inputs**: kernel configuration for the host and guest kernels, and the image definition. They live in `image/`, below. `image/` is not split by unit yet; ADR 0039 defers that.
 
 The rules for units:

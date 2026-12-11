@@ -3,46 +3,11 @@ package proxy
 import (
 	"errors"
 	"net"
-	"net/netip"
 	"os"
 	"sync"
 	"sync/atomic"
 	"time"
 )
-
-// limiter bounds the client connections the proxy holds in all and from each client address, so
-// one client cannot take every descriptor the proxy has.
-type limiter struct {
-	mu            sync.Mutex
-	total, source int
-	n             int
-	by            map[netip.Addr]int
-}
-
-func newLimiter(total, source int) *limiter {
-	return &limiter{total: total, source: source, by: map[netip.Addr]int{}}
-}
-
-// acquire takes a slot for src, or reports that the proxy or src is at its limit.
-func (l *limiter) acquire(src netip.Addr) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.n >= l.total || l.by[src] >= l.source {
-		return false
-	}
-	l.n++
-	l.by[src]++
-	return true
-}
-
-func (l *limiter) release(src netip.Addr) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.n--
-	if l.by[src]--; l.by[src] <= 0 {
-		delete(l.by, src)
-	}
-}
 
 // clientConn is a client's connection under its TLS. It holds the connection's slot until it is
 // closed, and it is idle only when it has carried nothing in either direction for idle: a read

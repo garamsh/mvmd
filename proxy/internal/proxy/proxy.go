@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/garamsh/mvmd/lib/connlimit"
 	"github.com/garamsh/mvmd/lib/routeapi"
 	"github.com/garamsh/mvmd/lib/wire"
 )
@@ -61,7 +62,7 @@ type Server struct {
 	conf  Config
 	http  *http.Server
 	conns *connQueue
-	limit *limiter
+	limit *connlimit.Limiter
 	// leaves holds the certificate each http connection's handshake chose until the HTTP server
 	// takes the connection, so a request's Host is checked against that certificate.
 	leaves sync.Map
@@ -89,7 +90,7 @@ func New(conf Config) *Server {
 	if conf.Dial == nil {
 		conf.Dial = dialFrom
 	}
-	s := &Server{conf: conf, conns: newConnQueue(), limit: newLimiter(conf.MaxConns, conf.MaxPerSource)}
+	s := &Server{conf: conf, conns: newConnQueue(), limit: connlimit.New(conf.MaxConns, conf.MaxPerSource)}
 	s.plain = s.reverseProxy(false)
 	s.withHeader = s.reverseProxy(true)
 	s.http = &http.Server{
@@ -168,12 +169,12 @@ func (s *Server) accept(ctx context.Context, l net.Listener) error {
 func (s *Server) admit(c net.Conn) (*clientConn, bool) {
 	src, _ := netip.ParseAddrPort(c.RemoteAddr().String())
 	addr := src.Addr().Unmap()
-	if !s.limit.acquire(addr) {
+	if !s.limit.Acquire(addr) {
 		s.conf.Log.Debug("refused a connection over the limit", "remote", c.RemoteAddr().String())
 		_ = c.Close()
 		return nil, false
 	}
-	return newClientConn(c, s.conf.Idle, func() { s.limit.release(addr) }), true
+	return newClientConn(c, s.conf.Idle, func() { s.limit.Release(addr) }), true
 }
 
 // leafKey is the context key of the certificate an http connection's handshake chose.
