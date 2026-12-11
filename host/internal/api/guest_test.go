@@ -131,19 +131,35 @@ func TestExec_EndsACommandWhoseOutputPassesTheBound(t *testing.T) {
 
 func TestExec_EndsTheCommandTheRequestsEndLeavesRunning(t *testing.T) {
 	e, p := running(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, "POST", "https://"+e.addr+"/v1/microvms/web/exec", bytes.NewReader([]byte(`{"command":["sleep"]}`)))
-	require.NoError(t, err)
-	_, err = p.Do(req)
-	require.Error(t, err, "the client gave up")
-	require.Eventually(t, func() bool {
+	signals := func() ([]int32, bool) {
 		e.rt.mu.Lock()
 		defer e.rt.mu.Unlock()
 		for _, x := range e.rt.execs {
-			return slices.Equal(x.signals, []int32{9})
+			return slices.Clone(x.signals), true
 		}
-		return false
+		return nil, false
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "POST", "https://"+e.addr+"/v1/microvms/web/exec", bytes.NewReader([]byte(`{"command":["sleep"]}`)))
+	require.NoError(t, err)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		// The host's answer to the request's end can reach the client as it gives up.
+		if resp, err := p.Do(req); err == nil {
+			resp.Body.Close()
+		}
+	}()
+	require.Eventually(t, func() bool { _, started := signals(); return started }, 5*time.Second, 10*time.Millisecond, "the command starts")
+	got, _ := signals()
+	require.Empty(t, got, "control: the command runs while the request lasts")
+
+	cancel()
+	<-done
+	require.Eventually(t, func() bool {
+		got, _ := signals()
+		return slices.Equal(got, []int32{9})
 	}, 5*time.Second, 20*time.Millisecond)
 }
 
