@@ -24,7 +24,7 @@ const tag = "v0.1.0-rc.1"
 func build(t *testing.T) string {
 	t.Helper()
 	in := t.TempDir()
-	for _, b := range []string{"mvmd", "mvmd-supervisor", "mvm-hostd", "mvm-signer", "mvm-orchd", "mvm-proxy", "mvmctl"} {
+	for _, b := range []string{"mvmd", "mvmd-supervisor", "mvm-hostd", "mvm-signer", "mvm-orchd", "mvm-proxy", "mvm-egress", "mvmctl"} {
 		write(t, filepath.Join(in, "bin", b), "#!/bin/sh\necho "+b+"\n", 0o755)
 	}
 	for _, g := range []string{"vmlinux", "kernel.config", "guest-initrd.cpio", "converter-initrd.cpio"} {
@@ -46,8 +46,8 @@ func write(t *testing.T, name, content string, mode os.FileMode) {
 func TestDir_AcceptsEveryPackageTheBuildWrites(t *testing.T) {
 	lines, err := check.Dir(build(t), tag)
 	require.NoError(t, err)
-	require.Len(t, lines, 7)
-	for i, name := range []string{"mvmctl", "mvm-guest", "mvmd", "mvm-hostd", "mvm-signer", "mvm-orchd", "mvm-proxy"} {
+	require.Len(t, lines, 8)
+	for i, name := range []string{"mvmctl", "mvm-guest", "mvmd", "mvm-hostd", "mvm-signer", "mvm-orchd", "mvm-proxy", "mvm-egress"} {
 		require.True(t, strings.HasPrefix(lines[i], name+" 0.1.0~rc.1: "), lines[i])
 	}
 }
@@ -63,6 +63,19 @@ func TestDir_RefusesAUnitSystemdWarnsAbout(t *testing.T) {
 	_, err = check.Dir(built, tag)
 	require.ErrorContains(t, err, "systemd-analyze verify mvm-proxy.service")
 	require.ErrorContains(t, err, "Unknown key name 'Bogus'")
+}
+
+func TestDir_RefusesASystemUserWhoseIDIsNotTheOneWireNames(t *testing.T) {
+	built := build(t)
+	_, err := check.Dir(built, tag)
+	require.NoError(t, err, "the control: the packages as built")
+
+	deb := filepath.Join(built, "mvm-egress_0.1.0~rc.1_amd64.deb")
+	rewriteDebFile(t, deb, "./usr/lib/sysusers.d/mvm-egress.conf", func(s string) string {
+		return strings.Replace(s, "u mvm-egress 6004 ", "u mvm-egress 6005 ", 1)
+	})
+	_, err = check.Dir(built, tag)
+	require.EqualError(t, err, "mvm-egress: /usr/lib/sysusers.d/mvm-egress.conf does not make the user mvm-egress with the ID 6004")
 }
 
 func TestDir_RefusesADirectoryWithoutEveryPackage(t *testing.T) {

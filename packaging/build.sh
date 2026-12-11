@@ -1,10 +1,10 @@
 #!/bin/bash
 # Builds the .deb and the .rpm of every package of packaging/nfpm with the nfpm that tooling/nfpm
 # pins (ADR 0080), from the programs and the guest files in <inputs>, into <out>. <inputs> holds
-# bin/ (mvmd, mvmd-supervisor, mvm-hostd, mvm-signer, mvm-orchd, mvm-proxy, mvmctl) and guest/
-# (vmlinux, kernel.config, guest-initrd.cpio, converter-initrd.cpio); the script writes guest.json,
-# which names each guest file by its path on the host and its SHA-256, and SOURCES, which says where
-# the kernel's source is, beside copies of them. Every file is dated SOURCE_DATE_EPOCH of
+# bin/ (mvmd, mvmd-supervisor, mvm-hostd, mvm-signer, mvm-orchd, mvm-proxy, mvm-egress, mvmctl) and
+# guest/ (vmlinux, kernel.config, guest-initrd.cpio, converter-initrd.cpio); the script writes
+# guest.json, which names each guest file by its path on the host and its SHA-256, and SOURCES, which
+# says where the kernel's source is, beside copies of them. Every file is dated SOURCE_DATE_EPOCH of
 # image/build.env, so the packages do not depend on when the inputs were made.
 #
 # Usage: build.sh <version> <inputs> <out>
@@ -41,7 +41,7 @@ export RPM_VERSION=$DEB_VERSION-1
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/in/bin" "$work/in/guest"
-for f in bin/mvmd bin/mvmd-supervisor bin/mvm-hostd bin/mvm-signer bin/mvm-orchd bin/mvm-proxy bin/mvmctl \
+for f in bin/mvmd bin/mvmd-supervisor bin/mvm-hostd bin/mvm-signer bin/mvm-orchd bin/mvm-proxy bin/mvm-egress bin/mvmctl \
   guest/vmlinux guest/kernel.config guest/guest-initrd.cpio guest/converter-initrd.cpio; do
   if [ ! -f "$inputs/$f" ]; then
     echo "packages: $inputs/$f is missing" >&2
@@ -81,6 +81,7 @@ packages=(
   "mvm-signer|mvm-signer.service|mvm-signer.conf|"
   "mvm-orchd|mvm-orchd.service|mvm-orchd.conf|"
   "mvm-proxy|mvm-proxy.service|mvm-proxy.conf|mvm-proxy:6003"
+  "mvm-egress|mvm-egress.service|mvm-egress.conf|mvm-egress:6004"
 )
 rm -f "$out"/*.deb "$out"/*.rpm
 for p in "${packages[@]}"; do

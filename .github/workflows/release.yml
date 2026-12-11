@@ -166,7 +166,7 @@ jobs:
           sha256sum --check SHA256SUMS
           n=$(ls | wc -l)
           echo "release: $n file(s), SHA256SUMS lists $(wc -l <SHA256SUMS)"
-          [ "$n" -eq 22 ] || { echo "release: expected 21 assets and SHA256SUMS" >&2; exit 1; }
+          [ "$n" -eq 24 ] || { echo "release: expected 23 assets and SHA256SUMS" >&2; exit 1; }
 
       # A tag publishes once. If the tag's release exists, its SHA256SUMS must be this build's, and
       # then nothing is uploaded, signed or attested again; a release without SHA256SUMS is not
