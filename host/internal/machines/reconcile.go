@@ -252,6 +252,16 @@ func (s *Server) request(m *machine) (hostapi.CreateRequest, string) {
 		}
 		req.NetworkPolicy.Egress = append(req.NetworkPolicy.Egress, out)
 	}
+	// The services admit the gateway, the host's proxy, to their own ports and nothing else. Another
+	// Machine of the host keeps its own address on the way, so it is not admitted (ADR 0081).
+	if gw := s.o.Gateway; gw.IsValid() {
+		for _, svc := range spec.Services {
+			port := uint32(svc.Port)
+			req.NetworkPolicy.Ingress = append(req.NetworkPolicy.Ingress, hostapi.Rule{
+				Prefix: netip.PrefixFrom(gw, gw.BitLen()).String(), Protocol: "tcp", Ports: []hostapi.PortRange{{First: port, Last: port}},
+			})
+		}
+	}
 	for _, f := range spec.Files {
 		req.Files = append(req.Files, hostapi.File{Path: f.Path, Mode: f.Mode, Content: f.Content})
 	}

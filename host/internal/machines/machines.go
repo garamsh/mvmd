@@ -65,6 +65,10 @@ type Options struct {
 	// Routes has the reconciler put the proxy's routes through the host, which a host that runs a
 	// proxy takes (naru ADR 0146 item 7).
 	Routes bool
+	// Gateway is the host side of every microVM's tap, --machine-gateway, which the host's proxy
+	// reaches a Machine from. Each Machine admits it at its services' ports and nothing else does
+	// (ADR 0081); no address admits nothing.
+	Gateway netip.Addr
 	// Interval is the time between the reconciler's passes; zero is 10 seconds. A write of the API
 	// starts one at once.
 	Interval time.Duration

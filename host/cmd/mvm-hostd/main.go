@@ -43,7 +43,7 @@ func main() {
 		hostFile = flag.String("host-file", "/run/mvm-hostd/host.json", "region and labels, written by init from spec.host")
 		initFile = flag.String("init-file", "/run/mvm-hostd/init.json", "the version, slot and last upgrade of the naru the host runs, written by init")
 		socket   = flag.String("mvmd-socket", "/run/mvmd.sock", "mvmd's runtime API socket")
-		gateway  = flag.String("machine-gateway", "", "gateway of the microVMs' network, written into the seed of an OS-form microVM")
+		gateway  = flag.String("machine-gateway", "", "gateway of the microVMs' network, mvmd's network.ipv4_gateway: written into the seed of an OS-form microVM, and admitted at each service's port of a Machine in single-host mode")
 		length   = flag.Duration("fence-length", 10*time.Minute, "how long each renewal arms mvmd's fencing deadline")
 		interval = flag.Duration("fence-interval", time.Minute, "how often the deadline is renewed")
 
@@ -154,8 +154,15 @@ func main() {
 		log.Error("cannot set up the revocation list", "err", err.Error())
 		os.Exit(1)
 	}
+	var gw netip.Addr
+	if *gateway != "" {
+		if gw, err = netip.ParseAddr(*gateway); err != nil || !gw.Is4() {
+			log.Error("--machine-gateway is not an IPv4 address", "value", *gateway)
+			os.Exit(1)
+		}
+	}
 	if *machineZone != "" {
-		if err := checkSingleHost(*orchURL, revocations); err != nil {
+		if err := checkSingleHost(*orchURL, revocations, routes != nil, gw); err != nil {
 			log.Error(err.Error())
 			os.Exit(1)
 		}
@@ -164,13 +171,6 @@ func main() {
 	if err != nil {
 		log.Error("cannot listen", "addr", *listen, "err", err.Error())
 		os.Exit(1)
-	}
-	var gw netip.Addr
-	if *gateway != "" {
-		if gw, err = netip.ParseAddr(*gateway); err != nil || !gw.Is4() {
-			log.Error("--machine-gateway is not an IPv4 address", "value", *gateway)
-			os.Exit(1)
-		}
 	}
 	rt := mvmd.New(*socket)
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
@@ -274,7 +274,7 @@ func main() {
 		HostID: resetID, ResetMarker: *resetMarker, Reboot: rebootInit, CheckPair: pairAfterReset(revocations, *cert), Signer: signerNode(signer), Importer: importer,
 		SingleHost: *machineZone != ""})
 	if *machineZone != "" {
-		single := singleHostConfig{zone: *machineZone, addr: *machineAddr, records: *machineRecords, signerSocket: *machineSigner, aliasDomains: machineAliases, routes: routes != nil}
+		single := singleHostConfig{zone: *machineZone, addr: *machineAddr, records: *machineRecords, signerSocket: *machineSigner, aliasDomains: machineAliases, routes: routes != nil, gateway: gw}
 		go func() {
 			if err := serveMachineAPI(ctx, single, srv, conf, revocations, log); err != nil {
 				log.Error("the Machine API stopped", "err", err.Error())

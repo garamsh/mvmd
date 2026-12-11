@@ -16,6 +16,7 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -44,6 +45,9 @@ const (
 	singleHostImage              = "registry.example.test/app@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	singleHostCPUs, singleHostGB = 256, 1024
 )
+
+// singleGateway is the host side of the in-memory mvmd's taps, hostd's --machine-gateway.
+var singleGateway = netip.MustParseAddr("10.1.0.1")
 
 // slowDelete holds each delete of a microVM for longer than a round trip of the Machine API, so a
 // deleted Machine is read as deleting before it is gone.
@@ -96,7 +100,7 @@ func TestSingleHost_PassesTheMachineAPIConformanceScenarios(t *testing.T) {
 		Zone: singleZone, File: filepath.Join(dir, "machines.json"), Host: slowDelete{hostd.Local()},
 		Signer: machines.NewSignerSocket(sock), Revocations: revocations,
 		AliasDomains: map[string][]string{"garam": {singleDomain, singleShared}, "functions": {singleShared}},
-		Routes:       true, Interval: time.Hour, Log: quiet,
+		Routes:       true, Gateway: singleGateway, Interval: time.Hour, Log: quiet,
 	}}
 	h.start()
 	t.Cleanup(func() { h.stop() })
@@ -142,6 +146,25 @@ func TestSingleHost_PassesTheMachineAPIConformanceScenarios(t *testing.T) {
 				return r.Hostname == machineapi.StableName(m.ID, "", singleZone) && r.Running && r.Port == 8080
 			})
 		}, 10*time.Second, 20*time.Millisecond, "the proxy's routes name the running Machine's service")
+	})
+
+	// Each service's port admits the gateway, from which the host's proxy dials, and nothing else
+	// admits anything (ADR 0081).
+	t.Run("Ingress", func(t *testing.T) {
+		spec := singleSpec()
+		spec.Services = append(spec.Services, machineapi.Service{Name: "ssh", Port: 2222, Protocol: machineapi.ServiceTCP})
+		m, _, err := garamClient.CreateMachine(t.Context(), "ingress", spec)
+		require.NoError(t, err)
+		var vm hostapi.MicroVM
+		require.Eventually(t, func() bool {
+			vm, err = hostd.Local().MicroVM(t.Context(), machineapi.MachinePrefix+m.ID+"-0")
+			return err == nil
+		}, 10*time.Second, 20*time.Millisecond, "the reconciler made the Machine's microVM")
+		gateway := singleGateway.String() + "/32"
+		require.Equal(t, []hostapi.Rule{
+			{Prefix: gateway, Protocol: "tcp", Ports: []hostapi.PortRange{{First: 8080, Last: 8080}}},
+			{Prefix: gateway, Protocol: "tcp", Ports: []hostapi.PortRange{{First: 2222, Last: 2222}}},
+		}, vm.NetworkPolicy.Ingress)
 	})
 
 	machineapitest.Run(t, machineapitest.Config{

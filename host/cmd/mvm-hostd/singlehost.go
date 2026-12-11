@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/netip"
 	"strings"
 
 	"github.com/garamsh/mvmd/host/internal/api"
@@ -20,6 +21,8 @@ type singleHostConfig struct {
 	zone, addr, records, signerSocket string
 	aliasDomains                      aliasDomains
 	routes                            bool
+	// gateway is --machine-gateway, which each Machine admits at its services' ports.
+	gateway netip.Addr
 }
 
 // aliasDomains are the repeated --machine-alias-domain caller=domain, by caller.
@@ -37,13 +40,16 @@ func (a aliasDomains) Set(v string) error {
 }
 
 // checkSingleHost refuses single-host mode where it cannot run: beside an orch, which a single host
-// has none of, and without a revocation list to check its callers against.
-func checkSingleHost(orchURL string, revocations *identity.RevocationList) error {
+// has none of, without a revocation list to check its callers against, and beside a proxy with no
+// gateway, the one source a Machine admits at its services' ports (ADR 0081).
+func checkSingleHost(orchURL string, revocations *identity.RevocationList, proxy bool, gateway netip.Addr) error {
 	switch {
 	case orchURL != "":
 		return errors.New("--machine-zone serves the Machine API on a single host, which has no orch: drop --orch-url")
 	case revocations == nil:
 		return errors.New("--machine-zone checks its callers against the signer's revocation list: give --revocation-public-key and --revocation-signer-socket")
+	case proxy && !gateway.IsValid():
+		return errors.New("--machine-zone admits the host's proxy to the Machines' services by the gateway of their network: give --machine-gateway")
 	}
 	return nil
 }
@@ -53,7 +59,7 @@ func checkSingleHost(orchURL string, revocations *identity.RevocationList) error
 func serveMachineAPI(ctx context.Context, c singleHostConfig, host *api.Server, conf *tls.Config, revocations *identity.RevocationList, log *slog.Logger) error {
 	m, err := machines.New(machines.Options{
 		Zone: c.zone, File: c.records, Host: host.Local(), Signer: machines.NewSignerSocket(c.signerSocket), Revocations: revocations,
-		AliasDomains: c.aliasDomains, Routes: c.routes, Log: log.With("component", "machines"),
+		AliasDomains: c.aliasDomains, Routes: c.routes, Gateway: c.gateway, Log: log.With("component", "machines"),
 	})
 	if err != nil {
 		return err
