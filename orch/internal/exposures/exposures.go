@@ -53,6 +53,13 @@ const (
 // Skew have passed, and then the reconciler deletes it.
 const PhaseReleasing = "releasing"
 
+// ErrAddressHeld is a requested address another exposure holds; it is also inventory.ErrConflict.
+var ErrAddressHeld = errors.New("held")
+
+// ErrAddressTaken is what Hosts.Put returns, wrapped, when the host refuses the lease because
+// another host on the LAN holds the address.
+var ErrAddressTaken = errors.New("the address is held by another host on the LAN")
+
 // Record is an exposure as orch stores it: the exposure and the latest moment the lease given to
 // its host may end.
 type Record struct {
@@ -475,7 +482,7 @@ func (s *Service) create(ctx context.Context, by string, r Record, requested str
 			return Record{}, unprocessable("requested address %q is not in pool %s", requested, pool.Name)
 		}
 		if taken[a] {
-			return Record{}, fmt.Errorf("%w: address %s is held", inventory.ErrConflict, a)
+			return Record{}, fmt.Errorf("%w: address %s is %w", inventory.ErrConflict, a, ErrAddressHeld)
 		}
 		addr = a
 	} else {

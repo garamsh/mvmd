@@ -2,6 +2,8 @@ package hostclient
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"sort"
@@ -151,6 +153,9 @@ func (h *ExposureHosts) Put(ctx context.Context, hostID, address string, l expos
 		ports[i] = hostapi.ExposurePort{Protocol: p.Protocol, Port: p.Port, BackendPort: p.BackendPort}
 	}
 	_, err = c.PutExposure(ctx, address, hostapi.ExposureRequest{ToProxy: l.ToProxy, Network: l.Network, Ports: ports, Backends: l.Backends, ProxyProtocol: l.ProxyProtocol, LeaseSeconds: l.Seconds})
+	if he := (*hostapi.Error)(nil); errors.As(err, &he) && he.Code == hostapi.CodeAddressTaken {
+		return fmt.Errorf("%w: %w", exposures.ErrAddressTaken, err)
+	}
 	return err
 }
 

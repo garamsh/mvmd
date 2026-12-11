@@ -30,7 +30,7 @@ func proxyView(r Record) orchapi.ProxyExposure {
 	for _, p := range r.Ports {
 		ports = append(ports, p.Port)
 	}
-	return orchapi.ProxyExposure{ID: r.ID, Pool: r.Pool, Address: r.Address, Ports: ports, Host: r.Host, Phase: r.Phase}
+	return orchapi.ProxyExposure{ID: r.ID, Pool: r.Pool, Address: r.Address, Ports: ports, Host: r.Host, Phase: r.Phase, Refusal: r.Refusal}
 }
 
 // proxyPorts checks a proxy exposure's ports, 443 and optionally 80, each once, and returns them as

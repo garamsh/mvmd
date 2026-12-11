@@ -48,7 +48,7 @@ A site runs at least two. A proxy host both runs `naru-proxy` and holds the oper
 
 Each proxy exposure is one LAN address on which a proxy host takes 443, and 80 to redirect to HTTPS. With one exposure for each proxy host, each holds one address, and the host left takes both when one stops ([ADR 0117](../architecture/adr/0117-proxy-exposures-are-spread-over-the-proxy-hosts-one-address-to-a-host-while-there-are-hosts-enough-superseding-adr-0112-item-8s-several-addresses-in-part.md)).
 
-A pool that exists already serves too (`naructl address-pool list`): skip to 3. An address another exposure holds is refused with 409 `address <address> is held`, the status the ARP probe's refusal has too, so check `naructl exposure list` and `naructl proxy-exposure list` first; one still being released holds its address until it is gone.
+A pool that exists already serves too (`naructl address-pool list`): skip to 3. An address another exposure holds is refused with 409 `address <address> is held` (`code` `address-held`); one another host on the LAN holds is applied and then listed as `pending (address-taken)`. Check `naructl exposure list` and `naructl proxy-exposure list` first; one still being released holds its address until it is gone.
 
 1. A pool must list at least one network, although a proxy exposure draws from any pool. If you have none, write `network.yaml` and apply it with `naructl network apply -f network.yaml`:
 

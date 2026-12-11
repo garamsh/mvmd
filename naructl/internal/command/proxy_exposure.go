@@ -103,7 +103,7 @@ func proxyExposureList(fs *pflag.FlagSet) runner {
 		tw := tabwriter.NewWriter(stdout, 0, 4, 2, ' ', 0)
 		_, _ = fmt.Fprintln(tw, "PROXY EXPOSURE\tPOOL\tADDRESS\tPORTS\tHOST\tPHASE")
 		for _, e := range es {
-			_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", e.ID, e.Pool, e.Address, ports(e.Ports), e.Host, e.Phase)
+			_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", e.ID, e.Pool, e.Address, ports(e.Ports), e.Host, shownPhase(e.Phase, e.Refusal))
 		}
 		return tw.Flush()
 	}
@@ -127,4 +127,12 @@ func proxyExposureDelete(fs *pflag.FlagSet) runner {
 		_, _ = fmt.Fprintf(stdout, "naructl: proxy exposure %s is being released\n", args[0])
 		return nil
 	}
+}
+
+// shownPhase is an exposure's phase in a list, with why a host refused its lease.
+func shownPhase(phase, refusal string) string {
+	if refusal == "" {
+		return phase
+	}
+	return phase + " (" + refusal + ")"
 }

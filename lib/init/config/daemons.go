@@ -311,6 +311,24 @@ func (o Orch) listen() string {
 	return o.Listen
 }
 
+// MachineAPIClash says why orch's Machine API and the signer's peer listener cannot both listen,
+// empty when they can. Validation does not apply it: a stored configuration is parsed at every boot
+// (ADR 0137), so only what makes a new one calls this.
+func MachineAPIClash(orchMachineAPIListen, machineZone, peerListen string) string {
+	if machineZone == "" {
+		return ""
+	}
+	api, apiErr := netip.ParseAddrPort(Orch{MachineAPIListen: orchMachineAPIListen}.machineAPIListen())
+	peer, peerErr := netip.ParseAddrPort(peerListen)
+	if apiErr != nil || peerErr != nil || api.Port() != peer.Port() {
+		return ""
+	}
+	if api.Addr() != peer.Addr() && !api.Addr().IsUnspecified() && !peer.Addr().IsUnspecified() {
+		return ""
+	}
+	return fmt.Sprintf("the Machine API's %s and the signer's spec.signer.peerListen %s take one port; set spec.orch.machineApiListen to another", api, peer)
+}
+
 func (o Orch) machineAPIListen() string {
 	if o.MachineAPIListen == "" {
 		return "0.0.0.0:" + wire.MachineAPIPort

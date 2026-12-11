@@ -3,12 +3,14 @@ package hostclient_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/naru/lib/hostapi"
@@ -186,4 +188,19 @@ func TestAProxyExposuresLeaseReachesTheHostAsOne(t *testing.T) {
 	require.True(t, sent.ToProxy)
 	require.Empty(t, sent.Network)
 	require.Empty(t, sent.Backends)
+}
+
+func TestALeaseRefusedBecauseAnotherHostHoldsTheAddressIsErrAddressTaken(t *testing.T) {
+	for code, taken := range map[string]bool{hostapi.CodeAddressTaken: true, "": false} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusConflict)
+			_ = json.NewEncoder(w).Encode(hostapi.ErrorBody{Error: "refused", Code: code})
+		}))
+		t.Cleanup(srv.Close)
+		h := hostclient.NewExposureHosts(&invFake{hosts: []orchapi.Host{{ID: "h1", Address: "h1:7443"}}},
+			func(string, string) hostclient.ExposureAPI { return hostapi.NewClient(srv.URL, srv.Client()) })
+		err := h.Put(t.Context(), "h1", "192.168.0.80", exposures.Lease{ToProxy: true, Seconds: 15})
+		require.Error(t, err)
+		assert.Equal(t, taken, errors.Is(err, exposures.ErrAddressTaken), "code %q", code)
+	}
 }

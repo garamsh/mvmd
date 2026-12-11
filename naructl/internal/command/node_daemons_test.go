@@ -465,3 +465,14 @@ func TestGenNode_OrchJoinWritesTheRunningMemberInsteadOfTheClusterAndInitAccepts
 		})
 	}
 }
+
+func TestGenNode_AMachineAPIOnTheSignersPeerPortIsRefused(t *testing.T) {
+	in := newDaemonInputs(t)
+	_, err := run(t, "gen", "node", "--name", "node-1", "--address", "192.168.0.10/24", "--machine-prefix", "10.200.1.0/24",
+		"--firecracker-sha256", d("7"), "--out", filepath.Join(t.TempDir(), "x.yaml"),
+		"--signer", "--extension", orchExtension, "--signer-peer-listen", "192.168.0.10:7600", "--signer-peer-name", "192.168.0.10",
+		"--orch-peer-url", "https://192.168.0.10:2380", "--orch-client-url", "https://192.168.0.10:2379",
+		"--orch-member", "naru-node-1=https://192.168.0.10:2380", "--orch-certificate", in.cert, "--orch-ca", in.cert,
+		"--orch-revocation-public-key", in.pub, "--orch-key", in.key, "--orch-machine-zone", "m.example.test")
+	assert.ErrorContains(t, err, "--orch-machine-api-listen")
+}

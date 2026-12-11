@@ -148,7 +148,7 @@ func exposureList(fs *pflag.FlagSet) runner {
 		tw := tabwriter.NewWriter(stdout, 0, 4, 2, ' ', 0)
 		_, _ = fmt.Fprintln(tw, "NETWORK\tEXPOSURE\tOWNER\tADDRESS\tHOST\tPHASE")
 		for _, e := range es {
-			_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", e.Network, e.ID, e.Owner, e.Address, e.Host, e.Phase)
+			_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", e.Network, e.ID, e.Owner, e.Address, e.Host, shownPhase(e.Phase, e.Refusal))
 		}
 		return tw.Flush()
 	}

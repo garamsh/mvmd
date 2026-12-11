@@ -218,6 +218,11 @@ func (e *Engine) result(req Request) (config.NodeConfig, error) {
 		}
 		return config.NodeConfig{}, &InvalidError{Fields: fields, Message: err.Error()}
 	}
+	if o, s := next.Spec.Orch, next.Spec.Signer; o != nil && s != nil {
+		if clash := config.MachineAPIClash(o.MachineAPIListen, o.MachineZone, s.PeerListen); clash != "" {
+			return config.NodeConfig{}, &InvalidError{Fields: []string{"spec.orch.machineApiListen"}, Message: clash}
+		}
+	}
 	return next, nil
 }
 

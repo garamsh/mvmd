@@ -491,7 +491,7 @@ func (r *Reconciler) one(ctx context.Context, hosts []Host, networkLive bool, re
 		if !r.vacated(ctx, hosts, rec, start) {
 			return nil
 		}
-		next.Host, next.LeaseUntil, next.LeasedBackends, next.Phase = "", time.Time{}, nil, orchapi.ExposurePending
+		next.Host, next.LeaseUntil, next.LeasedBackends, next.Phase, next.Refusal = "", time.Time{}, nil, orchapi.ExposurePending, ""
 		if err := r.store.UpdateExposure(ctx, next, rec); err != nil {
 			return err
 		}
@@ -526,11 +526,17 @@ func (r *Reconciler) one(ctx context.Context, hosts []Host, networkLive bool, re
 	}
 	l := Lease{ToProxy: rec.Network == "", Network: rec.Network, Ports: rec.Ports, Backends: local, ProxyProtocol: rec.ProxyProtocol, Seconds: LeaseSeconds}
 	if err := r.hosts.Put(ctx, want, rec.Address, l); err != nil {
-		return fmt.Errorf("lease on host %s: %w", want, err)
+		err = fmt.Errorf("lease on host %s: %w", want, err)
+		if errors.Is(err, ErrAddressTaken) && next.Refusal == "" {
+			prev := next
+			next.Phase, next.Refusal = orchapi.ExposurePending, orchapi.CodeAddressTaken
+			return errors.Join(err, r.store.UpdateExposure(ctx, next, prev))
+		}
+		return err
 	}
-	if next.Phase != orchapi.ExposureAnnounced {
+	if next.Phase != orchapi.ExposureAnnounced || next.Refusal != "" {
 		prev := next
-		next.Phase = orchapi.ExposureAnnounced
+		next.Phase, next.Refusal = orchapi.ExposureAnnounced, ""
 		return r.store.UpdateExposure(ctx, next, prev)
 	}
 	return nil

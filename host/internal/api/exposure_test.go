@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"net/http"
 	"net/netip"
 	"sync"
 	"testing"
@@ -26,6 +27,7 @@ type lanLink struct {
 	addrs       map[netip.Addr]bool
 	refused     map[netip.Addr]bool
 	lanPrefixes []netip.Prefix
+	taken       bool // an ARP probe finds another holder
 }
 
 func (l *lanLink) Check(a netip.Addr) error {
@@ -59,7 +61,12 @@ func (l *lanLink) Remove(a netip.Addr) error {
 	return nil
 }
 
-func (l *lanLink) Probe(netip.Addr) error      { return nil }
+func (l *lanLink) Probe(netip.Addr) error {
+	if l.taken {
+		return network.ErrTaken
+	}
+	return nil
+}
 func (l *lanLink) Held() ([]netip.Addr, error) { return nil, nil }
 func (l *lanLink) Announce(netip.Addr) error   { return nil }
 
@@ -275,4 +282,13 @@ func TestExposure_AHostWithoutALANInterface(t *testing.T) {
 		code, _ := e.do(t, p, c[0], c[1], goodExposure())
 		assert.Equal(t, 501, code, c[0]+" "+c[1])
 	}
+}
+
+func TestExposure_AnAddressAnotherHostOnTheLANHoldsIsRefusedWithItsCode(t *testing.T) {
+	e := startExposures(t)
+	e.link.taken = true
+	p := e.as(t, ProvisionerOrganization)
+	code, b := e.do(t, p, "PUT", "/v1/exposures/192.168.0.80", goodExposure())
+	assert.Equal(t, http.StatusConflict, code, string(b))
+	assert.Contains(t, string(b), `"code":"address-taken"`)
 }

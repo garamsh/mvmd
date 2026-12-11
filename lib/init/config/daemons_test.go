@@ -684,3 +684,19 @@ func TestParse_OrchJoinIsRefusedBesideWhatItExcludesAndWhenItIsNotAnHTTPSURL(t *
 		})
 	}
 }
+
+func TestMachineAPIClashIsOnePortOnOneAddressWhileTheMachineAPIIsServed(t *testing.T) {
+	for _, tc := range []struct {
+		listen, zone, peer string
+		clash              bool
+	}{
+		{"", "m.example.test", "192.168.0.10:7600", true},
+		{"192.168.0.10:7600", "m.example.test", "0.0.0.0:7600", true},
+		{"", "", "192.168.0.10:7600", false},
+		{"", "m.example.test", "192.168.0.10:7601", false},
+		{"192.168.0.10:7600", "m.example.test", "10.0.0.1:7600", false},
+		{"", "m.example.test", "", false},
+	} {
+		assert.Equal(t, tc.clash, config.MachineAPIClash(tc.listen, tc.zone, tc.peer) != "", "%+v", tc)
+	}
+}

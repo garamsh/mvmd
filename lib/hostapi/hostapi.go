@@ -39,6 +39,10 @@ type ErrorBody struct {
 	Code string `json:"code,omitempty"`
 }
 
+// CodeAddressTaken is the Code of the 409 to an exposure whose address an ARP probe found another
+// host on the LAN holding.
+const CodeAddressTaken = "address-taken"
+
 // CodeStaleLeader is the Code of the 409 the host answers to a call whose leader token is lower
 // than the highest the host has seen (ADR 0071).
 const CodeStaleLeader = "stale-leader-token"

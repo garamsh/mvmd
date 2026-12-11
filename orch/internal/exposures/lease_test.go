@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"sync"
 	"testing"
@@ -803,4 +804,41 @@ func (e *recordedEvents) subjects() []string {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return append([]string(nil), e.got...)
+}
+
+func TestAnAddressAnotherHostOnTheLANHoldsIsToldApartFromOneAnotherExposureHolds(t *testing.T) {
+	s, st := fixture(t)
+	ctx := t.Context()
+	hosts := newHosts(exposures.Host{ID: "h1", LAN: "eth0", Networks: []string{"a"}, Members: map[string][]string{"a": {"10.1.0.5"}}})
+	taken := true
+	hosts.onPut = func(context.Context, string, string, exposures.Lease) error {
+		if taken {
+			return fmt.Errorf("%w: host API 409", exposures.ErrAddressTaken)
+		}
+		return nil
+	}
+	made, err := s.ApplyExposure(ctx, "op", "a", "web", spec("a", "10.1.0.5"))
+	require.NoError(t, err)
+
+	held := spec("a", "10.1.0.5")
+	held.RequestedAddress = made.Address
+	_, err = s.ApplyExposure(ctx, "op", "a", "other", held)
+	require.ErrorIs(t, err, exposures.ErrAddressHeld)
+	require.ErrorIs(t, err, inventory.ErrConflict)
+
+	clk := &exposurestest.Clock{T: time.Unix(2000, 0)}
+	r := reconciler(st, hosts, clk)
+	require.ErrorIs(t, r.Reconcile(ctx), exposures.ErrAddressTaken)
+	rec, err := st.GetExposure(ctx, "a", "web")
+	require.NoError(t, err)
+	require.Equal(t, orchapi.CodeAddressTaken, rec.Refusal)
+	require.Equal(t, orchapi.ExposurePending, rec.Phase)
+
+	taken = false
+	clk.Advance(5 * time.Second)
+	require.NoError(t, r.Reconcile(ctx))
+	rec, err = st.GetExposure(ctx, "a", "web")
+	require.NoError(t, err)
+	require.Empty(t, rec.Refusal)
+	require.Equal(t, orchapi.ExposureAnnounced, rec.Phase)
 }

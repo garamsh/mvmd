@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/garamsh/naru/lib/init/config"
 	"github.com/garamsh/naru/lib/layout"
 )
 
@@ -125,6 +126,11 @@ func genNodeDaemons(n *layout.Node, f daemonFlags) error {
 			}
 		}
 		n.Orch = o
+		if f.runSigner {
+			if clash := config.MachineAPIClash(o.MachineAPIListen, o.MachineZone, f.signerPeer); clash != "" {
+				return fmt.Errorf("--orch-machine-api-listen: %s", clash)
+			}
+		}
 	}
 	n.MetricsListen = f.metricsListen
 	return nil

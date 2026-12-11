@@ -393,7 +393,11 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 	default:
 		logger(r).Error("request failed", "err", err.Error())
 	}
-	writeJSON(w, status, orchapi.Error{Message: msg})
+	code := ""
+	if errors.Is(err, exposures.ErrAddressHeld) {
+		code = orchapi.CodeAddressHeld
+	}
+	writeJSON(w, status, orchapi.Error{Message: msg, Code: code})
 }
 
 func (h *handler) hosts(w http.ResponseWriter, r *http.Request, _ identity.Identity) {

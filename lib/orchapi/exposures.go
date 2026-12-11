@@ -34,6 +34,14 @@ type ExposurePort struct {
 // ProxyProtocolV2 is the one value of ExposureSpec.ProxyProtocol besides the empty one.
 const ProxyProtocolV2 = "v2"
 
+// The codes that tell an address another exposure holds from one another host on the LAN holds:
+// CodeAddressHeld is the Code of the 409 to an apply that asks for the first, and
+// CodeAddressTaken is the Refusal of an exposure whose lease a host refused for the second.
+const (
+	CodeAddressHeld  = "address-held"
+	CodeAddressTaken = "address-taken"
+)
+
 // ExposureSpec is what the operator declares for one exposure. Network is the one the exposure is
 // of; Backends are members' addresses on it. RequestedAddress is the address asked for in the pool.
 type ExposureSpec struct {
@@ -71,6 +79,8 @@ type Exposure struct {
 	// Host is the ID of the host that holds the address; empty while no host does.
 	Host  string `json:"host,omitempty"`
 	Phase string `json:"phase"`
+	// Refusal is CodeAddressTaken while the host's last lease was refused for it, else empty.
+	Refusal string `json:"refusal,omitempty"`
 }
 
 // ProxyExposureSpec is what the operator declares for a proxy exposure (ADR 0112 item 8): an
@@ -92,6 +102,8 @@ type ProxyExposure struct {
 	// Host is the ID of the host that holds the address; empty while no host does.
 	Host  string `json:"host,omitempty"`
 	Phase string `json:"phase"`
+	// Refusal is CodeAddressTaken while the host's last lease was refused for it, else empty.
+	Refusal string `json:"refusal,omitempty"`
 }
 
 // ApplyProxyExposure creates the proxy exposure or replaces its ports, and returns it with its

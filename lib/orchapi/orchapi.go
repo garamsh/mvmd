@@ -189,6 +189,8 @@ type SnapshotResult struct {
 type Error struct {
 	Status  int    `json:"-"`
 	Message string `json:"error"`
+	// Code names a refusal a caller acts on; it is empty for the rest.
+	Code string `json:"code,omitempty"`
 }
 
 func (e *Error) Error() string { return fmt.Sprintf("orch answered %d: %s", e.Status, e.Message) }
