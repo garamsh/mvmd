@@ -53,6 +53,9 @@ const (
 // singleGateway is the host side of the in-memory mvmd's taps, hostd's --machine-gateway.
 var singleGateway = netip.MustParseAddr("10.1.0.1")
 
+// singleForbidden is the prefix the single-host Machine API of the tests forbids every Machine.
+var singleForbidden = netip.MustParsePrefix("192.168.0.0/24")
+
 // slowDelete holds each delete of a microVM for longer than a round trip of the Machine API, so a
 // deleted Machine is read as deleting before it is gone.
 type slowDelete struct{ *hostapi.Client }
@@ -106,6 +109,7 @@ func TestSingleHost_PassesTheMachineAPIConformanceScenarios(t *testing.T) {
 		Signer: machines.NewSignerSocket(sock), Revocations: revocations,
 		AliasDomains: map[string][]string{"garam": {singleDomain, singleShared}, "functions": {singleShared}},
 		Routes:       true, Gateway: singleGateway, Interval: time.Hour, Log: log,
+		Forbidden: []netip.Prefix{singleForbidden},
 	}}
 	h.start()
 	t.Cleanup(func() { h.stop() })
@@ -228,6 +232,7 @@ func TestSingleHost_PassesTheMachineAPIConformanceScenarios(t *testing.T) {
 	machineapitest.Run(t, machineapitest.Config{
 		Caller: garamClient, Other: functionsClient, OtherRole: operatorClient, Anonymous: anonymous,
 		HTTP: garamHTTP, URL: base, Zone: singleZone, AliasDomain: singleDomain, SharedAliasDomain: singleShared,
+		Forbidden:  singleForbidden,
 		Spec:       singleSpec(),
 		Timeout:    10 * time.Second,
 		Token:      func(t *testing.T, name string) string { return sg.token(t, name) },

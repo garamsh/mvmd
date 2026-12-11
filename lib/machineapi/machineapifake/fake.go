@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
@@ -40,6 +41,9 @@ type Options struct {
 	// Exec runs a command in a guest whose files are files. Nil runs "cat", which answers the
 	// files it names on stdout, and answers exit code 127 to any other command.
 	Exec func(command []string, files map[string][]byte) machineapi.ExecResult
+	// Forbidden are the prefixes no Machine reaches: a create whose egress rule overlaps one is
+	// 422 egress-forbidden, as on a server configured with them (spec release 5).
+	Forbidden []netip.Prefix
 }
 
 // Fake is the in-memory Machine API. It is an http.Handler, served over mutual TLS: the caller is
@@ -229,6 +233,9 @@ func (f *Fake) create(caller, name string, spec machineapi.Spec) (machineapi.Mac
 	}
 	if err := spec.Check(); err != nil {
 		return machineapi.Machine{}, false, refuse(http.StatusUnprocessableEntity, machineapi.CodeInvalid, "%v", err)
+	}
+	if err := spec.CheckForbidden(f.o.Forbidden); err != nil {
+		return machineapi.Machine{}, false, refuse(http.StatusUnprocessableEntity, machineapi.CodeEgressForbidden, "%v", err)
 	}
 	if spec.State == "" {
 		spec.State = machineapi.StateRunning

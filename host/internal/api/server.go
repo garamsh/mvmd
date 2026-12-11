@@ -45,6 +45,10 @@ type Deps struct {
 	// their addresses from. mvmd's API does not report it, and an OS-form microVM's seed names it.
 	// Invalid means unset, and an OS-form request is then refused.
 	MachineGateway netip.Addr
+	// ForbiddenPrefixes are the prefixes no microVM of the host reaches, --forbidden-prefix, each
+	// masked: a create or a resume whose egress rule overlaps one is 422 egress-forbidden, and GET
+	// /v1/host reports them (ADR 0088). The host's firewall drops a Machine's packets to them.
+	ForbiddenPrefixes []netip.Prefix
 	// Networks holds the host's virtual networks and the tunnel's peers. Nil means the host was
 	// started without them: the calls that need them are 501, and a microVM is created on none.
 	Networks Networks

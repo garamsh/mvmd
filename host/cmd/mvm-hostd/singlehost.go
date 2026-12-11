@@ -23,6 +23,8 @@ type singleHostConfig struct {
 	routes                            bool
 	// gateway is --machine-gateway, which each Machine admits at its services' ports.
 	gateway netip.Addr
+	// forbidden is --forbidden-prefix, which a create's egress rule may not overlap (ADR 0088).
+	forbidden []netip.Prefix
 }
 
 // aliasDomains are the repeated --machine-alias-domain caller=domain, by caller.
@@ -59,7 +61,7 @@ func checkSingleHost(orchURL string, revocations *identity.RevocationList, proxy
 func serveMachineAPI(ctx context.Context, c singleHostConfig, host *api.Server, conf *tls.Config, revocations *identity.RevocationList, log *slog.Logger) error {
 	m, err := machines.New(machines.Options{
 		Zone: c.zone, File: c.records, Host: host.Local(), Signer: machines.NewSignerSocket(c.signerSocket), Revocations: revocations,
-		AliasDomains: c.aliasDomains, Routes: c.routes, Gateway: c.gateway, Log: log.With("component", "machines"),
+		AliasDomains: c.aliasDomains, Routes: c.routes, Gateway: c.gateway, Forbidden: c.forbidden, Log: log.With("component", "machines"),
 	})
 	if err != nil {
 		return err

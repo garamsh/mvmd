@@ -7,6 +7,7 @@ Checked as `README.md` states. A step marked "read" rests on reading the code at
 ## Contents
 - The host's needs
 - Install the packages
+- Keep Machines off the host's LAN
 - Place the files
 - Write the configuration
 - Install the unit
@@ -69,6 +70,17 @@ Every package of a release depends on the others it needs at that exact version,
    `mvm-hostd.service` wants `mvm-egress.service`, so starting hostd starts the egress gateway; `systemctl is-active mvm-egress` prints `active` once it runs. Each daemon's unit requires `mvm-host-check.service`, so a host that misses a condition starts none of them, and `journalctl -u mvm-host-check` holds the check's lines. The check reads mvmd's state directory at `/var/lib/mvmd`; a host whose template names another adds a drop-in that runs `mvmctl host check --state-dir <dir>`.
 
 Then check it as Start it and check it below says.
+
+## Keep Machines off the host's LAN
+
+A host that serves other people's Machines keeps them off its LAN with its own firewall ([ADR 0088](../architecture/adr/0088-a-host-forbids-every-machine-its-lan-prefixes-and-a-direct-egress-exception-never-reaches-one-amending-adr-0081-item-2.md)). Its egress interface stays on the host's existing network, with no bridge or VLAN of its own (the decision on #866), so what keeps a Machine off the LAN is the rule on its destination:
+
+- In `MVM_HOSTD_ARGS`, give `--management-prefix` (hostd writes the table `inet naru` only with it, and refuses `--forbidden-prefix` without it) and `--forbidden-prefix` once for every prefix of the LAN: its IPv4 prefix, such as `--forbidden-prefix=192.168.0.0/24`, and every IPv6 prefix it has, the ULA and the global one alike. Each must be masked; hostd refuses to start on `192.168.0.1/24` and names `192.168.0.0/24`.
+- A Machine's traffic to the internet still leaves through the LAN's router as its next hop. A destination inside a forbidden prefix, the router's own address included, is dropped and counted by the rule `a Machine to a forbidden prefix`, whatever the Machine's egress policy admits, and the egress gateway refuses a name that resolves into one.
+- A create or a resume whose egress rule overlaps a forbidden prefix, `0.0.0.0/0` and `::/0` included, is refused `egress-forbidden`, by the host API and by the Machine API. A Machine that needs the internet directly names the internet's prefixes without the LAN's, or reaches its hosts through the gateway.
+- Under orch, give each member `--forbidden-prefix` too, every prefix any host of the cluster forbids, so the Machine API refuses such a create before it reaches a host.
+
+(read) To check: `GET /v1/host` answers the list as `forbiddenPrefixes`, and `nft list chain inet naru forward` shows the rule `a Machine to a forbidden prefix` with its counter, which rises when a Machine tries an address of the LAN.
 
 ## Place the files
 

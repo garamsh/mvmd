@@ -2,6 +2,7 @@ package machines
 
 import (
 	"context"
+	"net/netip"
 	"time"
 
 	"github.com/garamsh/mvmd/lib/machineapi"
@@ -78,12 +79,15 @@ type service struct {
 	zone string
 	// guests reaches the Machines' guests; nil on a member that reaches no host.
 	guests Guests
+	// forbidden are the prefixes no Machine reaches, --forbidden-prefix (ADR 0088).
+	forbidden []netip.Prefix
 }
 
 // NewService returns the Service over store, giving each Machine its stable name under zone and
-// reaching its guest through guests, which may be nil on a member that reaches no host.
-func NewService(store Store, clock Clock, zone string, guests Guests) Service {
-	return &service{store: store, clock: clock, zone: zone, guests: guests}
+// reaching its guest through guests, which may be nil on a member that reaches no host. A create
+// whose egress rule overlaps one of forbidden is refused with a *machineapi.EgressForbiddenError.
+func NewService(store Store, clock Clock, zone string, guests Guests, forbidden []netip.Prefix) Service {
+	return &service{store: store, clock: clock, zone: zone, guests: guests, forbidden: forbidden}
 }
 
 // event is the record's status as an event of its caller's log.

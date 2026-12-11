@@ -23,6 +23,9 @@ func (s *Server) create(caller, name string, spec machineapi.Spec) (machineapi.M
 	if err := spec.Check(); err != nil {
 		return machineapi.Machine{}, false, refuse(http.StatusUnprocessableEntity, machineapi.CodeInvalid, "%v", err)
 	}
+	if err := spec.CheckForbidden(s.o.Forbidden); err != nil {
+		return machineapi.Machine{}, false, refuse(http.StatusUnprocessableEntity, machineapi.CodeEgressForbidden, "%v", err)
+	}
 	if spec.State == "" {
 		spec.State = machineapi.StateRunning
 	}

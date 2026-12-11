@@ -45,6 +45,9 @@ func (s *service) Create(ctx context.Context, caller, name string, spec machinea
 	if err := spec.Check(); err != nil {
 		return machineapi.Machine{}, false, err
 	}
+	if err := spec.CheckForbidden(s.forbidden); err != nil {
+		return machineapi.Machine{}, false, err
+	}
 	if spec.State == "" {
 		spec.State = machineapi.StateRunning
 	}

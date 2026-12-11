@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"net/netip"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -84,6 +85,8 @@ func main() {
 		bsIssuer    = flag.String("boot-set-issuer", release.DefaultIssuer, "the OIDC issuer of the certificate a release is signed with")
 		metricsAddr = flag.String("metrics-addr", "", "address that serves /metrics over plain HTTP; empty serves none")
 	)
+	var forbidden wire.ForbiddenPrefixes
+	flag.Var(&forbidden, "forbidden-prefix", "a prefix no Machine reaches, such as the hosts' LAN, IPv4 or IPv6, masked: a create whose egress rule overlaps one is refused egress-forbidden (ADR 0088); repeated; each host's --forbidden-prefix holds it too")
 	flag.Parse()
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	slog.SetDefault(log)
@@ -92,7 +95,7 @@ func main() {
 		listen: *listen, cert: *certFile, key: *keyFile, ca: *caFile, renewedCert: *renewedCert, caStore: *caStore, sock: *sock,
 		snapDir: *snapDir, revoke: *revoke, recovery: *recovery, snapEvery: *snapEvery, snapKeep: *snapKeep, maxAge: *maxAge, crlEvery: *crlEvery,
 		hostCert: *hostCert, hostKey: *hostKey, hostCA: *hostCA, groupEach: *groupEach, netEach: *netEach, departAfter: *departAfter, houseEvery: *houseEvery, quota: *etcdQuota, keep: *etcdKeep, metricsAddr: *metricsAddr,
-		machineAddr: *machineAddr, machineZone: *machineZone, machineEach: *machineEach,
+		machineAddr: *machineAddr, machineZone: *machineZone, machineEach: *machineEach, forbidden: forbidden,
 		reserve:  machines.Reserve{CPU: uint32(min(*reserveCPU, math.MaxUint32)), Memory: *reserveMem},
 		bootSets: release.Config{Location: *bsStore, TrustRoot: *bsRoot, Identity: *bsIdentity, Issuer: *bsIssuer},
 	}); err != nil {
@@ -114,6 +117,7 @@ type runFlags struct {
 	snapKeep                                                     int
 	metricsAddr                                                  string
 	machineAddr, machineZone                                     string
+	forbidden                                                    []netip.Prefix
 	join                                                         string
 	restore                                                      bool
 	bootSets                                                     release.Config
@@ -179,7 +183,7 @@ func run(log *slog.Logger, f runFlags) error {
 	}
 	o, err := orchd.Start(ctx, orchd.Config{
 		Config: mcfg,
-		Listen: f.listen, MachineAPIListen: f.machineAddr, MachineZone: f.machineZone, ClientCA: f.ca, CAStore: f.caStore, TrustPools: trustPools(f.ca, f.hostCA, f.caStore, renew.EtcdCA), SnapshotDir: f.snapDir, SnapshotInterval: f.snapEvery, SnapshotKeep: f.snapKeep, CRLSyncInterval: f.crlEvery,
+		Listen: f.listen, MachineAPIListen: f.machineAddr, MachineZone: f.machineZone, ForbiddenPrefixes: f.forbidden, ClientCA: f.ca, CAStore: f.caStore, TrustPools: trustPools(f.ca, f.hostCA, f.caStore, renew.EtcdCA), SnapshotDir: f.snapDir, SnapshotInterval: f.snapEvery, SnapshotKeep: f.snapKeep, CRLSyncInterval: f.crlEvery,
 		GroupInterval: f.groupEach, NetworkInterval: f.netEach, MachineInterval: f.machineEach, HostReserve: f.reserve, Restore: f.restore,
 	}, orchd.Deps{
 		Signer: sg, Credentials: sg, HostCredentials: sg, PersonCredentials: sg, Auth: authn, Sealer: sealer, Clock: realClock{}, Log: log, CRLPeer: sg, RevocationKey: revokeKey, Metrics: registerer,

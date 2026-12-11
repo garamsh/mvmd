@@ -59,6 +59,7 @@ A scenario is the exported function of that name in `lib/machineapi/machineapite
 | MA-51 | The secret calls: create, replace, read and list without the value, delete | `GatewaySecrets` | None found |
 | MA-52 | No answer, refusal, event or log line holds a secret's value | `GatewaySecrets` (every answer and refusal of the secret calls, the Machine reads, the list and the events, for values marked with `SecretMarker`) | The logs: the suite reads none, so an implementation checks its own for `SecretMarker`, as `orch/internal/orchd` and `host/internal/api` do; what the gateway receives |
 | MA-53 | `gatewayHosts` and `secretBindings` are kept; a binding of a secret the caller has not is 422 `secret-not-found`; a bound secret's delete is 204 and leaves the binding | `GatewaySecrets` | That the gateway refuses a request needing a deleted secret: the suite reaches no gateway |
+| MA-54 | A create whose egress rule overlaps a prefix the server forbids is 422 `egress-forbidden` naming the rule and the prefix, and makes nothing | `ForbiddenEgress` | A create with `fromSnapshot`; that the hosts drop a Machine's packets to the prefix: the suite reaches no host |
 
 The client's own rules (an unknown phase, capability, field or code) are tested in `lib/machineapi`, not by a scenario, since a scenario drives a server.
 
@@ -84,6 +85,7 @@ The client's own rules (an unknown phase, capability, field or code) are tested 
 | `Symlink` | `FileWrites` |
 | `HTTP` | `UnknownField`, `NoHost`, `UnknownPath`, `GatewaySecrets` |
 | `URL` | `UnknownField`, `NoHost`, `UnknownPath`, `GatewaySecrets` |
+| `Forbidden` | `ForbiddenEgress` |
 
 `ExpireLog`, `Token` and `Symlink` reach what the API has no operation for, and `HTTP` and `URL` send what the Go client cannot. An implementation outside this repository supplies them from its own side of the API, as the tests that run `Run` here do (`lib/machineapi/machineapifake/fake_test.go`, `orch/internal/orchd/machineapi_test.go`, `host/internal/api/singlehost_test.go`):
 
@@ -91,3 +93,4 @@ The client's own rules (an unknown phase, capability, field or code) are tested 
 - `Token`: ask the signer, or whatever issues registration tokens, for a token for the name.
 - `Symlink`: plant the link in the guest, through the implementation's own reach into it; where the guest of `Spec` has `ln`, an exec of `ln -sfn <target> <path>` through `Caller` does it.
 - `HTTP` and `URL`: an HTTP client that presents `Caller`'s certificate, and the base URL of the server it reaches.
+- `Forbidden`: a prefix the server under test was started with as forbidden to every Machine.

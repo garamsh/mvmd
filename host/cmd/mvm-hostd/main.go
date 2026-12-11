@@ -92,6 +92,8 @@ func main() {
 	)
 	machineAliases := aliasDomains{}
 	flag.Var(machineAliases, "machine-alias-domain", "caller=domain: a domain outside the zone the caller may publish aliases in, in single-host mode; repeated")
+	var forbidden wire.ForbiddenPrefixes
+	flag.Var(&forbidden, "forbidden-prefix", "a prefix no Machine of the host reaches, directly or through the egress gateway, such as the host's LAN, IPv4 or IPv6, masked (ADR 0088); repeated; needs --management-prefix")
 	flag.Parse()
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	signer := signerFlags{node: *signerName, restore: *signerAuthz, bundle: *signerBndl, unknown: *signerUnk}
@@ -129,6 +131,10 @@ func main() {
 		proxyHealthy = proxyState.Healthy
 		routes = &api.Routes{File: wire.ProxyRoutesFile, GID: int(wire.ProxyUID), RevisionFile: wire.ProxyRevisionFile, MaxAge: *proxyAge}
 	}
+	if err := checkForbidden(forbidden, *management); err != nil {
+		log.Error(err.Error())
+		os.Exit(1)
+	}
 	if *lan != "" && *management == "" {
 		log.Error("--lan-interface needs --management-prefix: the exposed addresses are forwarded to a network's members")
 		os.Exit(1)
@@ -138,7 +144,7 @@ func main() {
 	if *management != "" {
 		m, err := networkManager(context.Background(), networkConfig{
 			management: *management, tapPrefix: *tapPrefix, egress: *egress,
-			tunnel: *tunnel, tunnelKey: *tunnelKey, tunnelPort: *tunnelPort, state: *netState, lan: *lan, proxy: proxyPorts,
+			tunnel: *tunnel, tunnelKey: *tunnelKey, tunnelPort: *tunnelPort, state: *netState, lan: *lan, proxy: proxyPorts, forbidden: forbidden,
 		})
 		if err != nil {
 			log.Error("cannot set up the virtual networks", "err", err.Error())
@@ -270,11 +276,11 @@ func main() {
 		}
 	}
 	// A reset of scope all blanks serving.pem with the disk, so the pair that serves after it is the configuration's.
-	srv := api.New(api.Deps{Runtime: rt, ClientCAFile: *clients, RefreshedCAFile: *trusted, HostFile: *hostFile, InitFile: *initFile, MachineGateway: gw, Networks: nets, Exposures: exposures, LANInterface: *lan, ProxyHealthy: proxyHealthy, Routes: routes, Virtualization: virt, Log: log, Metrics: reg, Revocations: revocations, LeaderTokenFile: *tokenFile, Identity: hostPair, Serving: serving,
+	srv := api.New(api.Deps{Runtime: rt, ClientCAFile: *clients, RefreshedCAFile: *trusted, HostFile: *hostFile, InitFile: *initFile, MachineGateway: gw, Networks: nets, Exposures: exposures, LANInterface: *lan, ProxyHealthy: proxyHealthy, Routes: routes, Virtualization: virt, Log: log, Metrics: reg, Revocations: revocations, LeaderTokenFile: *tokenFile, Identity: hostPair, Serving: serving, ForbiddenPrefixes: forbidden,
 		HostID: resetID, ResetMarker: *resetMarker, Reboot: rebootInit, CheckPair: pairAfterReset(revocations, *cert), Signer: signerNode(signer), Importer: importer,
 		SingleHost: *machineZone != ""})
 	if *machineZone != "" {
-		single := singleHostConfig{zone: *machineZone, addr: *machineAddr, records: *machineRecords, signerSocket: *machineSigner, aliasDomains: machineAliases, routes: routes != nil, gateway: gw}
+		single := singleHostConfig{zone: *machineZone, addr: *machineAddr, records: *machineRecords, signerSocket: *machineSigner, aliasDomains: machineAliases, routes: routes != nil, gateway: gw, forbidden: forbidden}
 		go func() {
 			if err := serveMachineAPI(ctx, single, srv, conf, revocations, log); err != nil {
 				log.Error("the Machine API stopped", "err", err.Error())

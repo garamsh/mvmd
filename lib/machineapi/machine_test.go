@@ -10,6 +10,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"math/big"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
@@ -164,4 +165,25 @@ func selfSigned(t *testing.T, host string, now time.Time) (string, string) {
 	kder, err := x509.MarshalPKCS8PrivateKey(key)
 	require.NoError(t, err)
 	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})), string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: kder}))
+}
+
+func TestSpecCheckForbidden_RefusesARuleThatOverlapsAForbiddenPrefix(t *testing.T) {
+	lan := []netip.Prefix{netip.MustParsePrefix("192.168.0.0/24"), netip.MustParsePrefix("fd12:3456:789a::/48")}
+	rule := func(p string) machineapi.Spec {
+		s := validSpec()
+		s.NetworkPolicy.Egress = []machineapi.Rule{{Prefix: "198.51.100.0/24", Protocol: "any"}, {Prefix: p, Protocol: "any"}}
+		return s
+	}
+	for _, p := range []string{"192.168.0.0/24", "192.168.0.1/32", "192.168.0.0/16", "0.0.0.0/0", "fd12:3456:789a:1::/64", "::/0"} {
+		err := rule(p).CheckForbidden(lan)
+		var e *machineapi.EgressForbiddenError
+		require.True(t, errors.As(err, &e), "a rule of %s is refused: %v", p, err)
+		assert.Equal(t, "spec.networkPolicy.egress[1].prefix", e.Field, "the rule at fault, not the one before it")
+		assert.Equal(t, p, e.Rule.String())
+		assert.Contains(t, err.Error(), p)
+	}
+	for _, p := range []string{"192.168.1.0/24", "10.0.0.0/8", "2001:db8::/32"} {
+		assert.NoError(t, rule(p).CheckForbidden(lan), "a rule of %s, outside every forbidden prefix, is kept", p)
+	}
+	assert.NoError(t, rule("0.0.0.0/0").CheckForbidden(nil), "a server with no forbidden prefix refuses no rule")
 }

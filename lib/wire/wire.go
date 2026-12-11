@@ -1,6 +1,6 @@
 // Package wire holds the values two parts of naru agree on without calling each other: where the
 // data disk is and what it is called, the EFI system partition's GUID, the ports, the form of
-// an enrollment key, the header of orch's fencing token and the protocols of an exposed port. Each is defined here once and imported by every Go user.
+// an enrollment key, the header of orch's fencing token, the protocols of an exposed port and the --forbidden-prefix flag. Each is defined here once and imported by every Go user.
 package wire
 
 import (
