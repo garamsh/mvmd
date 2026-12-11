@@ -68,6 +68,20 @@ func TestRouteHosts_PushesToTheHostsThatReportAProxyAndAnswersWhatTheyLoaded(t *
 	assert.Error(t, err, "a host that is not admitted")
 }
 
+func TestRouteHosts_PassesOnWhetherEachProxyTakesCallerOnlyRoutes(t *testing.T) {
+	var got routeapi.Table
+	taking, c1 := hostServer(t, `,"proxy":{"healthy":true,"routeMaxAgeSeconds":3600,"callerRoutes":true}`, 0, &got)
+	earlier, c2 := hostServer(t, `,"proxy":{"healthy":true,"routeMaxAgeSeconds":3600}`, 0, &got)
+	clients := map[string]hostclient.RouteAPI{taking: c1, earlier: c2}
+	inv := &invFake{hosts: []orchapi.Host{{ID: "p1", Address: taking, Proxy: true}, {ID: "p2", Address: earlier, Proxy: true}}}
+	h := hostclient.NewRouteHosts(inv, func(_, addr string) hostclient.RouteAPI { return clients[addr] })
+
+	proxies, err := h.Proxies(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, []routes.Proxy{{ID: "p1", MaxAgeSeconds: 3600, CallerRoutes: true}, {ID: "p2", MaxAgeSeconds: 3600}}, proxies.Proxies,
+		"a proxy reported to take caller-only routes is sent them; one whose host does not report it, as a host before caller-only services does not, is not")
+}
+
 func TestRouteHosts_TrustIsWhenEachAnsweringHostsPoolEnds(t *testing.T) {
 	var got routeapi.Table
 	a, ca := hostServer(t, `,"trustExpiresAt":"2036-11-28T00:00:00Z","trustExpiresAuthority":"naru-host-ca"`, 0, &got)

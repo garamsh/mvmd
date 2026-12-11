@@ -89,6 +89,29 @@ func TestRoutes_TheHostWritesTheTableForItsProxyAndAnswersTheRevisionTheProxyLoa
 	assert.Equal(t, int64(7), answer.Loaded, "the revision the proxy wrote")
 }
 
+func TestRoutes_TheHostWritesEachRoutesCallerAndTheTablesCallerTrustForItsProxy(t *testing.T) {
+	e := startRoutes(t)
+	private := route("p.m.example")
+	private.Caller = "garam"
+	trust := &routeapi.CallerTrust{
+		Authorities: string(e.ca.pem),
+		Serials:     []string{"0a1b"},
+		Revoked:     map[string]time.Time{"gone": time.Date(2026, 11, 26, 0, 0, 0, 0, time.UTC)},
+	}
+	req := table(7, *e.now, route("a.m.example"), private)
+	req.Callers = trust
+	code, _, _ := e.put(t, req)
+	require.Equal(t, 200, code)
+
+	f := e.written(t)
+	assert.Equal(t, []routeapi.Route{route("a.m.example"), private}, f.Routes, "the caller-only route keeps its caller, which the proxy checks the certificate's name against")
+	assert.Equal(t, trust, f.Callers, "the authorities and the revoked serials and callers the proxy checks a caller against")
+
+	code, _, _ = e.put(t, table(8, *e.now, route("a.m.example")))
+	require.Equal(t, 200, code)
+	assert.Nil(t, e.written(t).Callers, "control: a table without caller trust is written without it")
+}
+
 func TestRoutes_ALowerRevisionIsRefusedAndTheSameTaken(t *testing.T) {
 	e := startRoutes(t)
 	code, _, _ := e.put(t, table(7, *e.now, route("a.m.example")))
@@ -181,6 +204,22 @@ func TestRoutes_TheProxysRevisionFileIsNotFollowedAndIsBounded(t *testing.T) {
 	got, err := e.routes.proxyLoaded()
 	require.NoError(t, err)
 	assert.Equal(t, int64(12), got, "control")
+}
+
+func TestHost_ReportsThatItsProxyTakesCallerOnlyRoutes(t *testing.T) {
+	rt := &Routes{File: filepath.Join(t.TempDir(), "routes.json"), GID: -1, MaxAge: time.Hour}
+	e := startEnvRevoking(t, netip.MustParseAddr("10.1.0.1"), true, nil, func(d *Deps) {
+		d.Routes = rt
+		d.ProxyHealthy = func(context.Context) bool { return true }
+	})
+	code, b := e.do(t, e.as(t, ReaderOrganization), "GET", "/v1/host", nil)
+	require.Equal(t, 200, code, string(b))
+	var raw struct {
+		Proxy map[string]json.RawMessage `json:"proxy"`
+	}
+	require.NoError(t, json.Unmarshal(b, &raw))
+	require.NotNil(t, raw.Proxy, "the host reports a proxy")
+	assert.JSONEq(t, "true", string(raw.Proxy["callerRoutes"]), "orch sends caller-only routes only to a host whose proxy status says it takes them")
 }
 
 func TestHost_ReportsTheProxysMaxAgeRoundedUpToASecond(t *testing.T) {
