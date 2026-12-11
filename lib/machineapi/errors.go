@@ -33,6 +33,10 @@ const (
 	CodeSnapshotNotFound Code = "snapshot-not-found"
 	// CodeSecretNotFound: 422, a create binds a secret the caller has not (spec release 4).
 	CodeSecretNotFound Code = "secret-not-found"
+	// CodeEgressForbidden: 422, an egress rule of the spec overlaps a prefix the server forbids
+	// every Machine to reach directly, such as its hosts' LAN; the message names the rule and the
+	// prefix (spec release 5).
+	CodeEgressForbidden Code = "egress-forbidden"
 	// CodeSnapshotMismatch: 422, a restore's volumes do not match the snapshot's by name and size.
 	CodeSnapshotMismatch Code = "snapshot-mismatch"
 	// CodeAliasTaken: 409, another caller holds the hostname.

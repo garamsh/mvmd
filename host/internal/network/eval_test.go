@@ -126,11 +126,14 @@ func (tb *table) parseRule(t *testing.T, l string) rule {
 				return get(p) == name
 			})
 			i++
-		case "ip":
+		case "ip", "ip6":
+			// "ip" matches an IPv4 packet only and "ip6" an IPv6 one, whatever the set holds.
+			v6 := f[i] == "ip6"
 			get := func(p packet) string { return p.src }
 			if f[i+1] == "daddr" {
 				get = func(p packet) string { return p.dst }
 			}
+			r.matches = append(r.matches, func(p packet) bool { return netip.MustParseAddr(p.dst).Is6() == v6 })
 			i += 2
 			not := f[i] == "!="
 			if not {

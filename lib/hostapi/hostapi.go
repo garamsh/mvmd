@@ -47,6 +47,11 @@ const CodeAddressTaken = "address-taken"
 // than the highest the host has seen (naru ADR 0071).
 const CodeStaleLeader = "stale-leader-token"
 
+// CodeEgressForbidden is the Code of the 422 to a create or a resume whose egress rule overlaps a
+// prefix the host forbids every microVM, --forbidden-prefix; Fields names the rule's prefix (ADR
+// 0086).
+const CodeEgressForbidden = "egress-forbidden"
+
 // Resources are the amounts GET /v1/host reports as capacity and as free. Memory and Disk are bytes.
 type Resources struct {
 	CPU    uint32 `json:"cpu"`
@@ -133,6 +138,9 @@ type Host struct {
 	TrustExpiresAt *time.Time `json:"trustExpiresAt,omitempty"`
 	// TrustExpiresAuthority is the subject of the authority TrustExpiresAt is the end of.
 	TrustExpiresAuthority string `json:"trustExpiresAuthority,omitempty"`
+	// ForbiddenPrefixes are the prefixes no microVM of the host reaches, --forbidden-prefix, such
+	// as its LAN's, in the order given; absent when it forbids none (ADR 0088).
+	ForbiddenPrefixes []string `json:"forbiddenPrefixes,omitempty"`
 }
 
 // ProxyStatus is the host's mvm-proxy as hostd last asked its health endpoint: Healthy when it

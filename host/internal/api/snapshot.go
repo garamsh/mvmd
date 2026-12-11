@@ -180,6 +180,9 @@ func (s *Server) resumeSnapshot(w http.ResponseWriter, r *http.Request) {
 		invalid(w, fields...)
 		return
 	}
+	if s.refuseForbidden(w, req.NetworkPolicy.Egress) {
+		return
+	}
 	if req.Network != "" && !s.checkNetwork(w, req.Network) {
 		return
 	}

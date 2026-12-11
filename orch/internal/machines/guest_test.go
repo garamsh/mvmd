@@ -91,7 +91,7 @@ func TestGuest_IsUnavailableOnAMemberThatReachesNoHost(t *testing.T) {
 	r := newRig(t, host("h-a", 64*gib))
 	r.create("web", spec())
 	r.pass()
-	svc := machines.NewService(r.store, r.clock, "m.example.test", nil)
+	svc := machines.NewService(r.store, r.clock, "m.example.test", nil, nil)
 	_, err := svc.Exec(t.Context(), "garam", "web", machineapi.ExecRequest{Command: []string{"cat"}})
 	assert.ErrorIs(t, err, machines.ErrHostUnavailable)
 	_, err = r.svc.Exec(t.Context(), "garam", "web", machineapi.ExecRequest{Command: []string{"cat"}})

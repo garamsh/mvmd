@@ -868,3 +868,69 @@ func TestManager_ANetworksMemberIsNoMachineOnceItsNetworkIsRemoved(t *testing.T)
 	assert.Equal(t, []netip.Prefix{pfx("10.0.0.9/32")}, parseTable(t, f.table).sets["machines"],
 		"a removed network's microVMs get no Machine's egress: they were created for a network")
 }
+
+// machinesWithForbidden is a host with two Machines on no network and the forbidden prefixes of a
+// home LAN, IPv4 and IPv6, beside the management prefix.
+func machinesWithForbidden() network.Config {
+	return network.Config{
+		Machines:   []netip.Addr{addr("10.0.0.9"), addr("10.0.0.10")},
+		Management: pfx("172.16.0.0/24"), TapPrefix: "tap", Egress: "eth0",
+		Forbidden: []netip.Prefix{pfx("192.168.0.0/24"), pfx("fd12:3456:789a::/48"), pfx("192.168.0.128/25")},
+	}
+}
+
+func TestRuleset_MachinesWithoutForbiddenPrefixes(t *testing.T) {
+	c := machinesWithForbidden()
+	c.Forbidden = nil
+	golden(t, "machines.nft", network.Ruleset(c))
+}
+
+func TestRuleset_MachinesWithForbiddenPrefixes(t *testing.T) {
+	golden(t, "machines-forbidden.nft", network.Ruleset(machinesWithForbidden()))
+}
+
+func TestRuleset_AMachineReachesNoForbiddenPrefix(t *testing.T) {
+	tb := parseTable(t, network.Ruleset(machinesWithForbidden()))
+	require.Equal(t, []netip.Prefix{pfx("192.168.0.0/24")}, tb.sets["forbidden"], "the setup: the IPv4 set holds the LAN once")
+	require.Equal(t, []netip.Prefix{pfx("fd12:3456:789a::/48")}, tb.sets["forbidden6"], "the setup: the IPv6 set holds the LAN's IPv6 prefix")
+	for _, tc := range []struct {
+		name string
+		p    packet
+		want verdict
+	}{
+		{"a Machine to the LAN's router", packet{in: "tap9", out: "eth0", src: "10.0.0.9", dst: "192.168.0.1"}, verdict{false, "a Machine to a forbidden prefix"}},
+		{"a Machine to another LAN device", packet{in: "tap9", out: "eth0", src: "10.0.0.9", dst: "192.168.0.90"}, verdict{false, "a Machine to a forbidden prefix"}},
+		{"the other Machine to the LAN", packet{in: "tap10", out: "eth0", src: "10.0.0.10", dst: "192.168.0.200"}, verdict{false, "a Machine to a forbidden prefix"}},
+		{"a Machine to the LAN's IPv6 prefix", packet{in: "tap9", out: "eth0", src: "fd00::9", dst: "fd12:3456:789a::1"}, verdict{false, "a Machine to a forbidden prefix"}},
+		{"control: the same Machine to an address outside the LAN", packet{in: "tap9", out: "eth0", src: "10.0.0.9", dst: "1.1.1.1"}, verdict{true, "a Machine's egress"}},
+		{"control: the same Machine to the address after the LAN", packet{in: "tap9", out: "eth0", src: "10.0.0.9", dst: "192.168.1.1"}, verdict{true, "a Machine's egress"}},
+		{"control: the management prefix keeps its own rule", packet{in: "tap9", out: "eth0", src: "10.0.0.9", dst: "172.16.0.9"}, verdict{false, "a Machine to management"}},
+	} {
+		got := tb.judge("forward", tc.p)
+		assert.Equal(t, tc.want, got, tc.name)
+	}
+}
+
+func TestRuleset_AHostWithNoForbiddenPrefixLetsAMachineReachTheLAN(t *testing.T) {
+	c := machinesWithForbidden()
+	c.Forbidden = nil
+	tb := parseTable(t, network.Ruleset(c))
+	assert.NotContains(t, tb.sets, "forbidden", "no set without the setting")
+	assert.Equal(t, verdict{true, "a Machine's egress"}, tb.judge("forward", packet{in: "tap9", out: "eth0", src: "10.0.0.9", dst: "192.168.0.1"}),
+		"without the setting the LAN is what the Machine's own policy says")
+}
+
+func TestManager_KeepsTheForbiddenPrefixesForAMachineAdoptedAtStart(t *testing.T) {
+	f, tun := &fakeRunner{}, &fakeTunnel{}
+	m := newManager(f, tun, "")
+	m.Base.Forbidden = []netip.Prefix{pfx("192.168.0.0/24")}
+	require.NoError(t, m.Adopt(context.Background(), func(context.Context) ([]netip.Addr, error) {
+		return []netip.Addr{addr("10.0.0.9")}, nil
+	}))
+	tb := parseTable(t, f.table)
+	require.Equal(t, []netip.Prefix{pfx("10.0.0.9/32")}, tb.sets["machines"], "the setup: the microVM is a Machine")
+	assert.Equal(t, verdict{false, "a Machine to a forbidden prefix"}, tb.judge("forward", packet{in: "tap9", out: "eth0", src: "10.0.0.9", dst: "192.168.0.1"}),
+		"a microVM created before the setting is held by it once hostd starts with it")
+	assert.Equal(t, verdict{true, "a Machine's egress"}, tb.judge("forward", packet{in: "tap9", out: "eth0", src: "10.0.0.9", dst: "1.1.1.1"}),
+		"control: the same Machine still leaves for the internet")
+}

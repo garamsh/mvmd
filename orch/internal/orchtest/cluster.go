@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -93,6 +94,8 @@ type Options struct {
 	// MachineZone, when set, makes every member serve the Machine API on a port of its own, with
 	// stable names under the zone.
 	MachineZone string
+	// ForbiddenPrefixes are every member's --forbidden-prefix.
+	ForbiddenPrefixes []netip.Prefix
 	// NewMachineHosts gives the Machine reconciler its hosts; without it every Machine stays
 	// pending. MachineInterval is the pause between its passes; it defaults to 100 ms. HostReserve
 	// is what each host keeps for itself, none unless set.
@@ -225,7 +228,7 @@ func (c *Cluster) member(t testing.TB, i, peerPort, clientPort int) (orchd.Confi
 			QuotaBytes: o.QuotaBytes,
 		},
 		Listen: "127.0.0.1:0", ClientCA: files.CA, SnapshotDir: filepath.Join(dir, "snapshots"),
-		MachineAPIListen: "127.0.0.1:0", MachineZone: o.MachineZone,
+		MachineAPIListen: "127.0.0.1:0", MachineZone: o.MachineZone, ForbiddenPrefixes: o.ForbiddenPrefixes,
 		LeaderTTL: o.LeaderTTL, Limits: o.Limits, CRLSyncInterval: o.CRLSyncInterval, GroupInterval: o.GroupInterval, NetworkInterval: o.NetworkInterval,
 		MachineInterval: cmp.Or(o.MachineInterval, 100*time.Millisecond), HostReserve: o.HostReserve,
 	}

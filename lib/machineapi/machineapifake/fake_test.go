@@ -3,6 +3,7 @@ package machineapifake_test
 import (
 	"errors"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"testing"
@@ -34,9 +35,11 @@ func TestFake_PassesTheConformanceTest(t *testing.T) {
 		Zone:         zone,
 		AliasDomains: map[string][]string{"garam": {"workspaces.example.test", "shared.example.test"}, "functions": {"shared.example.test"}},
 		Latency:      300 * time.Millisecond,
+		Forbidden:    []netip.Prefix{netip.MustParsePrefix("192.168.0.0/24")},
 	})
 	caller, key, cert := s.ClientWithPair("garam", machineapifake.CallerRole)
 	machineapitest.Run(t, machineapitest.Config{
+		Forbidden:   netip.MustParsePrefix("192.168.0.0/24"),
 		Caller:      caller,
 		HTTP:        s.HTTPClient(key, cert),
 		URL:         s.URL,

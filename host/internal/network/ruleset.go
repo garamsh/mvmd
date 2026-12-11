@@ -54,8 +54,8 @@ func elementText(p netip.Prefix) string {
 // network's API endpoint, and a proxy host's mesh address to a tap. A network's traffic to another
 // network's set, to the management prefix, from a tap with a source no local member and no Machine
 // holds, and from another host's mesh address is dropped and counted by a rule of its own. A
-// Machine's traffic leaves by the egress, and to a network or the management prefix is dropped and
-// counted.
+// Machine's traffic leaves by the egress, and to a network, the management prefix or a forbidden
+// prefix is dropped and counted.
 // The input chain drops and counts a new connection from a tap, or from a network's member
 // arriving by the tunnel, to any address of the host, and one to an exposure's address but to a
 // port the host serves the exposure on itself.
@@ -83,13 +83,14 @@ func Ruleset(c Config) string {
 		local[n.Name] = set
 		all = append(all, set...)
 	}
-	set := func(name string, in []netip.Prefix) {
+	typedSet := func(name, typ string, in []netip.Prefix) {
 		line("\tset %s {", name)
-		line("\t\ttype ipv4_addr")
+		line("\t\ttype %s", typ)
 		line("\t\tflags interval")
 		line("\t\telements = { %s }", strings.Join(elements(in), ", "))
 		line("\t}")
 	}
+	set := func(name string, in []netip.Prefix) { typedSet(name, "ipv4_addr", in) }
 	for _, n := range nets {
 		set(setName(n.Name), local[n.Name])
 	}
@@ -111,6 +112,13 @@ func Ruleset(c Config) string {
 	machines := c.machines()
 	if c.TapPrefix != "" && len(machines) > 0 {
 		set("machines", machines)
+		forbidden4, forbidden6 := c.forbidden()
+		if len(forbidden4) > 0 {
+			set("forbidden", forbidden4)
+		}
+		if len(forbidden6) > 0 {
+			typedSet("forbidden6", "ipv6_addr", forbidden6)
+		}
 	}
 
 	line("\tchain input {")
@@ -344,7 +352,8 @@ func leasedRefresh(c Config) string {
 }
 
 // machineForward writes the forward chain's rules for the host's Machines: from a tap, past the
-// forged-source rule, a Machine reaches no network and no management, and leaves by the egress.
+// forged-source rule, a Machine reaches no network, no management and no forbidden prefix, and
+// leaves by the egress.
 func machineForward(c Config, nets bool, line func(string, ...any)) {
 	if nets {
 		line("\t\tiifname \"%s*\" ip saddr @machines ip daddr @networks counter drop comment \"a Machine to a network\"", c.TapPrefix)
@@ -352,9 +361,28 @@ func machineForward(c Config, nets bool, line func(string, ...any)) {
 	if c.Management.IsValid() {
 		line("\t\tiifname \"%s*\" ip saddr @machines ip daddr %s counter drop comment \"a Machine to management\"", c.TapPrefix, c.Management)
 	}
+	forbidden4, forbidden6 := c.forbidden()
+	if len(forbidden4) > 0 {
+		line("\t\tiifname \"%s*\" ip saddr @machines ip daddr @forbidden counter drop comment \"a Machine to a forbidden prefix\"", c.TapPrefix)
+	}
+	if len(forbidden6) > 0 {
+		line("\t\tiifname \"%s*\" ip6 daddr @forbidden6 counter drop comment \"a Machine to a forbidden prefix\"", c.TapPrefix)
+	}
 	if c.Egress != "" {
 		line("\t\tiifname \"%s*\" ip saddr @machines oifname \"%s\" accept comment \"a Machine's egress\"", c.TapPrefix, c.Egress)
 	}
+}
+
+// forbidden splits the forbidden prefixes by family, IPv4 and IPv6, each set of its own type.
+func (c Config) forbidden() (v4, v6 []netip.Prefix) {
+	for _, p := range c.Forbidden {
+		if p.Addr().Is4() {
+			v4 = append(v4, p)
+		} else {
+			v6 = append(v6, p)
+		}
+	}
+	return v4, v6
 }
 
 // machines are the Machines' addresses as /32s, sorted, with any a network's member holds left out.

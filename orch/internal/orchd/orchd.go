@@ -64,6 +64,9 @@ type Config struct {
 	// under. The Machine API is served only when both are set.
 	MachineAPIListen string
 	MachineZone      string
+	// ForbiddenPrefixes are the prefixes no Machine reaches, --forbidden-prefix: a create whose
+	// egress rule overlaps one is 422 egress-forbidden (ADR 0088, MA-54).
+	ForbiddenPrefixes []netip.Prefix
 	// ClientCA verifies the certificates of the API's callers, with CAStore, the re-signings of
 	// its authorities the member has taken since (naru ADR 0123), when it is set.
 	ClientCA string
@@ -374,7 +377,7 @@ func (o *Orchd) assemble(m *member.Member) bool {
 		machineHosts = d.NewMachineHosts(svc)
 		guests = machineHosts
 	}
-	machineSvc := machines.NewService(machineStore, d.Clock, c.MachineZone, guests)
+	machineSvc := machines.NewService(machineStore, d.Clock, c.MachineZone, guests, c.ForbiddenPrefixes)
 	var gate machines.Routes
 	if d.NewRouteHosts != nil {
 		push := routes.New(routes.Config{

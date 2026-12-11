@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: naru Machine API
   version: machines/v1alpha1
-  x-spec-release: 4
+  x-spec-release: 5
   description: The Machine API of naru. The requirements are docs/architecture/naru/machines.md §The API, numbered
     and mapped to their checks in conformance.md. A server refuses a request field it does not name; a
     client ignores one in an answer. A later release may add a value to an enumeration
@@ -550,6 +550,7 @@ components:
       - machine-not-found
       - snapshot-not-found
       - secret-not-found
+      - egress-forbidden
       - snapshot-mismatch
       - alias-taken
       - alias-domain-not-granted
@@ -765,6 +766,9 @@ components:
       type: object
       properties:
         egress:
+          description: The direct exceptions past the egress gateway. Since spec release 5, a create whose rule overlaps
+            a prefix the server forbids every Machine, such as its hosts' LAN, is 422 egress-forbidden naming the
+            rule and the prefix (MA-54).
           type: array
           items:
             $ref: '#/components/schemas/Rule'

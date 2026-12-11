@@ -15,6 +15,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"net/http"
+	"net/netip"
 	"testing"
 	"time"
 
@@ -60,6 +61,9 @@ type Config struct {
 	// the scenarios that send a request or read an answer the client cannot.
 	HTTP *http.Client
 	URL  string
+	// Forbidden is a prefix the implementation was configured to forbid every Machine to reach
+	// directly, such as its hosts' LAN (spec release 5).
+	Forbidden netip.Prefix
 }
 
 // Run runs every scenario against the implementation c reaches.
@@ -84,6 +88,7 @@ func Run(t *testing.T, c Config) {
 		{"FileWrites", FileWrites},
 		{"Aliases", Aliases},
 		{"GatewaySecrets", GatewaySecrets},
+		{"ForbiddenEgress", ForbiddenEgress},
 		{"Credentials", Credentials},
 		{"UnknownField", UnknownField},
 		{"NoHost", NoHost},

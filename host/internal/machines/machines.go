@@ -71,6 +71,9 @@ type Options struct {
 	// reaches a Machine from. Each Machine admits it at its services' ports and nothing else does
 	// (ADR 0082); no address admits nothing.
 	Gateway netip.Addr
+	// Forbidden are the prefixes no Machine of the host reaches, --forbidden-prefix: a create whose
+	// egress rule overlaps one is 422 egress-forbidden (ADR 0088, MA-54).
+	Forbidden []netip.Prefix
 	// Interval is the time between the reconciler's passes; zero is 10 seconds. A write of the API
 	// starts one at once.
 	Interval time.Duration

@@ -100,6 +100,9 @@ func (s *Server) createMicroVM(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnprocessableEntity, hostapi.ErrorBody{Error: msg, Fields: fields})
 		return
 	}
+	if s.refuseForbidden(w, req.NetworkPolicy.Egress) {
+		return
+	}
 	p.noStart = req.NoStart
 	if p.create.BootSet != "" && !s.deps.MachineGateway.IsValid() {
 		writeJSON(w, http.StatusNotImplemented, hostapi.ErrorBody{Error: "this host was started with no --machine-gateway, so it cannot write the network-config of an OS-form microVM"})

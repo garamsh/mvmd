@@ -244,6 +244,7 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 // known failure is logged and answered as a 500 without its detail.
 func writeError(w http.ResponseWriter, r *http.Request, err error) {
 	status, code, msg := http.StatusInternalServerError, machineapi.CodeInternal, "internal error"
+	var forbidden *machineapi.EgressForbiddenError
 	switch {
 	case errors.Is(err, identity.ErrRevoked), errors.Is(err, identity.ErrRole), errors.Is(err, identity.ErrNoChain), errors.Is(err, errCaller):
 		status, code, msg = http.StatusForbidden, machineapi.CodeForbidden, err.Error()
@@ -265,6 +266,8 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 		status, code, msg = http.StatusRequestEntityTooLarge, machineapi.CodeInvalid, err.Error()
 	case errors.Is(err, errBody), errors.Is(err, machines.ErrBadCursor):
 		status, code, msg = http.StatusBadRequest, machineapi.CodeInvalid, err.Error()
+	case errors.As(err, &forbidden):
+		status, code, msg = http.StatusUnprocessableEntity, machineapi.CodeEgressForbidden, err.Error()
 	case errors.Is(err, machineapi.ErrInvalid):
 		status, code, msg = http.StatusUnprocessableEntity, machineapi.CodeInvalid, err.Error()
 	case errors.Is(err, machines.ErrNotFound):

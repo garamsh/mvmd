@@ -76,6 +76,10 @@ type Config struct {
 	// Egress is the interface a network's traffic leaves the cluster by. Empty means a network has
 	// no egress.
 	Egress string
+	// Forbidden are the prefixes no Machine reaches, IPv4 and IPv6, --forbidden-prefix (ADR 0088):
+	// a Machine's packet to one is dropped and counted before its egress is accepted, whatever its
+	// own policy admits. Empty forbids nothing beyond the networks and the management prefix.
+	Forbidden []netip.Prefix
 	// LAN is the interface the host announces exposed addresses on; empty means the host exposes
 	// none.
 	LAN string

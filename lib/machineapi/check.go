@@ -217,6 +217,38 @@ func (s Spec) checkPolicy() error {
 	return nil
 }
 
+// EgressForbiddenError refuses a spec whose egress rule at Field, Rule, overlaps Forbidden, a prefix
+// the server's hosts forbid every Machine to reach directly, such as the LAN they are on (spec
+// release 5, ADR 0088). It does not match ErrInvalid: the spec is well formed, and the server is
+// what forbids it.
+type EgressForbiddenError struct {
+	Field     string
+	Rule      netip.Prefix
+	Forbidden netip.Prefix
+}
+
+func (e *EgressForbiddenError) Error() string {
+	return fmt.Sprintf("%s: the prefix %s overlaps %s, which no Machine of this server reaches directly", e.Field, e.Rule, e.Forbidden)
+}
+
+// CheckForbidden refuses, with an *EgressForbiddenError, the first egress rule of a spec that
+// passed Check whose prefix overlaps one of forbidden: a rule that holds a forbidden prefix, as
+// 0.0.0.0/0 holds every IPv4 one, is refused as much as one inside it.
+func (s Spec) CheckForbidden(forbidden []netip.Prefix) error {
+	for i, r := range s.NetworkPolicy.Egress {
+		p, err := netip.ParsePrefix(r.Prefix)
+		if err != nil {
+			continue
+		}
+		for _, f := range forbidden {
+			if p.Overlaps(f) {
+				return &EgressForbiddenError{Field: fmt.Sprintf("spec.networkPolicy.egress[%d].prefix", i), Rule: p, Forbidden: f}
+			}
+		}
+	}
+	return nil
+}
+
 func (s Spec) checkShape() error {
 	g := s.Shape.GPU
 	switch {

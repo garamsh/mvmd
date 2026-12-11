@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -99,6 +100,9 @@ func oneHost() *orchtest.FakeMachineHosts {
 // one it grants garam and functions.
 const aliasDomain, sharedAliasDomain = "apps.garam.example", "shared.garam.example"
 
+// lanPrefix is the prefix the member of the conformance run forbids every Machine.
+var lanPrefix = netip.MustParsePrefix("192.168.0.0/24")
+
 func TestOrch_PassesTheMachineAPIConformanceScenarios(t *testing.T) {
 	hosts := oneHost()
 	logs := &syncLog{}
@@ -106,7 +110,8 @@ func TestOrch_PassesTheMachineAPIConformanceScenarios(t *testing.T) {
 	// snapshot wakes, as the reconciler runs at once after an API write.
 	o := startMachineOrchWith(t, orchtest.Options{
 		NewMachineHosts: func(inventory.Service) machines.Hosts { return hosts }, MachineInterval: time.Hour,
-		Log: slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
+		Log:               slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
+		ForbiddenPrefixes: []netip.Prefix{lanPrefix},
 	})
 	kv := o.c.Members[0].Etcd()
 	alice := o.c.CA.Issue(t, "alice", identity.RoleOperator)
@@ -116,7 +121,7 @@ func TestOrch_PassesTheMachineAPIConformanceScenarios(t *testing.T) {
 	}
 	hc, base := o.c.MachineHTTP(t, 0, o.garamID)
 	cfg := machineapitest.Config{
-		HTTP: hc, URL: base,
+		HTTP: hc, URL: base, Forbidden: lanPrefix,
 		AliasDomain: aliasDomain, SharedAliasDomain: sharedAliasDomain,
 		Caller: o.garam, Other: o.functions, OtherRole: o.op, Zone: machineZone, Spec: machineSpec(), Timeout: 10 * time.Second,
 		Anonymous: o.c.MachineClient(t, 0, orchtest.Identity{}), Token: func(_ *testing.T, name string) string { return o.c.Signer.CallerToken(name) },
