@@ -33,7 +33,7 @@ func TestCreateMachine_CarriesTheProbesAndInspectReportsTheirResults(t *testing.
 		{Name: "ready", Status: machine.ProbeFailing, ChangedAt: changed, ConsecutiveFailures: 3, LastFailure: "exit status 1", LastOutput: []byte("out")},
 		{Name: "port"},
 	}}
-	server := api.New(p, nil, nil, machine.DriverInfo{}, nil, nil)
+	server := api.New(p, emptyCatalog(), nil, nil, machine.DriverInfo{}, nil, nil)
 
 	_, err := server.CreateMachine(context.Background(), &v1alpha2.CreateMachineRequest{
 		MachineId: "m", RequestId: "r",
@@ -64,7 +64,7 @@ func TestCreateMachine_CarriesTheProbesAndInspectReportsTheirResults(t *testing.
 
 	// Control: none given, none carried.
 	c := &probed{}
-	_, err = api.New(c, nil, nil, machine.DriverInfo{}, nil, nil).CreateMachine(context.Background(), &v1alpha2.CreateMachineRequest{MachineId: "m", RequestId: "r"})
+	_, err = api.New(c, emptyCatalog(), nil, nil, machine.DriverInfo{}, nil, nil).CreateMachine(context.Background(), &v1alpha2.CreateMachineRequest{MachineId: "m", RequestId: "r"})
 	require.NoError(t, err)
 	assert.Empty(t, c.spec.Probes)
 }
@@ -89,7 +89,7 @@ func (w *watchStream) Send(m *v1alpha2.WatchEventsResponse) error {
 func TestWatchEvents_StreamsAProbeChange(t *testing.T) {
 	log := events.NewService(10)
 	log.ProbeChanged("m", machine.ProbeResult{Name: "ready", Status: machine.ProbePassing, ConsecutiveSuccesses: 1})
-	server := api.New(nil, nil, nil, machine.DriverInfo{}, nil, log)
+	server := api.New(nil, emptyCatalog(), nil, nil, machine.DriverInfo{}, nil, log)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

@@ -62,7 +62,7 @@ func driverCapabilities(t *testing.T) []machine.Capability {
 
 func runtimeInfo(t *testing.T, caps ...machine.Capability) []v1alpha2.Capability {
 	t.Helper()
-	srv := api.New(nil, nil, nil, machine.DriverInfo{Name: "d", Version: "1", Capabilities: caps}, capacitymemory.NewReader(nodecapacity.Capacity{}), nil)
+	srv := api.New(nil, emptyCatalog(), nil, nil, machine.DriverInfo{Name: "d", Version: "1", Capabilities: caps}, capacitymemory.NewReader(nodecapacity.Capacity{}), nil)
 	resp, err := srv.GetRuntimeInfo(context.Background(), &v1alpha2.GetRuntimeInfoRequest{})
 	require.NoError(t, err)
 	require.Len(t, resp.GetDrivers(), 1)
@@ -80,7 +80,7 @@ func TestGetRuntimeInfo_EveryDriverCapabilityHasAWireValue(t *testing.T) {
 }
 
 func TestGetRuntimeInfo_ReportsTheDriversCPUModel(t *testing.T) {
-	srv := api.New(nil, nil, nil, machine.DriverInfo{Name: "a", Version: "1", CPUModel: "model of a"}, capacitymemory.NewReader(nodecapacity.Capacity{}), nil)
+	srv := api.New(nil, emptyCatalog(), nil, nil, machine.DriverInfo{Name: "a", Version: "1", CPUModel: "model of a"}, capacitymemory.NewReader(nodecapacity.Capacity{}), nil)
 	resp, err := srv.GetRuntimeInfo(context.Background(), &v1alpha2.GetRuntimeInfoRequest{})
 	require.NoError(t, err)
 	require.Len(t, resp.GetDrivers(), 1)

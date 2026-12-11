@@ -32,7 +32,7 @@ type Server struct {
 	// here fails the build instead of answering codes.Unimplemented.
 	v1alpha2.UnsafeRuntimeServiceServer
 	machines machine.Service
-	// catalog answers the calls on what a Machine names; nil where the node keeps none.
+	// catalog answers the calls on what a Machine names.
 	catalog  catalog.Service
 	deadline fencing.Service
 	images   image.Service
@@ -40,7 +40,6 @@ type Server struct {
 	capacity nodecapacity.Reader
 	events   events.Service
 	kernels  machine.Kernels
-	bootSets func(context.Context) ([]machine.BootSetInfo, error)
 	prefixes []netip.Prefix
 	// diskStreamIdle bounds a disk stream's wait on its peer; zero is the default.
 	diskStreamIdle time.Duration
@@ -50,12 +49,14 @@ type Server struct {
 	stop     context.CancelFunc
 }
 
-// New returns the server over the lifecycle, the deadline, the image pull use
-// case and the event log, reporting the one Driver the node serves and the capacity the
-// reader reads in runtime info.
-func New(machines machine.Service, deadline fencing.Service, images image.Service, driver machine.DriverInfo, capacity nodecapacity.Reader, log events.Service, options ...Option) *Server {
+// New returns the server over the lifecycle, the node's catalog, the deadline,
+// the image pull use case and the event log, reporting the one Driver the node
+// serves and the capacity the reader reads in runtime info. The catalog answers
+// the calls that list and remove what a Machine names, the boot sets runtime
+// info lists among them (ADR 0058, ADR 0063, ADR 0067).
+func New(machines machine.Service, catalog catalog.Service, deadline fencing.Service, images image.Service, driver machine.DriverInfo, capacity nodecapacity.Reader, log events.Service, options ...Option) *Server {
 	stopping, stop := context.WithCancel(context.Background())
-	s := &Server{machines: machines, deadline: deadline, images: images, driver: driver, capacity: capacity, events: log, stopping: stopping, stop: stop}
+	s := &Server{machines: machines, catalog: catalog, deadline: deadline, images: images, driver: driver, capacity: capacity, events: log, stopping: stopping, stop: stop}
 	for _, o := range options {
 		o(s)
 	}
@@ -69,19 +70,6 @@ type Option func(*Server)
 // it the node lists none.
 func WithKernels(k machine.Kernels) Option {
 	return func(s *Server) { s.kernels = k }
-}
-
-// WithBootSets sets where runtime info reads the boot sets it lists, the
-// configured and the added (ADR 0058, ADR 0063). Without it the node lists none.
-func WithBootSets(b func(context.Context) ([]machine.BootSetInfo, error)) Option {
-	return func(s *Server) { s.bootSets = b }
-}
-
-// WithCatalog gives the server the node's catalog, which answers the calls that
-// list and remove what a Machine names (ADR 0067). Without it those calls are
-// unsupported.
-func WithCatalog(c catalog.Service) Option {
-	return func(s *Server) { s.catalog = c }
 }
 
 // WithMachinePrefixes sets the prefixes runtime info reports as the ones the
@@ -196,14 +184,12 @@ func (s *Server) GetRuntimeInfo(ctx context.Context, _ *v1alpha2.GetRuntimeInfoR
 	for _, name := range s.kernels.Names() {
 		resp.Kernels = append(resp.Kernels, &v1alpha2.NodeKernel{Name: name, Digest: s.kernels.Offered[name].SHA256, IsDefault: name == s.kernels.Default})
 	}
-	if s.bootSets != nil {
-		sets, err := s.bootSets(ctx)
-		if err != nil {
-			return nil, status(err)
-		}
-		for _, info := range sets {
-			resp.BootSets = append(resp.BootSets, wireBootSet(info))
-		}
+	sets, err := s.catalog.ListBootSets(ctx)
+	if err != nil {
+		return nil, status(err)
+	}
+	for _, info := range sets {
+		resp.BootSets = append(resp.BootSets, wireBootSet(info))
 	}
 	if s.machines != nil {
 		for _, id := range s.machines.Orphans(ctx) {

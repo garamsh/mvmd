@@ -22,9 +22,6 @@ func (s *Server) PullImage(ctx context.Context, req *v1alpha2.PullImageRequest) 
 // removal needs the Machine records, the snapshots and the leases Create and
 // restore hold (ADR 0067).
 func (s *Server) ListImages(ctx context.Context, _ *v1alpha2.ListImagesRequest) (*v1alpha2.ListImagesResponse, error) {
-	if s.catalog == nil {
-		return nil, status(machine.NewError(machine.ErrUnsupported, "the node keeps no catalog of images"))
-	}
 	all, err := s.catalog.ListImages(ctx)
 	if err != nil {
 		return nil, status(err)
@@ -39,9 +36,6 @@ func (s *Server) ListImages(ctx context.Context, _ *v1alpha2.ListImagesRequest) 
 func (s *Server) RemoveImage(ctx context.Context, req *v1alpha2.RemoveImageRequest) (*v1alpha2.RemoveImageResponse, error) {
 	if req.GetDigest() == "" {
 		return nil, rejected("digest is empty")
-	}
-	if s.catalog == nil {
-		return nil, status(machine.NewError(machine.ErrUnsupported, "the node keeps no catalog of images"))
 	}
 	if err := s.catalog.RemoveImage(ctx, machine.ImageDigest(req.GetDigest())); err != nil {
 		return nil, status(err)

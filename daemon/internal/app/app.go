@@ -256,7 +256,7 @@ func build(cfg Config, newClock func() (fencing.Clock, error)) (*App, error) {
 		deadline:    deadline,
 		supervisors: supervisors,
 		images:      imgs,
-		server:      api.New(machines, deadline, imgs.service, driver.Info(), held.New(capacity, machineLimit, machinesHeld), log, api.WithKernels(kernels), api.WithCatalog(nodeCatalog), api.WithBootSets(nodeCatalog.ListBootSets), api.WithMachinePrefixes(prefixes...)),
+		server:      api.New(machines, nodeCatalog, deadline, imgs.service, driver.Info(), held.New(capacity, machineLimit, machinesHeld), log, api.WithKernels(kernels), api.WithMachinePrefixes(prefixes...)),
 		Substitutes: sub,
 		ready:       make(chan struct{}),
 	}, nil
