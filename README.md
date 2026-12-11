@@ -19,12 +19,15 @@ naru starts and watches the services its config names (mvmd and `naru-hostd` amo
 
 ## Status
 
-The repository is bootstrapped and holds no code. Image layout, upgrade scheme, node API shape, config format and boot and install paths are not decided. The shape of the repository is in `docs/architecture/structure.md`.
+The repository holds the units listed in `docs/architecture/structure.md` §Units and the `lib/` modules, built as a Go workspace with the `Makefile`'s targets. What each decides, and the decisions behind it, are the responsibility documents and ADRs indexed in `docs/architecture/README.md`.
+
+The Machine API, `machines/v1alpha1`, is naru's public interface for a caller outside naru. Its entry point is `lib/machineapi/README.md`: the specification, the discovery call, the OpenAPI description and the conformance test.
 
 ## Structure
 
 - `AGENTS.md`: the contribution contract, who may change what and the rules that apply to every contributor
 - `docs/convention/`: the conventions for code, reviews and documentation; `stack-go.md` is the stack file
-- `docs/architecture/`: `structure.md` (how the repository is partitioned), the ADRs, and the index of both
+- `docs/architecture/`: the responsibility documents (`structure.md` is how the repository is partitioned), the ADRs, and the index of both
+- `lib/machineapi/`: the Machine API's types, client, conformance test and in-memory implementation
 - `docs/procedure/`: this repository's procedures for its recurring acts
 - `.github/`: PR and issue templates, and CODEOWNERS

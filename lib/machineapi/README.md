@@ -1,17 +1,29 @@
 # lib/machineapi
 
-The request and response types of naru's Machine API, `machines/v1alpha1`, and a Go client for it. The specification is `docs/architecture/machines.md` §The API with these types; the package documentation states the compatibility rules (ADR 0108 item 2).
+The entry point for anyone who implements or calls naru's Machine API, `machines/v1alpha1`: its request and response types, a Go client, the conformance test, and an in-memory implementation. The module requires no other naru module, so a caller outside this repository requires it alone.
 
-- [openapi.yaml](./openapi.yaml) is the OpenAPI 3 description of the API, which a test here compares with these types.
-- [conformance.md](./conformance.md) maps each numbered requirement to the scenario that checks it.
-- `Info` answers a server's spec release and capabilities.
+## Where each part is
+
+- **Specification**: `docs/architecture/machines.md` §The API, whose requirements are numbered `[MA-<n>]`, with these types. The package documentation (`doc.go`) states the compatibility rules (ADR 0108 item 2, ADR 0134).
+- **Discovery**: `GET /machines/v1alpha1/info` answers a server's version, spec release and capabilities; `Client.Info` calls it. A caller uses an element a later spec release added only against a server of that release or later.
+- **Wire description**: [openapi.yaml](./openapi.yaml) is the OpenAPI 3 description of the API, which a test here compares with these types.
+- **Conformance**: [conformance.md](./conformance.md) maps each requirement to the `machineapitest` scenario that checks it, and says what no scenario checks.
+
+## Implement the API
+
+- Run `machineapitest.Run` against your server. It drives the implementation through the client alone; the `Config` it takes is what a scenario needs of the implementation, and its optional hooks (`ExpireLog`, `Symlink`, `Token`) are how a scenario reaches what the API does not expose.
+- `machineapifake` is the in-memory implementation that passes it, the reference implementation that stands as the second beside orch until v1 (ADR 0108 item 2). `machineapifake.Start` serves one over mutual TLS, with registration tokens from `Token` and an `AnonymousClient` to register with.
+- `Spec.Check`, `SameSpec`, `Spec.Redact`, `CheckAliasHostname` and `CheckAliasCertificate` are the rules every implementation applies, defined once here.
+- The first stable version, v1, needs a second production implementation that passes the conformance test.
+
+## Call the API
 
 - `machineapi.New(base, httpClient)` returns a client; the caller's `http.Client` carries its caller certificate.
-- `Register` spends a one-time registration token for the certificate of a key the caller made, through a client that carries no certificate; `Renew` signs a renewal with the caller's current pair in its last 30 days, once per certificate and for a new key (ADR 0116).
-- `signedrequest` is the form of the signed request a renewal is, which `lib/identity` re-exports; it is the standard library's alone, so the module requires no other naru module.
+- `Register` spends a one-time registration token for the certificate of a key the caller made, through a client that carries no certificate. `Renew` signs a renewal with the caller's current pair in its last 30 days, once per certificate and for a new key (ADR 0116).
 - A refusal or failure is a `*machineapi.Error` carrying the status, the message and the code.
-- `Spec.Check`, `SameSpec`, `Spec.Redact`, `AliasInZone` and `CheckAliasCertificate` are the rules every implementation applies, defined once.
-- `machineapitest` is the conformance test: it drives an implementation through the client alone.
-- `machineapifake` is the in-memory implementation, which passes it, and `machineapifake.Start` serves one over mutual TLS for a caller's tests, with registration tokens from `Token` and an `AnonymousClient` to register with.
+- The client reads what a later release added as the string or absence the compatibility rules name: an unknown phase is `unknown`, an unknown capability is absent.
+- `signedrequest` is the form of the signed request a renewal is, which `lib/identity` re-exports; it uses the standard library alone.
 
-Linked by `orch`, which serves the API, and to be required by a use's provider, which calls it as the caller (for garam, garam-bot's workspace provider).
+## Who links it
+
+`orch` serves the API (`orch/internal/orchd`, whose test runs `machineapitest.Run`), and a use's provider requires the module as the caller; for garam, that is garam-bot's workspace provider.
