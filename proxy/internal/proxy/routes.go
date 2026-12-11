@@ -29,6 +29,8 @@ type Routes struct {
 	// written is the revision the revision file holds, -1 before the first write; a write that
 	// failed is tried again at the next Load.
 	written int64
+	// loaded is called with each table Load stores, after it stores it, one table at a time.
+	loaded []func(*table)
 }
 
 // stamp tells one version of a file from another without reading it: hostd replaces the file
@@ -85,6 +87,9 @@ func (r *Routes) Load() error {
 		return fmt.Errorf("%w: %d below %d", errStale, t.revision, cur.revision)
 	}
 	r.current.Store(t)
+	for _, f := range r.loaded {
+		f(t)
+	}
 	r.log.Info("loaded the routes", "revision", t.revision, "routes", len(t.routes), "received_at", t.receivedAt)
 	return r.writeRevision()
 }
@@ -127,6 +132,13 @@ func (r *Routes) Watch(ctx context.Context, every time.Duration) {
 }
 
 func (r *Routes) table() *table { return r.current.Load() }
+
+// onLoad has f called with each table Load stores from now on.
+func (r *Routes) onLoad(f func(*table)) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.loaded = append(r.loaded, f)
+}
 
 func stampOf(info fs.FileInfo) stamp {
 	st := stamp{size: info.Size(), modTime: info.ModTime()}
