@@ -1,0 +1,40 @@
+# mvm-proxy, its system user and its unit (ADR 0080).
+# packaging/build.sh runs nfpm on it with the variables it names.
+name: mvm-proxy
+arch: amd64
+platform: linux
+version: ${VERSION}
+section: admin
+priority: optional
+maintainer: garamsh <https://github.com/garamsh/mvmd>
+vendor: garamsh
+homepage: https://github.com/garamsh/mvmd
+license: NOASSERTION
+description: |-
+  mvm-proxy, which forwards a Machine's stable name to the host that runs it, and the systemd unit that runs it.
+# The packages of one release go together: the host API is internal to one release (naru ADR 0145).
+overrides:
+  deb:
+    depends:
+      - mvmctl (= ${DEB_VERSION})
+  rpm:
+    depends:
+      - mvmctl = ${RPM_VERSION}
+contents:
+  - src: ${INPUTS}/bin/mvm-proxy
+    dst: /usr/bin/mvm-proxy
+    expand: true
+    file_info: {mode: 0755}
+  - src: ${PACKAGING}/systemd/mvm-proxy.service
+    dst: /usr/lib/systemd/system/mvm-proxy.service
+    expand: true
+    file_info: {mode: 0644}
+  - src: ${PACKAGING}/sysusers/mvm-proxy.conf
+    dst: /usr/lib/sysusers.d/mvm-proxy.conf
+    expand: true
+    file_info: {mode: 0644}
+# build.sh renders the maintainer scripts into the directory it runs nfpm from.
+scripts:
+  postinstall: scripts/postinstall
+  preremove: scripts/preremove
+  postremove: scripts/postremove

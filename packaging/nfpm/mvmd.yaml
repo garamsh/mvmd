@@ -1,0 +1,48 @@
+# mvmd and its supervisor, and the unit that runs mvmd outside the supervisors' cgroup (ADR 0080).
+# packaging/build.sh runs nfpm on it with the variables it names.
+name: mvmd
+arch: amd64
+platform: linux
+version: ${VERSION}
+section: admin
+priority: optional
+maintainer: garamsh <https://github.com/garamsh/mvmd>
+vendor: garamsh
+homepage: https://github.com/garamsh/mvmd
+license: NOASSERTION
+description: |-
+  mvmd, the node-local microVM runtime, and the systemd unit that runs it.
+# The packages of one release go together: the host API is internal to one release (naru ADR 0145).
+overrides:
+  deb:
+    depends:
+      - mvmctl (= ${DEB_VERSION})
+      - mvm-guest (= ${DEB_VERSION})
+      - e2fsprogs
+  rpm:
+    depends:
+      - mvmctl = ${RPM_VERSION}
+      - mvm-guest = ${RPM_VERSION}
+      - e2fsprogs
+contents:
+  - src: ${INPUTS}/bin/mvmd
+    dst: /usr/bin/mvmd
+    expand: true
+    file_info: {mode: 0755}
+  - src: ${INPUTS}/bin/mvmd-supervisor
+    dst: /usr/libexec/mvmd/mvmd-supervisor
+    expand: true
+    file_info: {mode: 0755}
+  - src: ${PACKAGING}/systemd/mvmd.service
+    dst: /usr/lib/systemd/system/mvmd.service
+    expand: true
+    file_info: {mode: 0644}
+  - src: ${PACKAGING}/mvmd.json.tmpl
+    dst: /usr/share/mvmd/mvmd.json.tmpl
+    expand: true
+    file_info: {mode: 0644}
+# build.sh renders the maintainer scripts into the directory it runs nfpm from.
+scripts:
+  postinstall: scripts/postinstall
+  preremove: scripts/preremove
+  postremove: scripts/postremove

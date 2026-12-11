@@ -1,0 +1,18 @@
+# mvm-hostd, the host API (ADR 0080). Its flags are the operator's, in MVM_HOSTD_ARGS of
+# /etc/mvmd/mvm-hostd.env.
+[Unit]
+Description=mvm-hostd host API
+Documentation=https://github.com/garamsh/mvmd/blob/dev/docs/operations/install.md
+Requires=mvm-host-check.service
+After=mvm-host-check.service mvmd.service network-online.target
+Wants=mvmd.service network-online.target
+
+[Service]
+Type=exec
+Slice=mvm.slice
+EnvironmentFile=-/etc/mvmd/mvm-hostd.env
+ExecStart=/usr/bin/mvm-hostd $MVM_HOSTD_ARGS
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

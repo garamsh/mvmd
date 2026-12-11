@@ -47,7 +47,6 @@ The words Node, host, microVM and Machine are those of the [glossary](./glossary
 
 ## Open questions
 
-- **How each obligation is met by a unit.** The capabilities' grant and the supervisors' cgroup on systemd are garamsh/mvmd#863's.
-- **Where a daemon's configuration lives and how a host joins without init.** `lib/layout` is rewritten around the daemons' files, and the join that init finished is redone, in garamsh/mvmd#863 and #867.
+- **How a host joins without init.** `lib/layout` is rewritten around the daemons' files, and the join that init finished is redone, in garamsh/mvmd#867. Where a daemon's configuration lives on a package host, and how each obligation above is met by a unit, are [mvmd ADR 0080](../adr/0080-mvmd-and-the-host-daemons-ship-as-deb-and-rpm-packages-built-with-nfpm-run-as-systemd-units-in-mvm-slice-behind-the-host-check-with-the-supervisors-outside-every-unit.md) items 3, 5 and 7.
 - **How an operator reaches the signer from off its host** without the Node API's forward (ADR 0145 item 5).
 - **The minimum hardening baseline** naru documents for the operator's host (ADR 0142 Consequences).
