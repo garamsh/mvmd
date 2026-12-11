@@ -696,7 +696,8 @@ func selfSigned(t *testing.T, name string) (cert, key string) {
 }
 
 // enroll configures host i as an operator does with the install guide and starts mvmd and mvm-hostd,
-// which enrolls with the enrollment key. It returns the pairing code hostd's journal shows.
+// which starts the egress gateway it wants, mvm-egress.service, and enrolls with the enrollment key.
+// It returns the pairing code hostd's journal shows.
 func (f *fleet) enroll(i int, key string) string {
 	crt, tlsKey, err := f.hostCA.Serving(hostName(i), net.ParseIP(nodeIP(i)))
 	require.NoError(f.t, err)
@@ -711,6 +712,7 @@ func (f *fleet) enroll(i int, key string) string {
 	f.put(i, "/etc/mvmd/mvm-hostd.env", 0o644, "root", "MVM_HOSTD_ARGS="+strings.Join(f.hostdArgs(i), " ")+"\n")
 	f.put(i, "/etc/systemd/system/naru-registry.service", 0o644, "root", registryUnit)
 	f.sh(i, "systemctl daemon-reload && systemctl enable --now naru-registry.service mvmd.service mvm-hostd.service")
+	require.Equal(f.t, "active", strings.TrimSpace(f.sh(i, "systemctl is-active mvm-egress.service")), "mvm-egress on %s", hostName(i))
 	if f.runsProxy(i) {
 		f.startProxy(i)
 	}

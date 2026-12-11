@@ -32,9 +32,9 @@ import (
 // each condition a scenario polls.
 const bootTimeout = 5 * time.Minute
 
-// packages are the packages every host installs: all seven (ADR 0080). Their units are not enabled
-// at install, so a host runs only what the harness enables for its role.
-var packages = []string{"mvmctl", "mvm-guest", "mvmd", "mvm-hostd", "mvm-signer", "mvm-orchd", "mvm-proxy"}
+// packages are the packages every host installs: all eight (ADR 0080, and mvm-egress of ADR 0083).
+// Their units are not enabled at install, so a host runs only what the harness enables for its role.
+var packages = []string{"mvmctl", "mvm-guest", "mvmd", "mvm-hostd", "mvm-signer", "mvm-orchd", "mvm-proxy", "mvm-egress"}
 
 // The run's inputs, which TestMain stages once.
 var (
