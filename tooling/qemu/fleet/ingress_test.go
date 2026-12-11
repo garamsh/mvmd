@@ -1,11 +1,11 @@
 //go:build qemu_real
 
-package tests_test
+package fleet_test
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,8 +13,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/garamsh/mvmd/tooling/qemu/internal/node"
 )
 
 // The ingress scenario (#387, naru ADR 0112 item 7): of the hosts' own addresses on the mesh, only a
@@ -31,23 +29,22 @@ const ingressMeshPool = "10.99.0.8/29"
 // ingressCandidates is every address the pool gives a host: the first is skipped.
 var ingressCandidates = []string{"10.99.0.9", "10.99.0.10", "10.99.0.11", "10.99.0.12"}
 
-// ingressVM creates on host Node i a microVM on no network, as the reconciler creates a Machine, with
+// ingressVM creates on host i a microVM on no network, as the reconciler creates a Machine, with
 // the ingress rules given and every egress, and returns its address once it runs.
 func (f *fleet) ingressVM(i int, name string, ingress ...map[string]any) string {
 	t := f.t
 	body, err := json.Marshal(map[string]any{
-		"name": name, "image": inputs.Image.Repository + "@" + inputs.Image.Digest,
+		"name": name, "image": image.Repository + "@" + image.Digest,
 		"cpu": 1, "memory": 256 << 20, "rootDiskBytes": 1 << 30,
 		"networkPolicy": map[string]any{"ingress": ingress, "egress": []map[string]any{{"prefix": "0.0.0.0/0", "protocol": "any"}}},
 	})
 	require.NoError(t, err)
 	file := filepath.Join(t.TempDir(), name+".json")
 	require.NoError(t, os.WriteFile(file, body, 0o600))
-	h := f.hostOfNode(i)
-	f.must(hctl(h.Provisioner, []string{"microvm", "create"}, "-f", file), "microvm create "+name)
+	f.must(f.hostCtl(i, "microvm", "create", "-f", file), "microvm create "+name)
 	var ip string
 	eventually(t, name+" runs and has an address", func() bool {
-		r := hctl(h.Reader, []string{"microvm", "get"}, name)
+		r := f.hostCtl(i, "microvm", "get", name)
 		var vm struct {
 			State     string   `json:"state"`
 			Addresses []string `json:"addresses"`
@@ -64,30 +61,17 @@ func (f *fleet) ingressVM(i int, name string, ingress ...map[string]any) string 
 func TestFleet_OnlyAProxyHostsMeshAddressReachesAMachineAndOnlyOnItsServicePorts(t *testing.T) {
 	proxyHost, machineHost, plainHost := 2, 3, 4
 	// mvmd gives a host's first microVMs the addresses after the gateway of its Machine prefix,
-	// 10.77.<Node>.0/24; the probes are given them before the microVMs exist.
+	// 10.77.<host>.0/24; the probes are given them before the microVMs exist.
 	open, closed := fmt.Sprintf("10.77.%d.2", machineHost), fmt.Sprintf("10.77.%d.3", machineHost)
 	targets := append([]string{"tcp://" + open + ":" + probePort, "tcp://" + closed + ":" + probePort}, ingressCandidates...)
-	cert, key := zonePair(t)
-	f := newFleet(t, fleetOpts{harnessHosts: true, controls: 1, hosts: 3, vmMiB: 1024,
-		userData: func(c node.Config, file string) error {
-			if c.Index != proxyHost {
-				return nil
-			}
-			return addProxy(file, cert, key)
-		},
-		services: []node.ExtraService{
-			{Name: "naru94-nftprobe", Binary: nftProbe, Env: map[string]string{"PATH": "/bin"}},
-			{Name: "naru94-meshprobe", Binary: meshProbe, Args: append([]string{meshInterface, meshPort}, targets...), Env: map[string]string{"PATH": "/bin"}},
-		}})
+	f := newFleet(t, fleetOpts{controls: 1, hosts: 3, vmMiB: 1024, proxy: func(i int) bool { return i == proxyHost }})
 	f.startOrch()
-	profile := filepath.Join(f.dir, "host-profile.yaml")
-	f.must(nrun("gen", "host-profile", "--firecracker-sha256", inputs.FirecrackerSHA256,
-		"--machine-pool", "10.77.0.0/16", "--mesh-pool", ingressMeshPool,
-		"--orch-url", "https://"+nodeIP(1)+":"+orchPort, "--orch-ca-sha256", f.caSHA,
-		"--host-management-prefix", managementPrefix, "--host-egress-interface", "eth0", "--host-tunnel-port", "51820",
-		"--out", profile), "gen host-profile")
-	f.must(f.orch("host", "profile", "set", "-f", profile), "host profile set")
+	f.meshProfile(ingressMeshPool)
 	ids := f.enrollAndAdmit("eu-1")
+	for _, h := range f.hosts() {
+		f.runProbe(h, nftProbe)
+		f.runProbe(h, meshProbe, append([]string{meshInterface, meshPort}, targets...)...)
+	}
 	// A host's proxy is trusted with the role only once the operator grants it (naru ADR 0119).
 	f.must(f.orch("host", "grant-proxy", ids[proxyHost]), "host grant-proxy")
 
@@ -103,7 +87,7 @@ func TestFleet_OnlyAProxyHostsMeshAddressReachesAMachineAndOnlyOnItsServicePorts
 	require.Equal(t, closed, gotClosed, "and the second's")
 
 	answer := func(i int, target string) string {
-		r, ok := meshOf(f.node(i))
+		r, ok := f.meshOf(i)
 		if !ok || r.self == "" {
 			return ""
 		}
@@ -119,22 +103,18 @@ func TestFleet_OnlyAProxyHostsMeshAddressReachesAMachineAndOnlyOnItsServicePorts
 	assert.Equal(t, "fail", answer(plainHost, open), "a host that runs no proxy does not reach the port mvmd admits for the mesh pool")
 	assert.Equal(t, "fail", answer(plainHost, closed))
 
-	machines := f.node(machineHost)
 	eventually(t, "the Machine's host counts the other host's attempts", func() bool {
-		return counter(machines, "a_host_to_a_microVM") > 0
+		return f.counter(machineHost, "a_host_to_a_microVM") > 0
 	})
 
 	// The forward chain's other drops still count: the first microVM is a Machine, no network's
 	// member, so it leaves its host by the egress from its own address, but the other hosts are on the
 	// management prefix, which no Machine reaches.
-	addr, stop, err := f.hostOfNode(machineHost).RouteTo(context.Background(), open+":"+probePort)
-	require.NoError(t, err)
-	t.Cleanup(stop)
-	vm := netVM{name: "open", ip: open, host: machineHost, base: "http://" + addr}
-	before, forged := counter(machines, "a_Machine_to_management"), counter(machines, "forged_source")
+	vm := netVM{name: "open", ip: open, host: machineHost, base: "http://" + f.forwardTo(machineHost, net.JoinHostPort(open, probePort))}
+	before, forged := f.counter(machineHost, "a_Machine_to_management"), f.counter(machineHost, "forged_source")
 	assert.False(t, vm.dials(t, nodeIP(plainHost)+":"+meshPort), "the microVM reaches no other host")
 	eventually(t, "the forward chain counts the Machine's dial to the management prefix", func() bool {
-		return counter(machines, "a_Machine_to_management") > before
+		return f.counter(machineHost, "a_Machine_to_management") > before
 	})
-	assert.Equal(t, forged, counter(machines, "forged_source"), "a Machine's own address is no forged source")
+	assert.Equal(t, forged, f.counter(machineHost, "forged_source"), "a Machine's own address is no forged source")
 }

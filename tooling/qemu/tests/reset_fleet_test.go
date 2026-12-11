@@ -174,9 +174,8 @@ func joinedHostWith(t *testing.T, profile ...string) (f *fleet, nd *node.Node, i
 	certs, err := fixture.ServerCerts(net.ParseIP(nodeIP(1)))
 	require.NoError(t, err)
 	f = newFleet(t, fleetOpts{
-		controls:        1,
-		imageRepository: nodeIP(1) + ":" + joinRegistryPort + "/test/entry",
-		forward:         []string{hostRoutePort},
+		controls: 1,
+		forward:  []string{hostRoutePort},
 		services: []node.ExtraService{{
 			// The joined host is on the Nodes' network only, which the test host does not reach: node-1
 			// routes the test host's connections to the host's API, and to nothing else.

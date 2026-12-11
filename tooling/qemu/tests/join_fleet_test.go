@@ -119,14 +119,6 @@ func (f *fleet) serveDHCP(total int, indexes ...int) {
 // no network-config.
 func (f *fleet) bootFromSeed(iso string, index, total int) *node.Node {
 	f.t.Helper()
-	// A fleet's own size of a host's microVMs replaces the join test's.
-	vmMiB, cpus := joinVMMiB, joinVMCPUs
-	if f.opts.vmMiB > 0 {
-		vmMiB = f.opts.vmMiB
-	}
-	if f.opts.vmCPUs > 0 {
-		cpus = f.opts.vmCPUs
-	}
 	// An upgradable fleet's host boots a copy of the boot disk of its own, which an upgrade stages into,
 	// as the fleet's other Nodes do (fleetOpts.upgradable).
 	disk := filepath.Join(os.Getenv("NARU_IMAGE_DIR"), "naru.img")
@@ -134,8 +126,8 @@ func (f *fleet) bootFromSeed(iso string, index, total int) *node.Node {
 		disk = copyBootDisk(f.t)
 	}
 	nd, err := node.Start(node.Spec{
-		Config: node.Config{Name: fmt.Sprintf("joined-%d", index), Index: index, Total: total, MemoryMiB: defaultNodeMiB + vmMiB, CPUs: cpus},
-		Disk:   disk, WritableDisk: f.opts.upgradable, Dir: f.t.TempDir(), Mcast: f.c.Mcast, Seed: iso, BlankData: true, Capture: f.opts.capture,
+		Config: node.Config{Name: fmt.Sprintf("joined-%d", index), Index: index, Total: total, MemoryMiB: defaultNodeMiB + joinVMMiB, CPUs: joinVMCPUs},
+		Disk:   disk, WritableDisk: f.opts.upgradable, Dir: f.t.TempDir(), Mcast: f.c.Mcast, Seed: iso, BlankData: true,
 	})
 	require.NoError(f.t, err)
 	f.t.Cleanup(func() {

@@ -1,13 +1,15 @@
 //go:build qemu_real
 
-package tests_test
+package fleet_test
 
 import (
 	"bytes"
-	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/netip"
 	"os"
@@ -20,16 +22,18 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/identity"
 	"github.com/garamsh/mvmd/lib/wire"
-	"github.com/garamsh/mvmd/tooling/qemu/internal/node"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/distro"
 	"github.com/garamsh/mvmd/tooling/qemu/internal/pcap"
 )
 
-// The network scenario (#100): one control Node and two hosts, networks neta and netb declared on orch
+// The network scenario (#100): one control host and two hosts, networks neta and netb declared on orch
 // with mvmctl, and a microVM of each network on each host. The microVMs run naru-entry's probe, which the
-// test host drives through the harness route of the host the microVM is on: a microVM dials a TCP
+// test host drives through a forward over the SSH of the host the microVM is on: a microVM dials a TCP
 // address, sends a datagram, sends a datagram with a forged source, and lists the datagrams it received.
-// naru-nftprobe prints the host's nftables counters on its console, and the capture of the shared
+// naru-nftprobe prints the host's nftables counters on its journal, and the capture of the shared
 // network shows what crosses between the hosts.
 
 const (
@@ -37,12 +41,13 @@ const (
 	prefixA    = "10.201.0.0/16"
 	prefixB    = "10.202.0.0/16"
 	netA, netB = "neta", "netb"
+	nftProbe   = "naru-nftprobe"
 )
 
 // netVM is a microVM of the scenario, and the loopback address of the test host that reaches its probe.
 type netVM struct {
 	name, ip string
-	host     int // the number of the Node
+	host     int // the number of the host
 	base     string
 }
 
@@ -50,7 +55,7 @@ type netVM struct {
 func probeBody(t *testing.T, name, network string) string {
 	t.Helper()
 	body, err := json.Marshal(map[string]any{
-		"name": name, "image": inputs.Image.Repository + "@" + inputs.Image.Digest,
+		"name": name, "image": image.Repository + "@" + image.Digest,
 		"cpu": 1, "memory": 256 << 20, "rootDiskBytes": 1 << 30, "network": network,
 		// A microVM carries no network policy by default and mvmd drops its ingress: every source may reach it, and
 		// the microVM may send anywhere, so that the drops the scenario counts are hostd's table's.
@@ -65,25 +70,15 @@ func probeBody(t *testing.T, name, network string) string {
 	return p
 }
 
-// hostOfNode is the host API of Node i.
-func (f *fleet) hostOfNode(i int) *node.HostAPI {
-	if f.seed != nil {
-		return f.joinedAPI(i)
-	}
-	for _, h := range f.c.Hosts {
-		if h.Index == i {
-			return h
-		}
-	}
-	f.t.Fatalf("node-%d runs no host API", i)
-	return nil
+// hostCtl runs mvmctl against the API of host i as root.
+func (f *fleet) hostCtl(i int, args ...string) result {
+	return nrun(append(append([]string{}, args...), f.hostAs(i, f.root)...)...)
 }
 
-// netVMOn creates the microVM on host Node i, which takes however long orch needs to declare the
-// network on that host, and returns it with its address and the route to its probe.
+// netVMOn creates the microVM on host i, which takes however long orch needs to declare the
+// network on that host, and returns it with its address and the forward to its probe.
 func (f *fleet) netVMOn(i int, name, network string) netVM {
 	t := f.t
-	h := f.hostOfNode(i)
 	file := probeBody(t, name, network)
 	var last string
 	t.Cleanup(func() {
@@ -91,14 +86,14 @@ func (f *fleet) netVMOn(i int, name, network string) netVM {
 			t.Log("the last answer of microvm create: " + last)
 		}
 	})
-	eventually(t, name+" is created once orch has declared "+network+" on node-"+fmt.Sprint(i), func() bool {
-		r := hctl(h.Provisioner, []string{"microvm", "create"}, "-f", file)
+	eventually(t, name+" is created once orch has declared "+network+" on "+hostName(i), func() bool {
+		r := f.hostCtl(i, "microvm", "create", "-f", file)
 		last = fmt.Sprintf("%v: %s %s", r.Err, r.Stdout, r.Stderr)
 		return r.Err == nil
 	})
 	var ip string
 	eventually(t, name+" runs and has an address", func() bool {
-		r := hctl(h.Reader, []string{"microvm", "get"}, name)
+		r := f.hostCtl(i, "microvm", "get", name)
 		var vm struct {
 			State     string   `json:"state"`
 			Network   string   `json:"network"`
@@ -111,10 +106,7 @@ func (f *fleet) netVMOn(i int, name, network string) netVM {
 		ip = strings.SplitN(vm.Addresses[0], "/", 2)[0]
 		return true
 	})
-	addr, stop, err := h.RouteTo(context.Background(), ip+":"+probePort)
-	require.NoError(t, err)
-	t.Cleanup(stop)
-	return netVM{name: name, ip: ip, host: i, base: "http://" + addr}
+	return netVM{name: name, ip: ip, host: i, base: "http://" + f.forwardTo(i, net.JoinHostPort(ip, probePort))}
 }
 
 // try is the probe's answer to a request of one line, or false when it did not answer.
@@ -146,12 +138,6 @@ func (v netVM) dials(t *testing.T, target string) bool {
 	return v.call(t, "/probe?target="+target) == "ok"
 }
 
-// tryDials is dials for a condition of eventually: it fails the condition, not the test.
-func (v netVM) tryDials(target string) bool {
-	body, ok := v.try("/probe?target=" + target)
-	return ok && body == "ok"
-}
-
 // parseReceived reads the probe's /received: "<address> <count>" per line.
 func parseReceived(body string) map[string]int {
 	got := map[string]int{}
@@ -172,13 +158,13 @@ func (v netVM) received(t *testing.T) map[string]int {
 }
 
 // counter is the packets of the nft counter whose comment is key (spaces as underscores), from the
-// last line naru-nftprobe printed on the Node's console, or -1 when it printed none.
-func counter(nd *node.Node, key string) int {
-	lines := regexp.MustCompile(`(?m)^.*naru94-nft: (.*)$`).FindAllStringSubmatch(nd.Console(), -1)
-	if len(lines) == 0 {
+// last line naru-nftprobe printed on host i's journal, or -1 when it printed none.
+func (f *fleet) counter(i int, key string) int {
+	line := f.probeLine(i, nftProbe, "nft")
+	if line == "" {
 		return -1
 	}
-	m := regexp.MustCompile(`(?:^|\s)` + regexp.QuoteMeta(key) + `=(\d+)`).FindStringSubmatch(lines[len(lines)-1][1])
+	m := regexp.MustCompile(`(?:^|\s)` + regexp.QuoteMeta(key) + `=(\d+)`).FindStringSubmatch(line)
 	if m == nil {
 		return 0
 	}
@@ -187,15 +173,49 @@ func counter(nd *node.Node, key string) int {
 	return n
 }
 
+// ingressDrops is whether host i's last report of mvmd's ingress chains has one whose policy is drop
+// and whose only accepted source is addr: the chain of the tap of the microVM that holds addr.
+func (f *fleet) ingressDrops(i int, addr string) bool {
+	for c := range strings.FieldsSeq(f.probeLine(i, nftProbe, "nft-ingress")) {
+		if strings.HasSuffix(c, "=drop:"+addr) {
+			return true
+		}
+	}
+	return false
+}
+
 func (f *fleet) networkFile(name, prefix string) string {
 	return f.file(name+".yaml", fmt.Sprintf("name: %s\nprefix: %s\n", name, prefix))
 }
 
+// hostClient is lib/hostapi's client of host i's API as p, for the calls mvmctl has no command for,
+// over mutual TLS with the person's certificate, trusting both authorities a host's pair may be of.
+func (f *fleet) hostClient(i int, p person) *hostapi.Client {
+	f.t.Helper()
+	enc, err := os.ReadFile(p.file)
+	require.NoError(f.t, err)
+	pass, err := os.ReadFile(f.pass)
+	require.NoError(f.t, err)
+	who, err := identity.DecryptPerson(strings.TrimSpace(string(pass)), enc)
+	require.NoError(f.t, err)
+	roots := x509.NewCertPool()
+	require.True(f.t, roots.AppendCertsFromPEM(append(append([]byte{}, f.hostCA.CertPEM...), f.hostAuthority...)))
+	pair := tls.Certificate{Certificate: [][]byte{who.Cert.Raw}, PrivateKey: who.Key, Leaf: who.Cert}
+	hc := &http.Client{Timeout: 60 * time.Second, Transport: &http.Transport{
+		TLSClientConfig:   &tls.Config{MinVersion: tls.VersionTLS13, RootCAs: roots, Certificates: []tls.Certificate{pair}, ServerName: hostName(i)},
+		DisableKeepAlives: true,
+	}}
+	return hostapi.NewClient("https://"+f.hostAPI(i), hc)
+}
+
 func TestFleet_NetworksAreSeparateMembershipSetsAndOnlyWireGuardCrossesBetweenTheHosts(t *testing.T) {
-	f := newFleet(t, fleetOpts{harnessHosts: true, controls: 1, hosts: 2, vmMiB: 1024, capture: true, services: []node.ExtraService{{Name: "naru94-nftprobe", Binary: nftProbe, Env: map[string]string{"PATH": "/bin"}}}})
+	f := newFleet(t, fleetOpts{controls: 1, hosts: 2, vmMiB: 1024, capture: true})
 	f.startOrch()
 	f.enrollAndAdmit("eu-1", "disk=ssd")
 	h1, h2 := 2, 3
+	for _, h := range f.hosts() {
+		f.runProbe(h, nftProbe)
+	}
 
 	// Orch declares the networks; the leader tells every admitted host within --network-interval.
 	for name, prefix := range map[string]string{netA: prefixA, netB: prefixB} {
@@ -229,14 +249,14 @@ func TestFleet_NetworksAreSeparateMembershipSetsAndOnlyWireGuardCrossesBetweenTh
 		return parseReceived(body)[a1.ip] > 0
 	})
 
-	// These do not answer from A: B's microVMs on either host, both hosts' host API and Node API at the
-	// host's address, the second NIC's and the gateway of the Machine prefix, and the management prefix.
-	denied := []string{b1.ip + ":" + probePort, b2.ip + ":" + probePort, f.targetOf(1, "7500")}
+	// These do not answer from A: B's microVMs on either host, the control host's orch, both hosts' host
+	// API at the host's address, at the harness NIC's and at the gateway of the Machine prefix, and the
+	// management prefix.
+	denied := []string{b1.ip + ":" + probePort, b2.ip + ":" + probePort, net.JoinHostPort(nodeIP(1), orchPort)}
 	for _, h := range []int{h1, h2} {
 		denied = append(denied,
-			nodeIP(h)+":"+wire.HostAPIPort, nodeIP(h)+":"+wire.NodeAPIPort,
-			node.HostNICAddress+":"+wire.HostAPIPort,
-			fmt.Sprintf("10.77.%d.1:%s", h, wire.HostAPIPort), fmt.Sprintf("10.77.%d.1:%s", h, wire.NodeAPIPort))
+			net.JoinHostPort(nodeIP(h), wire.HostAPIPort), net.JoinHostPort(distro.HarnessAddress, wire.HostAPIPort),
+			fmt.Sprintf("10.77.%d.1:%s", h, wire.HostAPIPort))
 	}
 	for _, target := range denied {
 		assert.False(t, a1.dials(t, target), "a microVM of net A does not reach %s", target)
@@ -245,9 +265,8 @@ func TestFleet_NetworksAreSeparateMembershipSetsAndOnlyWireGuardCrossesBetweenTh
 	assert.True(t, b1.dials(t, b2.ip+":"+probePort), "the control: B reaches B across the hosts")
 	// A connection from a tap to the host is counted by the tap's rule, which comes before the
 	// network's; the network's counts a member that arrives by the tunnel.
-	hostNode := f.node(h1)
 	eventually(t, "the host counts the drops", func() bool {
-		return counter(hostNode, netA+"_to_another_network") > 0 && counter(hostNode, "microVM_to_the_host") > 0 && counter(hostNode, netA+"_to_management") > 0
+		return f.counter(h1, netA+"_to_another_network") > 0 && f.counter(h1, "microVM_to_the_host") > 0 && f.counter(h1, netA+"_to_management") > 0
 	})
 
 	// A forged source is dropped: an address outside every network and the address of a member of the
@@ -256,7 +275,7 @@ func TestFleet_NetworksAreSeparateMembershipSetsAndOnlyWireGuardCrossesBetweenTh
 	// from the microVM's own address only, which is before hostd's rule, so hostd counts none of it.
 	assert.Equal(t, "sent", a1.call(t, "/spoof?src=192.0.2.7&dst="+a2.ip))
 	assert.Equal(t, "sent", a1.call(t, "/spoof?src="+a2.ip+"&dst="+a1b.ip))
-	eventually(t, "mvmd's ingress chain of a1's tap drops all but a1's address", func() bool { return ingressDrops(hostNode, a1.ip) })
+	eventually(t, "mvmd's ingress chain of a1's tap drops all but a1's address", func() bool { return f.ingressDrops(h1, a1.ip) })
 	time.Sleep(3 * time.Second)
 	assert.Zero(t, a2.received(t)["192.0.2.7"], "the outside source arrives nowhere")
 	assert.Zero(t, a1b.received(t)[a2.ip], "the other member's address as a source arrives nowhere")
@@ -279,22 +298,4 @@ func TestFleet_NetworksAreSeparateMembershipSetsAndOnlyWireGuardCrossesBetweenTh
 	for _, marker := range []string{"naru94-datagram", "naru94-forged", "naru91-entry-answer"} {
 		assert.False(t, bytes.Contains(capture.Raw, []byte(marker)), "%q is in the capture, so it crossed in the clear", marker)
 	}
-}
-
-// targetOf is address:port of control Node i.
-func (f *fleet) targetOf(i int, port string) string { return nodeIP(i) + ":" + port }
-
-// ingressDrops is whether the Node's last report of mvmd's ingress chains has one whose policy is drop
-// and whose only accepted source is addr: the chain of the tap of the microVM that holds addr.
-func ingressDrops(nd *node.Node, addr string) bool {
-	lines := regexp.MustCompile(`(?m)naru94-nft-ingress: (.*)$`).FindAllStringSubmatch(nd.Console(), -1)
-	if len(lines) == 0 {
-		return false
-	}
-	for c := range strings.FieldsSeq(lines[len(lines)-1][1]) {
-		if strings.HasSuffix(c, "=drop:"+addr) {
-			return true
-		}
-	}
-	return false
 }

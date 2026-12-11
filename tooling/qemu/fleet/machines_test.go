@@ -1,23 +1,16 @@
 //go:build qemu_real
 
-package tests_test
+package fleet_test
 
 import (
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
-	"crypto/x509/pkix"
 	"encoding/json"
-	"encoding/pem"
 	"fmt"
 	"io"
-	"math/big"
 	"net"
 	"net/http"
-	"path"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -29,19 +22,15 @@ import (
 	"github.com/garamsh/mvmd/lib/machineapi"
 	"github.com/garamsh/mvmd/lib/orchapi"
 	"github.com/garamsh/mvmd/lib/wire"
-	"github.com/garamsh/mvmd/tooling/qemu/internal/fixture"
-	"github.com/garamsh/mvmd/tooling/qemu/internal/node"
-	"github.com/garamsh/mvmd/tooling/qemu/internal/route"
-	"github.com/garamsh/mvmd/tooling/qemu/internal/seed"
 )
 
 // The Machines scenarios (#389, goal #378): a use drives the Machine API through machineapi.Client
-// alone, as the caller mvmctl caller credential issued, on a fleet of one control Node and two
+// alone, as the caller mvmctl caller credential issued, on a fleet of one control host and two
 // proxy hosts. Its Machine has a volume and an http service, and the client on the LAN, the test host
-// through node 1's route to the management network, reaches it through the proxy exposure's address
+// through a forward over the SSH of host 1, which is on the management network, reaches it through the proxy exposure's address
 // by its stable name and its alias, under the proxies' zone.
 const (
-	machineZone   = "m.naru94.example"
+	machineZone   = proxyZone
 	machineCaller = "ws"
 	machineName   = "ws-1"
 	machineMount  = "/data"
@@ -72,33 +61,10 @@ type machineFleet struct {
 // answers by its stable name through the exposure's address.
 func newMachineFleet(t *testing.T) *machineFleet {
 	t.Helper()
-	zoneCert, zoneKey := zonePair(t)
-	f := newFleet(t, fleetOpts{harnessHosts: true, controls: 1, hosts: 2, vmMiB: 1024,
-		forward: []string{wire.MachineAPIPort, seedRoutePort},
-		userData: func(c node.Config, file string) error {
-			if err := withLANInterface(c, file); err != nil {
-				return err
-			}
-			if c.Index != lanClient {
-				return addProxy(file, zoneCert, zoneKey)
-			}
-			// The test host is on no network of the Nodes: node 1 routes its connections to the
-			// management network, where the exposure's address is.
-			return seed.Append(file, map[string]any{
-				"name": "naru389-lanroute", "binary": path.Join(fixture.GuestRoot, "bin/naru-mvmroute"),
-				"args": []string{"--listen", node.HostNICAddress + ":" + seedRoutePort, "--prefix", managementPrefix},
-			}, "spec", "services")
-		},
-		orchExtra: func(int) map[string]any { return map[string]any{"machineZone": machineZone} },
-	})
+	f := newFleet(t, fleetOpts{controls: 1, hosts: 2, vmMiB: 1024, lan: true, proxy: proxyHosts,
+		orchArgs: func(int) []string { return []string{"--machine-zone=" + machineZone} }})
 	f.startOrch()
-	profile := filepath.Join(f.dir, "host-profile.yaml")
-	f.must(nrun("gen", "host-profile", "--firecracker-sha256", inputs.FirecrackerSHA256,
-		"--machine-pool", "10.77.0.0/16", "--mesh-pool", machinesMesh,
-		"--orch-url", "https://"+nodeIP(1)+":"+orchPort, "--orch-ca-sha256", f.caSHA,
-		"--host-management-prefix", managementPrefix, "--host-egress-interface", "eth0", "--host-tunnel-port", "51820",
-		"--out", profile), "gen host-profile")
-	f.must(f.orch("host", "profile", "set", "-f", profile), "host profile set")
+	f.meshProfile(machinesMesh)
 	m := &machineFleet{fleet: f, ids: f.enrollAndAdmit("eu-1"), node: map[string]int{}}
 	for i, id := range m.ids {
 		m.node[id] = i
@@ -113,14 +79,14 @@ func newMachineFleet(t *testing.T) *machineFleet {
 	})
 
 	m.trust = x509.NewCertPool()
-	require.True(t, m.trust.AppendCertsFromPEM([]byte(zoneCert)))
+	require.True(t, m.trust.AppendCertsFromPEM([]byte(f.zoneCert)))
 	m.alias.cert, m.alias.key = selfSigned(t, aliasHost)
 	require.True(t, m.trust.AppendCertsFromPEM([]byte(m.alias.cert)))
 	m.api = m.callerClient()
 
 	ctx := t.Context()
 	_, created, err := m.api.CreateMachine(ctx, machineName, machineapi.Spec{
-		Image: inputs.Image.Repository + "@" + inputs.Image.Digest, CPU: 1, MemoryBytes: 256 << 20, RootDiskBytes: 1 << 30,
+		Image: image.Repository + "@" + image.Digest, CPU: 1, MemoryBytes: 256 << 20, RootDiskBytes: 1 << 30,
 		Volumes:  []machineapi.Volume{{Name: "data", SizeBytes: 64 << 20, MountPath: machineMount}},
 		Services: []machineapi.Service{{Name: "web", Port: 8080, Protocol: machineapi.ServiceHTTP}},
 	})
@@ -135,12 +101,12 @@ func newMachineFleet(t *testing.T) *machineFleet {
 }
 
 // callerClient has root issue the caller's pair with mvmctl caller credential, and returns the
-// Machine API's client of node 1's orch with it.
+// Machine API's client of host 1's orch with it.
 func (m *machineFleet) callerClient() *machineapi.Client {
 	t := m.t
 	crt, key := filepath.Join(m.dir, "caller.crt"), filepath.Join(m.dir, "caller.key")
 	m.must(nrun("caller", "credential", "--name", machineCaller, "--admin", m.root.file, "--passphrase-file", m.pass,
-		"--host-ca", m.c.Root.HostCA, "--endpoint", m.c.API.Addr, "--cert-out", crt, "--key-out", key), "caller credential")
+		"--socket", m.signer, "--cert-out", crt, "--key-out", key), "caller credential")
 	pair, err := tls.LoadX509KeyPair(crt, key)
 	require.NoError(t, err)
 	pool := x509.NewCertPool()
@@ -153,32 +119,16 @@ func (m *machineFleet) callerClient() *machineapi.Client {
 	return api
 }
 
-// selfSigned is a throwaway certificate for name and its key, PEM.
-func selfSigned(t *testing.T, name string) (cert, key string) {
-	t.Helper()
-	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	require.NoError(t, err)
-	tmpl := &x509.Certificate{
-		SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: name}, DNSNames: []string{name},
-		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(24 * time.Hour),
-		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-	}
-	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &k.PublicKey, k)
-	require.NoError(t, err)
-	kd, err := x509.MarshalPKCS8PrivateKey(k)
-	require.NoError(t, err)
-	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})), string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: kd}))
-}
-
 // answers reports whether the Machine answers the LAN client at name: an HTTPS request through
-// node 1's route to the exposure's address on 443, with name as its SNI and Host, on a connection
-// of its own.
+// a forward over host 1's SSH to the exposure's address on 443, with name as its SNI and Host, on a
+// connection of its own.
 func (m *machineFleet) answers(name string) bool {
-	via := m.c.Forwards[m.c.Nodes[lanClient-1].Name][seedRoutePort]
+	via := m.forwardTo(lanClient, net.JoinHostPort(edgeA, "443"))
 	cl := &http.Client{Timeout: 3 * time.Second, Transport: &http.Transport{
 		DisableKeepAlives: true,
-		DialContext: func(context.Context, string, string) (net.Conn, error) {
-			return route.Dial(via, net.JoinHostPort(edgeA, "443"))
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			var d net.Dialer
+			return d.DialContext(ctx, "tcp", via)
 		},
 		TLSClientConfig: &tls.Config{RootCAs: m.trust, MinVersion: tls.VersionTLS12},
 	}}
@@ -209,7 +159,7 @@ func (m *machineFleet) operatorView() (orchapi.Machine, bool) {
 	return om, r.Err == nil && json.Unmarshal([]byte(r.Stdout), &om) == nil
 }
 
-// boundTo is the host Node the operator sees the Machine bound to with no move, or 0.
+// boundTo is the host the operator sees the Machine bound to with no move, or 0.
 func (m *machineFleet) boundTo() int {
 	om, ok := m.operatorView()
 	if !ok || om.Binding == nil || om.Move != nil {
@@ -218,7 +168,7 @@ func (m *machineFleet) boundTo() int {
 	return m.node[om.Binding.Host]
 }
 
-// awaitBound waits for the operator to see the Machine bound to host Node i with no move; a wait
+// awaitBound waits for the operator to see the Machine bound to host i with no move; a wait
 // that fails logs the last view, with the move's step and reason.
 func (m *machineFleet) awaitBound(i int, what string) {
 	var last string
@@ -235,12 +185,12 @@ func (m *machineFleet) awaitBound(i int, what string) {
 	last = ""
 }
 
-// runsOn reports whether mvmd of host Node i runs a microVM of the Machine id, m-<id>-<epoch>, as
+// runsOn reports whether mvmd of host i runs a microVM of the Machine id, m-<id>-<epoch>, as
 // the host's own API lists it. An API that does not answer is an error, not an absence.
 func (m *machineFleet) runsOn(i int, id string) (bool, error) {
-	r := hctl(m.hostOfNode(i).Reader, []string{"microvm", "list"})
+	r := m.hostCtl(i, "microvm", "list")
 	if r.Err != nil {
-		return false, fmt.Errorf("microvm list of node %d: %w: %s", i, r.Err, r.Stderr)
+		return false, fmt.Errorf("microvm list of %s: %w: %s", hostName(i), r.Err, r.Stderr)
 	}
 	for line := range strings.SplitSeq(r.Stdout, "\n") {
 		if fs := strings.Fields(line); len(fs) > 1 && strings.HasPrefix(fs[0], "m-"+id+"-") && fs[1] == "running" {
@@ -250,7 +200,7 @@ func (m *machineFleet) runsOn(i int, id string) (bool, error) {
 	return false, nil
 }
 
-// requireRuns asserts whether host Node i runs the Machine id, which its API must answer.
+// requireRuns asserts whether host i runs the Machine id, which its API must answer.
 func (m *machineFleet) requireRuns(i int, id string, want bool, what string) {
 	m.t.Helper()
 	got, err := m.runsOn(i, id)
@@ -258,7 +208,7 @@ func (m *machineFleet) requireRuns(i int, id string, want bool, what string) {
 	require.Equal(m.t, want, got, what)
 }
 
-// runsOnlyOn reports whether host Node i runs the Machine id and host Node not answers that it does
+// runsOnlyOn reports whether host i runs the Machine id and host not answers that it does
 // not.
 func (m *machineFleet) runsOnlyOn(i, not int, id string) bool {
 	on, onErr := m.runsOn(i, id)
@@ -266,7 +216,7 @@ func (m *machineFleet) runsOnlyOn(i, not int, id string) bool {
 	return onErr == nil && offErr == nil && on && !off
 }
 
-// other is the host Node that is not i.
+// other is the host that is not i.
 func (m *machineFleet) other(i int) int {
 	for _, h := range m.hosts() {
 		if h != i {
@@ -440,8 +390,8 @@ func TestFleet_ACutOffHostsMachineStopsAtTheOperatorsFenceBeforeAnyRebinding(t *
 	m.requireRuns(cut, id, true, "the setup: the Machine runs on its host")
 	m.requireRuns(left, id, false, "the setup: the other host runs none")
 
-	// The host's link to the management network goes down; the test host still reaches its API by its
-	// second NIC.
+	// The host's link to the management network goes down; the test host still reaches its API over the
+	// SSH of its harness NIC.
 	require.NoError(t, m.fleet.node(cut).SetLink(false))
 	eventually(t, "the caller sees the Machine unknown: orch does not hear its host", func() bool {
 		got, err := m.api.Machine(ctx, machineName)
@@ -462,7 +412,7 @@ func TestFleet_ACutOffHostsMachineStopsAtTheOperatorsFenceBeforeAnyRebinding(t *
 
 	// The operator's fence: the host is powered off, and the Machine with it.
 	m.fleet.node(cut).Stop()
-	require.Error(t, hctl(m.hostOfNode(cut).Reader, []string{"microvm", "list"}).Err, "the fenced host answers nothing")
+	require.Error(t, m.hostCtl(cut, "microvm", "list").Err, "the fenced host answers nothing")
 	m.must(m.orch("host", "abandon", m.ids[cut], "--fenced", "powered off through QEMU"), "host abandon")
 	eventually(t, "the abandonment ends the waiting move and leaves the Machine lost", func() bool {
 		om, ok := m.operatorView()

@@ -433,7 +433,7 @@ release: packages
 # at /naru. Those prefixed targets are the recipes; run them by hand only inside the builder.
 # in_builder runs one of them with the variables the recipes read. A path given in a variable must
 # be inside the repository, and the container sees it under /naru.
-.PHONY: image image-upgrade disk image-release image-repro source-archive nodes judge-serial test-qemu test-fleet test-fleet-image test-count test-release-upgrade in-builder-image in-builder-image-upgrade in-builder-disk in-builder-image-release
+.PHONY: image image-upgrade disk image-release image-repro source-archive nodes judge-serial test-qemu test-fleet test-count test-release-upgrade in-builder-image in-builder-image-upgrade in-builder-disk in-builder-image-release
 BUILDER := image/builder/run.sh
 container_path = $(if $(1),$(if $(filter $(CURDIR)/%,$(abspath $(1))),/naru/$(patsubst $(CURDIR)/%,%,$(abspath $(1))),$(error $(1) is outside the repository, which is all the builder container sees)))
 in_builder = $(BUILDER) make $(1) IMAGE_VERSION='$(IMAGE_VERSION)' TEST_ROOT='$(call container_path,$(TEST_ROOT))' PREV_MANIFEST='$(call container_path,$(PREV_MANIFEST))' RECREATE='$(RECREATE)' $(2)
@@ -609,18 +609,7 @@ test-fleet:
 	tooling/firecracker/fetch.sh --firecracker-only $(FLEET_INPUTS)/firecracker; \
 	log=$$(mktemp); trap 'rm -f "$$log"' EXIT; \
 	if ! (set -a; . $(FLEET_INPUTS)/debian/inputs.env; . $(FLEET_INPUTS)/firecracker/inputs.env; set +a; \
-	  cd tooling/qemu && MVM_ROOT=$(CURDIR) MVM_PACKAGES_DIR=$(PACKAGES_DIR) go test -tags qemu_real -count=1 -v -timeout 90m -run '^TestFleet_' ./fleet) >"$$log" 2>&1; then cat "$$log"; exit 1; fi; \
-	cat "$$log"; \
-	$(MAKE) --no-print-directory test-count TARGET=$@ LOG="$$log" PATTERN='TestFleet_'
-
-# test-fleet-image runs the TestFleet_ scenarios of tooling/qemu/tests, which still boot the image
-# test-qemu runs on, until each is moved to tooling/qemu/fleet or dropped (#864).
-test-fleet-image:
-	@set -e; \
-	(cd tooling/qemu && go run ./cmd/naru-testroot -out $(TESTROOT)); \
-	$(MAKE) --no-print-directory disk image-upgrade TEST_ROOT=$(TESTROOT)/ca.pem; \
-	log=$$(mktemp); trap 'rm -f "$$log"' EXIT; \
-	if ! (cd tooling/qemu && NARU_ROOT=$(CURDIR) NARU_IMAGE_DIR=$(IMAGE) NARU_GUEST_DIR=$(GUEST) NARU_UPGRADE_DIR=$(UPGRADE) NARU_TESTROOT=$(TESTROOT) go test -tags qemu_real -count=1 -v -timeout 90m -run '^TestFleet_' ./tests) >"$$log" 2>&1; then cat "$$log"; exit 1; fi; \
+	  cd tooling/qemu && MVM_ROOT=$(CURDIR) MVM_PACKAGES_DIR=$(PACKAGES_DIR) go test -tags qemu_real -count=1 -v -timeout 180m -run '^TestFleet_' ./fleet) >"$$log" 2>&1; then cat "$$log"; exit 1; fi; \
 	cat "$$log"; \
 	$(MAKE) --no-print-directory test-count TARGET=$@ LOG="$$log" PATTERN='TestFleet_'
 
