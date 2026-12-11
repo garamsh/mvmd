@@ -46,8 +46,10 @@ func setupSingleHost(fs *pflag.FlagSet) runner {
 			err = errors.New("setup single-host runs as root")
 		} else {
 			h := singlehost.Host{
-				Root:       "/",
-				Check:      func() []hostcheck.Result { return hostcheck.Check(os.DirFS("/"), linux.Kernel{}, hostcheck.DefaultStateDir) },
+				Root: "/",
+				Check: func() []hostcheck.Result {
+					return hostcheck.Check(os.DirFS("/"), linux.Kernel{}, hostcheck.DefaultStateDir)
+				},
 				ImageCache: imagecache.Host{Root: "/", Kernel: linux.Kernel{}, Commands: system.Exec{}},
 				Commands:   system.Exec{},
 				Signer:     singlehost.SocketSigner{Path: singlehost.SignerSocket},
