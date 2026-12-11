@@ -1,8 +1,10 @@
 package hostnet_test
 
 import (
+	"net"
 	"net/netip"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -144,5 +146,68 @@ func TestPolicy_RepliesOfAnAcceptedConnectionPassAndNothingElseDoes(t *testing.T
 		l.outside.drain()
 		l.outside.send(reply)
 		assert.True(t, g.port.receives(toGuest(40000)), "control: the reply of the connection the guest opened")
+	})
+}
+
+// What one Machine sends another on the node is routed with the sender's own address, never
+// translated to the gateway, and what the host itself sends a Machine leaves from the gateway. So a
+// Machine whose ingress names the gateway admits the host and no other Machine, and one whose
+// ingress names the sender admits it.
+func TestPolicy_AnotherMachinesTrafficKeepsItsSourceAndOnlyTheHostsLeavesFromTheGateway(t *testing.T) {
+	inNamespace(t, func(t *testing.T) {
+		l := newLab(t, ipv4Only())
+		gateway := l.cfg.IPv4Gateway
+		peer := l.start("peer", machine.NetworkPolicy{Egress: []machine.NetworkRule{allow("10.77.0.0/24", machine.ProtocolUDP, 8080)}})
+		byGateway := l.start("gw", machine.NetworkPolicy{Ingress: []machine.NetworkRule{allow(gateway.String()+"/32", machine.ProtocolUDP, 8080)}})
+		byPeer := l.start("named", machine.NetworkPolicy{Ingress: []machine.NetworkRule{allow(peer.ip4.String()+"/32", machine.ProtocolUDP, 8080)}})
+		require.NotEqual(t, gateway, peer.ip4, "setup: the peer's address is not the gateway")
+
+		fromPeer := func(to *guest) { peer.port.send(udp4(peer.hostMAC, peer.mac, peer.ip4, to.ip4, 40000, 8080)) }
+		// fromHost sends from a socket of the host and returns its port, which tells its datagram
+		// from the peer's.
+		fromHost := func(to *guest) uint16 {
+			conn, err := net.DialUDP("udp4", nil, net.UDPAddrFromAddrPort(netip.AddrPortFrom(to.ip4, 8080)))
+			require.NoError(t, err)
+			defer conn.Close()
+			_, err = conn.Write([]byte("host"))
+			require.NoError(t, err)
+			return conn.LocalAddr().(*net.UDPAddr).AddrPort().Port()
+		}
+		// arrivals are the source address and port of each datagram to port 8080 the Machine
+		// receives until the host's, which is the control that ends the wait.
+		arrivals := func(at *guest, hostPort uint16) []netip.AddrPort {
+			var got []netip.AddrPort
+			for {
+				f, ok := at.port.next(2 * time.Second)
+				require.True(t, ok, "the host's datagram never arrived")
+				s, ok := parse(f)
+				if !ok || s.proto != 17 || s.dport != 8080 {
+					continue
+				}
+				got = append(got, netip.AddrPortFrom(s.src, s.sport))
+				if s.sport == hostPort {
+					return got
+				}
+			}
+		}
+
+		byPeer.port.drain()
+		fromPeer(byPeer)
+		var src netip.Addr
+		require.True(t, byPeer.port.receives(func(s seen) bool {
+			src = s.src
+			return s.proto == 17 && s.dport == 8080
+		}), "the Machine whose ingress names the peer receives it")
+		assert.Equal(t, peer.ip4, src, "the peer's datagram keeps the peer's address")
+
+		byGateway.port.drain()
+		fromPeer(byGateway)
+		hostPort := fromHost(byGateway)
+		assert.Equal(t, []netip.AddrPort{netip.AddrPortFrom(gateway, hostPort)}, arrivals(byGateway, hostPort),
+			"the host's datagram arrives from the gateway, and the peer's, sent first, is dropped")
+
+		byPeer.port.drain()
+		fromHost(byPeer)
+		assert.False(t, byPeer.port.receives(func(s seen) bool { return s.proto == 17 && s.dport == 8080 }), "control: the ingress that names the peer drops the gateway")
 	})
 }
