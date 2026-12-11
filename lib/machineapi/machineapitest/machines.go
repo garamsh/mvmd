@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -254,6 +255,36 @@ func RunningOnly(t *testing.T, c Config) {
 	err = c.Caller.WriteFile(ctx, name, file, make([]byte, machineapi.MaxGuestBytes+1))
 	refused(t, err, http.StatusRequestEntityTooLarge, machineapi.CodeInvalid, "a file above the most a guest file holds")
 	require.NoError(t, c.Caller.WriteFile(ctx, name, file, make([]byte, machineapi.MaxGuestBytes)), "control: the most a guest file holds")
+}
+
+// ExecTimeout checks that an exec past its timeout is a result and not an error: the command is
+// ended with SIGKILL at its timeout and the answer is 200 with timedOut, signal 9, exit code 137 and
+// the stdout the command wrote until then. The control is a command that ends within the same
+// timeout, which is not marked.
+func ExecTimeout(t *testing.T, c Config) {
+	c = c.check(t)
+	require.NotNil(t, c.Stall, "Config.Stall")
+	ctx := t.Context()
+	name := unique("timeout")
+	create(t, c.Caller, name, c.Spec)
+	waitPhase(t, c, c.Caller, name, machineapi.PhaseRunning)
+	file := c.Spec.Volumes[0].MountPath + "/conformance"
+	require.NoError(t, c.Caller.WriteFile(ctx, name, file, []byte("done")))
+
+	ended, err := c.Caller.Exec(ctx, name, machineapi.ExecRequest{Command: []string{"cat", file}, TimeoutSeconds: 1})
+	require.NoError(t, err, "control: a command that ends within its timeout")
+	assert.Equal(t, machineapi.ExecResult{Stdout: []byte("done"), Stderr: []byte{}}, ended, "control: a command that ends within its timeout is not marked")
+
+	const output = "written before the timeout"
+	began := time.Now()
+	out, err := c.Caller.Exec(ctx, name, machineapi.ExecRequest{Command: c.Stall(output), TimeoutSeconds: 1})
+	took := time.Since(began)
+	require.NoError(t, err, "an exec past its timeout is answered with its result, not an error")
+	assert.True(t, out.TimedOut, "the result is marked timed out")
+	assert.Equal(t, int32(9), out.Signal, "the command was ended with SIGKILL")
+	assert.Equal(t, int32(137), out.ExitCode, "128 plus the signal, as a shell gives")
+	assert.Equal(t, output, string(out.Stdout), "the result holds what the command wrote until its timeout")
+	assert.GreaterOrEqual(t, took, time.Second, "the command ran until its timeout")
 }
 
 // FileWrites checks that a file write follows no link and creates the missing directories of its

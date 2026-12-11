@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -546,8 +547,10 @@ func (f *fakeRuntime) RemoveBootSet(_ context.Context, name string) error {
 }
 
 // Exec runs a command of the fake's own: "cat" answers the guest files it names, "absent" does not
-// start, "kill" ends by SIGTERM, "flood" writes 17 MiB and exits, "stop" is cut short, and any
-// other runs until a signal ends it.
+// start, "kill" ends by SIGTERM, "flood" writes 17 MiB and exits, "stop" is cut short, "stall"
+// writes its arguments and runs until a signal ends it, "late" exits 0 on its own once a read of its
+// output has given up waiting, before a signal can reach it, and any other writes "started" and runs
+// until a signal ends it.
 func (f *fakeRuntime) Exec(_ context.Context, machineID, execID string, command []string, env map[string]string, user, workingDir string) (mvmd.ExecRecord, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -594,6 +597,10 @@ func (f *fakeRuntime) Exec(_ context.Context, machineID, execID string, command 
 	case "stop":
 		x.record = mvmd.ExecRecord{Status: mvmd.ExecCutShort, Reason: "the Machine stopped"}
 		close(x.done)
+	case "stall":
+		out(false, []byte(strings.Join(command[1:], " ")))
+	case "late":
+		out(false, []byte("late\n"))
 	default:
 		out(false, []byte("started\n"))
 	}
@@ -621,6 +628,16 @@ func (f *fakeRuntime) ReadExecOutput(ctx context.Context, _, execID string, afte
 		defer f.mu.Unlock()
 		return x.record, nil
 	case <-ctx.Done():
+		if x.command[0] == "late" {
+			f.mu.Lock()
+			select {
+			case <-x.done:
+			default:
+				x.record = mvmd.ExecRecord{Status: mvmd.ExecExited}
+				close(x.done)
+			}
+			f.mu.Unlock()
+		}
 		return mvmd.ExecRecord{}, ctx.Err()
 	}
 }

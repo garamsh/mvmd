@@ -22,7 +22,7 @@ A scenario is the exported function of that name in `lib/machineapi/machineapite
 | MA-14 | Start and stop set the desired state, grace at most 240 | `StartStop` | That the guest is given the grace |
 | MA-15 | Delete is 202, the name held, snapshots stay | `Delete` | The status 202 |
 | MA-16 | Snapshots are idempotent by name | `Snapshots` | The list's order |
-| MA-17 | Exec | `RunningOnly` (exit 0, stdout, the timeout's bound) | `signal`, `timedOut`, exit 127, output above 16 MiB, `env`, `user`, `workingDir` |
+| MA-17 | Exec | `RunningOnly` (exit 0, stdout, the timeout's bound), `ExecTimeout` (a command past its timeout is 200 with `timedOut`, `signal` 9, exit 137 and the stdout it wrote until then; one that ends within it is not marked) | `signal` of a command another signal ended, the stderr a timed-out command wrote, exit 127, output above 16 MiB, `env`, `user`, `workingDir`, that the answer comes within a minute of the timeout |
 | MA-18 | One guest file, whole, at most 16 MiB, running only; a read follows links, a write follows none and creates missing directories | `RunningOnly`, `Secrets`, `FileWrites` | A path under `/proc`, `/sys`, `/dev` or `/run/mvmd`, a path not absolute, a FIFO, socket or device, the made directories' mode and owner, that they stay after a failed write |
 | MA-19 | Events after a cursor | `Events`, `CursorExpired` | The 20000-event and 7-day bounds |
 | MA-20 | Aliases, as naru ADR 0112 | `Aliases`, `Isolation` | The status 204 of a delete, routing |
@@ -83,14 +83,16 @@ The client's own rules (an unknown phase, capability, field or code) are tested 
 | `CallerKey` | `Credentials` |
 | `CallerCert` | `Credentials` |
 | `Symlink` | `FileWrites` |
+| `Stall` | `ExecTimeout` |
 | `HTTP` | `UnknownField`, `NoHost`, `UnknownPath`, `GatewaySecrets` |
 | `URL` | `UnknownField`, `NoHost`, `UnknownPath`, `GatewaySecrets` |
 | `Forbidden` | `ForbiddenEgress` |
 
-`ExpireLog`, `Token` and `Symlink` reach what the API has no operation for, and `HTTP` and `URL` send what the Go client cannot. An implementation outside this repository supplies them from its own side of the API, as the tests that run `Run` here do (`lib/machineapi/machineapifake/fake_test.go`, `orch/internal/orchd/machineapi_test.go`, `host/internal/api/singlehost_test.go`):
+`ExpireLog`, `Token` and `Symlink` reach what the API has no operation for, `Stall` names a command the guest runs, and `HTTP` and `URL` send what the Go client cannot. An implementation outside this repository supplies them from its own side of the API, as the tests that run `Run` here do (`lib/machineapi/machineapifake/fake_test.go`, `orch/internal/orchd/machineapi_test.go`, `host/internal/api/singlehost_test.go`):
 
 - `ExpireLog`: drop the events of `Caller`'s log, as the log's age would.
 - `Token`: ask the signer, or whatever issues registration tokens, for a token for the name.
 - `Symlink`: plant the link in the guest, through the implementation's own reach into it; where the guest of `Spec` has `ln`, an exec of `ln -sfn <target> <path>` through `Caller` does it.
+- `Stall`: a command of the guest of `Spec` that writes its argument on stdout and then runs until it is ended; where the guest has `sh` and `sleep`, `sh -c 'printf %s "$1"; exec sleep 3600' sh <output>` is one.
 - `HTTP` and `URL`: an HTTP client that presents `Caller`'s certificate, and the base URL of the server it reaches.
 - `Forbidden`: a prefix the server under test was started with as forbidden to every Machine.

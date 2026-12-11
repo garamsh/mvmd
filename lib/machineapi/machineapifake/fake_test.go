@@ -57,6 +57,7 @@ func TestFake_PassesTheConformanceTest(t *testing.T) {
 		Symlink: func(t *testing.T, machine, path, target string) {
 			require.NoError(t, s.Symlink("garam", machine, path, target))
 		},
+		Stall: func(output string) []string { return []string{"stall", output} },
 	})
 }
 

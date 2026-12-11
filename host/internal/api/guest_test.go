@@ -110,6 +110,18 @@ func TestExec_EndsACommandAtItsTimeoutWithSIGKILLAndSaysSo(t *testing.T) {
 		"the output before the timeout, and the kill")
 }
 
+func TestExec_ACommandThatEndsOnItsOwnBeforeTheKillDidNotTimeOut(t *testing.T) {
+	e, p := running(t)
+	code, body := e.do(t, p, "POST", "/v1/microvms/web/exec", map[string]any{"command": []string{"stall", "partial"}, "timeoutSeconds": 1})
+	require.Equal(t, 200, code, string(body))
+	assert.Equal(t, hostapi.ExecResult{ExitCode: 137, Signal: 9, TimedOut: true, Stdout: []byte("partial"), Stderr: []byte{}}, execOf(t, body),
+		"control: a command the kill reached at its timeout")
+	code, body = e.do(t, p, "POST", "/v1/microvms/web/exec", map[string]any{"command": []string{"late"}, "timeoutSeconds": 1})
+	require.Equal(t, 200, code, string(body))
+	assert.Equal(t, hostapi.ExecResult{Stdout: []byte("late\n"), Stderr: []byte{}}, execOf(t, body),
+		"a command that exited on its own after the timeout and before the kill is answered as it ended")
+}
+
 func TestExec_AnswersACommandASignalEndedWithTheSignal(t *testing.T) {
 	e, p := running(t)
 	code, body := e.do(t, p, "POST", "/v1/microvms/web/exec", map[string]any{"command": []string{"kill"}})

@@ -458,21 +458,25 @@ func (f *FakeMachineHosts) guest(host, microVM string) (*fakeMachineHost, hostap
 }
 
 // Exec refuses what a host refuses, after it records the call; it runs "cat" over the guest's
-// files, answers "sleep" as a command its timeout ended, and 127 to any other command.
-func (f *FakeMachineHosts) Exec(_ context.Context, host, microVM string, r hostapi.ExecRequest) (hostapi.ExecResult, error) {
+// files, answers "stall" once its timeout has passed as a command the timeout ended, with its
+// arguments as what it wrote until then, and 127 to any other command.
+func (f *FakeMachineHosts) Exec(ctx context.Context, host, microVM string, r hostapi.ExecRequest) (hostapi.ExecResult, error) {
 	f.mu.Lock()
-	defer f.mu.Unlock()
 	h, vm, err := f.guest(host, microVM)
 	if err != nil {
+		f.mu.Unlock()
 		return hostapi.ExecResult{}, err
 	}
 	h.execs = append(h.execs, r)
 	if _, err := r.Check(); err != nil {
+		f.mu.Unlock()
 		return hostapi.ExecResult{}, fmt.Errorf("%w: %v", machineapi.ErrInvalid, err)
 	}
-	if r.Command[0] == "sleep" {
-		return hostapi.ExecResult{ExitCode: 137, Signal: 9, TimedOut: true, Stdout: []byte{}, Stderr: []byte{}}, nil
+	if r.Command[0] == "stall" {
+		f.mu.Unlock()
+		return stall(ctx, r)
 	}
+	defer f.mu.Unlock()
 	if r.Command[0] != "cat" {
 		return hostapi.ExecResult{ExitCode: 127, Stdout: []byte{}, Stderr: []byte(r.Command[0] + ": not found")}, nil
 	}
@@ -487,6 +491,20 @@ func (f *FakeMachineHosts) Exec(_ context.Context, host, microVM string, r hosta
 		out.Stdout = append(out.Stdout, b...)
 	}
 	return out, nil
+}
+
+// stall answers "stall" once its timeout has passed, which holds no lock of the fake's: a command
+// its timeout ended, with its arguments as what it wrote until then. The call's end before it is the
+// host's failure to answer.
+func stall(ctx context.Context, r hostapi.ExecRequest) (hostapi.ExecResult, error) {
+	timer := time.NewTimer(time.Duration(r.Timeout()) * time.Second)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+	case <-ctx.Done():
+		return hostapi.ExecResult{}, fmt.Errorf("%w: %v", machines.ErrHostUnavailable, ctx.Err())
+	}
+	return hostapi.ExecResult{ExitCode: 137, Signal: 9, TimedOut: true, Stdout: []byte(strings.Join(r.Command[1:], " ")), Stderr: []byte{}}, nil
 }
 
 func (f *FakeMachineHosts) ReadFile(_ context.Context, host, microVM, path string) ([]byte, error) {

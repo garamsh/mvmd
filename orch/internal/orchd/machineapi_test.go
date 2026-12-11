@@ -147,6 +147,8 @@ func TestOrch_PassesTheMachineAPIConformanceScenarios(t *testing.T) {
 			}
 			require.FailNow(t, "no microVM", "the host runs no microVM of the Machine %s", machine)
 		},
+		// The fake host's "stall" writes its arguments and runs until its timeout.
+		Stall: func(output string) []string { return []string{"stall", output} },
 	}
 	machineapitest.Run(t, cfg)
 	// No line orch logged while the scenarios ran holds a secret's value (ADR 0081 item 6).

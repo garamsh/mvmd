@@ -162,6 +162,9 @@ paths:
     post:
       operationId: exec
       summary: Run a command in the running Machine
+      description: A command still running at its timeout is ended with SIGKILL and answered 200, not an
+        error, with timedOut, signal 9, exitCode 137 and the stdout and stderr it wrote until then. The
+        answer comes at most a minute after the timeout (MA-17).
       requestBody:
         required: true
         content:

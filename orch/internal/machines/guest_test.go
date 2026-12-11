@@ -23,9 +23,9 @@ func TestGuest_ReachesTheRunningMachinesMicroVMOnItsHost(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, machineapi.ExecResult{Stdout: []byte("hello"), Stderr: []byte{}}, out)
 	assert.Equal(t, []hostapi.ExecRequest{{Command: []string{"cat", "/data/a"}, TimeoutSeconds: 30, Env: spec().Env, User: spec().User, WorkingDir: spec().WorkingDir}}, r.hosts.Execs("h-a")[:1], "the host gets the command and its timeout")
-	out, err = r.svc.Exec(ctx, "garam", "web", machineapi.ExecRequest{Command: []string{"sleep"}, TimeoutSeconds: 1})
+	out, err = r.svc.Exec(ctx, "garam", "web", machineapi.ExecRequest{Command: []string{"stall", "partial"}, TimeoutSeconds: 1})
 	require.NoError(t, err)
-	assert.Equal(t, machineapi.ExecResult{ExitCode: 137, Signal: 9, TimedOut: true, Stdout: []byte{}, Stderr: []byte{}}, out, "a timeout is a result, with its signal")
+	assert.Equal(t, machineapi.ExecResult{ExitCode: 137, Signal: 9, TimedOut: true, Stdout: []byte("partial"), Stderr: []byte{}}, out, "a timeout is a result, with its signal and the output until then")
 	require.Len(t, r.hosts.Execs("h-a"), 2)
 	for _, x := range r.hosts.Execs("h-a") {
 		assert.Equal(t, spec().Env, x.Env, "an exec inherits the Machine's spec env and takes none of its own")

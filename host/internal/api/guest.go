@@ -113,9 +113,9 @@ func (s *Server) execMicroVM(w http.ResponseWriter, r *http.Request) {
 	cancel()
 	timedOut := false
 	if errors.Is(err, context.DeadlineExceeded) && r.Context().Err() == nil {
-		// The timeout, not the request's end: the command is ended, and its record read.
-		s.kill(r.Context(), name, execID)
-		timedOut = true
+		// The timeout, not the request's end: the command is ended, and its record read. One that
+		// ended on its own before the kill reached it did not time out, and is answered as it ended.
+		timedOut = s.kill(r.Context(), name, execID)
 		kctx, cancel := cleanupContext(r.Context())
 		rec, err = rt.ReadExecOutput(kctx, name, execID, out.next, out.add)
 		cancel()
@@ -148,14 +148,17 @@ func (s *Server) execMicroVM(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, res)
 }
 
-// kill ends the exec with SIGKILL, on a context of its own, since the request's may be what ended.
-// A command that has ended already is no failure.
-func (s *Server) kill(parent context.Context, name, execID string) {
+// kill ends the exec with SIGKILL, on a context of its own, since the request's may be what ended,
+// and reports whether the signal reached the command. A command that has ended already is no
+// failure.
+func (s *Server) kill(parent context.Context, name, execID string) bool {
 	ctx, cancel := cleanupContext(parent)
 	defer cancel()
-	if err := s.deps.Runtime.SignalExec(ctx, name, execID, sigkill); err != nil && !errors.Is(err, mvmd.ErrPrecondition) {
+	err := s.deps.Runtime.SignalExec(ctx, name, execID, sigkill)
+	if err != nil && !errors.Is(err, mvmd.ErrPrecondition) {
 		s.deps.Log.Error("could not end an exec", "microvm", name, "exec", execID, "err", err.Error())
 	}
+	return err == nil
 }
 
 // guestPath returns the request's path query when it is one mvmd takes, and answers 422 otherwise.

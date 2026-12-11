@@ -166,8 +166,10 @@ func (c *Client) DeleteSnapshot(ctx context.Context, name string) error {
 	return err
 }
 
-// Exec runs r.Command in the running Machine and returns its exit code and output, whole. The
-// call is bounded by the http.Client's timeout as well as by r.TimeoutSeconds.
+// Exec runs r.Command in the running Machine and returns its exit code and output, whole. A command
+// its timeout ended is a result with TimedOut and a nil error. The answer comes at most a minute after
+// the timeout; a call that ctx or the http.Client's timeout ends first is an error, and ends the
+// command, so a caller bounds the call by more than r.TimeoutSeconds plus a minute.
 func (c *Client) Exec(ctx context.Context, name string, r ExecRequest) (ExecResult, error) {
 	var out ExecResult
 	_, err := c.call(ctx, http.MethodPost, machinePath(name)+"/exec", nil, r, &out)

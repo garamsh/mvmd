@@ -257,6 +257,8 @@ func TestSingleHost_PassesTheMachineAPIConformanceScenarios(t *testing.T) {
 			require.NoError(t, err)
 			rt.symlink(machineapi.MachinePrefix+m.ID+"-0", path, target)
 		},
+		// The in-memory mvmd's "stall" writes its arguments and runs until a signal ends it.
+		Stall: func(output string) []string { return []string{"stall", output} },
 	})
 	// No line hostd logged while the scenarios ran holds a secret's value (ADR 0081 item 6).
 	assert.False(t, strings.Contains(logs.String(), machineapitest.SecretMarker), "a line hostd logged holds a secret's value")

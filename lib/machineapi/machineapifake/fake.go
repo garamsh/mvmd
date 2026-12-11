@@ -8,6 +8,7 @@
 package machineapifake
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -38,8 +39,11 @@ type Options struct {
 	LogSize int
 	// LogAge is how old an event the log keeps. Zero is 7 days.
 	LogAge time.Duration
-	// Exec runs a command in a guest whose files are files. Nil runs "cat", which answers the
-	// files it names on stdout, and answers exit code 127 to any other command.
+	// Exec runs a command in a guest whose files are files. A result it marks TimedOut is a command
+	// that runs until its timeout: the Fake answers it once the request's timeout has passed, ended
+	// with SIGKILL, with the output Exec gave as what the command wrote until then. Nil runs "cat",
+	// which answers the files it names on stdout, and "stall", which writes its arguments on stdout
+	// and runs until its timeout, and answers exit code 127 to any other command.
 	Exec func(command []string, files map[string][]byte) machineapi.ExecResult
 	// Forbidden are the prefixes no Machine reaches: a create whose egress rule overlaps one is
 	// 422 egress-forbidden, as on a server configured with them (spec release 5).
@@ -118,8 +122,15 @@ func New(o Options) *Fake {
 	return f
 }
 
+// sigkill is the signal that ends a command at its timeout.
+const sigkill = 9
+
 func cat(command []string, files map[string][]byte) machineapi.ExecResult {
-	if command[0] != "cat" {
+	switch command[0] {
+	case "cat":
+	case "stall":
+		return machineapi.ExecResult{TimedOut: true, Stdout: []byte(strings.Join(command[1:], " ")), Stderr: []byte{}}
+	default:
 		return machineapi.ExecResult{ExitCode: 127, Stdout: []byte{}, Stderr: fmt.Appendf(nil, "%s: not found\n", command[0])}
 	}
 	out := machineapi.ExecResult{Stdout: []byte{}, Stderr: []byte{}}
@@ -374,7 +385,9 @@ func (f *Fake) running(caller, name string) (*machine, error) {
 	return mc, nil
 }
 
-func (f *Fake) exec(caller, name string, r machineapi.ExecRequest) (machineapi.ExecResult, error) {
+// exec runs r in the caller's running Machine name. A command that runs until its timeout is
+// answered once the timeout has passed; the request's end before it is the request's error.
+func (f *Fake) exec(ctx context.Context, caller, name string, r machineapi.ExecRequest) (machineapi.ExecResult, error) {
 	if err := r.Check(); err != nil {
 		return machineapi.ExecResult{}, refuse(http.StatusUnprocessableEntity, machineapi.CodeInvalid, "%v", err)
 	}
@@ -388,7 +401,23 @@ func (f *Fake) exec(caller, name string, r machineapi.ExecRequest) (machineapi.E
 	if err != nil {
 		return machineapi.ExecResult{}, err
 	}
-	return f.o.Exec(r.Command, files), nil
+	out := f.o.Exec(r.Command, files)
+	if !out.TimedOut {
+		return out, nil
+	}
+	seconds := r.TimeoutSeconds
+	if seconds == 0 {
+		seconds = machineapi.MaxExecSeconds
+	}
+	timer := time.NewTimer(time.Duration(seconds) * time.Second)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+	case <-ctx.Done():
+		return machineapi.ExecResult{}, ctx.Err()
+	}
+	out.Signal, out.ExitCode = sigkill, 128+sigkill
+	return out, nil
 }
 
 func (f *Fake) readFile(caller, name, p string) ([]byte, error) {
