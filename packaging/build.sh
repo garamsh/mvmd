@@ -2,11 +2,16 @@
 # Builds the .deb, the .rpm and the Arch package (.pkg.tar.zst) of every package of packaging/nfpm
 # with the nfpm that tooling/nfpm pins (ADR 0080, ADR 0086), from the programs and the guest files
 # in <inputs>, into <out>. <inputs> holds
-# bin/ (mvmd, mvmd-supervisor, mvm-hostd, mvm-signer, mvm-orchd, mvm-proxy, mvm-egress, mvmctl) and
-# guest/ (vmlinux, kernel.config, guest-initrd.cpio, converter-initrd.cpio); the script writes
-# guest.json, which names each guest file by its path on the host and its SHA-256, and SOURCES, which
-# says where the kernel's source is, beside copies of them. Every file is dated SOURCE_DATE_EPOCH of
-# image/build.env, so the packages do not depend on when the inputs were made.
+# bin/ (mvmd, mvmd-supervisor, mvm-hostd, mvm-signer, mvm-orchd, mvm-proxy, mvm-egress, mvmctl),
+# guest/ (vmlinux, kernel.config, guest-initrd.cpio, converter-initrd.cpio) and the VMMs as
+# tooling/firecracker/fetch.sh and tooling/cloud-hypervisor/fetch.sh verified them against their
+# pins (ADR 0090): vmm/firecracker/ (firecracker, LICENSE, NOTICE, THIRD-PARTY and version, the
+# upstream tag) and vmm/cloud_hypervisor/ (cloud-hypervisor, Apache-2.0.txt, BSD-3-Clause.txt and
+# version). The script writes guest.json, which names each guest file by its path on the host and
+# its SHA-256, SOURCES, which says where the kernel's source is, and each VMM's vmm.json, which
+# names its binary by its path on the host, its SHA-256 and the upstream version, beside copies of
+# them. Every file is dated SOURCE_DATE_EPOCH of image/build.env, so the packages do not depend on
+# when the inputs were made.
 #
 # Usage: build.sh <version> <inputs> <out>
 # <version> is the release's tag, v and a semantic version, such as v0.1.0 or v0.1.0-rc.1; a
@@ -46,9 +51,12 @@ export ARCH_VERSION=$arch_pkgver-1
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-mkdir -p "$work/in/bin" "$work/in/guest"
+mkdir -p "$work/in/bin" "$work/in/guest" "$work/in/vmm/firecracker" "$work/in/vmm/cloud_hypervisor"
 for f in bin/mvmd bin/mvmd-supervisor bin/mvm-hostd bin/mvm-signer bin/mvm-orchd bin/mvm-proxy bin/mvm-egress bin/mvmctl \
-  guest/vmlinux guest/kernel.config guest/guest-initrd.cpio guest/converter-initrd.cpio; do
+  guest/vmlinux guest/kernel.config guest/guest-initrd.cpio guest/converter-initrd.cpio \
+  vmm/firecracker/firecracker vmm/firecracker/LICENSE vmm/firecracker/NOTICE vmm/firecracker/THIRD-PARTY \
+  vmm/firecracker/version vmm/cloud_hypervisor/cloud-hypervisor vmm/cloud_hypervisor/Apache-2.0.txt \
+  vmm/cloud_hypervisor/BSD-3-Clause.txt vmm/cloud_hypervisor/version; do
   if [ ! -f "$inputs/$f" ]; then
     echo "packages: $inputs/$f is missing" >&2
     exit 1
@@ -66,6 +74,27 @@ cat >"$work/in/guest/guest.json" <<EOF
   "converter_initrd": {"path": "$guest/converter-initrd.cpio", "sha256": "$(sum converter-initrd.cpio)"}
 }
 EOF
+# Each VMM's manifest, under the name its directory has in /usr/lib/mvmd/vmm, which is the key of
+# mvmd's configuration whose binary it is and the one the template reads it as (ADR 0090).
+vmm_version() {
+  local v
+  v=$(cat "$work/in/vmm/$1/version")
+  if ! printf '%s' "$v" | grep -Eq '^v[0-9][0-9A-Za-z.]*$'; then
+    echo "packages: vmm/$1/version holds \"$v\", not a tag" >&2
+    exit 1
+  fi
+  echo "$v"
+}
+FIRECRACKER_VERSION=$(vmm_version firecracker)
+CLOUD_HYPERVISOR_VERSION=$(vmm_version cloud_hypervisor)
+export FIRECRACKER_VERSION CLOUD_HYPERVISOR_VERSION
+vmm_manifest() {
+  local dir=$1 bin=$2 version=$3
+  printf '{"version": "%s", "path": "/usr/lib/mvmd/vmm/%s/%s", "sha256": "%s"}\n' "$version" "$dir" "$bin" \
+    "$(sha256sum "$work/in/vmm/$dir/$bin" | cut -d' ' -f1)" >"$work/in/vmm/$dir/vmm.json"
+}
+vmm_manifest firecracker firecracker "$FIRECRACKER_VERSION"
+vmm_manifest cloud_hypervisor cloud-hypervisor "$CLOUD_HYPERVISOR_VERSION"
 cat >"$work/in/guest/SOURCES" <<EOF
 The guest kernel in $guest/kernels/naru/vmlinux is Linux $KERNEL_VERSION, licensed
 $KERNEL_LICENSE. It was built from $KERNEL_URL
@@ -79,25 +108,29 @@ EOF
 
 # Each package, with the units its scripts restart on an upgrade and stop on a removal, the
 # sysusers.d file that makes its system user, the user and group whose ID must be the one named, and
-# the sysctl.d file its post-install script applies.
+# the sysctl.d file its post-install script applies, and the other packages' units its scripts
+# restart on an upgrade and leave on a removal (ADR 0090).
 packages=(
-  "mvmctl||||"
-  "mvm-guest||||"
-  "mvmd|mvmd.service|||60-mvmd.conf"
-  "mvm-hostd|mvm-hostd.service|||"
-  "mvm-signer|mvm-signer.service|mvm-signer.conf||"
-  "mvm-orchd|mvm-orchd.service|mvm-orchd.conf||"
-  "mvm-proxy|mvm-proxy.service|mvm-proxy.conf|mvm-proxy:6003|"
-  "mvm-egress|mvm-egress.service|mvm-egress.conf|mvm-egress:6004|"
+  "mvmctl|||||"
+  "mvm-guest|||||"
+  "mvmd|mvmd.service|||60-mvmd.conf|"
+  "mvm-hostd|mvm-hostd.service||||"
+  "mvm-signer|mvm-signer.service|mvm-signer.conf|||"
+  "mvm-orchd|mvm-orchd.service|mvm-orchd.conf|||"
+  "mvm-proxy|mvm-proxy.service|mvm-proxy.conf|mvm-proxy:6003||"
+  "mvm-egress|mvm-egress.service|mvm-egress.conf|mvm-egress:6004||"
+  "mvm-vmm-firecracker|||||mvmd.service"
+  "mvm-vmm-cloud-hypervisor|||||mvmd.service"
 )
 rm -f "$out"/*.deb "$out"/*.rpm "$out"/*.pkg.tar.zst
 for p in "${packages[@]}"; do
-  IFS='|' read -r name units sysusers ids sysctl <<<"$p"
+  IFS='|' read -r name units sysusers ids sysctl restarts <<<"$p"
   dir=$work/pkg/$name
   mkdir -p "$dir/scripts"
   for s in postinstall preremove postremove; do
     sed -e "s|@PACKAGE@|$name|g" -e "s|@UNITS@|'$units'|g" -e "s|@SYSUSERS@|'$sysusers'|g" \
-      -e "s|@FIXED_IDS@|'$ids'|g" -e "s|@SYSCTL@|'$sysctl'|g" "$here/scripts/$s.sh" >"$dir/scripts/$s"
+      -e "s|@FIXED_IDS@|'$ids'|g" -e "s|@SYSCTL@|'$sysctl'|g" -e "s|@RESTARTS@|'$restarts'|g" \
+      "$here/scripts/$s.sh" >"$dir/scripts/$s"
     chmod 0755 "$dir/scripts/$s"
   done
   for format in deb rpm archlinux; do

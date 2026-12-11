@@ -4,10 +4,13 @@
 // dependencies on the release's other packages, at the release's version; the .rpm's and the Arch
 // package's licence, which ADR 0085 names; maintainer scripts that parse, are the same in every
 // format, with an Arch package's post-upgrade script its post-install script, and, for a package
-// with a unit, restart that unit on an upgrade, and for mvmd apply its sysctl.d file (ADR 0087);
+// with a unit, restart that unit on an upgrade, for mvmd apply its sysctl.d file (ADR 0087), and
+// for a VMM package restart mvmd.service on an upgrade and stop nothing on a removal (ADR 0090);
 // units that systemd-analyze verify accepts; sysusers.d files that systemd-sysusers accepts and
 // that give each system user with a fixed ID the one lib/wire names, which the post-install script
-// requires; and a guest.json that names each guest file of mvm-guest by its SHA-256.
+// requires; a guest.json that names each guest file of mvm-guest by its SHA-256; and a vmm.json in
+// each VMM package that names its binary by its path and SHA-256, the upstream licence of each VMM
+// package and its licence notices.
 package check
 
 import (
@@ -42,6 +45,9 @@ type spec struct {
 	release, other []string
 	// units are the units its scripts restart on an upgrade and stop on a removal.
 	units []string
+	// restarts are other packages' units its scripts restart on an upgrade and leave on a removal:
+	// a VMM package's, whose upgrade changes the digest mvmd's configuration names (ADR 0090).
+	restarts []string
 	// scripts is false for a package that runs none.
 	scripts bool
 	// ids are the system users, by name, whose user and group must have the ID lib/wire names.
@@ -61,6 +67,11 @@ const (
 	sysctld              = "/usr/lib/sysctl.d/"
 	// proprietary is the SPDX licence of this repository's own code (ADR 0085).
 	proprietary = "LicenseRef-Proprietary"
+	// vmmDir holds each VMM package's binary and vmm.json, under the key of mvmd's configuration
+	// that names the binary (ADR 0090).
+	vmmDir = "/usr/lib/mvmd/vmm/"
+	// upstreamVMM is the licence of both VMMs as their upstream releases state it (ADR 0090).
+	upstreamVMM = "Apache-2.0 AND BSD-3-Clause"
 )
 
 // specs is every package of a release.
@@ -71,7 +82,7 @@ var specs = []spec{
 		"/usr/lib/mvmd/guest/kernels/naru/vmlinux": data, "/usr/lib/mvmd/guest/kernels/naru/config": data,
 		"/usr/lib/mvmd/guest/guest-initrd.cpio": data, "/usr/lib/mvmd/guest/converter-initrd.cpio": data,
 		"/usr/lib/mvmd/guest/guest.json": data, "/usr/share/doc/mvm-guest/SOURCES": data}},
-	{name: "mvmd", scripts: true, release: []string{"mvmctl", "mvm-guest"}, other: []string{"e2fsprogs"},
+	{name: "mvmd", scripts: true, release: []string{"mvmctl", "mvm-guest", "mvm-vmm-firecracker"}, other: []string{"e2fsprogs"},
 		units: []string{"mvmd.service"}, sysctl: "60-mvmd.conf", files: map[string]fs.FileMode{
 			"/usr/bin/mvmd": exe, "/usr/libexec/mvmd/mvmd-supervisor": exe, unit + "mvmd.service": data,
 			unit + "var-lib-mvmd-images.mount": data, sysctld + "60-mvmd.conf": data,
@@ -90,6 +101,15 @@ var specs = []spec{
 	{name: "mvm-egress", scripts: true, release: []string{"mvmctl"}, units: []string{"mvm-egress.service"},
 		ids: map[string]uint32{"mvm-egress": wire.EgressUID}, files: map[string]fs.FileMode{"/usr/bin/mvm-egress": exe,
 			unit + "mvm-egress.service": data, sysusers + "mvm-egress.conf": data}},
+	{name: "mvm-vmm-firecracker", scripts: true, license: upstreamVMM, restarts: []string{"mvmd.service"},
+		files: map[string]fs.FileMode{vmmDir + "firecracker/firecracker": exe, vmmDir + "firecracker/vmm.json": data,
+			"/usr/share/doc/mvm-vmm-firecracker/LICENSE": data, "/usr/share/doc/mvm-vmm-firecracker/NOTICE": data,
+			"/usr/share/doc/mvm-vmm-firecracker/THIRD-PARTY": data}},
+	{name: "mvm-vmm-cloud-hypervisor", scripts: true, license: upstreamVMM, release: []string{"mvmd"},
+		restarts: []string{"mvmd.service"}, files: map[string]fs.FileMode{
+			vmmDir + "cloud_hypervisor/cloud-hypervisor": exe, vmmDir + "cloud_hypervisor/vmm.json": data,
+			"/usr/share/doc/mvm-vmm-cloud-hypervisor/Apache-2.0.txt":   data,
+			"/usr/share/doc/mvm-vmm-cloud-hypervisor/BSD-3-Clause.txt": data}},
 }
 
 // Versions returns the versions the three formats give a release's tag, as packaging/build.sh
@@ -185,7 +205,7 @@ func Dir(dir, tag string) ([]string, error) {
 			return nil, err
 		}
 		lines = append(lines, fmt.Sprintf("%s %s: %d file(s), %d script(s), %d unit(s) restarted on an upgrade, in the .deb, the .rpm and the Arch package",
-			s.name, debV, len(deb.Files), len(deb.Scripts), len(s.units)))
+			s.name, debV, len(deb.Files), len(deb.Scripts), len(s.units)+len(s.restarts)))
 	}
 	errs = append(errs, verifyRoot(root, units)...)
 	return lines, errors.Join(errs...)
@@ -243,6 +263,9 @@ func (s spec) check(p pkgfile.Package, version string, exact func(string) string
 	units := "units='" + strings.Join(s.units, " ") + "'\n"
 	if !strings.Contains(p.Scripts[pkgfile.PostInstall], units) || !strings.Contains(p.Scripts[pkgfile.PreRemove], units) {
 		bad("the scripts do not name the units %q", s.units)
+	}
+	if !strings.Contains(p.Scripts[pkgfile.PostInstall], "restarts='"+strings.Join(s.restarts, " ")+"'\n") {
+		bad("the post-install script does not restart the other units %q", s.restarts)
 	}
 	var ids []string
 	for _, name := range slices.Sorted(maps.Keys(s.ids)) {
@@ -364,7 +387,8 @@ func verifyRoot(root string, units []string) []error {
 	if err != nil || regexp.MustCompile(`(?i)fail|invalid|ignor`).Match(out) {
 		errs = append(errs, fmt.Errorf("systemd-sysusers: %v: %s", err, out))
 	}
-	return append(errs, checkGuest(root)...)
+	errs = append(errs, checkGuest(root)...)
+	return append(errs, checkVMMs(root)...)
 }
 
 // checkGuest reads the guest.json mvm-guest installs and fails unless each file it names is one the
@@ -399,6 +423,54 @@ func checkGuest(root string) []error {
 		if sum := sha256.Sum256(f); hex.EncodeToString(sum[:]) != p.SHA256 {
 			errs = append(errs, fmt.Errorf("guest.json names %s with SHA-256 %s, and it has %x", p.Path, p.SHA256, sum))
 		}
+	}
+	return errs
+}
+
+// checkVMMs reads the vmm.json each VMM package installs and fails unless it names, by its path and
+// SHA-256, the binary the package installs beside it, with an upstream version (ADR 0090).
+func checkVMMs(root string) []error {
+	var errs []error
+	n := 0
+	for _, s := range specs {
+		for path := range s.files {
+			dir, ok := strings.CutPrefix(path, vmmDir)
+			if !ok || filepath.Base(path) != "vmm.json" {
+				continue
+			}
+			n++
+			dir = filepath.Dir(dir)
+			b, err := os.ReadFile(filepath.Join(root, path))
+			if err != nil {
+				errs = append(errs, err)
+				continue
+			}
+			var m struct{ Version, Path, SHA256 string }
+			dec := json.NewDecoder(bytes.NewReader(b))
+			dec.DisallowUnknownFields()
+			if err := dec.Decode(&m); err != nil {
+				errs = append(errs, fmt.Errorf("%s: %s: %w", s.name, path, err))
+				continue
+			}
+			if !regexp.MustCompile(`^v[0-9]`).MatchString(m.Version) {
+				errs = append(errs, fmt.Errorf("%s: %s names the version %q, not an upstream tag", s.name, path, m.Version))
+			}
+			if filepath.Dir(m.Path) != filepath.Dir(path) || s.files[m.Path] != exe {
+				errs = append(errs, fmt.Errorf("%s: %s names %s, which is not the binary the package installs in %s%s", s.name, path, m.Path, vmmDir, dir))
+				continue
+			}
+			f, err := os.ReadFile(filepath.Join(root, m.Path))
+			if err != nil {
+				errs = append(errs, err)
+				continue
+			}
+			if sum := sha256.Sum256(f); hex.EncodeToString(sum[:]) != m.SHA256 {
+				errs = append(errs, fmt.Errorf("%s: %s names %s with SHA-256 %s, and it has %x", s.name, path, m.Path, m.SHA256, sum))
+			}
+		}
+	}
+	if n == 0 {
+		errs = append(errs, errors.New("no package installs a vmm.json"))
 	}
 	return errs
 }

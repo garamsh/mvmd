@@ -23,21 +23,26 @@ license: LicenseRef-Proprietary
 description: |-
   mvmd, the node-local microVM runtime, and the systemd unit that runs it.
 # The packages of one release go together: the host API is internal to one release (naru ADR 0145).
+# The example template names the Firecracker of mvm-vmm-firecracker, the VMM the Driver of this
+# release runs (ADR 0090).
 overrides:
   deb:
     depends:
       - mvmctl (= ${DEB_VERSION})
       - mvm-guest (= ${DEB_VERSION})
+      - mvm-vmm-firecracker (= ${DEB_VERSION})
       - e2fsprogs
   rpm:
     depends:
       - mvmctl = ${RPM_VERSION}
       - mvm-guest = ${RPM_VERSION}
+      - mvm-vmm-firecracker = ${RPM_VERSION}
       - e2fsprogs
   archlinux:
     depends:
       - mvmctl=${ARCH_VERSION}
       - mvm-guest=${ARCH_VERSION}
+      - mvm-vmm-firecracker=${ARCH_VERSION}
       - e2fsprogs
 contents:
   - src: ${INPUTS}/bin/mvmd

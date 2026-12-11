@@ -16,9 +16,10 @@ Type=exec
 Slice=mvm.slice
 RuntimeDirectory=mvmd
 ExecStartPre=/usr/bin/mkdir -p /sys/fs/cgroup/mvmd-supervisors
-# The configuration is rendered at each start from the operator's template and the guest files the
-# installed mvm-guest package names, so an upgrade that changes their digests needs no edit.
-ExecStartPre=/usr/bin/mvmctl gen mvmd-config --template /etc/mvmd/mvmd.json.tmpl --guest /usr/lib/mvmd/guest/guest.json --out /run/mvmd/config.json
+# The configuration is rendered at each start from the operator's template, the guest files the
+# installed mvm-guest package names and the VMMs the installed mvm-vmm-* packages name (ADR 0090), so
+# an upgrade that changes their digests needs no edit.
+ExecStartPre=/usr/bin/mvmctl gen mvmd-config --template /etc/mvmd/mvmd.json.tmpl --guest /usr/lib/mvmd/guest/guest.json --vmm-dir /usr/lib/mvmd/vmm --out /run/mvmd/config.json
 ExecStart=/usr/bin/mvmd -config /run/mvmd/config.json
 Restart=on-failure
 

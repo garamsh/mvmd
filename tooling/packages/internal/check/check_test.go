@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -20,8 +21,8 @@ import (
 
 const tag = "v0.1.0-rc.1"
 
-// build runs packaging/build.sh, as make packages does, on stand-in programs and guest files for
-// the tag, and returns the directory it wrote the packages to.
+// build runs packaging/build.sh, as make packages does, on stand-in programs, guest files and VMMs
+// for the tag, and returns the directory it wrote the packages to.
 func build(t *testing.T) string {
 	t.Helper()
 	out, b, err := buildTag(t, tag)
@@ -33,13 +34,29 @@ func build(t *testing.T) string {
 // printed.
 func buildTag(t *testing.T, version string) (string, []byte, error) {
 	t.Helper()
-	in := t.TempDir()
+	return buildIn(t, version, t.TempDir(), func() {})
+}
+
+// buildIn writes the stand-in inputs into in, runs change, and then runs packaging/build.sh for
+// version on them.
+func buildIn(t *testing.T, version, in string, change func()) (string, []byte, error) {
+	t.Helper()
 	for _, b := range []string{"mvmd", "mvmd-supervisor", "mvm-hostd", "mvm-signer", "mvm-orchd", "mvm-proxy", "mvm-egress", "mvmctl"} {
 		write(t, filepath.Join(in, "bin", b), "#!/bin/sh\necho "+b+"\n", 0o755)
 	}
 	for _, g := range []string{"vmlinux", "kernel.config", "guest-initrd.cpio", "converter-initrd.cpio"} {
 		write(t, filepath.Join(in, "guest", g), "stand-in "+g+"\n", 0o644)
 	}
+	for _, f := range []string{"firecracker/firecracker", "cloud_hypervisor/cloud-hypervisor"} {
+		write(t, filepath.Join(in, "vmm", f), "#!/bin/sh\necho "+filepath.Base(f)+"\n", 0o755)
+	}
+	for _, f := range []string{"firecracker/LICENSE", "firecracker/NOTICE", "firecracker/THIRD-PARTY",
+		"cloud_hypervisor/Apache-2.0.txt", "cloud_hypervisor/BSD-3-Clause.txt"} {
+		write(t, filepath.Join(in, "vmm", f), "stand-in "+f+"\n", 0o644)
+	}
+	write(t, filepath.Join(in, "vmm/firecracker/version"), "v1.17.0\n", 0o644)
+	write(t, filepath.Join(in, "vmm/cloud_hypervisor/version"), "v54.0\n", 0o644)
+	change()
 	out := t.TempDir()
 	b, err := exec.Command("../../../../packaging/build.sh", version, in, out).CombinedOutput()
 	return out, b, err
@@ -54,8 +71,9 @@ func write(t *testing.T, name, content string, mode os.FileMode) {
 func TestDir_AcceptsEveryPackageTheBuildWrites(t *testing.T) {
 	lines, err := check.Dir(build(t), tag)
 	require.NoError(t, err)
-	require.Len(t, lines, 8)
-	for i, name := range []string{"mvmctl", "mvm-guest", "mvmd", "mvm-hostd", "mvm-signer", "mvm-orchd", "mvm-proxy", "mvm-egress"} {
+	require.Len(t, lines, 10)
+	for i, name := range []string{"mvmctl", "mvm-guest", "mvmd", "mvm-hostd", "mvm-signer", "mvm-orchd", "mvm-proxy", "mvm-egress",
+		"mvm-vmm-firecracker", "mvm-vmm-cloud-hypervisor"} {
 		require.True(t, strings.HasPrefix(lines[i], name+" 0.1.0~rc.1: "), lines[i])
 		require.True(t, strings.HasSuffix(lines[i], ", in the .deb, the .rpm and the Arch package"), lines[i])
 	}
@@ -210,7 +228,8 @@ func TestDir_RefusesAnArchPackageThatIsNotTheDebInAnotherFormat(t *testing.T) {
 		}, `mvmd 0.1.0rc.1-1: the Arch package's licence is "Apache-2.0", not "LicenseRef-Proprietary"`},
 		{".PKGINFO", func(s string) string {
 			return strings.Replace(s, "depend = mvmctl=0.1.0rc.1-1\n", "depend = mvmctl\n", 1)
-		}, `mvmd 0.1.0rc.1-1: depends on ["mvmctl" "mvm-guest=0.1.0rc.1-1" "e2fsprogs"], not ["mvmctl=0.1.0rc.1-1" "mvm-guest=0.1.0rc.1-1" "e2fsprogs"]`},
+		}, `mvmd 0.1.0rc.1-1: depends on ["mvmctl" "mvm-guest=0.1.0rc.1-1" "mvm-vmm-firecracker=0.1.0rc.1-1" "e2fsprogs"], ` +
+			`not ["mvmctl=0.1.0rc.1-1" "mvm-guest=0.1.0rc.1-1" "mvm-vmm-firecracker=0.1.0rc.1-1" "e2fsprogs"]`},
 		{".INSTALL", func(s string) string {
 			return strings.Replace(s, "function post_upgrade() {\n", "function post_upgrade() {\nexit 0\n", 1)
 		}, "mvmd: the Arch package's post-upgrade script is not the post-install script"},
@@ -226,6 +245,64 @@ func TestDir_RefusesAnArchPackageThatIsNotTheDebInAnotherFormat(t *testing.T) {
 		_, err := check.Dir(dir, tag)
 		require.EqualError(t, err, c.want, "%s edited", c.member)
 	}
+}
+
+// Each VMM package's vmm.json names the binary it installs, by its path and SHA-256, and the
+// package's licence is the upstream one (ADR 0090). The control is the packages as built.
+func TestDir_RefusesAVMMPackageWhoseManifestOrLicenceIsNotItsVMMs(t *testing.T) {
+	built := build(t)
+	_, err := check.Dir(built, tag)
+	require.NoError(t, err, "the control: the packages as built")
+
+	const fc = "mvm-vmm-firecracker_0.1.0~rc.1_amd64.deb"
+	const manifest = "./usr/lib/mvmd/vmm/firecracker/vmm.json"
+	const differs = "mvm-vmm-firecracker: the Arch package's /usr/lib/mvmd/vmm/firecracker/vmm.json is not the .deb's\n"
+	for _, c := range []struct {
+		edit func(string) string
+		want string
+	}{
+		{func(s string) string {
+			return regexp.MustCompile(`"sha256": "[0-9a-f]{64}"`).ReplaceAllString(s, `"sha256": "`+strings.Repeat("0", 64)+`"`)
+		},
+			differs + "mvm-vmm-firecracker: /usr/lib/mvmd/vmm/firecracker/vmm.json names /usr/lib/mvmd/vmm/firecracker/firecracker with SHA-256 " +
+				strings.Repeat("0", 64) + ", and it has "},
+		{func(s string) string {
+			return strings.Replace(s, "/usr/lib/mvmd/vmm/firecracker/firecracker", "/usr/local/bin/firecracker", 1)
+		}, differs + "mvm-vmm-firecracker: /usr/lib/mvmd/vmm/firecracker/vmm.json names /usr/local/bin/firecracker, which is not the binary the package installs in /usr/lib/mvmd/vmm/firecracker"},
+		{func(s string) string { return strings.Replace(s, `"v1.17.0"`, `"1.17.0"`, 1) },
+			differs + `mvm-vmm-firecracker: /usr/lib/mvmd/vmm/firecracker/vmm.json names the version "1.17.0", not an upstream tag`},
+	} {
+		dir := t.TempDir()
+		require.NoError(t, exec.Command("cp", "-a", built+"/.", dir).Run())
+		rewriteDebFile(t, filepath.Join(dir, fc), manifest, c.edit)
+		_, err := check.Dir(dir, tag)
+		require.ErrorContains(t, err, c.want)
+	}
+
+	dir := t.TempDir()
+	require.NoError(t, exec.Command("cp", "-a", built+"/.", dir).Run())
+	rewriteArch(t, filepath.Join(dir, "mvm-vmm-cloud-hypervisor-0.1.0rc.1-1-x86_64.pkg.tar.zst"), ".PKGINFO", func(s string) string {
+		return strings.Replace(s, "license = Apache-2.0 AND BSD-3-Clause\n", "license = LicenseRef-Proprietary\n", 1)
+	})
+	_, err = check.Dir(dir, tag)
+	require.EqualError(t, err, `mvm-vmm-cloud-hypervisor 0.1.0rc.1-1: the Arch package's licence is "LicenseRef-Proprietary", not "Apache-2.0 AND BSD-3-Clause"`)
+
+	// A VMM package whose upgrade would not restart mvmd leaves mvmd's configuration naming the
+	// digest of the binary it replaced.
+	dir = t.TempDir()
+	require.NoError(t, exec.Command("cp", "-a", built+"/.", dir).Run())
+	rewriteArch(t, filepath.Join(dir, "mvm-vmm-firecracker-0.1.0rc.1-1-x86_64.pkg.tar.zst"), ".INSTALL", func(s string) string {
+		return strings.Replace(s, "restarts='mvmd.service'\n", "restarts=''\n", 1)
+	})
+	_, err = check.Dir(dir, tag)
+	require.ErrorContains(t, err, `the post-install script does not restart the other units ["mvmd.service"]`)
+}
+
+func TestBuild_RefusesAVMMVersionThatIsNotATag(t *testing.T) {
+	in := t.TempDir()
+	out, b, err := buildIn(t, tag, in, func() { write(t, filepath.Join(in, "vmm/firecracker/version"), "1.17.0\n", 0o644) })
+	require.Error(t, err, "%s", out)
+	require.Contains(t, string(b), `packages: vmm/firecracker/version holds "1.17.0", not a tag`)
 }
 
 func TestDir_RefusesADirectoryWithoutAnArchPackage(t *testing.T) {

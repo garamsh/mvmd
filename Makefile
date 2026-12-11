@@ -363,10 +363,14 @@ guest-kernel:
 # packaging/nfpm (ADR 0080, ADR 0086) into $(PACKAGES_DIR) for VERSION, a tag such as v0.1.0, and
 # checks them with mvm-pkgcheck: each package's files, modes and owners, its dependencies, licence
 # and maintainer scripts in every format, systemd-analyze verify over the units and systemd-sysusers
-# over the users. The programs are built as release builds
-# them; the guest files are the two initrds and guest-kernel's kernel. The packages are amd64 only.
+# over the users. The programs are built as release builds; the guest files are the two initrds and
+# guest-kernel's kernel; the VMMs are the Firecracker and Cloud Hypervisor binaries and licence
+# notices that tooling/firecracker/fetch.sh and tooling/cloud-hypervisor/fetch.sh download into
+# $(VMM_FETCH), which is kept between runs, and verify against their pins (ADR 0090). The packages
+# are amd64 only.
 PACKAGES_DIR := $(BUILD)/packages
 PACKAGE_INPUTS := $(BUILD)/package-inputs
+VMM_FETCH := $(BUILD)/vmm
 PACKAGE_PROGRAMS := daemon:mvmd daemon:mvmd-supervisor host:mvm-hostd host:mvm-signer orch:mvm-orchd proxy:mvm-proxy egress:mvm-egress mvmctl:mvmctl
 packages: guest-initrd converter-initrd guest-kernel
 	@set -e; \
@@ -379,6 +383,14 @@ packages: guest-initrd converter-initrd guest-kernel
 	cp $(GUEST_KERNEL)/kernel-guest-naru/vmlinux $(GUEST_KERNEL)/kernel-guest-naru/kernel.config $(PACKAGE_INPUTS)/guest/; \
 	cp guest-agent/target/initrd.cpio $(PACKAGE_INPUTS)/guest/guest-initrd.cpio; \
 	cp converter/target/initrd.cpio $(PACKAGE_INPUTS)/guest/converter-initrd.cpio; \
+	tooling/firecracker/fetch.sh --firecracker-only $(VMM_FETCH)/firecracker; \
+	tooling/cloud-hypervisor/fetch.sh $(VMM_FETCH)/cloud-hypervisor; \
+	mkdir -p $(PACKAGE_INPUTS)/vmm/firecracker $(PACKAGE_INPUTS)/vmm/cloud_hypervisor; \
+	. $(VMM_FETCH)/firecracker/inputs.env; . $(VMM_FETCH)/cloud-hypervisor/inputs.env; \
+	cp "$$MVMD_FIRECRACKER" $(VMM_FETCH)/firecracker/firecracker-notices/* $(PACKAGE_INPUTS)/vmm/firecracker/; \
+	echo "$$MVMD_FIRECRACKER_VERSION" >$(PACKAGE_INPUTS)/vmm/firecracker/version; \
+	cp "$$MVMD_CLOUD_HYPERVISOR" $(VMM_FETCH)/cloud-hypervisor/cloud-hypervisor-notices/* $(PACKAGE_INPUTS)/vmm/cloud_hypervisor/; \
+	echo "$$MVMD_CLOUD_HYPERVISOR_VERSION" >$(PACKAGE_INPUTS)/vmm/cloud_hypervisor/version; \
 	packaging/build.sh "$(VERSION)" $(PACKAGE_INPUTS) $(PACKAGES_DIR); \
 	cd tooling/packages && go run ./cmd/mvm-pkgcheck $(PACKAGES_DIR) "$(VERSION)"
 
@@ -396,7 +408,7 @@ repository:
 # release builds the assets of a release into build/release, for the architecture of the machine
 # running it: mvmd and mvmd-supervisor, the Guest Agent's and the converter's initrds, which the two
 # initrd targets build twice and compare, the .deb, .rpm and .pkg.tar.zst files of packages (ADR
-# 0086), and what the GPLv2 asks of the guest kernel the mvm-guest package carries (ADR 0080): the
+# 0086, ADR 0090), and what the GPLv2 asks of the guest kernel the mvm-guest package carries (ADR 0080): the
 # kernel's source tarball, fetched from its pin and checked against its SHA-256, the .config it was
 # built with, and the scripts and configuration that build it, a git archive of HEAD. Every file is
 # named for what it is, VERSION and the architecture, and SHA256SUMS lists them all, so a file added
@@ -425,7 +437,7 @@ release: packages
 	(cd $(RELEASE_DIR) && sha256sum -- * >../SHA256SUMS && mv ../SHA256SUMS SHA256SUMS); \
 	n=$$(wc -l <$(RELEASE_DIR)/SHA256SUMS); \
 	echo "$@: $$n asset(s) for $(VERSION) linux/$(RELEASE_ARCH), selected by listing $(RELEASE_DIR) after the build"; \
-	if [ "$$n" -ne 31 ]; then echo "$@: expected 31 assets: 2 programs, 2 initrds, 24 package files, and the guest kernel's source, .config and build scripts" >&2; exit 1; fi; \
+	if [ "$$n" -ne 37 ]; then echo "$@: expected 37 assets: 2 programs, 2 initrds, 30 package files, and the guest kernel's source, .config and build scripts" >&2; exit 1; fi; \
 	cat $(RELEASE_DIR)/SHA256SUMS
 
 # The image targets run in the builder container (docs/architecture/naru/image.md §The builder, naru ADR 0063):
@@ -607,9 +619,8 @@ test-fleet:
 	@set -e; \
 	$(MAKE) --no-print-directory packages VERSION=$(FLEET_VERSION); \
 	tooling/debian/fetch.sh $(FLEET_INPUTS)/debian; \
-	tooling/firecracker/fetch.sh --firecracker-only $(FLEET_INPUTS)/firecracker; \
 	log=$$(mktemp); trap 'rm -f "$$log"' EXIT; \
-	if ! (set -a; . $(FLEET_INPUTS)/debian/inputs.env; . $(FLEET_INPUTS)/firecracker/inputs.env; set +a; \
+	if ! (set -a; . $(FLEET_INPUTS)/debian/inputs.env; . $(VMM_FETCH)/firecracker/inputs.env; set +a; \
 	  cd tooling/qemu && MVM_ROOT=$(CURDIR) MVM_PACKAGES_DIR=$(PACKAGES_DIR) go test -tags qemu_real -count=1 -v -timeout 180m -run '^TestFleet_' ./fleet) >"$$log" 2>&1; then cat "$$log"; exit 1; fi; \
 	cat "$$log"; \
 	$(MAKE) --no-print-directory test-count TARGET=$@ LOG="$$log" PATTERN='TestFleet_'

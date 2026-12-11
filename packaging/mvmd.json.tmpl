@@ -4,8 +4,8 @@
   "driver": "firecracker",
   "vmm_uid_range": {"first": 100000, "count": 4096},
   "firecracker": {
-    "binary": "/usr/local/lib/mvmd/firecracker",
-    "binary_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "binary": {{json .vmm.firecracker.path}},
+    "binary_sha256": {{json .vmm.firecracker.sha256}},
     "kernels": {{json .kernels}},
     "default_kernel": {{json .default_kernel}},
     "initrd": {{json .guest_initrd.path}},

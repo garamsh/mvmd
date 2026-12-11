@@ -261,7 +261,6 @@ func (f *fleet) boot() {
 		vm, err := distro.Start(distro.Spec{
 			Seed: distro.Seed{
 				Hostname: hostName(i), Index: i, AuthorizedKey: authorizedKey(t), HostKey: key, Packages: packages,
-				Commands: []string{"install -D -m 0755 " + inputsBin + "/firecracker /usr/local/lib/mvmd/firecracker"},
 			},
 			Dir: filepath.Join(f.dir, hostName(i)), Image: debian, Inputs: inputsDisk, Mcast: mcast,
 			MemoryMiB: mem, CPUs: cpus, Capture: f.opts.capture, Key: sshKey,
@@ -558,10 +557,11 @@ var (
 	secretLine  = regexp.MustCompile(`(?m)^secret\s+(\S+)`)
 )
 
-// mvmdTemplate is the hosts' /etc/mvmd/mvmd.json.tmpl (ADR 0080): the package's example with the
-// Firecracker binary's digest, a small conversion, the registry's authority from the inputs disk,
+// mvmdTemplate is the hosts' /etc/mvmd/mvmd.json.tmpl (ADR 0080): the package's example, with the
+// Firecracker binary and digest the mvm-vmm-firecracker package names (ADR 0090), a small conversion, the registry's authority from the inputs disk,
 // and a Machine prefix of the host's own, 10.77.<i>.0/24, whose traffic to another host's prefix
-// keeps its source address for the tunnel's peer. mvmd.service renders it with mvm-guest's guest.json.
+// keeps its source address for the tunnel's peer. mvmd.service renders it with mvm-guest's guest.json
+// and the VMM's vmm.json.
 const mvmdTemplate = `{
   "socket": {"path": "/run/mvmd.sock", "mode": "0660"},
   "state_dir": "/var/lib/mvmd",
@@ -569,8 +569,8 @@ const mvmdTemplate = `{
   "vmm_uid_range": {"first": 100000, "count": 4096},
   "registry": {"ca_file": "@REGISTRY_CA@"},
   "firecracker": {
-    "binary": "/usr/local/lib/mvmd/firecracker",
-    "binary_sha256": "@FIRECRACKER_SHA256@",
+    "binary": {{json .vmm.firecracker.path}},
+    "binary_sha256": {{json .vmm.firecracker.sha256}},
     "kernels": {{json .kernels}},
     "default_kernel": {{json .default_kernel}},
     "initrd": {{json .guest_initrd.path}},
@@ -619,7 +619,7 @@ func (f *fleet) mvmdTemplate(i int) string {
 	}
 	n, err := json.Marshal(network)
 	require.NoError(f.t, err)
-	return strings.NewReplacer("@REGISTRY_CA@", distro.InputsMount+"/registry/ca.pem", "@FIRECRACKER_SHA256@", firecrackerSHA256, "@NETWORK@", string(n)).Replace(mvmdTemplate)
+	return strings.NewReplacer("@REGISTRY_CA@", distro.InputsMount+"/registry/ca.pem", "@NETWORK@", string(n)).Replace(mvmdTemplate)
 }
 
 // registryUnit runs the test registry on a host, from the inputs disk, at fixture.RegistryAddr.
