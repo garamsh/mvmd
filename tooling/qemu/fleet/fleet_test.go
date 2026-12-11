@@ -194,6 +194,9 @@ func (f *fleet) forward(i int, port string) string {
 	return f.forwardTo(i, net.JoinHostPort(distro.HarnessAddress, port))
 }
 
+// hostAPI is the test host's address of host i's API.
+func (f *fleet) hostAPI(i int) string { return f.forwardTo(i, net.JoinHostPort(nodeIP(i), hostPort)) }
+
 // newFleet boots the hosts, which install the packages, checks each meets the host conditions
 // (mvmctl host check, ADR 0143), and bootstraps the first control host's signer.
 func newFleet(t *testing.T, o fleetOpts) *fleet {
@@ -371,6 +374,23 @@ func (f *fleet) personOf(name, key, certFile string, cert *x509.Certificate) per
 	out := filepath.Join(f.dir, name+".person")
 	f.must(nrun("operator", "person", "--key", key, "--cert", certFile, "--passphrase-file", f.pass, "--out", out), "person file of "+name)
 	return person{file: out, serial: cert.SerialNumber.Text(16)}
+}
+
+// operator has root add an operator of the role, and returns its person file.
+func (f *fleet) operator(name, role string) person {
+	key, csr, crt := filepath.Join(f.dir, name+".key"), filepath.Join(f.dir, name+".csr"), filepath.Join(f.dir, name+".crt")
+	f.must(nrun("operator", "request", "--name", name, "--key-out", key, "--csr-out", csr), name+"'s request")
+	f.must(nrun(append([]string{"operator", "add", "--admin", f.root.file, "--passphrase-file", f.pass, "--csr", csr, "--name", name, "--role", role, "--out", crt}, f.viaSigner()...)...), "add "+name)
+	b, err := os.ReadFile(crt)
+	require.NoError(f.t, err)
+	return f.personOf(name, key, crt, parseCert(f.t, string(b)))
+}
+
+// hostAs are mvmctl's flags that reach the API of host i as p. The host serves the pair of the
+// harness's authority or, once admitted, the one orch had the signer issue; both name the host's ID.
+func (f *fleet) hostAs(i int, p person) []string {
+	cas := f.file("host-cas.pem", string(f.hostCA.CertPEM)+f.hostAuthority)
+	return []string{"--identity", p.file, "--passphrase-file", f.pass, "--host-ca", cas, "--endpoint", f.hostAPI(i), "--server-name", hostName(i)}
 }
 
 // joinKey has the signer of replica control host i make its join key, as the signer's user, and
