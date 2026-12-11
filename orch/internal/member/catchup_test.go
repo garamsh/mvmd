@@ -24,7 +24,9 @@ func TestStart_AMemberThatRejoinsEmptyCatchesUpOnMoreWritesThanTheQuotaHoldsWith
 	before := idsOf(t, c, lead)
 	removeStopped(t, c, out, lead)
 	// The members that stayed spend the quota, free it and disarm, as their housekeeper does; the log a
-	// new member replays holds every one of those writes.
+	// new member replays holds every one of those writes. A follower raises no alarm while the
+	// leader's is armed, and one that applied writes past the quota raises its own at the next write,
+	// so the setup waits for each to be under the line the alarm is disarmed below.
 	value := strings.Repeat("x", 400<<10)
 	var rev int64
 	for {
@@ -43,7 +45,16 @@ func TestStart_AMemberThatRejoinsEmptyCatchesUpOnMoreWritesThanTheQuotaHoldsWith
 			return false
 		}
 		alarms, err := cl.AlarmList(t.Context())
-		return err == nil && len(alarms.Alarms) == 0
+		if err != nil || len(alarms.Alarms) > 0 {
+			return false
+		}
+		for _, i := range []int{lead, 3 - lead - out} {
+			st, err := cl.Status(t.Context(), c.Members[i].Etcd().Endpoints()[0])
+			if err != nil || st.DbSize >= quota/member.DisarmShare {
+				return false
+			}
+		}
+		return true
 	}, 30*time.Second, time.Second, "the setup: the members that stayed take writes again")
 
 	c.Restart(t, out)
