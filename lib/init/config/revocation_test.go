@@ -130,3 +130,21 @@ spec:
 		})
 	}
 }
+
+// A signer host patched with the revocation public key, which rotate-a-host.md step 0.4 tells an
+// operator to apply to a running host, gets the flags with which hostd takes the signer's host
+// authority for its peers (ADR 0136), and reads the list from its own signer.
+func TestParse_ASignerHostGivenTheRevocationKeyByAPatchTakesPeerTrust(t *testing.T) {
+	pub, _ := revocationKeys(t)
+	doc := daemonsDoc(t)
+	plain, err := config.Parse([]byte(doc))
+	require.NoError(t, err)
+	assert.NotContains(t, service(t, plain, "naru-hostd").Args, "--revocation-public-key="+config.HostdRevocationKeyFile, "the control: no key, no peer trust")
+
+	patched, err := config.Parse([]byte(strings.Replace(doc, "      enrollKey: enroll-secret\n", "      enrollKey: enroll-secret\n    revocationPublicKey: |\n"+strings.ReplaceAll(indent(pub), "        ", "      "), 1)))
+	require.NoError(t, err)
+	args := service(t, patched, "naru-hostd").Args
+	assert.Contains(t, args, "--revocation-public-key="+config.HostdRevocationKeyFile)
+	assert.Contains(t, args, "--revocation-signer-socket="+config.SignerSocket)
+	assert.Contains(t, args, "--orch-url=https://192.168.0.40:7500", "the agent that takes the authority runs")
+}

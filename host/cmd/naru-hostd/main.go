@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"crypto/ed25519"
 	"errors"
 	"flag"
 	"log/slog"
@@ -12,6 +13,7 @@ import (
 	"net/netip"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -167,7 +169,9 @@ func main() {
 		log.Error("refusing to serve with a revoked key", "err", err.Error())
 		os.Exit(1)
 	}
-	pool, err := api.NewClientPool(*clients, *trusted)
+	// The signer's host authority, which the host takes for its peers alone (ADR 0136).
+	peers := filepath.Join(filepath.Dir(*trusted), "peer-ca.pem")
+	pool, err := api.NewClientPool(*clients, *trusted, peers)
 	if err != nil {
 		log.Error("cannot load the client CA", "err", err.Error())
 		os.Exit(1)
@@ -221,8 +225,13 @@ func main() {
 				return nil
 			}
 		}
+		var revocationKey ed25519.PublicKey
+		if revocations != nil {
+			revocationKey = revocations.Key
+		}
 		agent := enroll.New(enroll.Config{OrchURL: *orchURL, CASHA256: *orchCA, EnrollKeyFile: *enrollKey, KeyFile: *hostKey, HostID: id, Address: addr, Out: os.Stdout, Log: log,
-			Serve: serve, ClientCAFile: *clients, TrustFile: *trusted})
+			Serve: serve, ClientCAFile: *clients, TrustFile: *trusted,
+			PeerFile: peers, RevocationKey: revocationKey})
 		hostPair = agent
 		go func() {
 			if err := agent.Run(ctx); err != nil && ctx.Err() == nil {

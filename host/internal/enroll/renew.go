@@ -22,20 +22,24 @@ import (
 // requestLife is how long a renewal or a retire the agent signs stays valid.
 const requestLife = 5 * time.Minute
 
-// maintain runs Check now and then every CheckEvery until ctx ends.
+// maintain runs Check now and then every CheckEvery, or RetryEvery after one that failed, until ctx
+// ends: a signer host's agent may start before its orch answers.
 func (a *Agent) maintain(ctx context.Context) {
 	for {
+		next := a.c.CheckEvery
 		if err := a.Check(ctx); err != nil && ctx.Err() == nil {
-			a.c.Log.Warn("the daily check of the host's certificate and authorities failed", "err", err.Error())
+			a.c.Log.Warn("the check of the host's certificate and authorities failed", "err", err.Error())
+			next = min(next, a.c.RetryEvery)
 		}
-		if !sleep(ctx, a.c.CheckEvery) {
+		if !sleep(ctx, next) {
 			return
 		}
 	}
 }
 
 // Check renews the host's certificate when it is due and retires the others, and stores the
-// re-signings of the authorities the host trusts (ADR 0122). It does both, and returns what failed.
+// re-signings of the authorities the host trusts (ADR 0122) and the signer's host authority
+// (ADR 0136). It does both, and returns what failed.
 func (a *Agent) Check(ctx context.Context) error {
 	return errors.Join(a.Renew(ctx), a.RefreshTrust(ctx))
 }
@@ -130,7 +134,7 @@ func (a *Agent) renew(ctx context.Context, pair *tls.Certificate) error {
 	return a.retirePending(ctx, renewed)
 }
 
-// trusted is the pool of --client-ca and the store of re-signings, which holds the host authority
+// trusted is the pool of --client-ca, the store of re-signings and the signer's host authority, which holds the host authority
 // a renewed certificate must chain to.
 func (a *Agent) trusted() (*x509.CertPool, error) {
 	if a.c.ClientCAFile == "" {
@@ -140,8 +144,11 @@ func (a *Agent) trusted() (*x509.CertPool, error) {
 	if err != nil {
 		return nil, err
 	}
-	if a.c.TrustFile != "" {
-		stored, err := os.ReadFile(a.c.TrustFile)
+	for _, f := range []string{a.c.TrustFile, a.c.PeerFile} {
+		if f == "" {
+			continue
+		}
+		stored, err := os.ReadFile(f)
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return nil, err
 		}
@@ -205,6 +212,9 @@ func (a *Agent) RefreshTrust(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("read the signer's authorities: %w", err)
 	}
+	if err := a.takePeerAuthority(offered); err != nil {
+		return err
+	}
 	base, err := os.ReadFile(a.c.ClientCAFile)
 	if err != nil {
 		return err
@@ -221,4 +231,32 @@ func (a *Agent) RefreshTrust(ctx context.Context) error {
 		return nil
 	}
 	return writeFileAtomic(a.c.TrustFile, append(stored, add...), 0o644, "")
+}
+
+// takePeerAuthority stores the signer's host authority in PeerFile. It is apart from TrustFile,
+// which the Node API reads too and which never gains a key (ADR 0122, ADR 0126). One the revocation
+// key did not sign is not taken, and what the file holds stays.
+func (a *Agent) takePeerAuthority(offered identity.Authorities) error {
+	if a.c.PeerFile == "" || a.c.RevocationKey == nil || len(offered.HostSignature) == 0 {
+		return nil
+	}
+	c, err := identity.SignedHostAuthority(a.c.RevocationKey, offered)
+	if err != nil {
+		a.c.Log.Warn("the host does not take the offered host authority", "err", err.Error())
+		return nil
+	}
+	stored, err := os.ReadFile(a.c.PeerFile)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	for _, held := range identity.Certificates(stored) {
+		if bytes.Equal(held.RawSubjectPublicKeyInfo, c.RawSubjectPublicKeyInfo) && !c.NotAfter.After(held.NotAfter) {
+			return nil
+		}
+	}
+	if err := writeFileAtomic(a.c.PeerFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: c.Raw}), 0o644, ""); err != nil {
+		return err
+	}
+	a.c.Log.Info("the host trusts the signer's host authority for its peers", "authority", c.Subject.CommonName, "not_after", c.NotAfter)
+	return nil
 }

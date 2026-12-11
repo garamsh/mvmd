@@ -19,7 +19,12 @@ func (s *Signer) Authorities() (identity.Authorities, error) {
 	if err != nil {
 		return identity.Authorities{}, err
 	}
+	signature, err := identity.SignHostAuthority(a.revocation, a.host.cert.Raw)
+	if err != nil {
+		return identity.Authorities{}, err
+	}
 	return identity.Authorities{
+		HostSignature: signature,
 		Host:          a.host.cert.Raw,
 		Operator:      a.operator.cert.Raw,
 		Orch:          a.orch.cert.Raw,

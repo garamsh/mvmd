@@ -2,6 +2,7 @@ package enroll_test
 
 import (
 	"crypto/ecdsa"
+	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/x509"
@@ -517,4 +518,44 @@ func TestTheHostRefusesAReSigningItsAuthorityDidNotSignOrThatOutlivesTenYears(t 
 	offer(genuine)
 	require.NoError(t, a.Check(t.Context()))
 	assert.Equal(t, pemOf(genuine), stored(), "control: the authority's own re-signing for ten years")
+}
+
+func TestTheHostTakesTheSignersHostAuthorityForItsPeersOnlyWhenTheRevocationKeySignedIt(t *testing.T) {
+	offline := authorityCert(t, mustKey(t), "naru-host-ca", time.Now().AddDate(9, 0, 0), true)
+	signers := authorityCert(t, mustKey(t), "naru-signer-host-ca", time.Now().AddDate(9, 0, 0), true)
+	public, revocation, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	_, other, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	dir := t.TempDir()
+	clientCA, store, peers := filepath.Join(dir, "client-ca.crt"), filepath.Join(dir, "client-ca.pem"), filepath.Join(dir, "peer-ca.pem")
+	require.NoError(t, os.WriteFile(clientCA, pemOf(offline), 0o600))
+	f := newFakeOrch(t, "naru-ek-secret")
+	f.life = 365 * 24 * time.Hour
+	f, a, _, stop := enrolledBy(t, f, func(c *enroll.Config) {
+		c.ClientCAFile, c.TrustFile, c.PeerFile, c.RevocationKey = clientCA, store, peers, public
+	})
+	defer stop()
+	offer := func(key ed25519.PrivateKey) {
+		a := identity.Authorities{Host: signers.Raw, Operator: offline.Raw, Orch: offline.Raw}
+		if key != nil {
+			a.HostSignature, err = identity.SignHostAuthority(key, signers.Raw)
+			require.NoError(t, err)
+		}
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.offered = a
+	}
+	for name, key := range map[string]ed25519.PrivateKey{"unsigned": nil, "signed by another key": other} {
+		offer(key)
+		require.NoError(t, a.Check(t.Context()), name)
+		assert.NoFileExists(t, peers, name)
+	}
+
+	offer(revocation)
+	require.NoError(t, a.Check(t.Context()))
+	b, err := os.ReadFile(peers)
+	require.NoError(t, err)
+	assert.Equal(t, pemOf(signers), b)
+	assert.NoFileExists(t, store, "the store the Node API reads gains no key")
 }

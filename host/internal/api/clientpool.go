@@ -11,13 +11,14 @@ import (
 // ClientPool is the pool of authorities hostd verifies its callers and its peers through: the
 // --client-ca file and the file of re-signings the agent stored from orch (ADR 0122), which lives
 // on the data disk because init writes --client-ca afresh at each boot. Both are read again when
-// either changes, so a refreshed authority is trusted from the next handshake on.
+// either changes, and the signer's host authority the agent took for the peers (ADR 0136), so a refreshed authority is trusted from the next handshake on.
 type ClientPool struct{ *identity.FilePool }
 
 // NewClientPool reads base and refreshed, which together must hold a certificate. Refreshed may be
-// absent, or the empty path: a host the agent has not refreshed yet trusts base alone.
-func NewClientPool(base, refreshed string) (*ClientPool, error) {
-	p, err := identity.NewFilePool(base, refreshed)
+// absent, or the empty path: a host the agent has not refreshed yet trusts base alone. So may each
+// of peers.
+func NewClientPool(base, refreshed string, peers ...string) (*ClientPool, error) {
+	p, err := identity.NewFilePool(base, append([]string{refreshed}, peers...)...)
 	if err != nil {
 		return nil, err
 	}

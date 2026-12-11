@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/ecdsa"
+	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
@@ -67,14 +68,21 @@ type Config struct {
 	// none.
 	ClientCAFile string
 	TrustFile    string
+	// PeerFile is where the agent keeps the signer's host authority, which the host trusts for its
+	// peers and its own renewed certificates, once RevocationKey verifies the signer's signature
+	// over it (ADR 0136). Either left empty takes none.
+	PeerFile      string
+	RevocationKey ed25519.PublicKey
 	// CodeEvery, PollEvery and HeartbeatEvery default to 60 s, 5 s and 30 s, and CheckEvery, how
 	// often the host's certificate and its pool of authorities are checked, to a day.
 	CodeEvery      time.Duration
 	PollEvery      time.Duration
 	HeartbeatEvery time.Duration
 	CheckEvery     time.Duration
-	Now            func() time.Time
-	Log            *slog.Logger
+	// RetryEvery, how soon a failed check runs again, defaults to a minute.
+	RetryEvery time.Duration
+	Now        func() time.Time
+	Log        *slog.Logger
 }
 
 // CertPathFor is the certificate path beside a key file: the key's name with .crt.
@@ -114,6 +122,9 @@ func New(c Config) *Agent {
 	}
 	if c.CheckEvery == 0 {
 		c.CheckEvery = 24 * time.Hour
+	}
+	if c.RetryEvery == 0 {
+		c.RetryEvery = time.Minute
 	}
 	if c.Now == nil {
 		c.Now = time.Now

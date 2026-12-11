@@ -94,6 +94,9 @@ type fleetOpts struct {
 	// host authority (node.ClusterSpec.Hosts), in place of the installation seed every other fleet's
 	// hosts boot from (seed_hosts_test.go). A host the seed installs carries nothing of the harness's.
 	harnessHosts bool
+	// signerHost, with harnessHosts, has node-1 run naru-hostd too, as a Machine host that runs the
+	// signer, serving the pair its signer issued.
+	signerHost bool
 }
 
 type fleet struct {
@@ -214,6 +217,9 @@ func newFleet(t *testing.T, o fleetOpts) *fleet {
 	switch {
 	case o.hosts > 0 && o.harnessHosts:
 		spec.N, spec.Host, spec.Hosts = o.controls+o.hosts, true, f.hosts()
+		if o.signerHost {
+			spec.Hosts = append([]int{1}, spec.Hosts...)
+		}
 		spec.HostMemoryMiB, spec.HostCPUs = defaultNodeMiB+o.vmMiB, o.vmCPUs
 	case o.hosts > 0:
 		// The hosts boot from seeds once orch runs; node 1 serves them the test image and routes the

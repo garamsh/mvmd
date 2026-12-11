@@ -308,12 +308,14 @@ type Issued struct {
 }
 
 // Authorities is what a signer answers to GET /v1/ca: the certificates of its three authorities,
-// DER, and the public half of the revocation key.
+// DER, and the public half of the revocation key. HostSignature is the revocation key's signature
+// over Host (SignedHostAuthority); a signer from before ADR 0136 sends none.
 type Authorities struct {
 	Host          []byte `json:"host"`
 	Operator      []byte `json:"operator"`
 	Orch          []byte `json:"orch"`
 	RevocationKey []byte `json:"revocationKey"`
+	HostSignature []byte `json:"hostSignature,omitempty"`
 }
 
 // ReplicateRequest is the body of ActionReplicate: root's authorisation for the signer of HostID

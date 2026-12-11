@@ -197,7 +197,7 @@ func randomSerial() (*big.Int, error) {
 func newAuthorities(recovery identity.RecoveryPublic, now time.Time) (*authorities, error) {
 	a := &authorities{recovery: recovery}
 	var err error
-	if a.host, err = newAuthority("naru-host-ca", now); err != nil {
+	if a.host, err = newAuthority("naru-signer-host-ca", now); err != nil {
 		return nil, err
 	}
 	if a.operator, err = newAuthority("naru-operator-ca", now); err != nil {
