@@ -38,7 +38,7 @@ func main() {
 		cert     = flag.String("cert", "/run/mvm-hostd/tls.crt", "serving certificate")
 		key      = flag.String("key", "/run/mvm-hostd/tls.key", "serving key")
 		clients  = flag.String("client-ca", "/run/mvm-hostd/client-ca.crt", "CA of the clients' certificates")
-		ownPair  = flag.Bool("signer-pair", false, "--cert and --key are the pair the Node's signer issued it and renews (naru ADR 0125): hostd serves them over a stored serving.pem, and an enrollment's renewal does not replace them")
+		ownPair  = flag.Bool("signer-pair", false, "--cert and --key are the pair the Node's signer issued it and renews (naru ADR 0125): hostd serves them over a stored serving.pem, reads them again when the signer renews them (ADR 0089), and an enrollment's renewal does not replace them")
 		trusted  = flag.String("client-ca-store", "/var/lib/naru/hostd/client-ca.pem", "where the re-signings of --client-ca's authorities that orch offers are kept, which the host trusts beside --client-ca (naru ADR 0122)")
 		hostFile = flag.String("host-file", "/run/mvm-hostd/host.json", "region and labels, written by init from spec.host")
 		initFile = flag.String("init-file", "/run/mvm-hostd/init.json", "the version, slot and last upgrade of the naru the host runs, written by init")
@@ -183,9 +183,13 @@ func main() {
 	defer stop()
 
 	go prefetch(ctx, revocations, log)
-	serving, err := chooseServing(ctx, revocations, log, *cert, *key, servingStore(*hostKey, *ownPair))
-	if err != nil {
+	serving, err := startServing(ctx, revocations, log, *cert, *key, *hostKey, *ownPair)
+	if errors.Is(err, identity.ErrRevoked) {
 		log.Error("refusing to serve with a revoked key", "err", err.Error())
+		os.Exit(1)
+	}
+	if err != nil {
+		log.Error("cannot serve the host's pair", "err", err.Error())
 		os.Exit(1)
 	}
 	// The signer's host authority, which the host takes for its peers alone (naru ADR 0136).

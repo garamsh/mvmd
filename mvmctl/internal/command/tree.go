@@ -243,9 +243,10 @@ func hostCommands() *cobra.Command {
 
 // genCommands is gen: what writes files, offline.
 func genCommands() *cobra.Command {
-	return parent("gen", "write the host profile and Node user data",
+	return parent("gen", "write the host profile, Node user data and a package host's configuration",
 		leaf("host-profile", "write the fleet-wide inputs orch builds each joined host's configuration from", genHostProfile),
 		leaf("node", "write a Node's user data", genNode),
 		leaf("mvmd-config", "render mvmd's configuration on a packaged host from a template and the guest manifest", genMvmdConfig),
+		leaf("cluster-host", "write one unit's flags on a member of a new cluster of package hosts, from the cluster file", genClusterHost),
 	)
 }
