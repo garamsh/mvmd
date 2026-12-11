@@ -11,18 +11,18 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/garamsh/mvmd/lib/init/config"
-	"github.com/garamsh/mvmd/tooling/qemu/internal/node"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/testca"
 )
 
 // testNodeAPI is the TEST-ONLY Node API of a Node that runs no signer: the upgrade tests' Node and
 // the Node a microVM boots in the boot-set tests, whose data disks carry no naru-orch extension for a
 // signer to run from. The harness signs its pair and its admin's client file under a TEST-ONLY
-// authority in Go (node.TestAuthority); mvmctl makes no authority (naru ADR 0125 item 8).
-type testNodeAPI struct{ authority *node.TestAuthority }
+// authority in Go (testca.Authority); mvmctl makes no authority (naru ADR 0125 item 8).
+type testNodeAPI struct{ authority *testca.Authority }
 
 func newTestNodeAPI(t *testing.T) testNodeAPI {
 	t.Helper()
-	a, err := node.NewTestAuthority("Node API authority")
+	a, err := testca.New("Node API authority")
 	require.NoError(t, err)
 	return testNodeAPI{authority: a}
 }

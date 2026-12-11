@@ -1,6 +1,6 @@
 //go:build qemu_real
 
-package tests_test
+package fleet_test
 
 import (
 	"context"
@@ -20,7 +20,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// startConsole runs `mvmctl console` as the root person against the orch of control Node 1, as a
+// startConsole runs `mvmctl console` as the root person against the orch of control host 1, as a
 // long-running process the test stops, and returns the client that reaches it and its address.
 func (f *fleet) startConsole() (*http.Client, string) {
 	t := f.t
@@ -74,7 +74,7 @@ func TestFleet_ConsoleListsHostsMicroVMsGroupsAndEventsAndAdmitsAPendingHost(t *
 	assert.Contains(t, page(t, cl, base, "/microvms"), g.Members[0].Host, "the microVMs page names the host that runs the member")
 	assert.Contains(t, page(t, cl, base, "/events"), firstID, "the events page lists the first host's admission")
 
-	// The pending page shows the second host with the code its console shows, and its form admits it.
+	// The pending page shows the second host with the code its journal shows, and its form admits it.
 	pending := page(t, cl, base, "/pending")
 	assert.Contains(t, pending, secondID)
 	assert.Contains(t, pending, code)
@@ -99,20 +99,20 @@ func TestFleet_ConsoleListsHostsMicroVMsGroupsAndEventsAndAdmitsAPendingHost(t *
 	assert.Contains(t, page(t, cl, base, "/hosts"), secondID, "the hosts page lists the host it admitted")
 }
 
-func TestFleet_MetricsAnswerFromInitHostdOrchdAndTheSigner(t *testing.T) {
+func TestFleet_MetricsAnswerFromHostdOrchdAndTheSigner(t *testing.T) {
 	f := newFleet(t, fleetOpts{controls: 1, hosts: 1})
 	f.startOrch()
 	f.enrollAndAdmit("eu-1")
 	h := f.hosts()[0]
 
-	// Ports 9100 to 9103: init on every Node, hostd on the host, orchd and the signer on the control host.
+	// Ports 9101 to 9103: hostd on the host, orchd and the signer on the control host. A package host
+	// runs no init, so nothing answers on 9100 (naru ADR 0142).
 	for _, c := range []struct {
 		node int
 		port string
 		what string
 	}{
-		{1, "9100", "init on the control host"}, {h, "9100", "init on the host"}, {h, "9101", "mvm-hostd"},
-		{1, "9102", "mvm-orchd"}, {1, "9103", "mvm-signer"},
+		{h, hostdMetricsPort, "mvm-hostd"}, {1, orchdMetricsPort, "mvm-orchd"}, {1, signerMetricsPort, "mvm-signer"},
 	} {
 		eventually(t, fmt.Sprintf("/metrics answers from %s", c.what), func() bool {
 			resp, err := http.Get("http://" + f.forward(c.node, c.port) + "/metrics")

@@ -1,0 +1,178 @@
+//go:build qemu_real
+
+// Package fleet runs the fleet scenarios on package hosts: each host is a VM of the pinned Debian 13
+// cloud image (tooling/debian/fetch.sh) that installs the packages `make packages` builds (ADR 0080)
+// with cloud-init, and the harness then configures the daemons over SSH the way an operator does
+// with the install guide (docs/operations/install.md). No host boots the naru image (naru ADR 0142).
+// It needs /dev/kvm with nested virtualization, qemu-system-x86_64, qemu-img and mkfs.ext4;
+// `make test-fleet` sets its environment.
+package fleet_test
+
+import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+	"golang.org/x/crypto/ssh"
+
+	"github.com/garamsh/mvmd/tooling/qemu/internal/distro"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/fixture"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/mvmctl"
+)
+
+// bootTimeout bounds every wait of a scenario: a host's first boot with the package install, and
+// each condition a scenario polls.
+const bootTimeout = 5 * time.Minute
+
+// packages are the packages every host installs: all seven (ADR 0080). Their units are not enabled
+// at install, so a host runs only what the harness enables for its role.
+var packages = []string{"mvmctl", "mvm-guest", "mvmd", "mvm-hostd", "mvm-signer", "mvm-orchd", "mvm-proxy"}
+
+// The run's inputs, which TestMain stages once.
+var (
+	// tool is mvmctl built from the checkout, the operator's on the test host.
+	tool mvmctl.Tool
+	// image is the image the microVMs run, from the registry every host serves at fixture.RegistryAddr.
+	image fixture.Image
+	// inputsDisk is the disk every host attaches read-only at distro.InputsMount: debs/, bin/ and
+	// registry/.
+	inputsDisk string
+	// debian is the pinned Debian image every host's root disk is backed by.
+	debian string
+	// firecrackerSHA256 is the digest of bin/firecracker on the inputs disk, mvmd's binary_sha256.
+	firecrackerSHA256 string
+	// sshKey is the test host's key, which every host authorises for root.
+	sshKey ed25519.PrivateKey
+)
+
+func TestMain(m *testing.M) {
+	os.Exit(run(m))
+}
+
+func run(m *testing.M) int {
+	dir, err := os.MkdirTemp("", "mvm-fleet-")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	if err := stage(dir); err != nil {
+		fmt.Fprintln(os.Stderr, "stage the fleet's inputs: "+err.Error())
+		return 1
+	}
+	return m.Run()
+}
+
+// stage checks the environment `make test-fleet` sets, builds mvmctl and the test programs, and
+// writes the inputs disk.
+func stage(dir string) error {
+	env := map[string]string{}
+	for _, k := range []string{"MVM_ROOT", "MVM_PACKAGES_DIR", "MVM_DEBIAN_IMAGE", "MVM_DEBIAN_IMAGE_SHA256", "MVMD_FIRECRACKER", "MVMD_FIRECRACKER_SHA256"} {
+		if env[k] = os.Getenv(k); env[k] == "" {
+			return fmt.Errorf("%s is required; make test-fleet sets it", k)
+		}
+	}
+	if err := checkSHA256(env["MVM_DEBIAN_IMAGE"], env["MVM_DEBIAN_IMAGE_SHA256"]); err != nil {
+		return err
+	}
+	debian, firecrackerSHA256 = env["MVM_DEBIAN_IMAGE"], env["MVMD_FIRECRACKER_SHA256"]
+
+	tool = mvmctl.Tool{Bin: filepath.Join(dir, "mvmctl")}
+	if err := mvmctl.Build(env["MVM_ROOT"], tool.Bin); err != nil {
+		return fmt.Errorf("build mvmctl: %w", err)
+	}
+	tree := filepath.Join(dir, "inputs")
+	var err error
+	if image, err = fixture.StageFleet(env["MVM_ROOT"], tree); err != nil {
+		return err
+	}
+	if err := copyChecked(env["MVMD_FIRECRACKER"], filepath.Join(tree, "bin/firecracker"), firecrackerSHA256, 0o755); err != nil {
+		return err
+	}
+	debs := filepath.Join(tree, "debs")
+	if err := os.MkdirAll(debs, 0o755); err != nil {
+		return err
+	}
+	for _, name := range packages {
+		found, err := filepath.Glob(filepath.Join(env["MVM_PACKAGES_DIR"], name+"_*_amd64.deb"))
+		if err != nil {
+			return err
+		}
+		if len(found) != 1 {
+			return fmt.Errorf("%s holds %d packages of %s, not one: run make packages", env["MVM_PACKAGES_DIR"], len(found), name)
+		}
+		if err := copyChecked(found[0], filepath.Join(debs, name+".deb"), "", 0o644); err != nil {
+			return err
+		}
+	}
+	inputsDisk = filepath.Join(dir, "inputs.img")
+	if err := distro.InputsDisk(tree, inputsDisk); err != nil {
+		return err
+	}
+	_, sshKey, err = ed25519.GenerateKey(rand.Reader)
+	return err
+}
+
+// checkSHA256 refuses a file whose SHA-256 is not want.
+func checkSHA256(path, want string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = f.Close() }()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return err
+	}
+	if got := hex.EncodeToString(h.Sum(nil)); got != want {
+		return fmt.Errorf("%s has SHA-256 %s, not the pinned %s", path, got, want)
+	}
+	return nil
+}
+
+// copyChecked copies from to to with the mode, after checking its SHA-256 when sum is given.
+func copyChecked(from, to, sum string, mode os.FileMode) error {
+	if sum != "" {
+		if err := checkSHA256(from, sum); err != nil {
+			return err
+		}
+	}
+	b, err := os.ReadFile(from)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(to, b, mode)
+}
+
+// authorizedKey is sshKey's public half in the authorized_keys form.
+func authorizedKey(t *testing.T) string {
+	pub, err := ssh.NewPublicKey(sshKey.Public())
+	require.NoError(t, err)
+	return string(ssh.MarshalAuthorizedKey(pub))
+}
+
+// eventually polls cond until it holds, failing the test when bootTimeout passes first.
+func eventually(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	require.Eventually(t, cond, bootTimeout, time.Second, what)
+}
+
+// result is what a command printed and how it ended.
+type result struct {
+	Stdout, Stderr string
+	Err            error
+}
+
+// nrun runs mvmctl on the test host.
+func nrun(args ...string) result {
+	r := tool.Run(args...)
+	return result{Stdout: r.Stdout, Stderr: r.Stderr, Err: r.Err}
+}

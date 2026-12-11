@@ -18,6 +18,7 @@ import (
 	"github.com/garamsh/mvmd/lib/wire"
 	"github.com/garamsh/mvmd/tooling/qemu/internal/fixture"
 	"github.com/garamsh/mvmd/tooling/qemu/internal/mvmctl"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/testca"
 )
 
 // ClusterSpec says what N Nodes on one network boot.
@@ -54,7 +55,7 @@ type ClusterSpec struct {
 	Host bool
 	// Hosts, with Host, are the numbers of the Nodes that run mvm-hostd, each with a host API of its
 	// own, a route and a second NIC with forwards. Empty is Node 1 alone. A host other than node-1 runs
-	// no signer, and its pair is from the cluster's TEST-ONLY host authority (TestAuthority).
+	// no signer, and its pair is from the cluster's TEST-ONLY host authority (testca.Authority).
 	Hosts []int
 	// Forward, with GenNode, is guest ports of the second NIC that every Node has forwarded from a
 	// loopback port of the test host (Cluster.Forwards): orchd's 7500, a socket proxy, the metrics.
@@ -326,7 +327,7 @@ type genFiles struct {
 	signer  *signerFiles
 	// hostAuthority signs the host API pair of each host other than node-1, and hostCA is the file of
 	// its certificate; both are set when the cluster has such hosts.
-	hostAuthority *TestAuthority
+	hostAuthority *testca.Authority
 	hostCA        string
 	// hosts is the host API of each host Node by number, and hostList the same in order.
 	hosts    map[int]*hostFiles
@@ -507,7 +508,7 @@ func (g *genFiles) hostAPIFiles(spec ClusterSpec) error {
 	for _, i := range spec.hostNodes() {
 		if i != 1 && g.hostAuthority == nil {
 			var err error
-			if g.hostAuthority, err = NewTestAuthority("host authority"); err != nil {
+			if g.hostAuthority, err = testca.New("host authority"); err != nil {
 				return err
 			}
 			g.hostCA = filepath.Join(spec.Dir, "host-ca.pem")
