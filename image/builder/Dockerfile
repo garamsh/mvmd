@@ -58,8 +58,8 @@ RUN apt-get update \
 # Go: the release go.work names in its toolchain line, from go.dev's published checksum.
 # GOTOOLCHAIN names the same release, so a go.mod that asks for a newer one fails instead of
 # fetching it; the scripts that build another project's source name that project's own release.
-ARG GO_VERSION=1.26.11
-ARG GO_SHA256=9849f4e04ee35303714e34fbc3ac8ab44ea3e448a95aa182f91e3b9b79c710ec
+ARG GO_VERSION=1.26.12
+ARG GO_SHA256=625e6b3f7170876645a980a9c5813c1bba8b3182ba2d06f002b8dcbb599b9f1f
 RUN curl --fail --silent --show-error --location --retry 4 --output /tmp/go.tar.gz "https://go.dev/dl/go${GO_VERSION}.linux-amd64.tar.gz" \
  && echo "${GO_SHA256}  /tmp/go.tar.gz" | sha256sum --check - \
  && tar -xzf /tmp/go.tar.gz -C /usr/local \
