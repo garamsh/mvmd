@@ -25,8 +25,8 @@
 set -euo pipefail
 
 # The build of Debian 13's generic amd64 cloud image the fleet tests boot.
-DEBIAN_SERIAL=
-DEBIAN_QCOW2_SHA256=
+DEBIAN_SERIAL=20261209-2687
+DEBIAN_QCOW2_SHA256=3db3aaee83a82db1f4988b7f486d3768318dd75af1a20af13a507196364b499e
 
 if [ "$#" -ne 1 ]; then
   echo "usage: $0 <output-dir>" >&2
