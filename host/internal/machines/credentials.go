@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/garamsh/mvmd/lib/identity"
 	"github.com/garamsh/mvmd/lib/machineapi"
+	"github.com/garamsh/mvmd/lib/routeapi"
 )
 
 // The signer's refusals, as SignerSocket reads its answers.
@@ -120,34 +122,78 @@ func (c *SignerSocket) RenewCaller(ctx context.Context, signed []byte) (identity
 	return c.issued(ctx, "/v1/caller-renew", signed)
 }
 
-func (c *SignerSocket) issued(ctx context.Context, path string, body []byte) (identity.Issued, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://signer"+path, bytes.NewReader(body))
+// Authorities are the signer's authorities, the operator authority that issues callers' certificates
+// among them.
+func (c *SignerSocket) Authorities(ctx context.Context) (identity.Authorities, error) {
+	status, raw, err := c.call(ctx, http.MethodGet, "/v1/ca", nil)
 	if err != nil {
-		return identity.Issued{}, err
+		return identity.Authorities{}, err
+	}
+	if status/100 != 2 {
+		return identity.Authorities{}, fmt.Errorf("the signer answered %d: %s", status, bytes.TrimSpace(raw))
+	}
+	var out identity.Authorities
+	if err := json.Unmarshal(raw, &out); err != nil || len(out.Operator) == 0 {
+		return identity.Authorities{}, fmt.Errorf("the signer's authorities answer is not one: %s", bytes.TrimSpace(raw))
+	}
+	return out, nil
+}
+
+// call sends the request to the signer and returns its status and at most maxSignerAnswer bytes
+// of its answer.
+func (c *SignerSocket) call(ctx context.Context, method, path string, body []byte) (int, []byte, error) {
+	req, err := http.NewRequestWithContext(ctx, method, "http://signer"+path, bytes.NewReader(body))
+	if err != nil {
+		return 0, nil, err
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return identity.Issued{}, err
+		return 0, nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxSignerAnswer))
+	return resp.StatusCode, raw, err
+}
+
+func (c *SignerSocket) issued(ctx context.Context, path string, body []byte) (identity.Issued, error) {
+	status, raw, err := c.call(ctx, http.MethodPost, path, body)
 	if err != nil {
 		return identity.Issued{}, err
 	}
 	msg := bytes.TrimSpace(raw)
 	switch {
-	case resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusUnauthorized:
+	case status == http.StatusForbidden || status == http.StatusUnauthorized:
 		return identity.Issued{}, fmt.Errorf("%w: %s", errSignerRefused, msg)
-	case resp.StatusCode == http.StatusBadRequest:
+	case status == http.StatusBadRequest:
 		return identity.Issued{}, fmt.Errorf("%w: %s", errSignerInvalid, msg)
-	case resp.StatusCode == http.StatusConflict && bytes.Contains(msg, []byte(identity.ErrCallerNotDue.Error())):
+	case status == http.StatusConflict && bytes.Contains(msg, []byte(identity.ErrCallerNotDue.Error())):
 		return identity.Issued{}, fmt.Errorf("%w: %s", identity.ErrCallerNotDue, msg)
-	case resp.StatusCode/100 != 2:
-		return identity.Issued{}, fmt.Errorf("the signer answered %d: %s", resp.StatusCode, msg)
+	case status/100 != 2:
+		return identity.Issued{}, fmt.Errorf("the signer answered %d: %s", status, msg)
 	}
 	var out identity.Issued
 	if err := json.Unmarshal(raw, &out); err != nil || len(out.Certificate) == 0 {
 		return identity.Issued{}, fmt.Errorf("the signer's certificate answer is not one: %s", msg)
 	}
 	return out, nil
+}
+
+// callerTrust is what the host's proxy checks a client of a caller-only service against: the
+// authority the signer issues callers' certificates from, and the serials and callers the
+// revocation list the Machine API checks its callers against revokes, as orch gives its proxies
+// (ADR 0082 item 4).
+func (s *Server) callerTrust(ctx context.Context) (*routeapi.CallerTrust, error) {
+	if s.o.Revocations == nil {
+		return nil, errors.New("this host checks callers against no revocation list")
+	}
+	list, err := s.o.Revocations.Current(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read the revocation list: %w", err)
+	}
+	auth, err := s.o.Signer.Authorities(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read the signer's authorities: %w", err)
+	}
+	authorities := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: auth.Operator})
+	return &routeapi.CallerTrust{Authorities: string(authorities), Serials: list.Serials, Revoked: list.Callers}, nil
 }

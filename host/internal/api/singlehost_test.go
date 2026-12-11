@@ -11,6 +11,8 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/json"
+	"encoding/pem"
+	"errors"
 	"io"
 	"log/slog"
 	"math/big"
@@ -26,6 +28,7 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/mvmd/host/internal/machines"
@@ -167,6 +170,59 @@ func TestSingleHost_PassesTheMachineAPIConformanceScenarios(t *testing.T) {
 		}, vm.NetworkPolicy.Ingress)
 	})
 
+	// A caller-only service is routed with the signer's caller authority and revocation list, and is
+	// left out while they cannot be read, as orch leaves it out (ADR 0082 item 4).
+	t.Run("CallerOnlyRoutes", func(t *testing.T) {
+		sg.caller(t, "gone", 0)
+		revoked, err := sg.s.RevokeCaller(sg.signed(t, identity.ActionRevokeCaller, identity.CallerRevokeRequest{Name: "gone"}))
+		require.NoError(t, err)
+		require.NotEmpty(t, revoked.Serials, "setup: the signer revoked a certificate of the caller gone")
+		spec := singleSpec()
+		spec.Services = append(spec.Services, machineapi.Service{Name: "private", Port: 9090, Protocol: machineapi.ServiceHTTP, CallerOnly: true})
+		m, _, err := garamClient.CreateMachine(t.Context(), "caller-only", spec)
+		require.NoError(t, err)
+		open, private := machineapi.StableName(m.ID, "", singleZone), machineapi.StableName(m.ID, "private", singleZone)
+		// table is the routes file once it routes the Machine's open service and, when callerOnly,
+		// its caller-only one.
+		table := func(callerOnly bool) routeapi.File {
+			var f routeapi.File
+			require.Eventually(t, func() bool {
+				b, err := os.ReadFile(filepath.Join(dir, "routes.json"))
+				f = routeapi.File{}
+				if err != nil || json.Unmarshal(b, &f) != nil {
+					return false
+				}
+				has := func(name string) bool {
+					return slices.ContainsFunc(f.Routes, func(r routeapi.Route) bool { return r.Hostname == name && r.Running })
+				}
+				return has(open) && has(private) == callerOnly
+			}, 10*time.Second, 20*time.Millisecond, "the routes name the open service, and the caller-only one: %v", callerOnly)
+			return f
+		}
+
+		f := table(true)
+		i := slices.IndexFunc(f.Routes, func(r routeapi.Route) bool { return r.Hostname == private })
+		require.Equal(t, "garam", f.Routes[i].Caller, "the caller-only route names the Machine's caller")
+		require.NotNil(t, f.Callers, "the table carries the caller trust")
+		assert.Equal(t, string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: auth.Operator})), f.Callers.Authorities, "the authority is the signer's, which issues callers")
+		for _, r := range revoked.Serials {
+			assert.Contains(t, f.Callers.Serials, r.Serial, "the revoked serials are the signer's list's")
+		}
+		assert.Contains(t, f.Callers.Revoked, "gone", "the revoked callers are the signer's list's")
+
+		// The control: the same records, with a signer whose authorities cannot be read.
+		h.stop()
+		signer := h.o.Signer
+		h.o.Signer = noAuthorities{signer}
+		h.start()
+		f = table(false)
+		assert.Nil(t, f.Callers, "a table without the caller trust carries none")
+		h.stop()
+		h.o.Signer = signer
+		h.start()
+		table(true)
+	})
+
 	machineapitest.Run(t, machineapitest.Config{
 		Caller: garamClient, Other: functionsClient, OtherRole: operatorClient, Anonymous: anonymous,
 		HTTP: garamHTTP, URL: base, Zone: singleZone, AliasDomain: singleDomain, SharedAliasDomain: singleShared,
@@ -195,6 +251,13 @@ func TestSingleHost_PassesTheMachineAPIConformanceScenarios(t *testing.T) {
 			rt.symlink(machineapi.MachinePrefix+m.ID+"-0", path, target)
 		},
 	})
+}
+
+// noAuthorities is the signer with its authorities out of reach.
+type noAuthorities struct{ machines.Credentials }
+
+func (noAuthorities) Authorities(context.Context) (identity.Authorities, error) {
+	return identity.Authorities{}, errors.New("the signer cannot answer now")
 }
 
 // singleSpec is a spec the in-memory mvmd runs, with a volume and a service.
