@@ -2,7 +2,7 @@
 
 The operator's steps from nothing to a control plane and the first hosts of a fleet, each host installed from one seed and admitted with its pairing code.
 
-The fleet tests of `tooling/qemu/tests` run steps 1 to 4 for the control hosts, and no test runs steps 5 to 8 any more: the fleet tests on package hosts (`tooling/qemu/fleet`) install no host from a seed (naru ADR 0142); the commands below are the ones those tests run. Where the test and a real fleet differ, the step says so. Every command prints a line when it succeeds; the line each step shows is the one to look for before the next step.
+No fleet test runs these steps any more: the fleet tests on package hosts (`tooling/qemu/fleet`) configure the control hosts and the hosts as the install guide does ([install.md](../install.md)) and install no host from a seed (naru ADR 0142). Where the test and a real fleet differ, the step says so. Every command prints a line when it succeeds; the line each step shows is the one to look for before the next step.
 
 Values in angle brackets are yours. `<dir>` is a directory on the workstation that is kept private: it holds root's key until step 3 and the person files after it. No authority key is ever on it: the signer makes and holds every authority.
 

@@ -3,15 +3,16 @@
 package tests_test
 
 import (
-	"context"
 	"crypto/sha256"
+	"crypto/tls"
 	"crypto/x509"
 	"encoding/hex"
+	"encoding/json"
 	"encoding/pem"
 	"fmt"
-	"maps"
+	"io"
+	"net/http"
 	"os"
-	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -20,18 +21,18 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/mvmd/lib/identity"
 	"github.com/garamsh/mvmd/tooling/qemu/internal/fixture"
 	"github.com/garamsh/mvmd/tooling/qemu/internal/node"
 	"github.com/garamsh/mvmd/tooling/qemu/internal/seed"
 )
 
-// The fleet is the control hosts and the hosts of the multi-host scenarios (docs/architecture/naru/image.md,
-// "Fleets"): control Nodes 1..controls run the signer and orchd, the Nodes after them run mvm-hostd,
-// and every Node is on the QEMU multicast network at 10.78.0.<n>. The scenarios drive the product the
-// way an operator does: the keys are throwaway ones the test makes with mvmctl, the root certificate
-// and the revocation key are read from the signer's console, orch's pair is issued by root through the
-// signer's socket, and the hosts enroll with an enrollment key and are admitted with the pairing code
-// their console shows.
+// The fleet is the control Nodes of the TestNode_ scenarios that need orch beside the Node they test
+// (the upgrade and reset scenarios): control Nodes 1..controls run the signer and orchd from the image,
+// on the QEMU multicast network at 10.78.0.<n>. The keys are throwaway ones the test makes with mvmctl,
+// the root certificate and the revocation key are read from the signer's console, and orch's pair is
+// issued by root through the signer's socket. The TestFleet_ scenarios run on package hosts instead
+// (tooling/qemu/fleet); this harness goes with the image (#867).
 
 // The ports of the fleet's services.
 const (
@@ -47,24 +48,11 @@ var metricsPorts = []string{"9100", "9101", "9102", "9103"}
 // The management prefix of the QEMU network, which every host's spec.host.network names.
 const managementPrefix = "10.78.0.0/24"
 
-var (
-	nftProbe = path.Join(fixture.GuestRoot, "bin/naru-nftprobe")
-	keyProbe = path.Join(fixture.GuestRoot, "bin/naru-keyprobe")
-)
-
 // defaultNodeMiB is the memory a Node needs to unpack the image's initramfs (Config.MemoryMiB).
 const defaultNodeMiB = 3072
 
 type fleetOpts struct {
-	controls, hosts int
-	// vmMiB is the memory the microVMs placed on one host may take at once, added to the default the host
-	// needs to boot.
-	vmMiB int
-	// vmCPUs is the virtual CPUs of a host, which orch's placement counts against the microVMs' CPUs;
-	// 0 is the Node's default of 2.
-	vmCPUs int
-	// capture records the shared network at every Node.
-	capture bool
+	controls int
 	// upgradable has every Node boot a disk of its own that it may write, so that an upgrade can stage
 	// its trial slot, and the control Nodes name the naru-orch extension without its digest, so that
 	// init takes the image built for the version it runs (naru ADR 0084).
@@ -80,31 +68,11 @@ type fleetOpts struct {
 	// userData, when set, changes every Node's user-data before it first boots (ClusterSpec.EditUserData):
 	// the files the services need from the start.
 	userData func(c node.Config, file string) error
-	// imageRepository, when set, is the repository the groups' template image is pulled from in place
-	// of the registry every Node serves at 127.0.0.1: a host that joined has no registry of its own.
-	imageRepository string
-	// orchExtra, when set, gives control Node i's spec.orch fields besides the ones this file sets: the
-	// seam for what orch's restore adds.
-	orchExtra func(i int) map[string]any
-	// orchJoin makes control Nodes 2 and up join Node 1's orch with spec.orch.join in place of a static
-	// initial cluster, as an image does for a cluster that grows, so each runs mvm-orchd with --join,
-	// and has Node 1 start alone, its initial cluster itself.
-	orchJoin bool
-	// harnessHosts boots the hosts from user-data the harness writes, with the probes and the services
-	// of services and userData, a second NIC with forwards, and an API pair of the harness's TEST-ONLY
-	// host authority (node.ClusterSpec.Hosts), in place of the installation seed every other fleet's
-	// hosts boot from (seed_hosts_test.go). A host the seed installs carries nothing of the harness's.
-	harnessHosts bool
-	// signerHost, with harnessHosts, has node-1 run mvm-hostd too, as a Machine host that runs the
-	// signer, serving the pair its signer issued.
-	signerHost bool
 }
 
 type fleet struct {
-	t *testing.T
-	c *node.Cluster
-	// seed is set when the fleet's hosts boot from the installation seed.
-	seed *seedHosts
+	t    *testing.T
+	c    *node.Cluster
 	dir  string
 	opts fleetOpts
 	pass string
@@ -136,7 +104,6 @@ type person struct {
 }
 
 func (f *fleet) controls() []int { return seq(1, f.opts.controls) }
-func (f *fleet) hosts() []int    { return seq(f.opts.controls+1, f.opts.controls+f.opts.hosts) }
 
 func seq(from, to int) []int {
 	var s []int
@@ -148,23 +115,10 @@ func seq(from, to int) []int {
 
 func nodeIP(i int) string { return fmt.Sprintf("10.78.0.%d", i) }
 
-func (f *fleet) node(i int) *node.Node {
-	if f.seed != nil {
-		if nd, ok := f.seed.nodes[i]; ok {
-			return nd
-		}
-	}
-	return f.c.Nodes[i-1]
-}
+func (f *fleet) node(i int) *node.Node { return f.c.Nodes[i-1] }
 
-// forward is the loopback address of the test host that reaches the guest port of Node i's second NIC,
-// or, for a host that joined from a seed, the port on its address through node 1's route.
+// forward is the loopback address of the test host that reaches the guest port of Node i's second NIC.
 func (f *fleet) forward(i int, port string) string {
-	if f.seed != nil {
-		if _, ok := f.seed.nodes[i]; ok {
-			return f.routeTo(i, port)
-		}
-	}
 	return f.c.Forwards[f.node(i).Name][port]
 }
 
@@ -211,36 +165,9 @@ func newFleet(t *testing.T, o fleetOpts) *fleet {
 	}
 	forward := append(append([]string{orchPort}, metricsPorts...), o.forward...)
 	spec := node.ClusterSpec{
-		N: o.controls, GenNode: true, NodeAPI: true, SignerExtension: extension, Capture: o.capture,
+		N: o.controls, GenNode: true, NodeAPI: true, SignerExtension: extension,
 		Forward: forward, GenFlags: f.genFlags, ExtraServices: o.services, EditUserData: o.userData,
 		WritableDisk: o.upgradable,
-	}
-	switch {
-	case o.hosts > 0 && o.harnessHosts:
-		spec.N, spec.Host, spec.Hosts = o.controls+o.hosts, true, f.hosts()
-		if o.signerHost {
-			spec.Hosts = append([]int{1}, spec.Hosts...)
-		}
-		spec.HostMemoryMiB, spec.HostCPUs = defaultNodeMiB+o.vmMiB, o.vmCPUs
-	case o.hosts > 0:
-		// The hosts boot from seeds once orch runs; node 1 serves them the test image and routes the
-		// test host to them.
-		f.seed = newSeedHosts(t)
-		spec.Forward = append(spec.Forward, seedPorts...)
-		spec.EditUserData = func(c node.Config, file string) error {
-			if o.userData != nil {
-				if err := o.userData(c, file); err != nil {
-					return err
-				}
-			}
-			if c.Index != 1 {
-				return nil
-			}
-			return f.seed.node1Services(file)
-		}
-		if f.opts.imageRepository == "" {
-			f.opts.imageRepository = seedImageRepository()
-		}
 	}
 	c := start(t, spec)
 	f.c = c
@@ -303,28 +230,10 @@ func (f *fleet) readOrchCA() {
 
 func orchName(i int) string { return fmt.Sprintf("orch-%d", i) }
 
-func (f *fleet) personOf(name, key, certFile string, cert *x509.Certificate) person {
-	out := filepath.Join(f.dir, name+".person")
-	f.must(nrun("operator", "person", "--key", key, "--cert", certFile, "--passphrase-file", f.pass, "--out", out), "person file of "+name)
-	return person{file: out, serial: cert.SerialNumber.Text(16)}
-}
-
-// genFlags is ClusterSpec.GenFlags: gen node's flags for the metrics, for the signer of the control
-// Nodes (the first one bootstraps, the others are replicas that make their join key) and for the
-// host's network.
+// genFlags is ClusterSpec.GenFlags: gen node's flags for the metrics and for the signer of the control
+// Nodes (the first one bootstraps, the others are replicas that make their join key).
 func (f *fleet) genFlags(c node.Config) []string {
 	flags := []string{"--metrics-listen", node.HostNICAddress}
-	if c.Index > f.opts.controls {
-		flags = append(flags, "--host-management-prefix", managementPrefix, "--host-egress-interface", "eth0", "--host-tunnel-port", "51820")
-		// mvmd masquerades a Machine's traffic that leaves the Node, which the tunnel's peer refuses as a
-		// source it does not hold: another host's Machine prefix keeps the source address.
-		for _, h := range f.hosts() {
-			if h != c.Index {
-				flags = append(flags, "--no-masquerade", fmt.Sprintf("10.77.%d.0/24", h))
-			}
-		}
-		return flags
-	}
 	// The first control Node's signer is the cluster's (node.ClusterSpec.NodeAPI). The others are
 	// replicas, which run from the naru-orch extension the data disk stores (naru ADR 0055) and make their
 	// join key at their first start.
@@ -384,9 +293,6 @@ func joinKeyOn(console string) string {
 // private key is the spec.files entry orchKeyFile makes.
 func (f *fleet) orchSpec(i int, members []int, state string, crt string) map[string]any {
 	cluster := map[string]string{}
-	if f.opts.orchJoin && i == 1 {
-		members = []int{1}
-	}
 	for _, m := range members {
 		cluster[orchName(m)] = "https://" + nodeIP(m) + ":" + orchPeerPort
 	}
@@ -396,29 +302,9 @@ func (f *fleet) orchSpec(i int, members []int, state string, crt string) map[str
 		"name": orchName(i), "peerURL": "https://" + nodeIP(i) + ":" + orchPeerPort, "clientURL": "https://" + nodeIP(i) + ":" + orchClientPort,
 		"initialCluster": cluster, "initialClusterState": state, "listen": "0.0.0.0:" + orchPort,
 		"sans": []string{"127.0.0.1", nodeIP(i), node.HostNICAddress}, "certificate": crt + f.orchCA, "ca": f.orchTrust,
-		"revocationPublicKey": f.revPub, "recoveryPublicKey": string(recPub), "hostCA": f.hostCAs(),
-	}
-	if f.opts.orchJoin && i > 1 {
-		delete(spec, "initialCluster")
-		spec["initialClusterState"] = "existing"
-		spec["join"] = "https://" + nodeIP(1) + ":" + orchClientPort
-	}
-	if f.opts.orchExtra != nil {
-		maps.Copy(spec, f.opts.orchExtra(i))
+		"revocationPublicKey": f.revPub, "recoveryPublicKey": string(recPub), "hostCA": f.hostAuthority,
 	}
 	return spec
-}
-
-// hostCAs is spec.orch.hostCA: the signer's host authority, which the control Nodes' and the joined
-// hosts' certificates chain to, and the harness's test-only host authority of the hosts whose user-data
-// it writes, when the fleet has such hosts.
-func (f *fleet) hostCAs() string {
-	if f.c.HostCA == "" {
-		return f.hostAuthority
-	}
-	b, err := os.ReadFile(f.c.HostCA)
-	require.NoError(f.t, err)
-	return strings.TrimSuffix(string(b), "\n") + "\n" + f.hostAuthority
 }
 
 // orchKeyFile is the spec.files entry that carries orch's private key of control Node i, owned by orch's user.
@@ -497,109 +383,8 @@ func (f *fleet) startOrch() {
 	})
 }
 
-var leadingLine = regexp.MustCompile(`"time":"([^"]+)"[^\n]*"msg":"leading","member":"([^"]+)"`)
-
-// leader is the number of the control Node among alive whose console shows the latest "leading" line
-// of its own member: orchd logs it when its member starts to lead. It is 0 when none does.
-func (f *fleet) leader(alive []int) int {
-	consoles := make(map[int]string, len(alive))
-	for _, i := range alive {
-		consoles[i] = f.node(i).Console()
-	}
-	return latestLeader(consoles)
-}
-
-// latestLeader is the control Node of consoles whose own member's "leading" line is the latest by the
-// time on the line. Its place in the console says nothing: consoles of different lengths share no
-// offsets, and init's re-print repeats old lines after newer ones.
-func latestLeader(consoles map[int]string) int {
-	best, bestAt := 0, time.Time{}
-	for i, cons := range consoles {
-		for _, m := range leadingLine.FindAllStringSubmatch(cons, -1) {
-			at, err := time.Parse(time.RFC3339Nano, m[1])
-			if err == nil && m[2] == orchName(i) && at.After(bestAt) {
-				best, bestAt = i, at
-			}
-		}
-	}
-	return best
-}
-
-func TestLatestLeader_GoesByTheTimeOnTheLineNotItsPlaceInTheConsole(t *testing.T) {
-	leading := func(at, member string) string {
-		return `{"time":"2026-11-29T` + at + `Z","level":"INFO","msg":"leading","member":"` + member + `"}` + "\n"
-	}
-	// orch-2 led while orch-1 was out; orch-1 leads since it rejoined. Node 2's console is the longer one
-	// and its re-print repeats its old line after orch-1's.
-	consoles := map[int]string{
-		1: "boot\n" + leading("05:24:37.858520307", "orch-1"),
-		2: strings.Repeat("a warning\n", 50) + leading("05:22:39.950237753", "orch-2") + strings.Repeat("a warning\n", 50) +
-			"NARU-LOG-BEGIN seq=3 lines=1 dropped=0\n" + leading("05:22:39.950237753", "orch-2") + "NARU-LOG-END seq=3\n",
-	}
-
-	require.Equal(t, 1, latestLeader(consoles))
-	require.Equal(t, 0, latestLeader(map[int]string{3: leading("05:24:37.858520307", "orch-1")}), "a console's line for another member is no lead of its own")
-}
-
-// operator has root add an operator of the role, and returns its person file.
-func (f *fleet) operator(name, role string) person {
-	key, csr, crt := filepath.Join(f.dir, name+".key"), filepath.Join(f.dir, name+".csr"), filepath.Join(f.dir, name+".crt")
-	f.must(nrun("operator", "request", "--name", name, "--key-out", key, "--csr-out", csr), name+"'s request")
-	f.must(nrun("operator", "add", "--admin", f.root.file, "--passphrase-file", f.pass, "--csr", csr, "--name", name, "--role", role, "--host-ca", f.c.Root.HostCA, "--endpoint", f.c.API.Addr, "--out", crt), "add "+name)
-	b, err := os.ReadFile(crt)
-	require.NoError(f.t, err)
-	block, _ := pem.Decode(b)
-	require.NotNil(f.t, block, name+"'s certificate is PEM")
-	cert, err := x509.ParseCertificate(block.Bytes)
-	require.NoError(f.t, err)
-	return f.personOf(name, key, crt, cert)
-}
-
-var (
-	pairingCode = regexp.MustCompile(`waits for admission, pairing code (\S+)`)
-	secretLine  = regexp.MustCompile(`(?m)^secret\s+(\S+)`)
-)
-
-// hostClientCA is the file of mvm-hostd's trust of its clients: the host authority's certificate, then
-// the authorities orch trusts its callers by (spec.orch.ca), which is what orch gives a host that joined
-// from a seed as its client trust: orch's own, and the operator authority the signer's people are
-// issued under (naru ADR 0080). The signer's root is made after the Nodes' first boot, so enroll sets it.
-const hostClientCA = "/run/mvm-hostd/client-ca.crt"
-
-// enroll has host Node i enroll with the enrollment key: its spec.host.orch carries orch's address, the
-// authority's SHA-256 and the key, mvm-hostd trusts the orch authority for orch's own certificate, and
-// spec.host.revocationPublicKey is the signer's, which gen node's --host-revocation-public-key writes when
-// the key exists at generation (naru ADR 0062).
-// It returns the pairing code the host's console shows.
-func (f *fleet) enroll(i int, key string) string {
-	if f.seed != nil {
-		return f.joinFromSeed(i, key)
-	}
-	hostCA, err := os.ReadFile(f.c.HostCA)
-	require.NoError(f.t, err)
-	f.edit(i, func(file string) error {
-		if err := seed.SetFile(file, hostClientCA, strings.TrimSuffix(string(hostCA), "\n")+"\n"+f.orchTrust); err != nil {
-			return err
-		}
-		if err := seed.Set(file, f.revPub, "spec", "host", "revocationPublicKey"); err != nil {
-			return err
-		}
-		return seed.Set(file, map[string]any{"url": "https://" + nodeIP(1) + ":" + orchPort, "caSHA256": f.caSHA, "enrollKey": key}, "spec", "host", "orch")
-	})
-	nd := f.node(i)
-	eventually(f.t, nd.Name+" shows a pairing code", func() bool { return pairingCode.MatchString(nd.Console()) })
-	all := pairingCode.FindAllStringSubmatch(nd.Console(), -1)
-	return all[len(all)-1][1]
-}
-
-// enrollmentKey has root make an enrollment key and returns its secret: one host enrolls with it
-// (naru ADR 0121).
-func (f *fleet) enrollmentKey() string {
-	out := f.must(f.orch("enroll-key", "create"), "enroll-key create")
-	m := secretLine.FindStringSubmatch(out)
-	require.NotNil(f.t, m, out)
-	return m[1]
-}
+// secretLine is the line of `mvmctl enroll-key create` that holds the key's secret.
+var secretLine = regexp.MustCompile(`(?m)^secret\s+(\S+)`)
 
 // hostID is the ID of the pending host that shows the code, from `mvmctl host pending`.
 func (f *fleet) hostID(code string) string {
@@ -625,29 +410,7 @@ func (f *fleet) admit(code, region string, labels ...string) string {
 		args = append(args, "--label", l)
 	}
 	f.must(f.orch(args...), "admit "+id)
-	if f.seed != nil {
-		if i, ok := f.seed.codes[code]; ok {
-			f.joined(i, id)
-		}
-	}
 	return id
-}
-
-// enrollAndAdmit takes every host Node through the enrollment and the admission, in the region with
-// the labels, and returns the host IDs by Node number once each host says it was admitted.
-func (f *fleet) enrollAndAdmit(region string, labels ...string) map[int]string {
-	ids := map[int]string{}
-	for _, i := range f.hosts() {
-		ids[i] = f.admit(f.enroll(i, f.enrollmentKey()), region, labels...)
-	}
-	for _, i := range f.hosts() {
-		if f.seed != nil {
-			continue // admit waited for the joined host to report to orch
-		}
-		nd := f.node(i)
-		require.NoError(f.t, nd.WaitFor(context.Background(), bootTimeout, "admitted"), nd.Name+" is admitted")
-	}
-	return ids
 }
 
 func (f *fleet) orchURL(i int) string { return "https://" + f.forward(i, orchPort) }
@@ -658,3 +421,52 @@ func (f *fleet) orchAs(p person, i int, args ...string) result {
 }
 
 func (f *fleet) orch(args ...string) result { return f.orchAs(f.root, 1, args...) }
+
+// get is a request to the orch of control Node i as root, over mutual TLS: the status and the body.
+// Root's key is in its person file only (mvmctl operator person removes the plain key), so the
+// request opens the file with the fleet's passphrase.
+func (f *fleet) get(i int, method, path string) (int, []byte) {
+	f.t.Helper()
+	enc, err := os.ReadFile(f.root.file)
+	require.NoError(f.t, err)
+	pass, err := os.ReadFile(f.pass)
+	require.NoError(f.t, err)
+	p, err := identity.DecryptPerson(strings.TrimSpace(string(pass)), enc)
+	require.NoError(f.t, err)
+	pair := tls.Certificate{Certificate: [][]byte{p.Cert.Raw}, PrivateKey: p.Key}
+	pool := x509.NewCertPool()
+	require.True(f.t, pool.AppendCertsFromPEM([]byte(f.orchCA)))
+	cl := &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{
+		Certificates: []tls.Certificate{pair}, RootCAs: pool, MinVersion: tls.VersionTLS13,
+	}}}
+	req, err := http.NewRequest(method, f.orchURL(i)+path, nil)
+	require.NoError(f.t, err)
+	resp, err := cl.Do(req)
+	if err != nil {
+		return 0, nil
+	}
+	defer func() { _ = resp.Body.Close() }()
+	b, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, b
+}
+
+type hostJSON struct {
+	ID       string            `json:"id"`
+	Region   string            `json:"region"`
+	Labels   map[string]string `json:"labels"`
+	LastSeen time.Time         `json:"lastSeen"`
+	// MachinePrefix is the prefix orch allocated to a host that joined from a seed.
+	MachinePrefix string `json:"machinePrefix"`
+	// MeshAddress is the address of the profile's mesh pool orch gave the host.
+	MeshAddress string `json:"meshAddress"`
+}
+
+func (f *fleet) hostList(i int) []hostJSON {
+	code, b := f.get(i, http.MethodGet, "/v1/hosts")
+	if code != http.StatusOK {
+		return nil
+	}
+	var hs []hostJSON
+	_ = json.Unmarshal(b, &hs)
+	return hs
+}
