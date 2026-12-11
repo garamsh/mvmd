@@ -68,4 +68,4 @@ To restore it:
 
 ## What the client does
 
-mvmd reports and executes, and the decision to run, wake or stop a Machine is its client's (`docs/architecture/runtime.md` §Boundary with gaon). After any of the above the client reads the node, compares it with its own record of what should run, renews the deadline, and starts what it wants running.
+mvmd reports and executes, and the decision to run, wake or stop a Machine is its client's (`docs/architecture/runtime.md` §Boundary with the client). After any of the above the client reads the node, compares it with its own record of what should run, renews the deadline, and starts what it wants running.

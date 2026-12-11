@@ -24,7 +24,7 @@ Current architecture of the system and the decisions behind it. This file is the
 Responsibility documents:
 
 - [structure.md](./structure.md) — the hexagonal shape, repository layout, boundaries and dependency direction, ports
-- [runtime.md](./runtime.md) — what mvmd owns on a node, its boundary with gaon, fencing, the node network, VMM confinement, registry access, invariants
+- [runtime.md](./runtime.md) — what mvmd owns on a node, its boundary with its client, fencing, the node network, VMM confinement, registry access, invariants
 - [runtime-api.md](./runtime-api.md) — the runtime API: operations, calling rules, version v1alpha2, fencing deadline
 - [driver.md](./driver.md) — the VMM Driver contract
 - [image.md](./image.md) — image pull and conversion, MachineImage, node image cache, integrity
@@ -35,7 +35,7 @@ The steps an operator runs to install, upgrade and recover mvmd, and naru's oper
 
 Decisions:
 
-- [ADR 0001](./adr/0001-mvmd-is-a-containerd-like-microvm-runtime-that-does-not-know-gaon.md) — mvmd is a containerd-like microVM runtime that does not know gaon
+- [ADR 0001](./adr/0001-mvmd-is-a-containerd-like-microvm-runtime-that-does-not-know-gaon.md) — mvmd is a containerd-like microVM runtime that does not know gaon (gaon was its client then; mvmd names none, and naru's `naru-hostd` is its client now)
 - [ADR 0002](./adr/0002-mvmd-is-structured-as-a-hexagonal-application.md) — mvmd is structured as a hexagonal application
 - [ADR 0003](./adr/0003-a-per-machine-supervisor-enforces-the-fencing-expiry.md) — a per-Machine supervisor enforces the fencing expiry
 - [ADR 0004](./adr/0004-the-runtime-api-is-grpc-on-a-unix-socket-with-committed-generated-code.md) — the runtime API is gRPC on a Unix socket, with committed generated code
