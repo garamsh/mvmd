@@ -11,8 +11,8 @@ import (
 // maxTable bounds the body of a table the control API reads.
 const maxTable = 16 << 20
 
-// ControlHandler serves the control API (lib/egressapi): PUT of the whole table and GET of the
-// gateway's health. It is the one place that maps the gateway's errors to statuses.
+// ControlHandler serves the control API (lib/egressapi): PUT of the whole table, GET of the
+// gateway's health and GET of a workspace's CA certificate. It is the one place that maps the gateway's errors to statuses.
 func (g *Gateway) ControlHandler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("PUT "+egressapi.TablePath, func(w http.ResponseWriter, r *http.Request) {
@@ -34,6 +34,14 @@ func (g *Gateway) ControlHandler() http.Handler {
 	})
 	mux.HandleFunc("GET "+egressapi.HealthPath, func(w http.ResponseWriter, _ *http.Request) {
 		answer(w, http.StatusOK, g.Health())
+	})
+	mux.HandleFunc("GET "+egressapi.AuthorityPattern, func(w http.ResponseWriter, r *http.Request) {
+		cert, ok := g.Authority(r.PathValue("id"))
+		if !ok {
+			answerError(w, http.StatusNotFound, "the gateway holds no CA for the workspace")
+			return
+		}
+		answer(w, http.StatusOK, egressapi.Authority{Certificate: string(cert)})
 	})
 	return mux
 }

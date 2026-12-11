@@ -1,6 +1,7 @@
 package egressapi_test
 
 import (
+	"fmt"
 	"net/netip"
 	"strings"
 	"testing"
@@ -84,9 +85,11 @@ func validTable() egressapi.Table {
 		Listen:    netip.MustParseAddr("10.88.0.1"),
 		Forbidden: []netip.Prefix{netip.MustParsePrefix("10.88.0.0/16"), netip.MustParsePrefix("fd00::/8")},
 		Workspaces: []egressapi.Workspace{
-			{ID: "0123456789abcdef", Source: netip.MustParseAddr("10.88.0.2"), Hosts: []string{"api.example.com", "*.github.com:22"}},
+			{ID: "0123456789abcdef", Source: netip.MustParseAddr("10.88.0.2"), Hosts: []string{"api.example.com", "*.github.com:22"},
+				Bindings: []egressapi.Binding{{Placeholder: "GH_TOKEN", Secret: egressapi.SecretRef{Caller: "alice", Name: "github"}}}},
 			{ID: "fedcba9876543210", Source: netip.MustParseAddr("10.88.0.3")},
 		},
+		Secrets: []egressapi.Secret{{SecretRef: egressapi.SecretRef{Caller: "alice", Name: "github"}, Hosts: []string{"api.github.com"}}},
 	}
 }
 
@@ -134,6 +137,31 @@ func TestTable_CheckRefusesATableWhole(t *testing.T) {
 		{"a source mapped into IPv6", func(t *egressapi.Table) { t.Workspaces[1].Source = netip.MustParseAddr("::ffff:10.88.0.3") }},
 		{"a source with a zone", func(t *egressapi.Table) { t.Workspaces[1].Source = netip.MustParseAddr("fe80::1%eth0") }},
 		{"a host that is no destination", func(t *egressapi.Table) { t.Workspaces[1].Hosts = []string{"api.example.com", "10.0.0.1"} }},
+		{"a secret whose caller is no label", func(t *egressapi.Table) { t.Secrets[0].Caller = "Alice" }},
+		{"a secret whose name is no label", func(t *egressapi.Table) { t.Secrets[0].Name = "git hub" }},
+		{"a secret named twice", func(t *egressapi.Table) { t.Secrets = append(t.Secrets, t.Secrets[0]) }},
+		{"a secret with no host", func(t *egressapi.Table) { t.Secrets[0].Hosts = nil }},
+		{"a secret host that is no destination", func(t *egressapi.Table) { t.Secrets[0].Hosts = []string{"api.github.com:0"} }},
+		{"a binding to a secret the table does not hold", func(t *egressapi.Table) {
+			t.Workspaces[0].Bindings[0].Secret.Caller = "bob"
+		}},
+		{"an empty placeholder", func(t *egressapi.Table) { t.Workspaces[0].Bindings[0].Placeholder = "" }},
+		{"a placeholder with a space", func(t *egressapi.Table) { t.Workspaces[0].Bindings[0].Placeholder = "GH TOKEN" }},
+		{"a placeholder above MaxPlaceholder", func(t *egressapi.Table) {
+			t.Workspaces[0].Bindings[0].Placeholder = strings.Repeat("x", egressapi.MaxPlaceholder+1)
+		}},
+		{"a placeholder that holds another", func(t *egressapi.Table) {
+			t.Workspaces[0].Bindings = append(t.Workspaces[0].Bindings,
+				egressapi.Binding{Placeholder: "MY_GH_TOKEN_2", Secret: t.Workspaces[0].Bindings[0].Secret})
+		}},
+		{"more bindings than MaxBindings", func(t *egressapi.Table) {
+			for i := range egressapi.MaxBindings {
+				t.Workspaces[1].Bindings = append(t.Workspaces[1].Bindings,
+					egressapi.Binding{Placeholder: fmt.Sprintf("P%03d", i), Secret: t.Secrets[0].SecretRef})
+			}
+			t.Workspaces[1].Bindings = append(t.Workspaces[1].Bindings,
+				egressapi.Binding{Placeholder: "LAST", Secret: t.Secrets[0].SecretRef})
+		}},
 		{"more hosts than MaxHosts", func(t *egressapi.Table) {
 			t.Workspaces[1].Hosts = make([]string, egressapi.MaxHosts+1)
 			for i := range t.Workspaces[1].Hosts {
@@ -151,4 +179,43 @@ func TestTable_CheckRefusesATableWhole(t *testing.T) {
 			assert.Error(t, err)
 		})
 	}
+}
+
+func TestTable_CheckInterceptsWhatTheWorkspaceAndASecretItBindsBothAllow(t *testing.T) {
+	alice := egressapi.SecretRef{Caller: "alice", Name: "tokens"}
+	unbound := egressapi.SecretRef{Caller: "alice", Name: "unbound"}
+	table := egressapi.Table{
+		Listen: netip.MustParseAddr("10.88.0.1"),
+		Workspaces: []egressapi.Workspace{
+			{ID: "bound", Source: netip.MustParseAddr("10.88.0.2"),
+				Hosts:    []string{"api.example.com", "*.github.com", "*.example.org", "git.example.net:22", "www.example.com", "plain.example.net"},
+				Bindings: []egressapi.Binding{{Placeholder: "TOKEN", Secret: alice}}},
+			{ID: "unbinding", Source: netip.MustParseAddr("10.88.0.3"), Hosts: []string{"plain.example.net"}},
+		},
+		Secrets: []egressapi.Secret{
+			{SecretRef: alice, Hosts: []string{"api.example.com", "api.github.com", "*.a.example.org", "git.example.net", "*.www.example.com"}},
+			{SecretRef: unbound, Hosts: []string{"plain.example.net"}},
+		},
+	}
+	r, err := table.Check()
+	require.NoError(t, err)
+
+	a, ok := r.Lookup(netip.MustParseAddr("10.88.0.2"))
+	require.True(t, ok)
+	var got []string
+	for _, d := range a.Intercepted {
+		got = append(got, d.String())
+	}
+	assert.ElementsMatch(t, []string{"api.example.com:443", "api.github.com:443", "*.a.example.org:443"}, got,
+		"an exact name both allow, an exact name below a wildcard, and the narrower of two wildcards; "+
+			"not a name on another port, a name and the wildcard below it, or a host only an unbound secret allows")
+	assert.True(t, a.Intercepts("x.a.example.org", 443))
+	assert.False(t, a.Intercepts("b.example.org", 443))
+	assert.True(t, a.Permits("b.example.org", 443), "control: the workspace reaches the host it does not intercept")
+	assert.True(t, a.Permits("git.example.net", 22), "control: the workspace reaches git.example.net:22, which the secret names only on 443")
+
+	b, ok := r.Lookup(netip.MustParseAddr("10.88.0.3"))
+	require.True(t, ok)
+	assert.Empty(t, b.Intercepted, "a workspace that binds no secret has nothing intercepted")
+	assert.True(t, b.Permits("plain.example.net", 443))
 }

@@ -6,6 +6,7 @@ package gateway
 
 import (
 	"context"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -15,6 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/garamsh/mvmd/egress/internal/ca"
 	"github.com/garamsh/mvmd/lib/egressapi"
 )
 
@@ -31,22 +33,38 @@ type Config struct {
 	// HostAddrs returns the host's own addresses, which no destination may resolve to:
 	// DefaultHostAddrs.
 	HostAddrs func() ([]netip.Addr, error)
+	// Authorities keeps each workspace's CA: a Store in DefaultStateDir when nil.
+	Authorities *ca.Store
+	// Roots verifies a destination's certificate where the gateway opens TLS: the host's trust
+	// store when nil.
+	Roots *x509.CertPool
 }
+
+// DefaultStateDir is the gateway's state directory, which systemd makes for mvm-egress.service,
+// mode 0700: it holds the workspaces' CAs.
+const DefaultStateDir = "/var/lib/mvm-egress"
 
 // ErrInvalid is a table that did not check; the gateway keeps the table it had.
 var ErrInvalid = errors.New("the table does not check")
 
-// Gateway carries workspaces' CONNECT tunnels by the table it was last given.
+// Gateway carries workspaces' CONNECT tunnels by the table it was last given, and opens TLS inside
+// those to a destination its workspace's CA was made for.
 type Gateway struct {
 	conf   Config
 	ctx    context.Context
 	cancel context.CancelFunc
 	conns  sync.WaitGroup
 
-	rules atomic.Pointer[egressapi.Rules]
+	state atomic.Pointer[state]
 
 	mu       sync.Mutex // held while a table is set; guards listener
 	listener net.Listener
+}
+
+// state is a table that checked and the CA of each of its workspaces that has one.
+type state struct {
+	egressapi.Rules
+	authorities map[string]*ca.CA
 }
 
 // New returns a Gateway that holds no table: it listens nowhere and so carries nothing until
@@ -67,15 +85,24 @@ func New(conf Config) *Gateway {
 	if conf.HostAddrs == nil {
 		conf.HostAddrs = DefaultHostAddrs
 	}
+	if conf.Authorities == nil {
+		conf.Authorities = ca.NewStore(DefaultStateDir)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Gateway{conf: conf, ctx: ctx, cancel: cancel}
 }
 
 // SetTable replaces the gateway's whole table. A table that does not check is refused with
-// ErrInvalid, and one whose listen address cannot be opened with the listener's error; either way
-// the gateway keeps the table and the listener it had. A table with a new listen address opens the
-// new listener before it closes the old one. A tunnel already carried goes on under the table it
-// was checked against.
+// ErrInvalid, and one whose listen address cannot be opened, or whose CAs cannot be read or made,
+// with that error; either way the gateway keeps the table and the listener it had. A table with a
+// new listen address opens the new listener before it closes the old one. A tunnel already carried
+// goes on under the table it was checked against.
+//
+// A workspace keeps the CA it has for as long as tables hold it, and a table that no longer holds
+// it removes its CA. A workspace that has none gets one when a table first gives it a destination
+// that a secret it binds may be put in for, and the CA permits the destinations of that table
+// alone (#920, the decision on its plan's item 3). The first table after the gateway starts takes
+// the CAs the store kept.
 func (g *Gateway) SetTable(t egressapi.Table) error {
 	rules, err := t.Check()
 	if err != nil {
@@ -86,7 +113,20 @@ func (g *Gateway) SetTable(t egressapi.Table) error {
 	if g.ctx.Err() != nil {
 		return errors.New("the gateway is closed")
 	}
-	if old := g.rules.Load(); old == nil || old.Listen() != rules.Listen() {
+	old := g.state.Load()
+	var had map[string]*ca.CA
+	if old == nil {
+		if had, err = g.conf.Authorities.LoadAll(); err != nil {
+			return fmt.Errorf("read the workspaces' CAs: %w", err)
+		}
+	} else {
+		had = old.authorities
+	}
+	authorities, err := g.authorities(rules, had)
+	if err != nil {
+		return err
+	}
+	if old == nil || old.Listen() != rules.Listen() {
 		l, err := g.conf.Listen(rules.Listen())
 		if err != nil {
 			return fmt.Errorf("listen at %v: %w", rules.Listen(), err)
@@ -97,8 +137,51 @@ func (g *Gateway) SetTable(t egressapi.Table) error {
 		g.listener = l
 		g.conns.Go(func() { g.accept(l) })
 	}
-	g.rules.Store(&rules)
+	g.state.Store(&state{Rules: rules, authorities: authorities})
+	for id := range had {
+		if authorities[id] != nil {
+			continue
+		}
+		// The table is taken already; a file left behind is removed by the next start's first table.
+		if err := g.conf.Authorities.Remove(id); err != nil {
+			g.conf.Log.Error("egress remove a workspace's CA", "workspace", id, "err", err)
+		}
+	}
 	return nil
+}
+
+// authorities returns the CA of each workspace of rules: the one had holds for it, else a new one
+// for its intercepted destinations, saved before it is used; a workspace with neither has none.
+func (g *Gateway) authorities(rules egressapi.Rules, had map[string]*ca.CA) (map[string]*ca.CA, error) {
+	out := make(map[string]*ca.CA)
+	for a := range rules.All() {
+		if c, ok := had[a.ID]; ok {
+			out[a.ID] = c
+			continue
+		}
+		if len(a.Intercepted) == 0 {
+			continue
+		}
+		c, err := ca.New(a.ID, a.Intercepted, time.Now())
+		if err != nil {
+			return nil, fmt.Errorf("make the CA of workspace %s: %w", a.ID, err)
+		}
+		if err := g.conf.Authorities.Save(a.ID, c); err != nil {
+			return nil, fmt.Errorf("save the CA of workspace %s: %w", a.ID, err)
+		}
+		out[a.ID] = c
+	}
+	return out, nil
+}
+
+// Authority returns the certificate of the workspace id's CA in PEM, and false when the table
+// holds no such workspace or the workspace has no CA.
+func (g *Gateway) Authority(id string) ([]byte, bool) {
+	s := g.state.Load()
+	if s == nil || s.authorities[id] == nil {
+		return nil, false
+	}
+	return s.authorities[id].CertificatePEM(), true
 }
 
 // Health returns whether the gateway holds a table, where it listens and how many workspaces the
@@ -106,7 +189,7 @@ func (g *Gateway) SetTable(t egressapi.Table) error {
 func (g *Gateway) Health() egressapi.Health {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	r := g.rules.Load()
+	r := g.state.Load()
 	if r == nil {
 		return egressapi.Health{}
 	}

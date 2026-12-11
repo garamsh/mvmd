@@ -74,12 +74,12 @@ func (g *Gateway) serve(c net.Conn) {
 	}
 	rec.method = req.Method
 
-	rules := g.rules.Load()
-	if rules == nil {
+	st := g.state.Load()
+	if st == nil {
 		g.refuse(c, rec, refusal{http.StatusServiceUnavailable, "the gateway holds no table"})
 		return
 	}
-	ws, ok := rules.Lookup(rec.source)
+	ws, ok := st.Lookup(rec.source)
 	if !ok {
 		rec.host = hostOf(req)
 		g.refuse(c, rec, refusal{http.StatusForbidden, "the source address is no workspace's"})
@@ -101,7 +101,7 @@ func (g *Gateway) serve(c net.Conn) {
 		g.refuse(c, rec, refusal{http.StatusForbidden, "the destination is not one of the workspace's hosts"})
 		return
 	}
-	up, r := g.connect(host, port, rules)
+	up, r := g.connect(host, port, &st.Rules)
 	if up == nil {
 		g.refuse(c, rec, r)
 		return
@@ -112,12 +112,19 @@ func (g *Gateway) serve(c net.Conn) {
 
 	_ = c.SetReadDeadline(time.Time{})
 	limited.N = math.MaxInt64
-	if _, err := io.WriteString(c, "HTTP/1.1 200 Connection established\r\n\r\n"); err != nil {
+	if a := st.authorities[ws.ID]; a != nil && a.Covers(host, port) {
+		g.intercept(&bufferedConn{Conn: c, r: br}, up, a, rec)
+		return
+	}
+	if _, err := io.WriteString(c, established); err != nil {
 		return
 	}
 	sent, received := tunnel(c, br, up)
 	g.conf.Log.Info("egress tunnel", append(rec.attrs(), "outcome", "carried", "bytesSent", sent, "bytesReceived", received)...)
 }
+
+// established is the answer to a CONNECT the gateway carries.
+const established = "HTTP/1.1 200 Connection established\r\n\r\n"
 
 // connect resolves host once, and connects to the first of its addresses that the check admits,
 // trying the next admitted one when a connection fails. It returns nil and the refusal when no

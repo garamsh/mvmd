@@ -78,7 +78,7 @@ func TestControl_RefusesAFieldTheTableDoesNotHave(t *testing.T) {
 		var d net.Dialer
 		return d.DialContext(ctx, "unix", socket)
 	}}}
-	body := `{"listen":"10.88.0.1","workspaces":[],"secrets":[]}`
+	body := `{"listen":"10.88.0.1","workspaces":[],"rateLimit":10}`
 	req, err := http.NewRequest(http.MethodPut, "http://egress"+egressapi.TablePath, strings.NewReader(body))
 	require.NoError(t, err)
 	resp, err := hc.Do(req)
@@ -93,4 +93,28 @@ func TestControl_RefusesAFieldTheTableDoesNotHave(t *testing.T) {
 	require.NoError(t, err)
 	_ = resp.Body.Close()
 	assert.Equal(t, http.StatusNoContent, resp.StatusCode, "control: the same table without the field is taken")
+}
+
+func TestControl_AnswersAWorkspacesCAAnd404ForOneWithout(t *testing.T) {
+	f := newFixture(t)
+	c, _ := control(t, f.gw)
+	ctx := context.Background()
+	require.NoError(t, c.SetTable(ctx, table("api.github.com")))
+
+	_, err := c.Authority(ctx, workspaceID)
+	var e *egressapi.Error
+	require.ErrorAs(t, err, &e)
+	assert.Equal(t, http.StatusNotFound, e.Status, "a workspace that binds no secret has no CA")
+
+	require.NoError(t, c.SetTable(ctx, boundTable([]string{"api.github.com"}, "api.github.com")))
+	got, err := c.Authority(ctx, workspaceID)
+	require.NoError(t, err)
+	want, ok := f.gw.Authority(workspaceID)
+	require.True(t, ok)
+	assert.Equal(t, string(want), got)
+	assert.True(t, strings.HasPrefix(got, "-----BEGIN CERTIFICATE-----"))
+
+	_, err = c.Authority(ctx, "absent")
+	require.ErrorAs(t, err, &e)
+	assert.Equal(t, http.StatusNotFound, e.Status, "a workspace the table does not hold")
 }

@@ -3,6 +3,7 @@ package egressapi
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -62,6 +63,59 @@ func (d Destination) Matches(host string, port uint16) bool {
 	}
 	below, ok := strings.CutSuffix(host, "."+d.name)
 	return ok && below != ""
+}
+
+// Name returns d's name, without the "*." of a wildcard.
+func (d Destination) Name() string { return d.name }
+
+// Wildcard reports whether d matches the names below its name rather than its name.
+func (d Destination) Wildcard() bool { return d.wildcard }
+
+// Port returns d's port.
+func (d Destination) Port() uint16 { return d.port }
+
+// String returns d as ParseDestination takes it, its port always named.
+func (d Destination) String() string {
+	s := d.name + ":" + strconv.FormatUint(uint64(d.port), 10)
+	if d.wildcard {
+		return "*." + s
+	}
+	return s
+}
+
+// below reports whether the name a is one or more labels below the name b.
+func below(a, b string) bool {
+	under, ok := strings.CutSuffix(a, "."+b)
+	return ok && under != ""
+}
+
+// overlap returns what d and o both match, which is one of them since a destination is one name or
+// every name below one, and false when they match nothing in common.
+func (d Destination) overlap(o Destination) (Destination, bool) {
+	switch {
+	case d.port != o.port:
+		return Destination{}, false
+	case d.wildcard == o.wildcard && d.name == o.name:
+		return d, true
+	case o.wildcard && below(d.name, o.name):
+		return d, true
+	case d.wildcard && below(o.name, d.name):
+		return o, true
+	}
+	return Destination{}, false
+}
+
+// intersect returns what both a destination of as and one of bs match, each once.
+func intersect(as, bs []Destination) []Destination {
+	var out []Destination
+	for _, a := range as {
+		for _, b := range bs {
+			if d, ok := a.overlap(b); ok && !slices.Contains(out, d) {
+				out = append(out, d)
+			}
+		}
+	}
+	return out
 }
 
 // isName reports whether s is a lowercase DNS name of 253 characters at most.

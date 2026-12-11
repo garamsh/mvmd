@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"io"
@@ -19,6 +20,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/mvmd/egress/internal/ca"
 	"github.com/garamsh/mvmd/egress/internal/gateway"
 	"github.com/garamsh/mvmd/lib/egressapi"
 )
@@ -51,6 +53,11 @@ type fixture struct {
 	listens   []netip.Addr
 	listeners []net.Listener
 	failDial  map[netip.Addr]bool
+	// target is where the injected dialer connects: the echo upstream unless a test sets another.
+	target string
+	// state is the gateway's state directory, and roots the trust store it verifies upstreams with.
+	state string
+	roots *x509.CertPool
 }
 
 type syncBuffer struct {
@@ -86,16 +93,23 @@ func (b *syncBuffer) String() string {
 	return b.buf.String()
 }
 
-func newFixture(t *testing.T) *fixture {
-	f := &fixture{t: t, log: &syncBuffer{}, names: map[string][]netip.Addr{}, failDial: map[netip.Addr]bool{}}
+func newFixture(t *testing.T) *fixture { return newFixtureIn(t, t.TempDir()) }
+
+// newFixtureIn returns a fixture whose gateway keeps its CAs in state.
+func newFixtureIn(t *testing.T, state string) *fixture {
+	f := &fixture{t: t, log: &syncBuffer{}, names: map[string][]netip.Addr{}, failDial: map[netip.Addr]bool{},
+		state: state, roots: x509.NewCertPool()}
 	up, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	f.upstream = up
+	f.target = up.Addr().String()
 	go echo(up)
 	t.Cleanup(func() { _ = up.Close() })
 
 	f.gw = gateway.New(gateway.Config{
-		Log: slog.New(slog.NewJSONHandler(f.log, nil)),
+		Authorities: ca.NewStore(state),
+		Roots:       f.roots,
+		Log:         slog.New(slog.NewJSONHandler(f.log, nil)),
 		Listen: func(addr netip.Addr) (net.Listener, error) {
 			f.mu.Lock()
 			defer f.mu.Unlock()
@@ -120,12 +134,13 @@ func newFixture(t *testing.T) *fixture {
 			f.mu.Lock()
 			f.dialed = append(f.dialed, to)
 			fail := f.failDial[to.Addr()]
+			target := f.target
 			f.mu.Unlock()
 			if fail {
 				return nil, errors.New("connection refused")
 			}
 			var d net.Dialer
-			return d.DialContext(ctx, "tcp", f.upstream.Addr().String())
+			return d.DialContext(ctx, "tcp", target)
 		},
 		HostAddrs: func() ([]netip.Addr, error) { return []netip.Addr{hostAddr}, nil },
 	})
