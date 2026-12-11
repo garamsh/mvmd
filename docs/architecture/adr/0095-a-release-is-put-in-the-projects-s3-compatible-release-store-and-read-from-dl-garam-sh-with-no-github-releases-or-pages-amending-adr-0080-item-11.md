@@ -43,3 +43,7 @@ Drafted for #953. The decision to publish at garam.sh is garamsh/discussions#9 (
 - A key that cannot overwrite `index.json` (the store allows a put over an object): the `index` job fails at its put.
 - A release whose files were put and whose `SHA256SUMS` was not, found at the public address by a user: the order of the puts was not what the store did.
 - A second store address for the same releases, or a vendor's name in the workflow, which this ADR keeps out.
+
+## Errata
+
+- 2026-12-12. The decision stands. The Decision names the S3 upload endpoint `https://releases-s3.garam.sh`; the host name chosen on [garamsh/garam#2554](https://github.com/garamsh/garam/issues/2554) is `https://s3.garam.sh`, and the workflow's `RELEASES_ENDPOINT` default is that. The public download address `https://dl.garam.sh`, the bucket, the prefix, the secret names and the environment are unchanged.
