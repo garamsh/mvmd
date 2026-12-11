@@ -67,8 +67,10 @@ func TestDir_RefusesAUnitSystemdWarnsAbout(t *testing.T) {
 
 func TestDir_RefusesADirectoryWithoutEveryPackage(t *testing.T) {
 	built := build(t)
-	require.NoError(t, os.Remove(filepath.Join(built, "mvm-guest-0.1.0~rc.1-1.x86_64.rpm")))
 	_, err := check.Dir(built, tag)
+	require.NoError(t, err, "the control: the directory as built")
+	require.NoError(t, os.Remove(filepath.Join(built, "mvm-guest-0.1.0~rc.1-1.x86_64.rpm")))
+	_, err = check.Dir(built, tag)
 	require.EqualError(t, err, "mvm-guest-0.1.0~rc.1-1.x86_64.rpm is missing")
 }
 

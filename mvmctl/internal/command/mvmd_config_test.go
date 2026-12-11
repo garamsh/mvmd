@@ -65,8 +65,19 @@ func TestGenMvmdConfig_RendersThePackagedTemplate(t *testing.T) {
 }
 
 // A template that names a key the manifest lacks, or that renders something other than JSON, writes
-// nothing and leaves the configuration of the last start as it was.
+// nothing and leaves the configuration of the last start as it was. The control is the same
+// template with the key the manifest has, written as JSON, which replaces the file.
 func TestGenMvmdConfig_Refuses(t *testing.T) {
+	dir := t.TempDir()
+	guest := writeIn(t, dir, "guest.json", mvmdGuest)
+	control := writeIn(t, dir, "control.tmpl", `{"kernel": {{json .default_kernel}}}`)
+	out := writeIn(t, dir, "mvmd.json", "last start")
+	got, err := run(t, "gen", "mvmd-config", "--template", control, "--guest", guest, "--out", out)
+	require.NoError(t, err, got)
+	raw, err := os.ReadFile(out)
+	require.NoError(t, err)
+	require.JSONEq(t, `{"kernel": "naru"}`, string(raw))
+
 	for name, tc := range map[string]struct{ template, want string }{
 		"missing key": {`{"kernel": {{json .no_such_key}}}`, `map has no entry for key "no_such_key"`},
 		"not JSON":    {`{"kernel": {{.default_kernel}}}`, "is not JSON"},
