@@ -45,10 +45,10 @@ type spec struct {
 }
 
 const (
-	exe  fs.FileMode = 0o755
-	data fs.FileMode = 0o644
-	unit             = "/usr/lib/systemd/system/"
-	sysusers         = "/usr/lib/sysusers.d/"
+	exe      fs.FileMode = 0o755
+	data     fs.FileMode = 0o644
+	unit                 = "/usr/lib/systemd/system/"
+	sysusers             = "/usr/lib/sysusers.d/"
 )
 
 // specs is every package of a release.
