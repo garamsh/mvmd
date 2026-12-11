@@ -137,7 +137,7 @@ func TestConsole_AReprintCarriesOnlyTheNewestLinesThatFitInReprintBytesAndCounts
 	c := console.New(out, console.KeptBytes)
 	line := strings.Repeat("x", 99) + "\n" // 100 bytes with its newline
 	total := 2*console.ReprintBytes/len(line) + 1
-	for i := 0; i < total; i++ {
+	for range total {
 		_, _ = c.Write([]byte(line))
 	}
 	flush(t, c)

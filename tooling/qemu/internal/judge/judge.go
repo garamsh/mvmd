@@ -93,7 +93,7 @@ func Node(name string, probe bool) []Expect {
 
 // HasLine reports whether one line of console holds every fragment in order.
 func HasLine(console string, fragments []string) bool {
-	for _, line := range strings.Split(console, "\n") {
+	for line := range strings.SplitSeq(console, "\n") {
 		if lineHas(line, fragments) {
 			return true
 		}
@@ -156,7 +156,7 @@ func Clean(raw []byte) Log {
 	s = strings.ReplaceAll(s, "\r", "\n")
 	var l Log
 	var out strings.Builder
-	for _, line := range strings.Split(s, "\n") {
+	for line := range strings.SplitSeq(s, "\n") {
 		line = strings.Map(func(r rune) rune {
 			if r < ' ' && r != '\t' {
 				return -1

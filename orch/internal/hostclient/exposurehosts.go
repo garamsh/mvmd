@@ -75,13 +75,11 @@ func probeAll[T any](ctx context.Context, admitted []orchapi.Host, f func(ctx co
 	ok := make([]bool, len(admitted))
 	var wg sync.WaitGroup
 	for i, a := range admitted {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			cctx, cancel := context.WithTimeout(ctx, probeTimeout)
 			defer cancel()
 			got[i], ok[i] = f(cctx, a)
-		}()
+		})
 	}
 	wg.Wait()
 	var out []T

@@ -606,9 +606,7 @@ func (r *Reconciler) dispatch(ctx context.Context, p *pass) {
 			r.cfg.Log.Warn("a host's work from an earlier pass still runs; this pass gives it none", "host", id)
 			continue
 		}
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			hctx, cancel := context.WithTimeout(ctx, r.cfg.HostTimeout)
 			err := errors.Join(r.work(hctx, p, id)...)
 			cancel()
@@ -626,7 +624,7 @@ func (r *Reconciler) dispatch(ctx context.Context, p *pass) {
 				return
 			}
 			p.errs = append(p.errs, err)
-		}()
+		})
 	}
 	for _, e := range moves {
 		r.mu.Lock()
@@ -636,9 +634,7 @@ func (r *Reconciler) dispatch(ctx context.Context, p *pass) {
 		if running {
 			continue
 		}
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			err := r.move(ctx, p, e)
 			r.mu.Lock()
 			delete(r.moving, e.ID)
@@ -654,7 +650,7 @@ func (r *Reconciler) dispatch(ctx context.Context, p *pass) {
 				return
 			}
 			p.errs = append(p.errs, err)
-		}()
+		})
 	}
 	done := make(chan struct{})
 	go func() { wg.Wait(); close(done) }()

@@ -316,7 +316,7 @@ func partName(uevent string) string {
 	if err != nil {
 		return ""
 	}
-	for _, line := range strings.Split(string(data), "\n") {
+	for line := range strings.SplitSeq(string(data), "\n") {
 		if name, ok := strings.CutPrefix(line, "PARTNAME="); ok {
 			return name
 		}

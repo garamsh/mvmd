@@ -184,11 +184,9 @@ func (m *manager) StopAll() {
 
 	var wg sync.WaitGroup
 	for _, name := range names {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			m.Stop(name)
-		}()
+		})
 	}
 	wg.Wait()
 }

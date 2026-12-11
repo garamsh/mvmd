@@ -160,7 +160,7 @@ func (c Config) NetworkConfig() []byte {
 	for _, a := range n.Nameservers {
 		fmt.Fprintf(&ns, "      - '%s'\n", a)
 	}
-	return []byte(fmt.Sprintf(`version: 1
+	return fmt.Appendf(nil, `version: 1
 config:
     - type: physical
       name: eth0
@@ -174,7 +174,7 @@ config:
       address:
 %s      search:
       - '%s'
-`, n.MAC, n.IP, n.Netmask, n.Gateway, ns.String(), n.Search))
+`, n.MAC, n.IP, n.Netmask, n.Gateway, ns.String(), n.Search)
 }
 
 type service struct {

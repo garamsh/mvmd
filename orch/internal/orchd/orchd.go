@@ -266,29 +266,23 @@ func Start(ctx context.Context, c Config, d Deps) (*Orchd, error) {
 	} else {
 		o.assemble(m)
 	}
-	o.wg.Add(1)
-	go func() {
-		defer o.wg.Done()
+	o.wg.Go(func() {
 		if err := api.Serve(runCtx, l, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { o.handler.Load().ServeHTTP(w, r) }), api.ReadTimeout, api.WriteTimeout); err != nil {
 			d.Log.Error("api stopped", "err", err.Error())
 		}
-	}()
+	})
 	if d.Renewal != nil {
-		o.wg.Add(1)
-		go func() {
-			defer o.wg.Done()
+		o.wg.Go(func() {
 			d.Renewal.Run(runCtx)
-		}()
+		})
 	}
 	if machineL != nil {
 		o.machineAddr = machineL.Addr().String()
-		o.wg.Add(1)
-		go func() {
-			defer o.wg.Done()
+		o.wg.Go(func() {
 			if err := api.Serve(runCtx, machineL, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { o.machineHandler.Load().ServeHTTP(w, r) }), machineserver.ReadTimeout, machineserver.WriteTimeout); err != nil {
 				d.Log.Error("machine api stopped", "err", err.Error())
 			}
-		}()
+		})
 	}
 	return o, nil
 }
@@ -408,9 +402,7 @@ func (o *Orchd) assemble(m *member.Member) bool {
 		Sources:       ratelimit.New(d.Clock, limits.SourceRate, limits.SourceBurst),
 		Registrations: ratelimit.New(d.Clock, registrationRate, registrationBurst), Log: d.Log})
 	if !o.claimZone(machineStore, serveMachines) {
-		o.wg.Add(1)
-		go func() {
-			defer o.wg.Done()
+		o.wg.Go(func() {
 			for !o.claimZone(machineStore, serveMachines) {
 				select {
 				case <-o.runCtx.Done():
@@ -418,7 +410,7 @@ func (o *Orchd) assemble(m *member.Member) bool {
 				case <-time.After(time.Second):
 				}
 			}
-		}()
+		})
 	}
 	o.handler.Store(&handlerBox{api.New(api.Deps{Inventory: svc, Machines: machineSvc, Exposures: exposureSvc, Groups: groupsvc.New(groupStore, hosts, invStore, d.Clock), Networks: networks.New(networkStore, groupStore, exposuresetcd.New(m.Client()), invStore, invStore, d.Clock), Signer: d.Signer, HostCredentials: d.HostCredentials, PersonCredentials: d.PersonCredentials, Auth: d.Auth, Snapshots: taker, Metrics: o.metrics, Log: d.Log})})
 
@@ -530,11 +522,9 @@ func (o *Orchd) lead(d Deps, reconcilers []Reconciler, onLead func(context.Conte
 		onLead(ctx)
 		var wg sync.WaitGroup
 		for _, r := range reconcilers {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
+			wg.Go(func() {
 				o.keepRunning(ctx, d, r)
-			}()
+			})
 		}
 		wg.Wait()
 		<-ctx.Done()

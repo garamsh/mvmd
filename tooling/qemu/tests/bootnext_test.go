@@ -87,7 +87,7 @@ func TestNode_BootNextBootsTheTrialSlotOnceAndTheNextRebootTheDefault(t *testing
 // logEFI logs the lines of the boot that the service wrote, so the run shows what each boot was.
 func logEFI(t *testing.T, boot, console string) {
 	t.Helper()
-	for _, line := range strings.Split(console, "\n") {
+	for line := range strings.SplitSeq(console, "\n") {
 		if strings.Contains(line, "naru56-efi:") || strings.Contains(line, "BdsDxe: starting") {
 			t.Logf("%s: %s", boot, strings.TrimSpace(line))
 		}

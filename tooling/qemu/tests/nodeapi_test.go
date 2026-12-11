@@ -73,7 +73,7 @@ func versionOf(t *testing.T, file reach) (version, bootID string) {
 	t.Helper()
 	r := ctl(file, "version")
 	require.NoError(t, r.Err, r.refusal())
-	for _, line := range strings.Split(r.Stdout, "\n") {
+	for line := range strings.SplitSeq(r.Stdout, "\n") {
 		f := strings.Fields(line)
 		switch {
 		case len(f) == 2 && f[0] == "version":

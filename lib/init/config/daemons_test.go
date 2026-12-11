@@ -591,7 +591,6 @@ func TestParse_OrchEtcdQuotaAndCompactionRetentionGiveOrchdItsFlags(t *testing.T
 	assert.Contains(t, service(t, cfg, "naru-orchd").Args, "--etcd-compaction-retention=1m")
 
 	for _, bad := range []string{"etcdQuotaBytes: -1", "etcdCompactionRetention: soon"} {
-		bad := bad
 		key := strings.SplitN(bad, ":", 2)[0]
 		old := map[string]string{"etcdQuotaBytes": "etcdQuotaBytes: 33554432", "etcdCompactionRetention": "etcdCompactionRetention: 1m"}[key]
 		_, err = config.Parse([]byte(strings.Replace(doc, old, bad, 1)))

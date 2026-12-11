@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -259,12 +260,7 @@ func decode(raw json.RawMessage, v any) error {
 }
 
 func roleAllowed(role identity.Role, allowed []identity.Role) bool {
-	for _, r := range allowed {
-		if r == role {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(allowed, role)
 }
 
 var serverAndClient = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth}

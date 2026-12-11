@@ -35,7 +35,7 @@ func (n *Notes) ReadSums(sums []byte) error {
 	}
 	var by []string
 	n.Sums = nil
-	for _, line := range strings.Split(strings.TrimSpace(string(sums)), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(string(sums)), "\n") {
 		digest, name, _ := strings.Cut(line, "  ")
 		if line == "" {
 			continue

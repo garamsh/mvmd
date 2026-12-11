@@ -114,7 +114,7 @@ func TestDocs_EveryNaructlInvocationNamesACommandAndFlagsItHas(t *testing.T) {
 			return err
 		}
 		text := strings.ReplaceAll(string(b), "\\\n", " ")
-		for _, line := range strings.Split(text, "\n") {
+		for line := range strings.SplitSeq(text, "\n") {
 			for _, m := range spanOrLine.FindAllStringSubmatch(line, -1) {
 				inv := m[1] + m[2]
 				checked += checkInvocation(t, path, inv)

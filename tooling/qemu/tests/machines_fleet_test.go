@@ -242,7 +242,7 @@ func (m *machineFleet) runsOn(i int, id string) (bool, error) {
 	if r.Err != nil {
 		return false, fmt.Errorf("microvm list of node %d: %w: %s", i, r.Err, r.Stderr)
 	}
-	for _, line := range strings.Split(r.Stdout, "\n") {
+	for line := range strings.SplitSeq(r.Stdout, "\n") {
 		if fs := strings.Fields(line); len(fs) > 1 && strings.HasPrefix(fs[0], "m-"+id+"-") && fs[1] == "running" {
 			return true, nil
 		}

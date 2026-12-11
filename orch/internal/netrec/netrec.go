@@ -168,15 +168,13 @@ func (r *Reconciler) Reconcile(ctx context.Context) error {
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	for _, o := range seen {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			if err := r.apply(ctx, o, seen, nets, pool); err != nil {
 				mu.Lock()
 				errs = append(errs, err)
 				mu.Unlock()
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	return errors.Join(errs...)
@@ -188,9 +186,7 @@ func (r *Reconciler) observe(ctx context.Context, hosts []Host) []observed {
 	got := make([]*observed, len(hosts))
 	var wg sync.WaitGroup
 	for i, h := range hosts {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			t, err := r.hosts.Tunnel(ctx, h.ID)
 			if err != nil {
 				r.log.Warn("host skipped: no tunnel", "host", h.ID, "err", err.Error())
@@ -202,7 +198,7 @@ func (r *Reconciler) observe(ctx context.Context, hosts []Host) []observed {
 				return
 			}
 			got[i] = &observed{host: h, tunnel: t, microVM: vms}
-		}()
+		})
 	}
 	wg.Wait()
 	var out []observed

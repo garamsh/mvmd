@@ -70,11 +70,9 @@ func (c *Client) List(ctx context.Context) ([]groups.Host, error) {
 	var wg sync.WaitGroup
 	for i, h := range admitted {
 		out[i] = groups.Host{ID: h.ID, Region: h.Region, Labels: h.Labels, Draining: h.Draining}
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			c.probe(ctx, h, &out[i])
-		}()
+		})
 	}
 	wg.Wait()
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })

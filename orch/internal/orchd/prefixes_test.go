@@ -2,6 +2,7 @@ package orchd_test
 
 import (
 	"context"
+	"maps"
 	"sync"
 	"testing"
 	"time"
@@ -30,9 +31,7 @@ func (r *reportedPrefixes) MachinePrefixes(context.Context) (map[string][]string
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	out := map[string][]string{}
-	for h, p := range r.by {
-		out[h] = p
-	}
+	maps.Copy(out, r.by)
 	return out, nil
 }
 

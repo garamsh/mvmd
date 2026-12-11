@@ -46,7 +46,7 @@ func CheckAliasHostname(hostname, zone string) error {
 	if len(hostname) > 253 {
 		return fmt.Errorf("%w: %q is longer than 253 characters", ErrAliasForm, hostname)
 	}
-	for _, l := range strings.Split(hostname, ".") {
+	for l := range strings.SplitSeq(hostname, ".") {
 		if CheckName(l) != nil {
 			return fmt.Errorf("%w: %q is not a lowercase DNS name", ErrAliasForm, hostname)
 		}

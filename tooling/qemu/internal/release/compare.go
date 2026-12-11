@@ -17,7 +17,7 @@ var byDesign = regexp.MustCompile(ByDesignPattern)
 // parseSums reads a SHA256SUMS file into name to digest.
 func parseSums(what string, b []byte) (map[string]string, error) {
 	out := map[string]string{}
-	for _, line := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(string(b)), "\n") {
 		if line == "" {
 			continue
 		}

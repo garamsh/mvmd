@@ -106,7 +106,7 @@ func procs(t *testing.T, cgroup string) []int {
 	b, err := os.ReadFile(filepath.Join(cgroup, "cgroup.procs"))
 	require.NoError(t, err)
 	var out []int
-	for _, f := range strings.Fields(string(b)) {
+	for f := range strings.FieldsSeq(string(b)) {
 		pid, err := strconv.Atoi(f)
 		require.NoError(t, err)
 		out = append(out, pid)

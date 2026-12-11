@@ -96,11 +96,9 @@ func (l *Launcher) Launch(ctx context.Context, svc config.Service, cgroup string
 	stop := make(chan struct{})
 	var tails sync.WaitGroup
 	for path, offset := range offsets {
-		tails.Add(1)
-		go func() {
-			defer tails.Done()
+		tails.Go(func() {
 			follow(path, offset, l.console.Source(svc.Name), stop)
-		}()
+		})
 	}
 	go func() {
 		defer out.Close()

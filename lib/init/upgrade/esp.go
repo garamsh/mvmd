@@ -119,7 +119,7 @@ func FindBootDisk(sysClassBlock, guid string) string {
 
 // HasPartUUID reports whether a partition's uevent text names guid as its PARTUUID, in either case.
 func HasPartUUID(uevent, guid string) bool {
-	for _, line := range strings.Split(uevent, "\n") {
+	for line := range strings.SplitSeq(uevent, "\n") {
 		if v, ok := strings.CutPrefix(line, "PARTUUID="); ok && strings.EqualFold(strings.TrimSpace(v), guid) {
 			return true
 		}

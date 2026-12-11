@@ -357,15 +357,13 @@ func (r *Reconciler) Reconcile(ctx context.Context) error {
 	}
 	var wg sync.WaitGroup
 	for _, rec := range recs {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			// A proxy exposure is of no network, so no network's deletion frees it.
 			want, ok := placed[recordKey(rec)]
 			if err := r.one(ctx, hosts, rec.Network == "" || live[rec.Network], rec, want, ok); err != nil {
 				fail(fmt.Errorf("exposure %s: %w", rec.ID, err))
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	known := map[string]bool{}
@@ -373,9 +371,7 @@ func (r *Reconciler) Reconcile(ctx context.Context) error {
 		known[rec.Address] = true
 	}
 	for _, h := range hosts {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			hctx, cancel := context.WithTimeout(ctx, CallTimeout)
 			defer cancel()
 			held, err := r.hosts.Held(hctx, h.ID)
@@ -391,7 +387,7 @@ func (r *Reconciler) Reconcile(ctx context.Context) error {
 					fail(fmt.Errorf("remove %s from host %s: %w", a, h.ID, err))
 				}
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	return errors.Join(errs...)

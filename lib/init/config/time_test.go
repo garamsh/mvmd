@@ -1,6 +1,7 @@
 package config_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -14,11 +15,12 @@ func timeDoc(servers ...string) string {
 	if len(servers) == 0 {
 		return valid + "  time:\n    servers: []\n"
 	}
-	doc := valid + "  time:\n    servers:\n"
+	var doc strings.Builder
+	doc.WriteString(valid + "  time:\n    servers:\n")
 	for _, s := range servers {
-		doc += "      - " + s + "\n"
+		doc.WriteString("      - " + s + "\n")
 	}
-	return doc
+	return doc.String()
 }
 
 func TestParse_AcceptsASpecTimeAndGivesEachServerItsPort(t *testing.T) {

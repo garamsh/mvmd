@@ -22,7 +22,7 @@ func section(t *testing.T, doc string) []string {
 	require.NoError(t, err)
 	var out []string
 	in := false
-	for _, l := range strings.Split(string(b), "\n") {
+	for l := range strings.SplitSeq(string(b), "\n") {
 		switch {
 		case l == "### Observability":
 			in = true

@@ -48,8 +48,7 @@ func scrape(t *testing.T, addr string) string {
 }
 
 func TestServeMetrics_ReportsServiceStatesAndRestartsAndProcess(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	addr := freeAddr(t)
 	from := fakeStatuses{
 		{Name: "naru-hostd", State: service.StateRunning, PID: 7, Restarts: 2},
@@ -68,8 +67,7 @@ func TestServeMetrics_ReportsServiceStatesAndRestartsAndProcess(t *testing.T) {
 }
 
 func TestServeMetrics_WithNoAddressServesNothing(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	addr := freeAddr(t)
 
 	serveMetrics(ctx, config.Spec{}.MetricsAddr(), fakeStatuses{}, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
@@ -89,8 +87,7 @@ type listSource struct {
 func (l listSource) CRL(context.Context) ([]byte, error) { return l.list, l.err }
 
 func TestServeMetrics_ReportsTheRevocationListAgeSeqAndFetchError(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
 	signed, err := identity.SignCRL(priv, identity.CRL{Seq: 7, IssuedAt: time.Now()})

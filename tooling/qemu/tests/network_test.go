@@ -155,7 +155,7 @@ func (v netVM) tryDials(target string) bool {
 // parseReceived reads the probe's /received: "<address> <count>" per line.
 func parseReceived(body string) map[string]int {
 	got := map[string]int{}
-	for _, line := range strings.Split(body, "\n") {
+	for line := range strings.SplitSeq(body, "\n") {
 		var addr string
 		var n int
 		if _, err := fmt.Sscanf(line, "%s %d", &addr, &n); err == nil {
@@ -291,7 +291,7 @@ func ingressDrops(nd *node.Node, addr string) bool {
 	if len(lines) == 0 {
 		return false
 	}
-	for _, c := range strings.Fields(lines[len(lines)-1][1]) {
+	for c := range strings.FieldsSeq(lines[len(lines)-1][1]) {
 		if strings.HasSuffix(c, "=drop:"+addr) {
 			return true
 		}

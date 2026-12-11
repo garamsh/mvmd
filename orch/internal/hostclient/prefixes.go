@@ -20,9 +20,7 @@ func (c *Client) MachinePrefixes(ctx context.Context) (map[string][]string, erro
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	for _, h := range admitted {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 			defer cancel()
 			info, err := c.api(h).Host(ctx)
@@ -32,7 +30,7 @@ func (c *Client) MachinePrefixes(ctx context.Context) (map[string][]string, erro
 			mu.Lock()
 			out[h.ID] = info.Mvmd.MachinePrefixes
 			mu.Unlock()
-		}()
+		})
 	}
 	wg.Wait()
 	return out, nil

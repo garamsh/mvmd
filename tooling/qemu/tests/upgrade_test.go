@@ -154,7 +154,7 @@ func statusOf(bin naructl.Tool, admin reach) (upgradeState, error) {
 // parseUpgradeState reads what `naructl upgrade --status` printed.
 func parseUpgradeState(stdout string) (upgradeState, error) {
 	var s upgradeState
-	for _, line := range strings.Split(stdout, "\n") {
+	for line := range strings.SplitSeq(stdout, "\n") {
 		key, rest, _ := strings.Cut(line, " ")
 		rest = strings.TrimSpace(rest)
 		switch key {

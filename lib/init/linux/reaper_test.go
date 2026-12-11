@@ -16,8 +16,7 @@ import (
 // The Reaper holds wait4(-1), as it does in PID 1, while many programs run to completion at once.
 // A program that is waited on by its own pid instead would sometimes find it reaped already.
 func TestReaper_NoExitStatusIsLostWhileProgramsRunConcurrently(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	reaper := NewReaper()
 	go reaper.Run(ctx)
 	h := &Host{run: reaper.Output}
@@ -27,12 +26,10 @@ func TestReaper_NoExitStatusIsLostWhileProgramsRunConcurrently(t *testing.T) {
 	errs := make([]error, programs)
 	outs := make([]string, programs)
 	for i := range programs {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			out, err := h.run("/bin/sh", "-c", fmt.Sprintf("echo out%d; exit %d", i, i%2*3))
 			errs[i], outs[i] = err, string(out)
-		}()
+		})
 	}
 	wg.Wait()
 
@@ -48,8 +45,7 @@ func TestReaper_NoExitStatusIsLostWhileProgramsRunConcurrently(t *testing.T) {
 }
 
 func TestReaper_ExecKillsAProgramWhenItsContextEnds(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	reaper := NewReaper()
 	go reaper.Run(ctx)
 	run, stop := context.WithTimeout(ctx, 100*time.Millisecond)

@@ -68,8 +68,7 @@ func Run(ctx context.Context, opts Options, log *slog.Logger) error {
 			return err
 		}
 		log.Info("listening", "addr", l)
-		wg.Add(1)
-		go func() { defer wg.Done(); receive(ctx, conn, log) }()
+		wg.Go(func() { ; receive(ctx, conn, log) })
 	}
 	if len(opts.Send) > 0 && opts.After != "" {
 		if err := waitForSocket(ctx, opts.After); err != nil {
@@ -102,12 +101,10 @@ func Run(ctx context.Context, opts Options, log *slog.Logger) error {
 			return err
 		}
 		log.Info("sending", "from", from, "to", to)
-		wg.Add(1)
-		go func() { defer wg.Done(); send(ctx, conn) }()
+		wg.Go(func() { ; send(ctx, conn) })
 	}
 	if opts.Routes {
-		wg.Add(1)
-		go func() { defer wg.Done(); watchRoutes(ctx, log) }()
+		wg.Go(func() { ; watchRoutes(ctx, log) })
 	}
 	log.Info("running")
 	<-ctx.Done()

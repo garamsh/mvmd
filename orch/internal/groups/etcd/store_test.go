@@ -95,9 +95,7 @@ func TestOnlyOneOfTwoRacingWritersWins(t *testing.T) {
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	for range 8 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			_, err := s.PutMember(t.Context(), m)
 			mu.Lock()
 			defer mu.Unlock()
@@ -106,7 +104,7 @@ func TestOnlyOneOfTwoRacingWritersWins(t *testing.T) {
 			} else if err == groups.ErrConflict {
 				conflicts++
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	require.Equal(t, 1, wins)
@@ -232,9 +230,7 @@ func TestOnlyOneOfManyCreatesOfAGroupWins(t *testing.T) {
 	var wins, conflicts atomic.Int32
 	var wg sync.WaitGroup
 	for i := range 8 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			g := spec("web")
 			g.Count = i + 1
 			err := s.PutGroup(t.Context(), g, nil)
@@ -246,7 +242,7 @@ func TestOnlyOneOfManyCreatesOfAGroupWins(t *testing.T) {
 			default:
 				t.Error(err)
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	require.Equal(t, int32(1), wins.Load())

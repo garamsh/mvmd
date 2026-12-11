@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -95,12 +96,7 @@ func (f *fakeHost) query(key string) string {
 func (f *fakeHost) saw(key string) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	for _, r := range f.requests {
-		if r == key {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(f.requests, key)
 }
 
 // client is a client that has listed the hosts of inv, as the engine's pass does before it calls one.

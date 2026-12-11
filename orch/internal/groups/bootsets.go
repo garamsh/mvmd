@@ -118,14 +118,12 @@ func (r *BootSetReconciler) Reconcile(ctx context.Context) error {
 		}
 		for _, host := range n.hosts {
 			slot <- struct{}{}
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
+			wg.Go(func() {
 				defer func() { <-slot }()
 				if err := r.add(ctx, host, n, set); err != nil {
 					fail(err)
 				}
-			}()
+			})
 		}
 	}
 	wg.Wait()

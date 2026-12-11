@@ -130,13 +130,11 @@ func TestConcurrentCreatesOfOneAddressHaveOneWinner(t *testing.T) {
 	var won atomic.Int32
 	var wg sync.WaitGroup
 	for i := range 8 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			if s.CreateExposure(t.Context(), rec(fmt.Sprintf("s%d", i), "192.168.0.80"), lan, limit) == nil {
 				won.Add(1)
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	require.EqualValues(t, 1, won.Load())
@@ -152,16 +150,14 @@ func TestANetworkNeverHoldsMoreThanItsLimitWhenCreatesRace(t *testing.T) {
 	var won, full atomic.Int32
 	var wg sync.WaitGroup
 	for i := range 8 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			switch err := s.CreateExposure(ctx, rec(fmt.Sprintf("race%d", i), fmt.Sprintf("192.168.1.%d", i)), lan, limit); {
 			case err == nil:
 				won.Add(1)
 			case errors.Is(err, exposures.ErrFull):
 				full.Add(1)
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	require.EqualValues(t, room, won.Load(), "exactly the room that was left")

@@ -51,7 +51,7 @@ func TestConsole_AWriteReturnsWhileTheDeviceIsBlocked(t *testing.T) {
 	blockOn(t, c, g)
 
 	start := time.Now()
-	for i := 0; i < 10; i++ {
+	for range 10 {
 		_, _ = c.Source("svc").Write([]byte(strings.Repeat("x", console.QueueBytes/4) + "\n"))
 	}
 
@@ -87,7 +87,7 @@ func TestConsole_LinesKeepsEveryLineWhileTheDeviceDrops(t *testing.T) {
 	blockOn(t, c, g)
 	svc := c.Source("svc")
 	const lines = 100
-	for i := 0; i < lines; i++ {
+	for i := range lines {
 		_, _ = fmt.Fprintf(svc, "%s %d\n", strings.Repeat("y", 4000), i)
 	}
 

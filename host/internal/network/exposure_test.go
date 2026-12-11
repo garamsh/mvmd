@@ -293,7 +293,7 @@ func TestExposer_PutAddsTheAddressAndAnnouncesFor30Seconds(t *testing.T) {
 	assert.Contains(t, e.f.last(), "dnat ip to numgen random mod 2 map { 0 : 10.8.0.5 . 30080, 1 : 10.8.0.6 . 30080 }")
 
 	var counts []int
-	for i := 0; i < 8; i++ {
+	for range 8 {
 		require.NoError(t, e.x.Put(ctx, web(false), 15*time.Second), "orch renews every 5 s")
 		require.NoError(t, e.x.Tick(ctx))
 		counts = append(counts, link.announcements())

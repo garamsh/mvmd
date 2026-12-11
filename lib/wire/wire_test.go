@@ -50,7 +50,7 @@ func TestESPGUID_IsTheOneDiskEnvBuildsTheImageWith(t *testing.T) {
 	env, err := os.ReadFile(filepath.Join("..", "..", "image", "host", "disk", "disk.env"))
 	require.NoError(t, err)
 	var got string
-	for _, line := range strings.Split(string(env), "\n") {
+	for line := range strings.SplitSeq(string(env), "\n") {
 		if v, ok := strings.CutPrefix(line, "ESP_GUID="); ok {
 			got = v
 		}

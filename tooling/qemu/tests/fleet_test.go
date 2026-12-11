@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/pem"
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -403,9 +404,7 @@ func (f *fleet) orchSpec(i int, members []int, state string, crt string) map[str
 		spec["join"] = "https://" + nodeIP(1) + ":" + orchClientPort
 	}
 	if f.opts.orchExtra != nil {
-		for k, v := range f.opts.orchExtra(i) {
-			spec[k] = v
-		}
+		maps.Copy(spec, f.opts.orchExtra(i))
 	}
 	return spec
 }
@@ -607,7 +606,7 @@ func (f *fleet) hostID(code string) string {
 	var id string
 	eventually(f.t, "orch lists the host with the code pending", func() bool {
 		r := f.orch("host", "pending")
-		for _, line := range strings.Split(r.Stdout, "\n") {
+		for line := range strings.SplitSeq(r.Stdout, "\n") {
 			if fs := strings.Fields(line); len(fs) > 1 && fs[1] == code {
 				id = fs[0]
 				return true

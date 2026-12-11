@@ -407,12 +407,10 @@ func TestApply_AppliesAreSerialised(t *testing.T) {
 	var wg sync.WaitGroup
 	results := make(chan error, n)
 	for i := range n {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			_, err := r.engine.Apply(apply.Request{Patch: patch(obj{"services": []any{obj{"name": "a", "args": []any{fmt.Sprint(i)}}}}), Mode: apply.NoReboot})
 			results <- err
-		}()
+		})
 	}
 	wg.Wait()
 	close(results)

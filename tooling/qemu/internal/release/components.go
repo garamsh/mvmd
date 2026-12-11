@@ -106,7 +106,7 @@ func ReadComponents(root string) ([]Component, error) {
 func parsePin(rel, text string) ([]Component, error) {
 	kv := map[string]string{}
 	var prefixes []string
-	for _, line := range strings.Split(text, "\n") {
+	for line := range strings.SplitSeq(text, "\n") {
 		m := pinLine.FindStringSubmatch(strings.TrimSpace(line))
 		if m == nil {
 			continue

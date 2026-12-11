@@ -100,8 +100,7 @@ func TestWriteFilesAndReplaceFile_Owner(t *testing.T) {
 }
 
 func TestRunSetup(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	reaper := NewReaper()
 	go reaper.Run(ctx)
 	l := &Launcher{reaper: reaper}

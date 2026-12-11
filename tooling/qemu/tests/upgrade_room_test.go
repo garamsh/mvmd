@@ -29,7 +29,7 @@ func bundleOf(t *testing.T, kernelPath, version string, exts ...release.BundleEx
 	b, err := os.ReadFile(bundle)
 	require.NoError(t, err)
 	sums = filepath.Join(dir, "SHA256SUMS")
-	require.NoError(t, os.WriteFile(sums, []byte(fmt.Sprintf("%x  %s\n", sha256.Sum256(b), filepath.Base(bundle))), 0o600))
+	require.NoError(t, os.WriteFile(sums, fmt.Appendf(nil, "%x  %s\n", sha256.Sum256(b), filepath.Base(bundle)), 0o600))
 	return bundle, sums
 }
 

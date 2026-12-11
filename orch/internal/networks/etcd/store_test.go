@@ -61,9 +61,7 @@ func TestOnlyOneOfManyCreatesOfANetworkWins(t *testing.T) {
 	var wins, conflicts atomic.Int32
 	var wg sync.WaitGroup
 	for i := range 8 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			err := s.Put(t.Context(), orchapi.Network{Name: "lab", Prefix: fmt.Sprintf("10.%d.0.0/24", i)}, nil, nil)
 			switch {
 			case err == nil:
@@ -73,7 +71,7 @@ func TestOnlyOneOfManyCreatesOfANetworkWins(t *testing.T) {
 			default:
 				t.Error(err)
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	require.Equal(t, int32(1), wins.Load())

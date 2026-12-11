@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"io"
 	"log/slog"
 	"net"
@@ -18,8 +17,7 @@ func TestServeMetrics_ServesTheMemberAndProcessMetrics(t *testing.T) {
 	require.NoError(t, err)
 	addr := ln.Addr().String()
 	require.NoError(t, ln.Close())
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 
 	go serveMetrics(ctx, slog.New(slog.NewTextHandler(io.Discard, nil)), addr, newRegistry("host-1"))
 

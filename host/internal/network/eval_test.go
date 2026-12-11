@@ -64,7 +64,7 @@ func parseTable(t *testing.T, script string) *table {
 	tb := &table{t: t, sets: map[string][]netip.Prefix{}, chains: map[string]*chain{}}
 	var set string
 	var ch *chain
-	for _, l := range strings.Split(script, "\n") {
+	for l := range strings.SplitSeq(script, "\n") {
 		l = strings.TrimSpace(l)
 		switch {
 		case strings.HasPrefix(l, "set "):
@@ -72,7 +72,7 @@ func parseTable(t *testing.T, script string) *table {
 			tb.sets[set] = nil
 		case strings.HasPrefix(l, "elements = {"):
 			body := strings.TrimSuffix(strings.TrimPrefix(l, "elements = {"), "}")
-			for _, e := range strings.Split(body, ",") {
+			for e := range strings.SplitSeq(body, ",") {
 				if f := strings.Fields(e); len(f) > 0 { // "a timeout 15s" is the address a
 					tb.sets[set] = append(tb.sets[set], parsePrefix(f[0]))
 				}

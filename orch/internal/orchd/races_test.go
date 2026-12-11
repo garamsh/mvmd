@@ -57,9 +57,7 @@ func TestConcurrentAdmissionsAgainstASmallPoolGiveEachHostItsOwnPrefixAndIssueNo
 	var wg sync.WaitGroup
 	var won, full atomic.Int32
 	for _, h := range hosts {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			_, err := o.op.Admit(t.Context(), orchapi.AdmitRequest{
 				HostID: h.id, Code: identity.PairingCode(h.pub), Statement: orchtest.Statement(t, o.operator, h.id, h.pub), Region: "kr-seoul",
 			})
@@ -71,7 +69,7 @@ func TestConcurrentAdmissionsAgainstASmallPoolGiveEachHostItsOwnPrefixAndIssueNo
 			default:
 				t.Error(err)
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	assert.Equal(t, int32(3), won.Load())
@@ -154,9 +152,7 @@ func TestAReEnrollmentRacingTheAdmissionLeavesNoPendingRecordNextToTheHost(t *te
 
 		var wg sync.WaitGroup
 		for range 4 {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
+			wg.Go(func() {
 				for range 25 {
 					// Once the host is admitted its key is spent, and a repeat is refused.
 					if _, err := o.anon.Enroll(t.Context(), h.seeded(key), h.key, o.c.Clock.Now()); err != nil && status(err) != http.StatusForbidden {
@@ -164,7 +160,7 @@ func TestAReEnrollmentRacingTheAdmissionLeavesNoPendingRecordNextToTheHost(t *te
 						return
 					}
 				}
-			}()
+			})
 		}
 		_, err = o.tryAdmit(t, h)
 		require.NoError(t, err)

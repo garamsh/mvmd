@@ -67,7 +67,7 @@ func awsTogether(fs *pflag.FlagSet) error {
 func parseRegistry(v string) (layout.Registry, error) {
 	var r layout.Registry
 	var caFile, passwordFile string
-	for _, kv := range strings.Split(v, ",") {
+	for kv := range strings.SplitSeq(v, ",") {
 		k, val, ok := strings.Cut(kv, "=")
 		if !ok || val == "" {
 			return r, fmt.Errorf("%q is not key=value", kv)

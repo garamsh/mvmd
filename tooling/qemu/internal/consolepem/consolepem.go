@@ -16,7 +16,7 @@ func Extract(console, typ string) []string {
 	var out []string
 	var cur []string
 	in := false
-	for _, line := range strings.Split(console, "\n") {
+	for line := range strings.SplitSeq(console, "\n") {
 		line = strings.TrimRight(line, "\r")
 		switch {
 		case strings.Contains(line, begin):

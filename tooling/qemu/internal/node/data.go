@@ -88,7 +88,7 @@ func (s *DataSnapshot) List(guestDir string) ([]string, error) {
 		return nil, err
 	}
 	var names []string
-	for _, line := range strings.Split(string(out), "\n") {
+	for line := range strings.SplitSeq(string(out), "\n") {
 		// -p prints /inode/mode/uid/gid/name/size/.
 		f := strings.Split(line, "/")
 		if len(f) >= 6 && f[5] != "." && f[5] != ".." && f[5] != "" {

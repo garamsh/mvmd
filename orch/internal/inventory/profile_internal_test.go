@@ -41,8 +41,8 @@ func TestEveryFieldOfTheProfileIsDecidedForShown(t *testing.T) {
 		"APIClientCA": true, "MachinePool": true, "MeshPool": true,
 	}
 	typ := reflect.TypeFor[layout.HostProfile]()
-	for i := range typ.NumField() {
-		require.True(t, shownFields[typ.Field(i).Name], "HostProfile.%s is not decided for shown: list it there, or leave it out on purpose", typ.Field(i).Name)
+	for field := range typ.Fields() {
+		require.True(t, shownFields[field.Name], "HostProfile.%s is not decided for shown: list it there, or leave it out on purpose", field.Name)
 	}
 	require.Equal(t, len(shownFields), typ.NumField())
 }

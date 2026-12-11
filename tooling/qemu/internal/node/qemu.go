@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -368,24 +369,25 @@ func qemuArgs(spec Spec, name, cidata, dataDisk, console string) ([]string, erro
 	// 127.0.0.1 are how the test host reaches the Node's APIs without privilege. The network has no
 	// route off the host and the Nodes' network is untouched.
 	if spec.Config.HostNIC {
-		netdev := "user,id=net1"
+		var netdev strings.Builder
+		netdev.WriteString("user,id=net1")
 		if !spec.Config.HostReach {
-			netdev += ",restrict=on"
+			netdev.WriteString(",restrict=on")
 		}
 		if spec.Config.APIHostPort != 0 {
-			netdev += fmt.Sprintf(",hostfwd=tcp:127.0.0.1:%d-%s:%s", spec.Config.APIHostPort, HostNICAddress, wire.NodeAPIPort)
+			netdev.WriteString(fmt.Sprintf(",hostfwd=tcp:127.0.0.1:%d-%s:%s", spec.Config.APIHostPort, HostNICAddress, wire.NodeAPIPort))
 		}
 		if spec.Config.HostAPIHostPort != 0 {
-			netdev += fmt.Sprintf(",hostfwd=tcp:127.0.0.1:%d-%s:%s", spec.Config.HostAPIHostPort, HostNICAddress, wire.HostAPIPort)
+			netdev.WriteString(fmt.Sprintf(",hostfwd=tcp:127.0.0.1:%d-%s:%s", spec.Config.HostAPIHostPort, HostNICAddress, wire.HostAPIPort))
 		}
 		if spec.Config.RouteHostPort != 0 {
-			netdev += fmt.Sprintf(",hostfwd=tcp:127.0.0.1:%d-%s:%s", spec.Config.RouteHostPort, HostNICAddress, RoutePort)
+			netdev.WriteString(fmt.Sprintf(",hostfwd=tcp:127.0.0.1:%d-%s:%s", spec.Config.RouteHostPort, HostNICAddress, RoutePort))
 		}
 		for _, f := range spec.Config.ExtraForwards {
-			netdev += fmt.Sprintf(",hostfwd=tcp:127.0.0.1:%d-%s:%s", f.HostPort, HostNICAddress, f.GuestPort)
+			netdev.WriteString(fmt.Sprintf(",hostfwd=tcp:127.0.0.1:%d-%s:%s", f.HostPort, HostNICAddress, f.GuestPort))
 		}
 		args = append(args,
-			"-netdev", netdev,
+			"-netdev", netdev.String(),
 			"-device", "virtio-net-pci,netdev=net1,mac="+spec.Config.HostMAC(),
 		)
 	}

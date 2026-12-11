@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"golang.org/x/mod/modfile"
 
@@ -26,11 +27,12 @@ func (s Skew) String() string {
 		versions = append(versions, v)
 	}
 	sort.Strings(versions)
-	out := s.Path + " is required at"
+	var out strings.Builder
+	out.WriteString(s.Path + " is required at")
 	for _, v := range versions {
-		out += fmt.Sprintf(" %s by %v;", v, s.Modules[v])
+		out.WriteString(fmt.Sprintf(" %s by %v;", v, s.Modules[v]))
 	}
-	return out
+	return out.String()
 }
 
 // Result is what Check examined and what it found.

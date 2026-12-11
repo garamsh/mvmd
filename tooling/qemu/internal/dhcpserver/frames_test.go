@@ -2,6 +2,7 @@ package dhcpserver_test
 
 import (
 	"encoding/binary"
+	"maps"
 	"net"
 	"net/netip"
 	"sync"
@@ -20,9 +21,7 @@ var (
 // message is a client's DHCP message of the type, with the options added, as the bytes of a payload.
 func message(mac net.HardwareAddr, t dhcp4.MessageType, extra map[byte][]byte) []byte {
 	m := dhcp4.Message{XID: 0x1234, CHAddr: mac, Options: map[byte][]byte{dhcp4.OptMessageType: {byte(t)}}}
-	for k, v := range extra {
-		m.Options[k] = v
-	}
+	maps.Copy(m.Options, extra)
 	return m.Encode()
 }
 

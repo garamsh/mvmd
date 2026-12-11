@@ -158,7 +158,7 @@ func copyXattrs(src, dst string) error {
 	if size, err = syscall.Listxattr(src, names); err != nil {
 		return fmt.Errorf("list the extended attributes of %s: %w", src, err)
 	}
-	for _, name := range strings.Split(string(names[:size]), "\x00") {
+	for name := range strings.SplitSeq(string(names[:size]), "\x00") {
 		if name == "" {
 			continue
 		}

@@ -277,8 +277,7 @@ func TestRevocationList_ASourceThatIsDownIsAskedOncePerIntervalAndNoCheckWaitsFo
 
 	var wg sync.WaitGroup
 	first := make(chan struct{})
-	wg.Add(1)
-	go func() { defer wg.Done(); close(first); _, _ = r.list.Current(context.Background()) }()
+	wg.Go(func() { ; close(first); _, _ = r.list.Current(context.Background()) })
 	<-first
 	require.Eventually(t, func() bool { return src.calls.Load() == 1 }, 5*time.Second, time.Millisecond, "one caller fetches")
 

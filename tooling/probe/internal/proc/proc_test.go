@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -28,11 +29,11 @@ func fake(t *testing.T, procs map[int]string, cgroupPids ...int) (Reader, string
 	}
 	cg := filepath.Join(root, "cg")
 	require.NoError(t, os.MkdirAll(cg, 0o755))
-	var list string
+	var list strings.Builder
 	for _, p := range cgroupPids {
-		list += strconv.Itoa(p) + "\n"
+		list.WriteString(strconv.Itoa(p) + "\n")
 	}
-	require.NoError(t, os.WriteFile(filepath.Join(cg, "cgroup.procs"), []byte(list), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(cg, "cgroup.procs"), []byte(list.String()), 0o644))
 	return Reader{Proc: filepath.Join(root, "proc")}, cg
 }
 

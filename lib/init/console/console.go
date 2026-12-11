@@ -155,7 +155,7 @@ func (c *Console) drain() {
 		var it item
 		switch {
 		case c.lost > 0 || c.skipped > 0:
-			it = item{p: []byte(fmt.Sprintf(ReportFormat, c.lost, c.skipped)), ownLine: true}
+			it = item{p: fmt.Appendf(nil, ReportFormat, c.lost, c.skipped), ownLine: true}
 			c.lost, c.skipped = 0, 0
 		case len(c.queue) > 0:
 			it = c.queue[0]
