@@ -1,7 +1,9 @@
 package egressapi
 
 import (
+	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 )
 
@@ -44,12 +46,38 @@ type SecretRef struct {
 // put in a request's body and in its URL query, both off by default since an allowed host that
 // echoes what it is sent would hand the workspace the value (ADR 0083 item 5). An empty value is
 // one the gateway lacks: it refuses the requests that need it (ADR 0081 item 9).
+//
+// Its provider says what is put in (ADR 0083 item 4): ProviderFixed, the default, puts the value in
+// as it is; ProviderGitHubApp puts in an installation token of the GitHub App GitHubApp names, which
+// the gateway obtains with the value, the App's private key in PEM, which it puts in nowhere.
 type Secret struct {
 	SecretRef
-	Hosts []string `json:"hosts"`
-	Value Value    `json:"value,omitempty"`
-	Body  bool     `json:"body,omitempty"`
-	Query bool     `json:"query,omitempty"`
+	Hosts     []string   `json:"hosts"`
+	Value     Value      `json:"value,omitempty"`
+	Body      bool       `json:"body,omitempty"`
+	Query     bool       `json:"query,omitempty"`
+	Provider  string     `json:"provider,omitempty"`
+	GitHubApp *GitHubApp `json:"githubApp,omitempty"`
+}
+
+// The providers of a secret.
+const (
+	// ProviderFixed puts the secret's value in as it is. An empty provider is this one.
+	ProviderFixed = "fixed"
+	// ProviderGitHubApp puts in an installation token of a GitHub App.
+	ProviderGitHubApp = "githubApp"
+)
+
+// DefaultGitHubAPI is the API a GitHubApp that names none obtains its tokens from.
+const DefaultGitHubAPI = "https://api.github.com"
+
+// GitHubApp is the App and the installation a ProviderGitHubApp secret obtains tokens for, and the
+// base URL of the GitHub API that issues them, DefaultGitHubAPI when empty (GitHub Enterprise
+// Server's is https://<host>/api/v3).
+type GitHubApp struct {
+	AppID          int64  `json:"appId"`
+	InstallationID int64  `json:"installationId"`
+	API            string `json:"api,omitempty"`
 }
 
 // Bound is one placeholder a workspace binds, with what the gateway puts in for it: the secret's
@@ -61,6 +89,9 @@ type Bound struct {
 	Value       Value
 	Body        bool
 	Query       bool
+	// GitHubApp is the App a ProviderGitHubApp secret obtains its tokens for, its API given, and
+	// nil for a fixed secret.
+	GitHubApp *GitHubApp
 }
 
 // Allows reports whether one of b's secret's destinations matches host and port.
@@ -84,8 +115,8 @@ type Binding struct {
 
 // checkSecrets returns each secret by its name, as a Bound without its placeholder, or refuses a
 // secret whose caller or name is not a DNS label, one named twice, one whose hosts are not 1 to
-// MaxHosts destinations, and one whose value is longer than MaxValue or holds a control character,
-// since the value goes in a header value, where a line break would start another header.
+// MaxHosts destinations, one whose value is longer than MaxValue, and one whose provider
+// checkProvider refuses.
 func checkSecrets(secrets []Secret) (map[SecretRef]Bound, error) {
 	byRef := make(map[SecretRef]Bound, len(secrets))
 	for i, s := range secrets {
@@ -99,8 +130,10 @@ func checkSecrets(secrets []Secret) (map[SecretRef]Bound, error) {
 			return nil, fmt.Errorf("secrets[%d]: names no host or more than %d", i, MaxHosts)
 		case len(s.Value) > MaxValue:
 			return nil, fmt.Errorf("secrets[%d]: the value is longer than %d bytes", i, MaxValue)
-		case strings.ContainsFunc(string(s.Value), func(c rune) bool { return c < ' ' && c != '\t' || c == 0x7f }):
-			return nil, fmt.Errorf("secrets[%d]: the value holds a control character", i)
+		}
+		app, err := checkProvider(s)
+		if err != nil {
+			return nil, fmt.Errorf("secrets[%d]: %w", i, err)
 		}
 		ds := make([]Destination, 0, len(s.Hosts))
 		for j, h := range s.Hosts {
@@ -110,9 +143,47 @@ func checkSecrets(secrets []Secret) (map[SecretRef]Bound, error) {
 			}
 			ds = append(ds, d)
 		}
-		byRef[s.SecretRef] = Bound{Secret: s.SecretRef, Hosts: ds, Value: s.Value, Body: s.Body, Query: s.Query}
+		byRef[s.SecretRef] = Bound{Secret: s.SecretRef, Hosts: ds, Value: s.Value, Body: s.Body, Query: s.Query, GitHubApp: app}
 	}
 	return byRef, nil
+}
+
+// checkProvider returns the GitHubApp of a ProviderGitHubApp secret, its API given, and nil for a
+// fixed one. It refuses a provider it does not know; a fixed secret that names a GitHubApp, or
+// whose value holds a control character, since the value goes in a header value, where a line
+// break would start another header; and a GitHubApp secret that names no GitHubApp, an App or
+// installation id that is not positive, or an API that is not an https URL with a host and no
+// user, query or fragment. A GitHubApp's value, a key in PEM, is checked when it is used, so a
+// key that does not parse refuses the requests that need it and not the whole table.
+func checkProvider(s Secret) (*GitHubApp, error) {
+	switch s.Provider {
+	case "", ProviderFixed:
+		switch {
+		case s.GitHubApp != nil:
+			return nil, fmt.Errorf("a %s secret names a githubApp", ProviderFixed)
+		case strings.ContainsFunc(string(s.Value), func(c rune) bool { return c < ' ' && c != '\t' || c == 0x7f }):
+			return nil, errors.New("the value holds a control character")
+		}
+		return nil, nil
+	case ProviderGitHubApp:
+		if s.GitHubApp == nil {
+			return nil, fmt.Errorf("a %s secret names no githubApp", ProviderGitHubApp)
+		}
+		app := *s.GitHubApp
+		if app.AppID <= 0 || app.InstallationID <= 0 {
+			return nil, errors.New("the githubApp's appId or installationId is not positive")
+		}
+		if app.API == "" {
+			app.API = DefaultGitHubAPI
+		}
+		u, err := url.Parse(app.API)
+		if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Opaque != "" {
+			return nil, errors.New("the githubApp's api is not an https URL with a host and no user, query or fragment")
+		}
+		app.API = strings.TrimSuffix(app.API, "/")
+		return &app, nil
+	}
+	return nil, fmt.Errorf("the provider %q is none of %s and %s", s.Provider, ProviderFixed, ProviderGitHubApp)
 }
 
 // checkBindings returns what bs bind, or refuses more than MaxBindings

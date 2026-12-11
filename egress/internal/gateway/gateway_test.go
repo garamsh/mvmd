@@ -53,8 +53,10 @@ type fixture struct {
 	listens   []netip.Addr
 	listeners []net.Listener
 	failDial  map[netip.Addr]bool
-	// target is where the injected dialer connects: the echo upstream unless a test sets another.
-	target string
+	// target is where the injected dialer connects: the echo upstream unless a test sets another,
+	// or targets names one for the address dialed.
+	target  string
+	targets map[netip.Addr]string
 	// state is the gateway's state directory, and roots the trust store it verifies upstreams with.
 	state string
 	roots *x509.CertPool
@@ -97,7 +99,7 @@ func newFixture(t *testing.T) *fixture { return newFixtureIn(t, t.TempDir()) }
 
 // newFixtureIn returns a fixture whose gateway keeps its CAs in state.
 func newFixtureIn(t *testing.T, state string) *fixture {
-	f := &fixture{t: t, log: &syncBuffer{}, names: map[string][]netip.Addr{}, failDial: map[netip.Addr]bool{},
+	f := &fixture{t: t, log: &syncBuffer{}, names: map[string][]netip.Addr{}, failDial: map[netip.Addr]bool{}, targets: map[netip.Addr]string{},
 		state: state, roots: x509.NewCertPool()}
 	up, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
@@ -135,6 +137,9 @@ func newFixtureIn(t *testing.T, state string) *fixture {
 			f.dialed = append(f.dialed, to)
 			fail := f.failDial[to.Addr()]
 			target := f.target
+			if to, ok := f.targets[to.Addr()]; ok {
+				target = to
+			}
 			f.mu.Unlock()
 			if fail {
 				return nil, errors.New("connection refused")

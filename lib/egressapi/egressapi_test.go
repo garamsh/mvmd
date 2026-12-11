@@ -145,6 +145,25 @@ func TestTable_CheckRefusesATableWhole(t *testing.T) {
 		{"a secret value with a line break", func(t *egressapi.Table) { t.Secrets[0].Value = "token\r\nX-Injected: 1" }},
 		{"a secret value with a NUL", func(t *egressapi.Table) { t.Secrets[0].Value = "tok\x00en" }},
 		{"a secret value with a DEL", func(t *egressapi.Table) { t.Secrets[0].Value = "tok\x7fen" }},
+		{"a provider the gateway does not know", func(t *egressapi.Table) { t.Secrets[0].Provider = "oauth" }},
+		{"a fixed secret that names a githubApp", func(t *egressapi.Table) {
+			t.Secrets[0].GitHubApp = &egressapi.GitHubApp{AppID: 1, InstallationID: 2}
+		}},
+		{"a githubApp secret that names no githubApp", func(t *egressapi.Table) { t.Secrets[0].Provider = egressapi.ProviderGitHubApp }},
+		{"a githubApp with no app id", func(t *egressapi.Table) { app(t, egressapi.GitHubApp{InstallationID: 2}) }},
+		{"a githubApp with a negative installation id", func(t *egressapi.Table) { app(t, egressapi.GitHubApp{AppID: 1, InstallationID: -2}) }},
+		{"a githubApp whose api is http", func(t *egressapi.Table) {
+			app(t, egressapi.GitHubApp{AppID: 1, InstallationID: 2, API: "http://api.github.com"})
+		}},
+		{"a githubApp whose api has a user", func(t *egressapi.Table) {
+			app(t, egressapi.GitHubApp{AppID: 1, InstallationID: 2, API: "https://u:p@api.github.com"})
+		}},
+		{"a githubApp whose api has a query", func(t *egressapi.Table) {
+			app(t, egressapi.GitHubApp{AppID: 1, InstallationID: 2, API: "https://api.github.com/?x=1"})
+		}},
+		{"a githubApp whose api has no host", func(t *egressapi.Table) {
+			app(t, egressapi.GitHubApp{AppID: 1, InstallationID: 2, API: "https:///api"})
+		}},
 		{"a secret value longer than MaxValue", func(t *egressapi.Table) {
 			t.Secrets[0].Value = egressapi.Value(strings.Repeat("v", egressapi.MaxValue+1))
 		}},
@@ -257,4 +276,38 @@ func TestValue_PrintsAsSetAndNeverAsItself(t *testing.T) {
 	}
 	assert.Equal(t, "<set>", v.String())
 	assert.Empty(t, egressapi.Value("").String(), "an empty value is one the gateway lacks")
+}
+
+// app makes the table's first secret a GitHub App secret of a.
+func app(t *egressapi.Table, a egressapi.GitHubApp) {
+	t.Secrets[0].Provider, t.Secrets[0].GitHubApp = egressapi.ProviderGitHubApp, &a
+}
+
+func TestTable_CheckCarriesAGitHubAppSecretWithItsAPI(t *testing.T) {
+	gh := egressapi.SecretRef{Caller: "alice", Name: "app"}
+	key := egressapi.Value("-----BEGIN RSA PRIVATE KEY-----\nMIIE\n-----END RSA PRIVATE KEY-----\n")
+	for api, want := range map[string]string{
+		"":                                egressapi.DefaultGitHubAPI,
+		"https://ghe.example.com/api/v3/": "https://ghe.example.com/api/v3",
+	} {
+		table := egressapi.Table{
+			Listen: netip.MustParseAddr("10.88.0.1"),
+			Workspaces: []egressapi.Workspace{{ID: "bound", Source: netip.MustParseAddr("10.88.0.2"), Hosts: []string{"api.github.com"},
+				Bindings: []egressapi.Binding{{Placeholder: "GH_TOKEN", Secret: gh}}}},
+			Secrets: []egressapi.Secret{{SecretRef: gh, Hosts: []string{"api.github.com"}, Value: key, Provider: egressapi.ProviderGitHubApp,
+				GitHubApp: &egressapi.GitHubApp{AppID: 1, InstallationID: 2, API: api}}},
+		}
+		r, err := table.Check()
+		require.NoError(t, err, "a key in PEM, with its line breaks, is a GitHub App secret's value")
+		a, _ := r.Lookup(netip.MustParseAddr("10.88.0.2"))
+		require.Len(t, a.Bindings, 1)
+		require.NotNil(t, a.Bindings[0].GitHubApp)
+		assert.Equal(t, egressapi.GitHubApp{AppID: 1, InstallationID: 2, API: want}, *a.Bindings[0].GitHubApp)
+		assert.Equal(t, api, table.Secrets[0].GitHubApp.API, "the table's own secret is not changed")
+	}
+
+	fixed := egressapi.Table{Listen: netip.MustParseAddr("10.88.0.1"),
+		Secrets: []egressapi.Secret{{SecretRef: gh, Hosts: []string{"api.github.com"}, Value: key}}}
+	_, err := fixed.Check()
+	assert.Error(t, err, "control: the same value is refused for a fixed secret, whose value goes in a header")
 }
