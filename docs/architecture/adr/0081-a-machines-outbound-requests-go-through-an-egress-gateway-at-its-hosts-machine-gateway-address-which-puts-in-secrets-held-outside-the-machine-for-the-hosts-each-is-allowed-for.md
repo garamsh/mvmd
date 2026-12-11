@@ -1,6 +1,6 @@
 # ADR 0081: A Machine's outbound requests go through an egress gateway at its host's machine gateway address, which puts in secrets held outside the Machine for the hosts each is allowed for
 
-> Status: accepted
+> Status: accepted; item 11 superseded, and items 4, 6, 7 and 16 amended, by [ADR 0083](./0083-the-egress-gateway-is-a-host-service-mvmd-starts-and-manages-puts-in-a-short-lived-token-where-the-provider-issues-one-and-substitutes-only-in-headers-unless-a-secret-opts-in-to-the-body-or-query-amending-adr-0081.md)
 > Date: 2026-12-11
 
 Append-only: once merged, the body below is not rewritten. A fact later found wrong is corrected in an appended note, not edited out; a revised decision is a new ADR that supersedes this one.
