@@ -1,0 +1,105 @@
+package singlehost
+
+import (
+	"bytes"
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/machineapi"
+)
+
+// callTimeout bounds one call to the signer or the Machine API.
+const callTimeout = 10 * time.Second
+
+// SocketSigner is the signer reached on its unix socket, as root reaches it on its host.
+type SocketSigner struct{ Path string }
+
+var _ Signer = SocketSigner{}
+
+// Authorities reads GET /v1/ca, which needs no signature.
+func (s SocketSigner) Authorities(ctx context.Context) (identity.Authorities, error) {
+	var a identity.Authorities
+	body, err := s.call(ctx, http.MethodGet, "/v1/ca", nil)
+	if err != nil {
+		return a, err
+	}
+	if err := json.Unmarshal(body, &a); err != nil {
+		return a, fmt.Errorf("the signer's authorities: %w", err)
+	}
+	return a, nil
+}
+
+// IssueCaller sends root's signed request for a caller's certificate.
+func (s SocketSigner) IssueCaller(ctx context.Context, signed []byte) (identity.Issued, error) {
+	var issued identity.Issued
+	body, err := s.call(ctx, http.MethodPost, "/v1/caller-issue", signed)
+	if err != nil {
+		return issued, err
+	}
+	if err := json.Unmarshal(body, &issued); err != nil {
+		return issued, fmt.Errorf("the signer's answer: %w", err)
+	}
+	return issued, nil
+}
+
+func (s SocketSigner) call(ctx context.Context, method, path string, body []byte) ([]byte, error) {
+	hc := &http.Client{Timeout: callTimeout, Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "unix", s.Path)
+	}}}
+	req, err := http.NewRequestWithContext(ctx, method, "http://naru-signer"+path, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	resp, err := hc.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("the signer at %s: %w", s.Path, err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	answer, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("the signer at %s refused (%s): %s", s.Path, resp.Status, strings.TrimSpace(string(answer)))
+	}
+	return answer, nil
+}
+
+// MachineAPIAnswers returns a Probe that lists the caller's Machines with its credential, whose
+// files are under root, and trusts only the authority in its CA file.
+func MachineAPIAnswers(root string) func(ctx context.Context, c Caller) error {
+	return func(ctx context.Context, c Caller) error {
+		pair, err := tls.LoadX509KeyPair(filepath.Join(root, c.Certificate), filepath.Join(root, c.Key))
+		if err != nil {
+			return err
+		}
+		ca, err := os.ReadFile(filepath.Join(root, c.CA))
+		if err != nil {
+			return err
+		}
+		pool := x509.NewCertPool()
+		if !pool.AppendCertsFromPEM(ca) {
+			return fmt.Errorf("%s holds no certificate", c.CA)
+		}
+		hc := &http.Client{Timeout: callTimeout, Transport: &http.Transport{TLSClientConfig: &tls.Config{
+			MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{pair}, RootCAs: pool,
+		}}}
+		api, err := machineapi.New(c.MachineAPI, hc)
+		if err != nil {
+			return err
+		}
+		_, err = api.Machines(ctx)
+		return err
+	}
+}

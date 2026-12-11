@@ -2,6 +2,8 @@
 
 The steps that put mvmd on a host and start it: the host's needs, the packages, or what to place where by hand, the configuration, the unit, and the first start.
 
+On a host that runs naru as a single host, as garam's desktop does, `mvmctl setup single-host` does the steps after the packages in one run: [naru/set-up-a-single-host.md](./naru/set-up-a-single-host.md).
+
 Checked as `README.md` states. A step marked "read" rests on reading the code at that commit and was not run.
 
 ## Contents

@@ -1,0 +1,69 @@
+# Set up a single host
+
+One command sets the host it runs on up as a single host: mvmd, the signer, the egress gateway and `mvm-hostd` serving the Machine API itself ([naru ADR 0146](../../architecture/naru/adr/0146-naru-hostd-serves-the-machine-api-itself-in-single-host-mode-with-its-records-in-a-file-and-its-callers-certificates-from-the-hosts-signer.md)), and a certificate for one caller of the Machine API. garam runs it once, as root, the first time it starts on a desktop. Why it does each step is [ADR 0089](../../architecture/adr/0089-mvmctl-setup-single-host-sets-a-host-up-as-a-single-host-in-one-run-that-is-safe-to-repeat-keeps-roots-person-file-on-the-host-and-tells-no-kvm-and-another-unmet-condition-apart.md).
+
+Every behaviour below is `mvmctl/internal/singlehost`'s, and its tests run it over a file tree of their own with stand-ins for `install`, `runuser`, `mvm-signer init`, `systemctl`, `chown`, the signer and the Machine API. No run on a real host is recorded yet: PR #975 lists that run for a clean Debian or Ubuntu host.
+
+## What it needs
+
+- The packages `mvmctl`, `mvmd`, `mvm-guest`, `mvm-hostd`, `mvm-signer` and `mvm-egress` installed ([install.md](../install.md), steps 1 and 2), and a VMM mvmd's template names: with the template the mvmd package ships, the VMM package of #956.
+- Root. garam asks for it once, for example with `pkexec`.
+
+## Run it
+
+```
+mvmctl setup single-host --user <login> [--caller garam] [--image-cache-gib 64]
+```
+
+`--user` is the login the caller's files are given to, the user garam runs as. `--caller` is the caller's name, `garam` unless given. `--image-cache-gib` is the size of the image cache's file system where setup makes one.
+
+garam runs it as `pkexec /usr/bin/mvmctl setup single-host --user "$USER"`, reads the one line of JSON on standard output, and decides by the exit code:
+
+| Exit code | `state` | What it means | What garam does |
+|---|---|---|---|
+| 0 | `ready` | The Machine API answers the caller | Uses the Machine API with the files the JSON names |
+| 3 | `no-kvm` | The host has no `/dev/kvm`; nothing was changed | Goes on without mvmd |
+| 4 | `host-unfit` | The host has KVM and misses another condition naru runs under; nothing was changed | Goes on without mvmd, and can show `missing` |
+| 1 | `failed` | A step failed; `error` says which | Goes on without mvmd, and can show `error` |
+
+`pkexec`'s own codes, 126 when the user dismisses the prompt and 127 when authorisation fails, come before any of these and carry no JSON. A command line `mvmctl` cannot parse exits 1 with no JSON either.
+
+The JSON, one line, by state:
+
+```
+{"state":"ready","machineApi":"https://127.0.0.1:7600","zone":"garam.run","caller":"garam","certificate":"/var/lib/naru/callers/garam/tls.crt","key":"/var/lib/naru/callers/garam/tls.key","ca":"/var/lib/naru/callers/garam/ca.crt","notAfter":"2027-03-11T07:00:00Z"}
+{"state":"no-kvm","missing":[{"condition":"/dev/kvm (KVM with VT-x or AMD-V)","missing":"there is no /dev/kvm, and the CPU offers VT-x (vmx): load kvm_intel, on a kernel built with CONFIG_KVM_INTEL"}]}
+{"state":"host-unfit","missing":[{"condition":"...","missing":"..."}]}
+{"state":"failed","error":"..."}
+```
+
+`missing` lists every unmet condition, the ones [check-a-host.md](./check-a-host.md) explains. Standard error carries one line per step, each starting `mvmctl:`.
+
+## The caller's files
+
+| File | What it is |
+|---|---|
+| `/var/lib/naru/callers/<caller>/tls.crt` | The caller's certificate, from the signer's operator authority, valid 90 days (`notAfter`) |
+| `/var/lib/naru/callers/<caller>/tls.key` | Its key, mode 0600 |
+| `/var/lib/naru/callers/<caller>/ca.crt` | The signer's host authority, which the Machine API's certificate chains to: the one authority to trust for `https://127.0.0.1:7600` |
+
+The directory is mode 0700 and it and its files belong to `--user`. The Machine API's certificate names `localhost` and `127.0.0.1`. In the certificate's last 30 days garam renews it at `POST /machines/v1alpha1/renew` for a new key ([machines.md](../../architecture/naru/machines.md), Callers), or runs setup again, which then issues a new one.
+
+## What it does
+
+In this order, each step kept where it is done:
+
+1. Checks the files of the packages above, naming a missing package.
+2. Checks the conditions `mvmctl host check` reads. Without `/dev/kvm` it ends `no-kvm`; with another unmet, `host-unfit`. Where the image cache's is the one unmet, it puts the cache on fs-verity as `mvmctl host image-cache` does ([install.md](../install.md), step 6) and checks again.
+3. Writes `/etc/mvmd/mvmd.json.tmpl` from `/usr/share/mvmd/mvmd.json.tmpl` where there is none, and keeps one that is there.
+4. Writes `/etc/mvmd/mvm-signer.env`, `/etc/mvmd/mvm-hostd.env` and `/etc/systemd/system/mvm-hostd.service.d/single-host.conf`. Each opens with the line `# Written by mvmctl setup single-host (ADR 0089), which replaces this file each time it runs.`; a file of these names without it ends the run before anything is made: move it away to have setup write it.
+5. Makes the signer's authorities and root's person file in `/var/lib/naru/single-host`: the passphrase, the recovery key encrypted under it and its public half, root's person file and the signer's revocation key, all root's, the directory 0700.
+6. Reloads systemd, enables and starts `mvm-signer.service`, waits for the signer, then enables and starts `mvmd.service`, `mvm-egress.service` and `mvm-hostd.service`, restarting a unit whose file it wrote. hostd serves the Machine API on `127.0.0.1:7600` and the host API on `127.0.0.1:7443`.
+7. Issues the caller's certificate where needed, and waits up to two minutes for the Machine API to list the caller's Machines with it. Where it does not, the run fails and `journalctl -u mvmd -u mvm-hostd` says why.
+
+A host whose signer has authorities that setup did not make, with nothing in `/var/lib/naru/single-host`, is refused: it was set up by hand, and [install.md](../install.md) is its guide.
+
+## What it does not do
+
+- It installs and starts no `mvm-proxy`, so a Machine's services are not reached from outside the host.
+- `/var/lib/naru/single-host` holds root of the host's signer, with the passphrase beside it: keep it out of backups that others can read.

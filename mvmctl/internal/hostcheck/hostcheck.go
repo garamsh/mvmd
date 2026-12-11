@@ -42,6 +42,15 @@ type symbol struct{ option, module string }
 // (image.md §Layout), the one directory of it that needs fs-verity (ADR 0008).
 func ImageCache(stateDir string) string { return path.Join(stateDir, "images") }
 
+// KVM is the condition of /dev/kvm, which a host without virtualization can never meet.
+const KVM = "/dev/kvm (KVM with VT-x or AMD-V)"
+
+// ImageCacheCondition is the condition of the image cache of mvmd whose state directory is
+// stateDir, which mvmctl host image-cache meets on a host whose file system takes no fs-verity.
+func ImageCacheCondition(stateDir string) string {
+	return fmt.Sprintf("mvmd's image cache %s on a file system with fs-verity", ImageCache(stateDir))
+}
+
 // Check reads the host whose file tree is root (os.DirFS("/") for the running one) and whose
 // kernel is k, and returns every condition in ADR 0143's order, met or not, with IPv4 forwarding
 // after NAT (ADR 0087). stateDir is mvmd's state directory; Check makes and removes one file in
@@ -325,7 +334,7 @@ func (h *host) readModules() {
 }
 
 func (h *host) kvm() Result {
-	const c = "/dev/kvm (KVM with VT-x or AMD-V)"
+	const c = KVM
 	info, err := fs.Stat(h.root, "dev/kvm")
 	if err == nil && info.Mode()&fs.ModeCharDevice != 0 {
 		return Result{Condition: c}
@@ -371,8 +380,7 @@ func (h *host) cpuVirtualization() string {
 const SysctlFile = "/usr/lib/sysctl.d/60-mvmd.conf"
 
 func (h *host) imageCache(stateDir string) Result {
-	dir := ImageCache(stateDir)
-	c := fmt.Sprintf("mvmd's image cache %s on a file system with fs-verity", dir)
+	dir, c := ImageCache(stateDir), ImageCacheCondition(stateDir)
 	f, err := h.kernel.FileSystem(dir)
 	if err != nil {
 		return Result{c, "cannot read its file system: " + err.Error()}
