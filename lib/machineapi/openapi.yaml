@@ -6,7 +6,8 @@ info:
   description: The Machine API of naru. The requirements are docs/architecture/naru/machines.md §The API, numbered
     and mapped to their checks in conformance.md. A server refuses a request field it does not name; a
     client ignores one in an answer. A later release may add a value to an enumeration
-    (x-extensible-enum), which a client does not refuse (MA-41). A JSON request body is at most 4 MiB (4194304
+    (x-extensible-enum), which a client does not refuse (MA-41). x-max-bytes bounds a string in its UTF-8
+    bytes, which maxLength, counting characters, cannot state. A JSON request body is at most 4 MiB (4194304
     bytes). An operation but register without a client certificate is 403 forbidden, and an unknown path
     404 not-found (MA-43). A server with no usable revocation list, or a write to a full database, is 503
     unavailable (MA-44). info answers the release of the member asked (MA-49). The rules a schema cannot
@@ -1066,9 +1067,9 @@ components:
       - hosts
       properties:
         value:
-          maxLength: 8192
           minLength: 1
-          description: At most 8192 bytes, no control character but a tab. Never answered.
+          x-max-bytes: 8192
+          description: UTF-8 of at most 8192 bytes (x-max-bytes; bytes, not characters), holding no U+FFFD and no control character but a tab. Never answered.
           type: string
         hosts:
           minItems: 1

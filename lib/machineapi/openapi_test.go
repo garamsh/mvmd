@@ -140,7 +140,7 @@ func shape(s any) any {
 	out := node{}
 	for k, v := range m {
 		switch k {
-		case "description", "maximum", "pattern", "maxLength", "minLength", "maxItems", "minItems", "propertyNames", "x-extensible-enum":
+		case "description", "maximum", "pattern", "maxLength", "minLength", "maxItems", "minItems", "propertyNames", "x-extensible-enum", "x-max-bytes":
 		case "minimum":
 			out[k] = 0
 		default:
@@ -414,10 +414,14 @@ func TestOpenAPI_StatesTheBoundsTheChecksApply(t *testing.T) {
 	secret := func(value string, hosts []string) error {
 		return machineapi.SecretRequest{Value: value, Hosts: hosts}.Check()
 	}
-	most := property("SecretRequest", "value", "maxLength").(int)
+	// A value's bound counts bytes, which a JSON Schema maxLength, counting characters, cannot state.
+	assert.Nil(t, property("SecretRequest", "value", "maxLength"), "no bound in characters")
+	most := property("SecretRequest", "value", "x-max-bytes").(int)
 	assert.EqualValues(t, machineapi.MaxSecretBytes, most)
 	assert.NoError(t, secret(strings.Repeat("v", most), hosts[:property("SecretRequest", "hosts", "maxItems").(int)]))
 	assert.Error(t, secret(strings.Repeat("v", most+1), hosts[:1]))
+	assert.NoError(t, secret(strings.Repeat("é", most/2), hosts[:1]), "two bytes a character, at the bound")
+	assert.Error(t, secret(strings.Repeat("é", most/2+1), hosts[:1]), "above the bound in bytes, below it in characters")
 	assert.Error(t, secret("v", hosts))
 	assert.Error(t, secret("", hosts[:1]), "minLength 1")
 	assert.Error(t, secret("v", nil), "minItems 1")
