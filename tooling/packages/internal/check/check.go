@@ -120,8 +120,8 @@ func Dir(dir, tag string) ([]string, error) {
 	var lines, units []string
 	for _, s := range specs {
 		for path := range s.files {
-			if strings.HasPrefix(path, unit) {
-				units = append(units, strings.TrimPrefix(path, unit))
+			if after, ok := strings.CutPrefix(path, unit); ok {
+				units = append(units, after)
 			}
 		}
 		deb, err := pkgfile.Read(filepath.Join(dir, s.name+"_"+debV+"_amd64.deb"))

@@ -209,15 +209,16 @@ func rpmDependency(d rpm.Dependency) string {
 		flag int
 		op   string
 	}{{rpm.DepFlagLesserOrEqual, "<="}, {rpm.DepFlagGreaterOrEqual, ">="}, {rpm.DepFlagLesser, "<"}, {rpm.DepFlagGreater, ">"}, {rpm.DepFlagEqual, "="}}
-	s := d.Name()
+	var s strings.Builder
+	s.WriteString(d.Name())
 	for _, o := range ops {
 		if d.Flags()&o.flag == o.flag && d.Version() != "" {
-			s += " " + o.op + " " + d.Version()
+			s.WriteString(" " + o.op + " " + d.Version())
 			if d.Release() != "" {
-				s += "-" + d.Release()
+				s.WriteString("-" + d.Release())
 			}
 			break
 		}
 	}
-	return s
+	return s.String()
 }
