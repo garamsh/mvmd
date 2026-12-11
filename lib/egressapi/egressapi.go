@@ -6,6 +6,8 @@ package egressapi
 
 import (
 	"fmt"
+	"iter"
+	"maps"
 	"net/netip"
 )
 
@@ -15,24 +17,33 @@ const (
 	TablePath = "/v1/table"
 	// HealthPath answers the gateway's Health by GET.
 	HealthPath = "/v1/health"
+	// AuthorityPattern answers, by GET, the Authority of the workspace whose id is in the path, and
+	// 404 when the gateway holds none for it. AuthorityPath gives a workspace's path.
+	AuthorityPattern = "/v1/workspaces/{id}/ca"
 )
+
+// AuthorityPath returns the path of the Authority of the workspace id.
+func AuthorityPath(id string) string { return "/v1/workspaces/" + id + "/ca" }
 
 // Table is everything the gateway answers from, set whole: the address it listens on, the host's
 // machine gateway (hostd's --machine-gateway), the prefixes no destination may resolve into (the
-// host's Machine prefixes, the management prefix and the mesh pool), and every workspace.
+// host's Machine prefixes, the management prefix and the mesh pool), every workspace, and the
+// secrets the workspaces bind.
 type Table struct {
 	Listen     netip.Addr     `json:"listen"`
 	Forbidden  []netip.Prefix `json:"forbidden"`
 	Workspaces []Workspace    `json:"workspaces"`
+	Secrets    []Secret       `json:"secrets,omitempty"`
 }
 
 // Workspace is one workspace the gateway carries connections for: its id (a Machine's id in
-// mvmd), the source address its connections come from, and the destination hosts it may reach,
-// each as ParseDestination takes it.
+// mvmd), the source address its connections come from, the destination hosts it may reach, each
+// as ParseDestination takes it, and the placeholders it binds to secrets.
 type Workspace struct {
-	ID     string     `json:"id"`
-	Source netip.Addr `json:"source"`
-	Hosts  []string   `json:"hosts"`
+	ID       string     `json:"id"`
+	Source   netip.Addr `json:"source"`
+	Hosts    []string   `json:"hosts"`
+	Bindings []Binding  `json:"bindings,omitempty"`
 }
 
 // Health is what the gateway answers at HealthPath: whether it holds a table, the address it
@@ -41,6 +52,12 @@ type Health struct {
 	Table      bool           `json:"table"`
 	Listen     netip.AddrPort `json:"listen,omitzero"`
 	Workspaces int            `json:"workspaces"`
+}
+
+// Authority is what the gateway answers at AuthorityPath: the certificate of the workspace's CA,
+// in PEM, which a client in the workspace trusts for the hosts the gateway opens TLS for.
+type Authority struct {
+	Certificate string `json:"certificate"`
 }
 
 // ErrorAnswer is the body of a refusal or failure the control API answers.
@@ -55,17 +72,20 @@ type Rules struct {
 	bySource  map[netip.Addr]Allowed
 }
 
-// Allowed is what one workspace may reach: its id and its destinations.
+// Allowed is what one workspace may reach: its id, its destinations, and the destinations among
+// them that a secret it binds may be put in for, which a CA made for it permits (ADR 0081 item 13).
 type Allowed struct {
 	ID           string
 	Destinations []Destination
+	Intercepted  []Destination
 }
 
 // Check returns the rules of t, or refuses t whole: a listen address that is not IPv4 or is
 // unspecified, multicast or the broadcast address; a prefix that is not in its masked form; a
 // workspace whose id is not a DNS label, whose source address is not IPv4 or IPv6 in its own form
 // or is unspecified or multicast, or whose hosts are more than MaxHosts or one of them not a
-// destination; and two workspaces of one id or one source address.
+// destination; two workspaces of one id or one source address; and a secret or a binding
+// checkSecrets or checkBindings refuses.
 func (t Table) Check() (Rules, error) {
 	switch {
 	case !t.Listen.Is4():
@@ -77,6 +97,10 @@ func (t Table) Check() (Rules, error) {
 		if !p.IsValid() || p != p.Masked() {
 			return Rules{}, fmt.Errorf("forbidden[%d] %v is not a prefix in its masked form", i, p)
 		}
+	}
+	secrets, err := checkSecrets(t.Secrets)
+	if err != nil {
+		return Rules{}, err
 	}
 	r := Rules{listen: t.Listen, forbidden: t.Forbidden, bySource: make(map[netip.Addr]Allowed, len(t.Workspaces))}
 	ids := make(map[string]bool, len(t.Workspaces))
@@ -102,6 +126,11 @@ func (t Table) Check() (Rules, error) {
 			}
 			a.Destinations = append(a.Destinations, d)
 		}
+		bound, err := checkBindings(w.Bindings, secrets)
+		if err != nil {
+			return Rules{}, fmt.Errorf("workspaces[%d]: %w", i, err)
+		}
+		a.Intercepted = intersect(a.Destinations, bound)
 		ids[w.ID] = true
 		r.bySource[w.Source] = a
 	}
@@ -117,10 +146,23 @@ func (r Rules) Forbidden() []netip.Prefix { return r.forbidden }
 // Workspaces returns how many workspaces the rules hold.
 func (r Rules) Workspaces() int { return len(r.bySource) }
 
+// All returns every workspace of the rules, in no set order.
+func (r Rules) All() iter.Seq[Allowed] { return maps.Values(r.bySource) }
+
 // Lookup returns the workspace whose source address is src, and false when none is.
 func (r Rules) Lookup(src netip.Addr) (Allowed, bool) {
 	a, ok := r.bySource[src]
 	return a, ok
+}
+
+// Intercepts reports whether one of a's intercepted destinations matches host and port.
+func (a Allowed) Intercepts(host string, port uint16) bool {
+	for _, d := range a.Intercepted {
+		if d.Matches(host, port) {
+			return true
+		}
+	}
+	return false
 }
 
 // Permits reports whether one of a's destinations matches host and port.

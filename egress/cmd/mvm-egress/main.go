@@ -17,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/garamsh/mvmd/egress/internal/ca"
 	"github.com/garamsh/mvmd/egress/internal/gateway"
 	"github.com/garamsh/mvmd/lib/wire"
 )
@@ -30,6 +31,7 @@ func main() {
 
 func run() error {
 	control := flag.String("control", wire.EgressControlSocket, "the unix socket the control API is served on")
+	state := flag.String("state", gateway.DefaultStateDir, "the directory, mode 0700, that keeps each workspace's CA")
 	flag.Parse()
 	log := slog.Default()
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -39,7 +41,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	g := gateway.New(gateway.Config{Log: log})
+	g := gateway.New(gateway.Config{Log: log, Authorities: ca.NewStore(*state)})
 	srv := &http.Server{Handler: g.ControlHandler(), ReadHeaderTimeout: 5 * time.Second}
 	errs := make(chan error, 1)
 	go func() { errs <- srv.Serve(l) }()

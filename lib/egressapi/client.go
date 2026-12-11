@@ -10,8 +10,9 @@ import (
 	"net/http"
 )
 
-// maxAnswer bounds an answer the client reads: a Health or an ErrorAnswer.
-const maxAnswer = 64 << 10
+// maxAnswer bounds an answer the client reads: a Health, an Authority, whose certificate names up
+// to MaxHosts names of 253 characters, or an ErrorAnswer.
+const maxAnswer = 1 << 20
 
 // Error is a refusal or failure the control API answered: its status and message. Read it with
 // errors.As.
@@ -55,6 +56,20 @@ func (c *Client) Health(ctx context.Context) (Health, error) {
 		return Health{}, err
 	}
 	return h, json.Unmarshal(data, &h)
+}
+
+// Authority returns the certificate of the workspace id's CA, in PEM. A workspace the gateway
+// holds no CA for is an *Error of status 404.
+func (c *Client) Authority(ctx context.Context, id string) (string, error) {
+	var a Authority
+	data, err := c.do(ctx, http.MethodGet, AuthorityPath(id), nil)
+	if err != nil {
+		return "", err
+	}
+	if err := json.Unmarshal(data, &a); err != nil {
+		return "", err
+	}
+	return a.Certificate, nil
 }
 
 // do sends body and returns the answer's body. An answer of 400 or above is an *Error.
