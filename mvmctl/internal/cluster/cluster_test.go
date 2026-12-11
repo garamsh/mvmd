@@ -1,6 +1,8 @@
 package cluster_test
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -161,4 +163,23 @@ func TestRead_RefusesASecondValue(t *testing.T) {
 
 func TestMember_GatewayIsTheFirstAddressOfItsMachinePrefix(t *testing.T) {
 	assert.Equal(t, "10.77.2.1", read(t, three).Members[1].Gateway().String())
+}
+
+// The example of docs/operations/cluster-input.md, which aurora's provisioning follows, is a file
+// gen cluster-host takes.
+func TestRead_TakesTheExampleOfTheInputSpecification(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "..", "docs", "operations", "cluster-input.md"))
+	if os.IsNotExist(err) {
+		t.Skip("the documents are not beside this module")
+	}
+	require.NoError(t, err)
+	_, rest, ok := strings.Cut(string(b), "## 4. The cluster file")
+	require.True(t, ok)
+	_, rest, ok = strings.Cut(rest, "```json\n")
+	require.True(t, ok)
+	example, _, ok := strings.Cut(rest, "```")
+	require.True(t, ok)
+	spec := read(t, example)
+	assert.Len(t, spec.Members, 3)
+	assert.Equal(t, "naru-1", spec.First().Name)
 }

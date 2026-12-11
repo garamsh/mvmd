@@ -73,7 +73,7 @@ Every package of a release depends on the others it needs at that exact version,
 
    `mvm-hostd.service` wants `mvm-egress.service`, so starting hostd starts the egress gateway; `systemctl is-active mvm-egress` prints `active` once it runs. Each daemon's unit requires `mvm-host-check.service`, so a host that misses a condition starts none of them, and `journalctl -u mvm-host-check` holds the check's lines. The check reads mvmd's state directory at `/var/lib/mvmd`; a host whose template names another adds a drop-in that runs `mvmctl host check --state-dir <dir>`.
 
-Then check it as Start it and check it below says.
+Then check it as Start it and check it below says. Hosts that make up a new cluster, each running the signer and orch beside mvmd and hostd, are provisioned as [cluster-input.md](./cluster-input.md) says and bootstrapped as [new-cluster.md](./new-cluster.md) says, which write each daemon's flags with `mvmctl gen cluster-host`.
 
 ## Keep Machines off the host's LAN
 
