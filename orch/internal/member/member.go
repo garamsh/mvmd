@@ -88,6 +88,9 @@ func Start(ctx context.Context, c Config) (*Member, error) {
 		via = []string{c.Join}
 	}
 	if len(via) > 0 && !HasData(c.DataDir) {
+		if err := markCatchUp(c); err != nil {
+			return nil, fmt.Errorf("mark the member as catching up: %w", err)
+		}
 		initial, err := join(ctx, c, via)
 		if err != nil {
 			return nil, fmt.Errorf("join: %w", err)
@@ -118,18 +121,18 @@ func Start(ctx context.Context, c Config) (*Member, error) {
 	}
 	cfg.QuotaBackendBytes = quota
 
-	e, err := embed.StartEtcd(cfg)
+	behind, err := catchingUp(c)
 	if err != nil {
-		return nil, fmt.Errorf("start etcd: %w", err)
+		return nil, err
 	}
-	select {
-	case <-e.Server.ReadyNotify():
-	case <-time.After(readyTimeout):
-		e.Close()
-		return nil, errors.New("etcd did not join a quorum in time")
-	case <-ctx.Done():
-		e.Close()
-		return nil, ctx.Err()
+	if behind {
+		if err := catchUp(ctx, c, cfg, quota); err != nil {
+			return nil, fmt.Errorf("catch up: %w", err)
+		}
+	}
+	e, err := startEtcd(ctx, cfg)
+	if err != nil {
+		return nil, err
 	}
 
 	conf, err := clientTLS(c)
@@ -148,6 +151,25 @@ func Start(ctx context.Context, c Config) (*Member, error) {
 		return nil, fmt.Errorf("remove the rejoin marker: %w", err)
 	}
 	return &Member{etcd: e, client: cl}, nil
+}
+
+// startEtcd runs etcd under cfg and returns once it has joined a quorum, with every entry
+// committed before it applied.
+func startEtcd(ctx context.Context, cfg *embed.Config) (*embed.Etcd, error) {
+	e, err := embed.StartEtcd(cfg)
+	if err != nil {
+		return nil, fmt.Errorf("start etcd: %w", err)
+	}
+	select {
+	case <-e.Server.ReadyNotify():
+		return e, nil
+	case <-time.After(readyTimeout):
+		e.Close()
+		return nil, errors.New("etcd did not join a quorum in time")
+	case <-ctx.Done():
+		e.Close()
+		return nil, ctx.Err()
+	}
 }
 
 // HasData reports whether dir holds an etcd member, which a start continues and a restore or a

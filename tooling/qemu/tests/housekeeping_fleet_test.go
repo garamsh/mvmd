@@ -249,9 +249,6 @@ func TestFleet_AMemberThatWasOutWhileTheQuotaWasSpentIsRemovedAndRejoinsAfterThe
 	eventually(t, "the member serves again as a member of the cluster", func() bool {
 		return f.orchAs(f.root, out, "host", "pending").Err == nil
 	})
-	// The member rejoins empty and applies the log it missed, which can fill its own database over the
-	// quota before the compactions in it free anything; its alarm is then the housekeeper's to disarm.
-	eventually(t, "the rejoined member takes a write through the cluster", func() bool {
-		return f.orchAs(f.root, out, "enroll-key", "create").Err == nil
-	})
+	// The member rejoins empty and applies the log it missed, which arms no alarm of its own: the first write is taken.
+	f.must(f.orchAs(f.root, out, "enroll-key", "create"), "the rejoined member takes a write through the cluster")
 }
