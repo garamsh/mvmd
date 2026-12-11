@@ -279,7 +279,7 @@ func (g *Gateway) value(b egressapi.Bound) (string, refusal) {
 	if b.Value == "" {
 		return "", refusal{http.StatusServiceUnavailable, "the gateway lacks the value of a secret the request needs"}
 	}
-	if b.GitHubApp == nil {
+	if b.GitHubApp == nil && b.OAuth == nil {
 		return string(b.Value), refusal{}
 	}
 	ctx, cancel := context.WithTimeout(g.ctx, requestTimeout)

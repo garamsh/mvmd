@@ -49,7 +49,9 @@ type SecretRef struct {
 //
 // Its provider says what is put in (ADR 0083 item 4): ProviderFixed, the default, puts the value in
 // as it is; ProviderGitHubApp puts in an installation token of the GitHub App GitHubApp names, which
-// the gateway obtains with the value, the App's private key in PEM, which it puts in nowhere.
+// the gateway obtains with the value, the App's private key in PEM, which it puts in nowhere;
+// ProviderOAuthRefresh puts in an access token the gateway obtains with the value, a refresh token,
+// from the token endpoint OAuth names.
 type Secret struct {
 	SecretRef
 	Hosts     []string   `json:"hosts"`
@@ -58,6 +60,9 @@ type Secret struct {
 	Query     bool       `json:"query,omitempty"`
 	Provider  string     `json:"provider,omitempty"`
 	GitHubApp *GitHubApp `json:"githubApp,omitempty"`
+	// OAuth is the OAuth 2.0 client and token endpoint of a ProviderOAuthRefresh secret, whose
+	// value is the refresh token.
+	OAuth *OAuthRefresh `json:"oauthRefresh,omitempty"`
 }
 
 // The providers of a secret.
@@ -66,7 +71,36 @@ const (
 	ProviderFixed = "fixed"
 	// ProviderGitHubApp puts in an installation token of a GitHub App.
 	ProviderGitHubApp = "githubApp"
+	// ProviderOAuthRefresh puts in an access token obtained with the secret's value, an OAuth 2.0
+	// refresh token.
+	ProviderOAuthRefresh = "oauthRefresh"
 )
+
+// The client authentications of an OAuthRefresh (RFC 6749 §2.3.1).
+const (
+	// ClientAuthBasic sends the client's ID and secret in an HTTP Basic Authorization header.
+	ClientAuthBasic = "client_secret_basic"
+	// ClientAuthPost sends them in the request's form body.
+	ClientAuthPost = "client_secret_post"
+	// ClientAuthNone sends the ID alone: a public client, which has no secret.
+	ClientAuthNone = "none"
+)
+
+// MaxScope is the longest an OAuthRefresh's scope may be.
+const MaxScope = 1024
+
+// OAuthRefresh is what a ProviderOAuthRefresh secret obtains an access token with (ADR 0083 item
+// 4, RFC 6749 §6): the token endpoint, an https URL; the client's ID; how the client authenticates,
+// one of ClientAuthBasic, ClientAuthPost and ClientAuthNone, which is stated and never assumed; the
+// client's secret, held as a secret's value is, for the first two and absent for the third; and an
+// optional scope to ask for.
+type OAuthRefresh struct {
+	TokenURL     string `json:"tokenUrl"`
+	ClientID     string `json:"clientId"`
+	ClientAuth   string `json:"clientAuth"`
+	ClientSecret Value  `json:"clientSecret,omitempty"`
+	Scope        string `json:"scope,omitempty"`
+}
 
 // DefaultGitHubAPI is the API a GitHubApp that names none obtains its tokens from.
 const DefaultGitHubAPI = "https://api.github.com"
@@ -92,6 +126,8 @@ type Bound struct {
 	// GitHubApp is the App a ProviderGitHubApp secret obtains its tokens for, its API given, and
 	// nil for a fixed secret.
 	GitHubApp *GitHubApp
+	// OAuth is the client of a ProviderOAuthRefresh secret, and nil for any other.
+	OAuth *OAuthRefresh
 }
 
 // Allows reports whether one of b's secret's destinations matches host and port.
@@ -131,7 +167,7 @@ func checkSecrets(secrets []Secret) (map[SecretRef]Bound, error) {
 		case len(s.Value) > MaxValue:
 			return nil, fmt.Errorf("secrets[%d]: the value is longer than %d bytes", i, MaxValue)
 		}
-		app, err := checkProvider(s)
+		app, oauth, err := checkProvider(s)
 		if err != nil {
 			return nil, fmt.Errorf("secrets[%d]: %w", i, err)
 		}
@@ -143,47 +179,94 @@ func checkSecrets(secrets []Secret) (map[SecretRef]Bound, error) {
 			}
 			ds = append(ds, d)
 		}
-		byRef[s.SecretRef] = Bound{Secret: s.SecretRef, Hosts: ds, Value: s.Value, Body: s.Body, Query: s.Query, GitHubApp: app}
+		byRef[s.SecretRef] = Bound{Secret: s.SecretRef, Hosts: ds, Value: s.Value, Body: s.Body, Query: s.Query, GitHubApp: app, OAuth: oauth}
 	}
 	return byRef, nil
 }
 
-// checkProvider returns the GitHubApp of a ProviderGitHubApp secret, its API given, and nil for a
-// fixed one. It refuses a provider it does not know; a fixed secret that names a GitHubApp, or
+// checkProvider returns the GitHubApp of a ProviderGitHubApp secret, its API given, the OAuthRefresh
+// of a ProviderOAuthRefresh one (checkOAuth), and nil for the rest. It refuses a provider it does not know; a fixed secret that names a GitHubApp, or
 // whose value holds a control character, since the value goes in a header value, where a line
 // break would start another header; and a GitHubApp secret that names no GitHubApp, an App or
 // installation id that is not positive, or an API that is not an https URL with a host and no
 // user, query or fragment. A GitHubApp's value, a key in PEM, is checked when it is used, so a
 // key that does not parse refuses the requests that need it and not the whole table.
-func checkProvider(s Secret) (*GitHubApp, error) {
+func checkProvider(s Secret) (*GitHubApp, *OAuthRefresh, error) {
 	switch s.Provider {
 	case "", ProviderFixed:
 		switch {
-		case s.GitHubApp != nil:
-			return nil, fmt.Errorf("a %s secret names a githubApp", ProviderFixed)
+		case s.GitHubApp != nil, s.OAuth != nil:
+			return nil, nil, fmt.Errorf("a %s secret names a githubApp or an oauthRefresh", ProviderFixed)
 		case strings.ContainsFunc(string(s.Value), func(c rune) bool { return c < ' ' && c != '\t' || c == 0x7f }):
-			return nil, errors.New("the value holds a control character")
+			return nil, nil, errors.New("the value holds a control character")
 		}
-		return nil, nil
+		return nil, nil, nil
 	case ProviderGitHubApp:
+		if s.OAuth != nil {
+			return nil, nil, fmt.Errorf("a %s secret names an oauthRefresh", ProviderGitHubApp)
+		}
 		if s.GitHubApp == nil {
-			return nil, fmt.Errorf("a %s secret names no githubApp", ProviderGitHubApp)
+			return nil, nil, fmt.Errorf("a %s secret names no githubApp", ProviderGitHubApp)
 		}
 		app := *s.GitHubApp
 		if app.AppID <= 0 || app.InstallationID <= 0 {
-			return nil, errors.New("the githubApp's appId or installationId is not positive")
+			return nil, nil, errors.New("the githubApp's appId or installationId is not positive")
 		}
 		if app.API == "" {
 			app.API = DefaultGitHubAPI
 		}
 		u, err := url.Parse(app.API)
 		if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Opaque != "" {
-			return nil, errors.New("the githubApp's api is not an https URL with a host and no user, query or fragment")
+			return nil, nil, errors.New("the githubApp's api is not an https URL with a host and no user, query or fragment")
 		}
 		app.API = strings.TrimSuffix(app.API, "/")
-		return &app, nil
+		return &app, nil, nil
+	case ProviderOAuthRefresh:
+		if s.GitHubApp != nil {
+			return nil, nil, fmt.Errorf("a %s secret names a githubApp", ProviderOAuthRefresh)
+		}
+		o, err := checkOAuth(s.OAuth)
+		return nil, o, err
 	}
-	return nil, fmt.Errorf("the provider %q is none of %s and %s", s.Provider, ProviderFixed, ProviderGitHubApp)
+	return nil, nil, fmt.Errorf("the provider %q is none of %s, %s and %s", s.Provider, ProviderFixed, ProviderGitHubApp, ProviderOAuthRefresh)
+}
+
+// checkOAuth returns the OAuthRefresh o, or refuses a secret that names none, a token endpoint that
+// is not an https URL with a host and no user, query or fragment, a client ID that is not 1 to
+// MaxPlaceholder visible ASCII characters, a client authentication that is none of the three, a
+// client secret that a client authenticating by secret lacks or a public client has, one that holds
+// a control character, and a scope that is not visible ASCII words RFC 6749 §3.3 allows.
+func checkOAuth(o *OAuthRefresh) (*OAuthRefresh, error) {
+	if o == nil {
+		return nil, fmt.Errorf("a %s secret names no oauthRefresh", ProviderOAuthRefresh)
+	}
+	c := *o
+	u, err := url.Parse(c.TokenURL)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Opaque != "" {
+		return nil, errors.New("the oauthRefresh's tokenUrl is not an https URL with a host and no user, query or fragment")
+	}
+	if c.ClientID == "" || len(c.ClientID) > MaxPlaceholder || strings.ContainsFunc(c.ClientID, func(r rune) bool { return r <= ' ' || r > '~' }) {
+		return nil, fmt.Errorf("the oauthRefresh's clientId is not 1 to %d visible ASCII characters", MaxPlaceholder)
+	}
+	switch c.ClientAuth {
+	case ClientAuthBasic, ClientAuthPost:
+		if c.ClientSecret == "" {
+			return nil, fmt.Errorf("the oauthRefresh's clientAuth %s needs a clientSecret", c.ClientAuth)
+		}
+	case ClientAuthNone:
+		if c.ClientSecret != "" {
+			return nil, fmt.Errorf("the oauthRefresh's clientAuth %s takes no clientSecret", ClientAuthNone)
+		}
+	default:
+		return nil, fmt.Errorf("the oauthRefresh's clientAuth is none of %s, %s and %s", ClientAuthBasic, ClientAuthPost, ClientAuthNone)
+	}
+	if len(c.ClientSecret) > MaxValue || strings.ContainsFunc(string(c.ClientSecret), func(r rune) bool { return r < ' ' || r == 0x7f }) {
+		return nil, fmt.Errorf("the oauthRefresh's clientSecret is longer than %d bytes or holds a control character", MaxValue)
+	}
+	if len(c.Scope) > MaxScope || strings.ContainsFunc(c.Scope, func(r rune) bool { return r < ' ' || r > '~' || r == '"' || r == '\\' }) {
+		return nil, fmt.Errorf("the oauthRefresh's scope is longer than %d bytes or holds a character RFC 6749 §3.3 does not allow", MaxScope)
+	}
+	return &c, nil
 }
 
 // checkBindings returns what bs bind, or refuses more than MaxBindings
