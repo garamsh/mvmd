@@ -6,6 +6,7 @@ Current architecture of the system and the decisions behind it. This file is the
 
 - **Responsibility documents** (one `.md` per domain or concern, e.g. `memory.md`, `gateway.md`) — the single source of truth for how the system is shaped *now*. To know the current state, read only these.
 - **`adr/`** — the record of individual decisions: direction taken, context, rejected alternatives.
+- **`naru/`** — naru's responsibility documents and ADRs, which joined this repository with naru ([ADR 0077](./adr/0077-naru-joins-this-repository-with-its-history-its-units-keep-their-paths-and-its-decisions-keep-their-numbers-under-docs-architecture-naru.md)). [naru/README.md](./naru/README.md) is their index, and these rules govern them; rule 4 is met there for that folder.
 
 ## Rules
 
@@ -28,8 +29,9 @@ Responsibility documents:
 - [driver.md](./driver.md) — the VMM Driver contract
 - [image.md](./image.md) — image pull and conversion, MachineImage, node image cache, integrity
 - [guest.md](./guest.md) — the Guest Agent, guest boot order, guest kernel scope
+- [naru/README.md](./naru/README.md) — the index of naru's documents and decisions: the hosts, orch, the signer, the proxy, naructl and the Node image, whose units joined this repository (ADR 0077)
 
-The steps an operator runs to install, upgrade and recover mvmd are in [../operations/README.md](../operations/README.md); they follow these documents and decide nothing in them.
+The steps an operator runs to install, upgrade and recover mvmd, and naru's operator steps, are in [../operations/README.md](../operations/README.md); they follow these documents and decide nothing in them.
 
 Decisions:
 
@@ -108,5 +110,6 @@ Decisions:
 - [ADR 0074](./adr/0074-the-guest-agents-write-and-patch-follow-no-link-and-a-write-creates-the-missing-directories-of-its-path.md) — the Guest Agent's write and patch follow no link, and a write creates the missing directories of its path (a read, a listing and a search still follow links)
 - [ADR 0075](./adr/0075-a-fresh-disks-root-is-given-to-the-entrypoints-user-a-machine-reports-that-user-and-a-write-names-the-owner-of-what-it-creates.md) — a fresh disk's root is given to the entrypoint's user, a Machine reports that user, and a write names the owner of what it creates (it adds to ADR 0050's mount and ADR 0048's user, and to the file access of Write file and Patch file)
 - [ADR 0076](./adr/0076-any-user-in-the-guest-may-bind-a-port-below-1024.md) — any user in the guest may bind a port below 1024
+- [ADR 0077](./adr/0077-naru-joins-this-repository-with-its-history-its-units-keep-their-paths-and-its-decisions-keep-their-numbers-under-docs-architecture-naru.md) — naru joins this repository with its history: its units keep their paths, and its decisions keep their numbers under `docs/architecture/naru/`
 
 The template for a new ADR is [adr/0000-template.md](./adr/0000-template.md).

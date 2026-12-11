@@ -1,4 +1,4 @@
-# The environment every step of `make image` and `make release` runs in (docs/architecture/naru/image.md
+# The environment every step of `make image` and `make image-release` runs in (docs/architecture/naru/image.md
 # §The builder, naru ADR 0063). Every input is a digest, a checksum or a version fixed by a dated archive
 # snapshot, so two machines that build this file get the same compiler, libc and tools.
 #

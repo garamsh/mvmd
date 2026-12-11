@@ -1,5 +1,5 @@
 // Command importcheck fails when a unit imports another unit, when lib/ imports a unit, or when
-// the modules under the root differ from go.work's use list (docs/architecture/structure.md).
+// the modules under the root differ from go.work's use list (docs/architecture/naru/structure.md).
 // `make lint-imports` runs it.
 package main
 
@@ -13,13 +13,18 @@ import (
 
 func main() {
 	root := flag.String("root", ".", "the repository root")
+	var outside []string
+	flag.Func("outside", "the folder, relative to the root, of a module that stays out of go.work on purpose; may be repeated", func(dir string) error {
+		outside = append(outside, dir)
+		return nil
+	})
 	flag.Parse()
-	res, err := importcheck.Check(*root)
+	res, err := importcheck.Check(*root, outside...)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "importcheck:", err)
 		os.Exit(1)
 	}
-	fmt.Printf("importcheck: read %d Go file(s) of %d module(s) found by go.mod under %s\n", res.Files, res.Modules, *root)
+	fmt.Printf("importcheck: read %d Go file(s) of %d module(s) found by go.mod under %s, %d of them outside go.work on purpose\n", res.Files, res.Modules, *root, len(outside))
 	for _, d := range res.Unlisted {
 		fmt.Fprintf(os.Stderr, "importcheck: %s holds a go.mod that go.work does not use\n", d)
 	}

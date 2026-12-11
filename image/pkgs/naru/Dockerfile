@@ -2,7 +2,7 @@
 # context, which /.dockerignore narrows to the Go workspace): the host's naru-hostd and naru-proxy, the stand-in
 # service the tests configure, the programs of the naru-orch extension (naru-signer, naru-orchd).
 # naru-init is not here: it carries the image's version, so the initramfs packages build it. The
-# release tool naructl is built by make release.
+# release tool naructl is built by make image-release.
 FROM builder AS build
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 ARG SOURCE_DATE_EPOCH

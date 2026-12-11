@@ -47,7 +47,7 @@ func TestNode_HostAPITakesAReleasesNodeBootSetWithNoRebootAndCreatesANodeMicroVM
 	prov, reader := c.Host.Provisioner, c.Host.Reader
 	image, guestDir := os.Getenv("NARU_IMAGE_DIR"), os.Getenv("NARU_GUEST_DIR")
 
-	// The release's files: the kernel of the guest form and the Node initramfs, which make release
+	// The release's files: the kernel of the guest form and the Node initramfs, which make image-release
 	// copies beside their manifest.
 	assets := t.TempDir()
 	require.NoError(t, release.WriteBootSet(assets, "qemu-test",

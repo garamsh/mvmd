@@ -7,7 +7,7 @@
 // digest and the test image's reference), a test-only NoCloud
 // user-data per Node for Proxmox that pulls from the data disk's test registry, and the
 // SHA256SUMS of them, the SPDX SBOM and the tar of the corresponding source of the GPL-family
-// components (naru ADR 0076). `make release` runs it.
+// components (naru ADR 0076). `make image-release` runs it.
 package release
 
 import (

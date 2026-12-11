@@ -73,6 +73,27 @@ func TestCheck_ModuleNotUsedByGoWorkFails(t *testing.T) {
 	assert.Equal(t, 2, res.Modules)
 }
 
+// The same tree with node named as outside go.work on purpose: it is not unlisted, and its files
+// are still read.
+func TestCheck_ModuleNamedOutsideGoWorkIsNotUnlisted(t *testing.T) {
+	res, err := importcheck.Check(filepath.Join("testdata", "unlisted"), "node")
+	require.NoError(t, err)
+	assert.Empty(t, res.Unlisted)
+	assert.Empty(t, res.Missing)
+	assert.Equal(t, 2, res.Modules)
+	assert.Equal(t, 2, res.Files)
+}
+
+func TestCheck_OutsideFolderThatGoWorkUsesFails(t *testing.T) {
+	_, err := importcheck.Check(filepath.Join("testdata", "unlisted"), "host")
+	assert.ErrorContains(t, err, "go.work uses it")
+}
+
+func TestCheck_OutsideFolderWithNoModuleFails(t *testing.T) {
+	_, err := importcheck.Check(filepath.Join("testdata", "unlisted"), "ghost")
+	assert.ErrorContains(t, err, "holds no go.mod")
+}
+
 func TestCheck_UsedFolderWithNoGoModFails(t *testing.T) {
 	res := check(t, "missing")
 	assert.Equal(t, []string{"ghost"}, res.Missing)

@@ -107,11 +107,14 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           cache-dependency-path: |
-            lib/runtimeapi/go.sum
-            tooling/protogen/go.sum
+            **/go.sum
 
-      # The checks of a contributor's tree, before any asset is built from it.
+      # The checks of a contributor's tree, before any asset is built from it, on a runner prepared
+      # as ci.yml's.
+      - uses: ./.github/actions/check-host
       - name: Check the tree
+        env:
+          TEST_TIMEOUT: 20m
         run: make ci
 
       - name: Build the release assets

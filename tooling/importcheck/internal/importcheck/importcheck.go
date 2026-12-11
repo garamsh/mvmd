@@ -1,4 +1,4 @@
-// Package importcheck enforces the import rule of docs/architecture/structure.md: a unit is a
+// Package importcheck enforces the import rule of docs/architecture/naru/structure.md: a unit is a
 // top-level folder, a unit imports no other unit, and lib/ imports no unit.
 package importcheck
 
@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -64,7 +65,13 @@ type module struct {
 // imports with go/parser, not `go list`, so a file excluded by a build tag or a test file is read as
 // any other, and compares the modules it finds with the use list of the root's go.work. A root with
 // no module or no go.work is an error.
-func Check(root string) (Result, error) {
+//
+// outside names the folders, relative to root and slash-separated, of the modules that stay out of
+// go.work on purpose, such as a tool pinned in a module of its own, which workspace mode refuses.
+// Their files are read like the rest, and they are not reported as unlisted. A folder of outside
+// that holds no module, or that go.work uses, is an error: the exemption would name nothing, or
+// would hide a module the other checks do cover.
+func Check(root string, outside ...string) (Result, error) {
 	mods, err := findModules(root)
 	if err != nil {
 		return Result{}, err
@@ -77,7 +84,10 @@ func Check(root string) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	res.Unlisted, res.Missing = compare(mods, work.Use)
+	if err := checkOutside(mods, work.Use, outside); err != nil {
+		return Result{}, err
+	}
+	res.Unlisted, res.Missing = compare(mods, append(slices.Clone(work.Use), outside...))
 	err = walk(root, func(rel string, d fs.DirEntry) error {
 		if d.IsDir() || !strings.HasSuffix(rel, ".go") {
 			return nil
@@ -117,6 +127,19 @@ func Check(root string) (Result, error) {
 	return res, nil
 }
 
+// checkOutside fails when a folder of outside holds no module of mods or is a folder use lists.
+func checkOutside(mods []*module, use, outside []string) error {
+	for _, o := range outside {
+		if slices.Contains(use, o) {
+			return fmt.Errorf("%s is named as outside go.work, but go.work uses it", o)
+		}
+		if !slices.ContainsFunc(mods, func(m *module) bool { return m.dir == o }) {
+			return fmt.Errorf("%s is named as outside go.work, but holds no go.mod", o)
+		}
+	}
+	return nil
+}
+
 // compare returns the folders of mods that use does not list, and the folders of use that no module
 // of mods has.
 func compare(mods []*module, use []string) (unlisted, missing []string) {
@@ -153,7 +176,7 @@ func findModules(root string) ([]*module, error) {
 		}
 		dir := strings.TrimSuffix(strings.TrimSuffix(rel, "go.mod"), "/")
 		if dir == "" {
-			return errors.New("go.mod at the root: the root holds no Go package (docs/architecture/structure.md)")
+			return errors.New("go.mod at the root: the root holds no Go package (docs/architecture/naru/structure.md)")
 		}
 		unit, _, _ := strings.Cut(dir, "/")
 		mods = append(mods, &module{dir: dir, path: path, unit: unit})

@@ -3,6 +3,27 @@ go 1.26.0
 // Moved by a PM review on each Go minor release; Dependabot lists no update of a Go toolchain directive.
 toolchain go1.26.12
 
-use ./lib/runtimeapi
-use ./daemon
-use ./e2e
+use (
+	./daemon
+	./e2e
+	./host
+	./lib/atomicfile
+	./lib/hostapi
+	./lib/identity
+	./lib/init
+	./lib/iso9660
+	./lib/layout
+	./lib/machineapi
+	./lib/metrics
+	./lib/orchapi
+	./lib/runtimeapi
+	./lib/wire
+	./naructl
+	./node
+	./orch
+	./proxy
+	./tooling/disk
+	./tooling/importcheck
+	./tooling/probe
+	./tooling/qemu
+)

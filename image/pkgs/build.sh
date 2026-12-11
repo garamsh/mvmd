@@ -25,7 +25,7 @@ groups=("${@:-default}")
 # shellcheck source=../build.env
 . "$here/../build.env"
 
-# The version the image is built for (the Makefile's VERSION): naru-init reports it and the
+# The version the image is built for (the Makefile's IMAGE_VERSION): naru-init reports it and the
 # naru-orch extension names it.
 : "${NARU_VERSION:?pkgs: NARU_VERSION is the version the image is built for}"
 # The mvmd commit the image carries is the one the Go modules pin, which naru-release resolves (the

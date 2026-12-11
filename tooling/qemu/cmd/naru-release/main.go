@@ -1,7 +1,7 @@
 // Command naru-release writes the release assets into a directory: the boot disk, the upgrade bundle, the shared data
 // disk, the guest manifest, the Node boot set (a kernel, an initramfs and the manifest naming them), a test-only user-data per Node, naru-inputs-<version>.json
 // (the Firecracker digest and the test image's reference), the naructl binary, the SPDX SBOM, the tar of the
-// corresponding source of the GPL-family components, and SHA256SUMS. `make release` runs it.
+// corresponding source of the GPL-family components, and SHA256SUMS. `make image-release` runs it.
 //
 // naru-release compare <published SHA256SUMS> <new SHA256SUMS> exits 0 when a tag's published release and a new build of it agree on
 // every asset, and 1 naming each asset that differs (the release workflow refuses to touch a release that does).

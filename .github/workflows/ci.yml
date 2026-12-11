@@ -11,8 +11,12 @@ permissions:
   contents: read
 
 jobs:
+  # make ci is the whole set a contributor runs locally: lint, the import and module checks, format,
+  # generate-check, test and build, over every Go module of go.work and every Rust workspace. It
+  # needs no KVM, Docker or image build; the jobs below and the QEMU targets of the Makefile do.
   ci:
     runs-on: ubuntu-24.04
+    timeout-minutes: 90
     steps:
       # Moved by Dependabot (.github/dependabot.yml), which proposes the bump
       # of each pinned action SHA.
@@ -23,8 +27,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           cache-dependency-path: |
-            lib/runtimeapi/go.sum
-            tooling/protogen/go.sum
+            **/go.sum
       - name: Record the toolchain this run resolved
         run: go version
       - name: Record what the runner label resolved to
@@ -33,6 +36,7 @@ jobs:
           test -n "$ImageVersion" || { echo "ImageVersion is empty"; exit 1; }
           echo "runner image: $ImageOS $ImageVersion"
           uname -r
+      - uses: ./.github/actions/check-host
       # Pins cargo-deny at the version stack-rust.md names; the action checks the download
       # against the checksum it records for that version.
       - uses: taiki-e/install-action@893d6ee8d714b6c7dfe2bcd94e5759e9a7958a7e # v2.90.10
@@ -48,7 +52,11 @@ jobs:
         with:
           path: converter/target/erofs-utils-build/dl
           key: build-inputs-${{ runner.os }}-${{ runner.arch }}-${{ steps.pins.outputs.key }}
+      # TEST_TIMEOUT bounds each package's tests below the job's timeout: a test that hangs fails its
+      # package with every goroutine printed, instead of the job being cancelled with no log.
       - name: Run the whole check set
+        env:
+          TEST_TIMEOUT: 20m
         run: make ci
       # Not part of make ci: it fetches the advisory database. Its output is on every run, so a
       # Dependabot cargo pull request carries it.

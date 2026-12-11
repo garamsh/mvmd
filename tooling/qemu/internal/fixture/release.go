@@ -62,7 +62,7 @@ func bootDiskPath(dir, version string) (string, error) {
 	return legacy, nil
 }
 
-// ReadRelease reads the assets `make release` writes into dir (naru-host-<v>.qcow2, or naru-<v>.qcow2
+// ReadRelease reads the assets `make image-release` writes into dir (naru-host-<v>.qcow2, or naru-<v>.qcow2
 // in a release made before naru ADR 0056, naru-data-<v>.qcow2,
 // naru-guest-<v>.json, naru-inputs-<v>.json and naru-orch-ext-<v>.sqfs with its .json) and prepares what a Node boots from them in work:
 // naru.img, the boot disk as a raw file, and inputs/, the tree of the data disk. It needs

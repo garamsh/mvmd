@@ -9,7 +9,7 @@ import (
 // Notes is what the release notes template (docs/operations/naru/release-notes.md.tmpl) may name.
 type Notes struct {
 	Tag, Commit string
-	// ESPBytes and UpgradeKernelBytes are the figures make release wrote beside the assets.
+	// ESPBytes and UpgradeKernelBytes are the figures make image-release wrote beside the assets.
 	ESPBytes, UpgradeKernelBytes int64
 	// Recreate adds the paragraph that tells Nodes of an earlier image to be recreated.
 	Recreate bool

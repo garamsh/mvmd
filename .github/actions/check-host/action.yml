@@ -1,0 +1,22 @@
+name: Prepare the runner for make ci
+description: Gives the runner what make ci needs beyond the toolchains. Run it before make ci in every job that runs it.
+
+runs:
+  using: composite
+  steps:
+    # make lint runs the shellcheck the runner image carries, so its version is recorded here.
+    - name: Record shellcheck's version
+      shell: bash
+      run: shellcheck --version | sed -n 2p
+    # lib/init/linux's packet-socket test runs in a user and network namespace of its own. Ubuntu
+    # 24.04 denies an unprivileged user the capabilities inside one unless this is off.
+    - name: Allow unprivileged user namespaces
+      shell: bash
+      run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+    # Unit tests under tooling/qemu build disks with qemu-img and copy OVMF's variable store; the
+    # runner image carries neither. They are the distribution's packages, not pinned.
+    - name: Install qemu-utils and ovmf
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends qemu-utils ovmf

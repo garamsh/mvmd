@@ -15,7 +15,7 @@ variable "OUT" {}
 # The mvmd commit the mvmd and guest-initrds packages build: the one the Go modules pin, which
 # build.sh reads with naru-release commit.
 variable "MVMD_COMMIT" {}
-# The version naru-init reports and the naru-orch extension is built for (VERSION of the Makefile).
+# The version naru-init reports and the naru-orch extension is built for (IMAGE_VERSION of the Makefile).
 variable "NARU_VERSION" {}
 # The directory holding ca.pem, the throwaway root a test image trusts, or nothing (naru ADR 0026).
 # build.sh sets it.
