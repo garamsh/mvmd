@@ -111,7 +111,7 @@ func TestGenMvmdConfig_Refuses(t *testing.T) {
 // Each subdirectory of --vmm-dir is a VMM by its name, and one installed beside another is offered
 // beside it, so a template can name either. A --vmm-dir that does not exist is a host with no VMM
 // package: the packaged template, which names Firecracker's, then fails naming the key. Without
-// --vmm-dir the template is executed over the guest manifest alone, as before ADR 0087.
+// --vmm-dir the template is executed over the guest manifest alone, as before ADR 0090.
 func TestGenMvmdConfig_OffersEachInstalledVMMByItsDirectory(t *testing.T) {
 	dir := t.TempDir()
 	guest := writeIn(t, dir, "guest.json", mvmdGuest)

@@ -14,7 +14,7 @@
 # them checks it against the pin, and names Firecracker's version. It also receives
 # firecracker-notices/, the licence notices the Firecracker release tarball carries (LICENSE, NOTICE
 # and THIRD-PARTY), each verified by its own pin, which the mvm-vmm-firecracker package installs
-# beside the binary (ADR 0087). Files already there that match their pins are not fetched again.
+# beside the binary (ADR 0090). Files already there that match their pins are not fetched again.
 # --firecracker-only fetches and verifies the Firecracker binary and its notices alone: nothing is
 # requested from the Kata Containers release (its tarball is about 1 GB), no vmlinux is written, and
 # inputs.env names only MVMD_FIRECRACKER, MVMD_FIRECRACKER_SHA256 and MVMD_FIRECRACKER_VERSION.

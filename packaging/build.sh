@@ -5,7 +5,7 @@
 # bin/ (mvmd, mvmd-supervisor, mvm-hostd, mvm-signer, mvm-orchd, mvm-proxy, mvm-egress, mvmctl),
 # guest/ (vmlinux, kernel.config, guest-initrd.cpio, converter-initrd.cpio) and the VMMs as
 # tooling/firecracker/fetch.sh and tooling/cloud-hypervisor/fetch.sh verified them against their
-# pins (ADR 0087): vmm/firecracker/ (firecracker, LICENSE, NOTICE, THIRD-PARTY and version, the
+# pins (ADR 0090): vmm/firecracker/ (firecracker, LICENSE, NOTICE, THIRD-PARTY and version, the
 # upstream tag) and vmm/cloud_hypervisor/ (cloud-hypervisor, Apache-2.0.txt, BSD-3-Clause.txt and
 # version). The script writes guest.json, which names each guest file by its path on the host and
 # its SHA-256, SOURCES, which says where the kernel's source is, and each VMM's vmm.json, which
@@ -75,7 +75,7 @@ cat >"$work/in/guest/guest.json" <<EOF
 }
 EOF
 # Each VMM's manifest, under the name its directory has in /usr/lib/mvmd/vmm, which is the key of
-# mvmd's configuration whose binary it is and the one the template reads it as (ADR 0087).
+# mvmd's configuration whose binary it is and the one the template reads it as (ADR 0090).
 vmm_version() {
   local v
   v=$(cat "$work/in/vmm/$1/version")
@@ -109,7 +109,7 @@ EOF
 # Each package, with the units its scripts restart on an upgrade and stop on a removal, the
 # sysusers.d file that makes its system user, the user and group whose ID must be the one named, and
 # the sysctl.d file its post-install script applies, and the other packages' units its scripts
-# restart on an upgrade and leave on a removal (ADR 0089).
+# restart on an upgrade and leave on a removal (ADR 0090).
 packages=(
   "mvmctl|||||"
   "mvm-guest|||||"

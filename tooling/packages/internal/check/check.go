@@ -5,7 +5,7 @@
 // package's licence, which ADR 0085 names; maintainer scripts that parse, are the same in every
 // format, with an Arch package's post-upgrade script its post-install script, and, for a package
 // with a unit, restart that unit on an upgrade, for mvmd apply its sysctl.d file (ADR 0087), and
-// for a VMM package restart mvmd.service on an upgrade and stop nothing on a removal (ADR 0089);
+// for a VMM package restart mvmd.service on an upgrade and stop nothing on a removal (ADR 0090);
 // units that systemd-analyze verify accepts; sysusers.d files that systemd-sysusers accepts and
 // that give each system user with a fixed ID the one lib/wire names, which the post-install script
 // requires; a guest.json that names each guest file of mvm-guest by its SHA-256; and a vmm.json in
@@ -46,7 +46,7 @@ type spec struct {
 	// units are the units its scripts restart on an upgrade and stop on a removal.
 	units []string
 	// restarts are other packages' units its scripts restart on an upgrade and leave on a removal:
-	// a VMM package's, whose upgrade changes the digest mvmd's configuration names (ADR 0087).
+	// a VMM package's, whose upgrade changes the digest mvmd's configuration names (ADR 0090).
 	restarts []string
 	// scripts is false for a package that runs none.
 	scripts bool
@@ -68,9 +68,9 @@ const (
 	// proprietary is the SPDX licence of this repository's own code (ADR 0085).
 	proprietary = "LicenseRef-Proprietary"
 	// vmmDir holds each VMM package's binary and vmm.json, under the key of mvmd's configuration
-	// that names the binary (ADR 0087).
+	// that names the binary (ADR 0090).
 	vmmDir = "/usr/lib/mvmd/vmm/"
-	// upstreamVMM is the licence of both VMMs as their upstream releases state it (ADR 0087).
+	// upstreamVMM is the licence of both VMMs as their upstream releases state it (ADR 0090).
 	upstreamVMM = "Apache-2.0 AND BSD-3-Clause"
 )
 
@@ -428,7 +428,7 @@ func checkGuest(root string) []error {
 }
 
 // checkVMMs reads the vmm.json each VMM package installs and fails unless it names, by its path and
-// SHA-256, the binary the package installs beside it, with an upstream version (ADR 0087).
+// SHA-256, the binary the package installs beside it, with an upstream version (ADR 0090).
 func checkVMMs(root string) []error {
 	var errs []error
 	n := 0

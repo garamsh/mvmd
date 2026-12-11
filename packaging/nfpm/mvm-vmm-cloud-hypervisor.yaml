@@ -1,6 +1,6 @@
 # Cloud Hypervisor, the VMM of mvmd's other Driver, as its upstream release publishes it: the static
 # binary tooling/cloud-hypervisor/fetch.sh pins and verifies, the licence texts its licence names,
-# and vmm.json naming the binary by its path and SHA-256, which mvmd's template reads (ADR 0087).
+# and vmm.json naming the binary by its path and SHA-256, which mvmd's template reads (ADR 0090).
 # packaging/build.sh runs nfpm on it with the variables it names.
 name: mvm-vmm-cloud-hypervisor
 arch: amd64
@@ -22,12 +22,12 @@ archlinux:
   scripts:
     postupgrade: scripts/postinstall
 # The upstream licence, as the cloud-hypervisor crate's Cargo.toml declares it at the tag. Nothing of
-# this repository's code is installed but vmm.json, which only names the binary (ADR 0087).
+# this repository's code is installed but vmm.json, which only names the binary (ADR 0090).
 license: Apache-2.0 AND BSD-3-Clause
 description: |-
   Cloud Hypervisor ${CLOUD_HYPERVISOR_VERSION}, the VMM of mvmd's cloud-hypervisor Driver, from its upstream release.
 # Only the mvmd of the same release runs this version, and mvmd does not depend on this package, so
-# it depends on mvmd (ADR 0087).
+# it depends on mvmd (ADR 0090).
 overrides:
   deb:
     depends:
@@ -57,7 +57,7 @@ contents:
     file_info: {mode: 0644}
 # build.sh renders the maintainer scripts into the directory it runs nfpm from. On an upgrade they
 # restart mvmd.service, which renders its configuration again with the new binary's digest; no
-# script stops a unit, and a running Machine keeps the binary it started from (ADR 0087).
+# script stops a unit, and a running Machine keeps the binary it started from (ADR 0090).
 scripts:
   postinstall: scripts/postinstall
   preremove: scripts/preremove

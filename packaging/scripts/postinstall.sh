@@ -5,7 +5,7 @@
 # and starts with a digit (ADR 0086). It creates the package's system users, applies its sysctl.d
 # file, by name so that a file of /etc/sysctl.d of that name wins (ADR 0087), reloads systemd and,
 # on an upgrade, restarts the units that run: its own, and the units of other packages that read
-# what it installs, which a VMM package's upgrade restarts and its removal leaves (ADR 0089). A
+# what it installs, which a VMM package's upgrade restarts and its removal leaves (ADR 0090). A
 # restart keeps the Machines running. A unit is never enabled or started here; that is the
 # operator's, once it is configured.
 set -e

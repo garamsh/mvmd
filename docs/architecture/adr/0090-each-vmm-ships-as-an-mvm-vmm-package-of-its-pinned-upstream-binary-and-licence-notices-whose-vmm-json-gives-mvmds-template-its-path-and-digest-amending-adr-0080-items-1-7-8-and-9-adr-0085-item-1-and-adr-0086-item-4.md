@@ -1,4 +1,4 @@
-# ADR 0087: each VMM ships as an mvm-vmm package of its pinned upstream binary and licence notices, whose vmm.json gives mvmd's template its path and digest, amending ADR 0080 items 1, 7, 8 and 9, ADR 0085 item 1 and ADR 0086 item 4
+# ADR 0090: each VMM ships as an mvm-vmm package of its pinned upstream binary and licence notices, whose vmm.json gives mvmd's template its path and digest, amending ADR 0080 items 1, 7, 8 and 9, ADR 0085 item 1 and ADR 0086 item 4
 
 > Status: accepted
 > Date: 2026-12-11

@@ -558,7 +558,7 @@ var (
 )
 
 // mvmdTemplate is the hosts' /etc/mvmd/mvmd.json.tmpl (ADR 0080): the package's example, with the
-// Firecracker binary and digest the mvm-vmm-firecracker package names (ADR 0087), a small conversion, the registry's authority from the inputs disk,
+// Firecracker binary and digest the mvm-vmm-firecracker package names (ADR 0090), a small conversion, the registry's authority from the inputs disk,
 // and a Machine prefix of the host's own, 10.77.<i>.0/24, whose traffic to another host's prefix
 // keeps its source address for the tunnel's peer. mvmd.service renders it with mvm-guest's guest.json
 // and the VMM's vmm.json.

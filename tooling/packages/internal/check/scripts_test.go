@@ -54,7 +54,7 @@ func TestScripts_RestartTheUnitOnAnUpgradeAndStopItOnARemovalAsEachPackageManage
 
 // A VMM package's upgrade restarts mvmd.service, which renders its configuration again with the new
 // binary's digest and leaves the Machines running; its install restarts nothing, and its removal
-// stops nothing, so mvmd and the Machines whose VMM started from the removed binary go on (ADR 0087).
+// stops nothing, so mvmd and the Machines whose VMM started from the removed binary go on (ADR 0090).
 // The control is mvmd's own scripts above, whose removal does stop its unit.
 func TestScripts_RestartMvmdOnAVMMUpgradeAndStopNothingOnItsRemoval(t *testing.T) {
 	const restart = "daemon-reload\ntry-restart mvmd.service\n"

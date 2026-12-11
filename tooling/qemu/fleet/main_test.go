@@ -33,7 +33,7 @@ import (
 const bootTimeout = 5 * time.Minute
 
 // packages are the packages every host installs: the eight of ADR 0080 and ADR 0083 (mvm-egress),
-// and the Firecracker of ADR 0087, which mvmd depends on. Their units are not enabled at install, so
+// and the Firecracker of ADR 0090, which mvmd depends on. Their units are not enabled at install, so
 // a host runs only what the harness enables for its role.
 var packages = []string{"mvmctl", "mvm-guest", "mvmd", "mvm-hostd", "mvm-signer", "mvm-orchd", "mvm-proxy", "mvm-egress", "mvm-vmm-firecracker"}
 

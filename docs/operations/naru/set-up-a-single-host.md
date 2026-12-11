@@ -6,7 +6,7 @@ Every behaviour below is `mvmctl/internal/singlehost`'s, and its tests run it ov
 
 ## What it needs
 
-- The packages `mvmctl`, `mvmd`, `mvm-guest`, `mvm-hostd`, `mvm-signer` and `mvm-egress` installed ([install.md](../install.md), steps 1 and 2), and a VMM mvmd's template names: with the template the mvmd package ships, the VMM package of #956.
+- The packages `mvmctl`, `mvmd`, `mvm-guest`, `mvm-hostd`, `mvm-signer` and `mvm-egress` installed ([install.md](../install.md), steps 1 and 2), and the VMM mvmd's template names: with the template the mvmd package ships, `mvm-vmm-firecracker`, which `mvmd` depends on and whose `vmm.json` gives that template Firecracker's path and digest ([ADR 0090](../../architecture/adr/0090-each-vmm-ships-as-an-mvm-vmm-package-of-its-pinned-upstream-binary-and-licence-notices-whose-vmm-json-gives-mvmds-template-its-path-and-digest-amending-adr-0080-items-1-7-8-and-9-adr-0085-item-1-and-adr-0086-item-4.md)).
 - Root. garam asks for it once, for example with `pkexec`.
 
 ## Run it

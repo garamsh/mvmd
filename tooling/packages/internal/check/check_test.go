@@ -248,7 +248,7 @@ func TestDir_RefusesAnArchPackageThatIsNotTheDebInAnotherFormat(t *testing.T) {
 }
 
 // Each VMM package's vmm.json names the binary it installs, by its path and SHA-256, and the
-// package's licence is the upstream one (ADR 0087). The control is the packages as built.
+// package's licence is the upstream one (ADR 0090). The control is the packages as built.
 func TestDir_RefusesAVMMPackageWhoseManifestOrLicenceIsNotItsVMMs(t *testing.T) {
 	built := build(t)
 	_, err := check.Dir(built, tag)

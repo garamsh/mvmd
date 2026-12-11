@@ -366,7 +366,7 @@ guest-kernel:
 # over the users. The programs are built as release builds; the guest files are the two initrds and
 # guest-kernel's kernel; the VMMs are the Firecracker and Cloud Hypervisor binaries and licence
 # notices that tooling/firecracker/fetch.sh and tooling/cloud-hypervisor/fetch.sh download into
-# $(VMM_FETCH), which is kept between runs, and verify against their pins (ADR 0087). The packages
+# $(VMM_FETCH), which is kept between runs, and verify against their pins (ADR 0090). The packages
 # are amd64 only.
 PACKAGES_DIR := $(BUILD)/packages
 PACKAGE_INPUTS := $(BUILD)/package-inputs
@@ -408,7 +408,7 @@ repository:
 # release builds the assets of a release into build/release, for the architecture of the machine
 # running it: mvmd and mvmd-supervisor, the Guest Agent's and the converter's initrds, which the two
 # initrd targets build twice and compare, the .deb, .rpm and .pkg.tar.zst files of packages (ADR
-# 0086, ADR 0087), and what the GPLv2 asks of the guest kernel the mvm-guest package carries (ADR 0080): the
+# 0086, ADR 0090), and what the GPLv2 asks of the guest kernel the mvm-guest package carries (ADR 0080): the
 # kernel's source tarball, fetched from its pin and checked against its SHA-256, the .config it was
 # built with, and the scripts and configuration that build it, a git archive of HEAD. Every file is
 # named for what it is, VERSION and the architecture, and SHA256SUMS lists them all, so a file added

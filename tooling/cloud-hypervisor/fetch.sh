@@ -17,7 +17,7 @@
 # cloud-hypervisor-notices/, the licence texts of the release's tag that the binary's licence names
 # (LICENSES/Apache-2.0.txt and LICENSES/BSD-3-Clause.txt; cloud-hypervisor/Cargo.toml declares
 # "Apache-2.0 AND BSD-3-Clause"), each verified by its own pin, which the mvm-vmm-cloud-hypervisor
-# package installs beside the binary (ADR 0087); the release publishes no notice file of its own. A
+# package installs beside the binary (ADR 0090); the release publishes no notice file of its own. A
 # file already there that matches its pin is not fetched again.
 set -euo pipefail
 

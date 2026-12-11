@@ -14,7 +14,7 @@ import (
 
 // packageGuest is what mvmctl gen mvmd-config executes the template over on a packaged host: the
 // guest manifest the mvm-guest package installs (ADR 0080) with the key vmm it adds from the
-// vmm.json the mvm-vmm-firecracker package installs (ADR 0087).
+// vmm.json the mvm-vmm-firecracker package installs (ADR 0090).
 const packageGuest = `{
   "kernels": {"naru": {"path": "/usr/lib/mvmd/guest/kernels/naru/vmlinux", "sha256": "1111111111111111111111111111111111111111111111111111111111111111"}},
   "default_kernel": "naru",

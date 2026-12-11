@@ -1,6 +1,6 @@
 # Firecracker, the VMM mvmd's default Driver runs, as its upstream release publishes it: the binary
 # and the licence notices of the release tarball tooling/firecracker/fetch.sh pins and verifies,
-# with vmm.json naming the binary by its path and SHA-256, which mvmd's template reads (ADR 0087).
+# with vmm.json naming the binary by its path and SHA-256, which mvmd's template reads (ADR 0090).
 # packaging/build.sh runs nfpm on it with the variables it names.
 name: mvm-vmm-firecracker
 arch: amd64
@@ -23,7 +23,7 @@ archlinux:
     postupgrade: scripts/postinstall
 # The upstream licence, which the notices below state: Firecracker's NOTICE names Apache-2.0 and
 # THIRD-PARTY the BSD-3-Clause licence of its portions from Chromium OS. Nothing of this repository's
-# code is installed but vmm.json, which only names the binary (ADR 0087).
+# code is installed but vmm.json, which only names the binary (ADR 0090).
 license: Apache-2.0 AND BSD-3-Clause
 description: |-
   Firecracker ${FIRECRACKER_VERSION}, the VMM mvmd runs Machines in, from its upstream release.
@@ -50,7 +50,7 @@ contents:
     file_info: {mode: 0644}
 # build.sh renders the maintainer scripts into the directory it runs nfpm from. On an upgrade they
 # restart mvmd.service, which renders its configuration again with the new binary's digest; no
-# script stops a unit, and a running Machine keeps the binary it started from (ADR 0087).
+# script stops a unit, and a running Machine keeps the binary it started from (ADR 0090).
 scripts:
   postinstall: scripts/postinstall
   preremove: scripts/preremove

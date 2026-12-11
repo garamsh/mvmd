@@ -20,7 +20,7 @@ import (
 // executed over the installed guest manifest, the same template language init renders a naru host's
 // mvmd configuration in. guest.json is the one place the mvm-guest package names its kernel, initrds
 // and their digests, and each mvm-vmm-* package's vmm.json the one place it names its VMM binary and
-// digest (ADR 0087), so an upgrade that changes them changes the configuration at the next start of
+// digest (ADR 0090), so an upgrade that changes them changes the configuration at the next start of
 // mvmd.service and the operator's template never carries a digest to drift.
 func genMvmdConfig(fs *pflag.FlagSet) runner {
 	var tmpl, guest, vmmDir, out string
@@ -78,7 +78,7 @@ func templateData(guest, vmmDir string) ([]byte, error) {
 }
 
 // vmmManifest is the vmm.json an mvm-vmm-* package installs: the upstream version it carries and
-// the binary's path and SHA-256 (ADR 0087).
+// the binary's path and SHA-256 (ADR 0090).
 type vmmManifest struct {
 	Version string `json:"version"`
 	Path    string `json:"path"`
