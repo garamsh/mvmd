@@ -91,6 +91,13 @@ func (s *service) pull(ctx context.Context, ref Reference) error {
 	case !errors.Is(err, machine.ErrImageAbsent):
 		return failed("look for the image in the cache", err)
 	}
+	// A converter an earlier pull of the image could not end still holds the
+	// conversion's identifier, under which the supervision starts no second
+	// one. Pulls of one digest are one pull, so what runs under it now is left
+	// over.
+	if err := s.supervisor.Terminate(ctx, conversionID(ref.Digest)); err != nil {
+		return failed("end the converter an earlier pull left running", err)
+	}
 	staging, err := s.store.Stage(ctx, ref.Digest, s.settings.OutputBytes)
 	if err != nil {
 		return failed("create the staging area", err)
