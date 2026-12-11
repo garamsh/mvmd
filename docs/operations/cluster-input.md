@@ -25,20 +25,19 @@ Kept apart from everything below, so that changing where they come from changes 
 |---|---|
 | `mvmctl` | the host check, which every unit requires, and `mvmctl gen cluster-host` |
 | `mvm-guest` | the guest kernel and initrds mvmd's template names |
+| `mvm-vmm-firecracker` | Firecracker and its `vmm.json`, which fills the template's VMM path and digest; `mvmd` depends on it |
 | `mvmd` | the runtime, its unit and the image cache's mount unit |
 | `mvm-egress` | the egress gateway; `mvm-hostd` depends on it |
 | `mvm-hostd` | the host API |
 | `mvm-signer` | the member's signer |
 | `mvm-orchd` | the member's orch |
 
-All seven come from one release: each depends on the others at that exact version.
+All eight come from one release: each depends on the others at that exact version.
 
-- **Now (temporary):** each package file is a release asset, given as its URL and its SHA-256 from the release's `SHA256SUMS`. The provisioning downloads each, checks it with `sha256sum --check`, and installs them together: `apt install ./mvmctl_<version>_amd64.deb ./mvm-guest_<version>_amd64.deb ./mvmd_<version>_amd64.deb ./mvm-egress_<version>_amd64.deb ./mvm-hostd_<version>_amd64.deb ./mvm-signer_<version>_amd64.deb ./mvm-orchd_<version>_amd64.deb`. A file whose SHA-256 differs is not installed, and the provisioning stops.
-- **Later:** the packages come from the repository under garam.sh, verified by the signing key (#952, #953): the provisioning adds the repository and its key, and runs `apt install mvmctl mvm-guest mvmd mvm-egress mvm-hostd mvm-signer mvm-orchd`. The rest of this input stays as it is.
+- **Now (temporary):** each package file is a release asset, given as its URL and its SHA-256 from the release's `SHA256SUMS`. The provisioning downloads each, checks it with `sha256sum --check`, and installs them together: `apt install ./mvmctl_<version>_amd64.deb ./mvm-guest_<version>_amd64.deb ./mvm-vmm-firecracker_<version>_amd64.deb ./mvmd_<version>_amd64.deb ./mvm-egress_<version>_amd64.deb ./mvm-hostd_<version>_amd64.deb ./mvm-signer_<version>_amd64.deb ./mvm-orchd_<version>_amd64.deb`. A file whose SHA-256 differs is not installed, and the provisioning stops.
+- **Later:** the packages come from the repository under garam.sh, verified by the signing key (#952, #953): the provisioning adds the repository and its key, and runs `apt install mvmctl mvm-guest mvm-vmm-firecracker mvmd mvm-egress mvm-hostd mvm-signer mvm-orchd`. The rest of this input stays as it is.
 
 Installing starts and enables nothing ([install.md](./install.md)).
-
-**The VMM.** No package carries one yet: the provisioning installs the Firecracker binary at `/usr/local/lib/mvmd/firecracker` (mode 0755) from its URL, checked against its SHA-256, and writes that SHA-256 into mvmd's template (section 5).
 
 ## 2. The state disk
 
@@ -95,10 +94,7 @@ The names and addresses are examples; aurora's are its current nodes'.
 
 ## 5. mvmd's template
 
-`/etc/mvmd/mvmd.json.tmpl`, the packaged `/usr/share/mvmd/mvmd.json.tmpl` with, for the member:
-
-- `firecracker.binary_sha256`: the Firecracker binary's SHA-256 (section 1).
-- `network`: the member's own Machine prefix, its first address as gateway and resolver, and the other members' prefixes, which a Machine's traffic to another host reaches with its own source address through the tunnel:
+`/etc/mvmd/mvmd.json.tmpl`, the packaged `/usr/share/mvmd/mvmd.json.tmpl` with one change for the member, its `network`: the member's own Machine prefix, its first address as gateway and resolver, and the other members' prefixes, which a Machine's traffic to another host reaches with its own source address through the tunnel:
 
 ```json
 "network": {
@@ -109,7 +105,7 @@ The names and addresses are examples; aurora's are its current nodes'.
 }
 ```
 
-Leave the `{{json ...}}` actions as they are: `mvmd.service` renders the template over the installed guest manifest at each start ([install.md](./install.md) step 4).
+Leave the `{{json ...}}` actions as they are, Firecracker's path and digest among them: `mvmd.service` renders the template over the installed guest manifest and `mvm-vmm-firecracker`'s `vmm.json` at each start ([install.md](./install.md) steps 3 and 4).
 
 ## What the provisioning leaves to the operator
 

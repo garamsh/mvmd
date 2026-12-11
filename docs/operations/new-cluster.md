@@ -1,6 +1,6 @@
 # Bootstrapping a new cluster of package hosts
 
-The operator's steps from three provisioned package hosts to one cluster: the first host's signer initialised, the others' joined to it, orch one etcd cluster of the three, and each host's `mvm-hostd` enrolled and admitted. No init and no Node API take part, and nothing joins an existing cluster: the cluster is new, and an old one's data is not carried over ([ADR 0091](../architecture/adr/0091-a-new-cluster-of-package-hosts-is-bootstrapped-from-one-cluster-file-each-member-runs-the-signer-orch-and-hostd-serving-its-own-signers-pair-and-root-reaches-the-signer-through-its-socket-forwarded-over-ssh.md)).
+The operator's steps from three provisioned package hosts to one cluster: the first host's signer initialised, the others' joined to it, orch one etcd cluster of the three, and each host's `mvm-hostd` enrolled and admitted. No init and no Node API take part, and nothing joins an existing cluster: the cluster is new, and an old one's data is not carried over ([ADR 0091](../architecture/adr/0091-a-new-cluster-of-package-hosts-is-bootstrapped-from-one-cluster-file-each-member-runs-the-signer-orch-and-hostd-serving-its-own-signers-pair-and-root-reaches-the-signer-through-its-socket-forwarded-over-ssh.md)). A host that serves the Machine API alone, with no orch, is set up with `mvmctl setup single-host` instead ([naru/set-up-a-single-host.md](./naru/set-up-a-single-host.md)).
 
 Checked as [README.md](./README.md) states. The commands' flags are checked against `mvmctl` by its tests; the fleet scenario `TestFleet_ThreePackageHostsBootstrapANewClusterFromOneFileAndEachServesItsOwnSignersPair` (`tooling/qemu/fleet`) runs these steps on three VMs, with the harness in the operator's place, and needs KVM. Where a step was not run that way it says so.
 
@@ -16,7 +16,7 @@ Checked as [README.md](./README.md) states. The commands' flags are checked agai
 
 ## Before you start
 
-- **Each member is provisioned** as [cluster-input.md](./cluster-input.md) says: the packages, the state disk, its static address and hostname, `/etc/mvmd/cluster.json` (the same on all), mvmd's template, and Firecracker. No unit is enabled yet. On each, as root:
+- **Each member is provisioned** as [cluster-input.md](./cluster-input.md) says: the packages, the state disk, its static address and hostname, `/etc/mvmd/cluster.json` (the same on all) and mvmd's template. No unit is enabled yet. On each, as root:
 
   ```
   systemctl start mvm-host-check
