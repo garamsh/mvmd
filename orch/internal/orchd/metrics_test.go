@@ -16,7 +16,7 @@ func counted(t *testing.T, reg *prometheus.Registry, route, code string) float64
 	families, err := reg.Gather()
 	require.NoError(t, err)
 	for _, f := range families {
-		if f.GetName() != "naru_orch_api_requests_total" {
+		if f.GetName() != "mvm_orchd_api_requests_total" {
 			continue
 		}
 		for _, m := range f.GetMetric() {

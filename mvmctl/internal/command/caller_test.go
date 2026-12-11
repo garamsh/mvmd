@@ -140,11 +140,11 @@ func TestCallerToken_AsksTheSignerAsRootAndWritesTheTokenOnlyToTheFile(t *testin
 	assert.Equal(t, identity.CallerTokenRequest{Name: "garam-bot", TTLSeconds: 7200}, req)
 	b, err := os.ReadFile(out)
 	require.NoError(t, err)
-	assert.Equal(t, "naru-ct-for-garam-bot\n", string(b))
+	assert.Equal(t, "mvm-ct-for-garam-bot\n", string(b))
 	fi, err := os.Stat(out)
 	require.NoError(t, err)
 	assert.Equal(t, os.FileMode(0o600), fi.Mode().Perm())
-	assert.NotContains(t, text, "naru-ct-", "the token is printed nowhere")
+	assert.NotContains(t, text, "mvm-ct-", "the token is printed nowhere")
 
 	for name, extra := range map[string][]string{
 		"the file exists": {"--name", "garam-bot", "--out", out},
@@ -158,7 +158,7 @@ func TestCallerToken_AsksTheSignerAsRootAndWritesTheTokenOnlyToTheFile(t *testin
 	}
 	b, err = os.ReadFile(out)
 	require.NoError(t, err)
-	assert.Equal(t, "naru-ct-for-garam-bot\n", string(b), "the file is not written over")
+	assert.Equal(t, "mvm-ct-for-garam-bot\n", string(b), "the file is not written over")
 }
 
 func TestCallerRevoke_AsksTheSignerAsAnOperatorToRevokeTheNameAndPrintsTheLineage(t *testing.T) {

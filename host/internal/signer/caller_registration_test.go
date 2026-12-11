@@ -69,7 +69,7 @@ func TestCallerRegistration_ATokenRootAskedForRegistersTheNamedCallerForItsOwnKe
 
 	status, tok := e.callerToken(e.rootID, "garam-bot", 0)
 	require.Equal(t, http.StatusOK, status)
-	assert.True(t, strings.HasPrefix(tok.Token, "naru-ct-"))
+	assert.True(t, strings.HasPrefix(tok.Token, "mvm-ct-"))
 	assert.WithinDuration(t, time.Now().Add(identity.DefaultCallerTokenTTL), tok.ExpiresAt, time.Minute, "an hour by default")
 
 	key := newKey(t)
@@ -124,16 +124,16 @@ func TestCallerRegistration_RefusesATokenItDidNotSignOrThatWasChanged(t *testing
 	_, foreign := other.callerToken(other.rootID, "garam-bot", 0)
 	_, own := e.callerToken(e.rootID, "garam-bot", 0)
 
-	payload, sig, ok := strings.Cut(strings.TrimPrefix(own.Token, "naru-ct-"), ".")
+	payload, sig, ok := strings.Cut(strings.TrimPrefix(own.Token, "mvm-ct-"), ".")
 	require.True(t, ok)
 	claims, err := base64.RawURLEncoding.DecodeString(payload)
 	require.NoError(t, err)
-	renamed := "naru-ct-" + base64.RawURLEncoding.EncodeToString([]byte(strings.Replace(string(claims), "garam-bot", "garam-eve", 1))) + "." + sig
+	renamed := "mvm-ct-" + base64.RawURLEncoding.EncodeToString([]byte(strings.Replace(string(claims), "garam-bot", "garam-eve", 1))) + "." + sig
 
 	for name, token := range map[string]string{
 		"another signer's": foreign.Token,
 		"a changed name":   renamed,
-		"no prefix":        strings.TrimPrefix(own.Token, "naru-ct-"),
+		"no prefix":        strings.TrimPrefix(own.Token, "mvm-ct-"),
 		"empty":            "",
 	} {
 		status, body := e.registerCaller(token, csrFor(t, newKey(t)))
@@ -182,7 +182,7 @@ func TestCallerRegistration_APeeredSignerThatMissedTheSyncRefusesAndKeepsTheToke
 	c.advance(time.Minute)
 	_, err := s.RegisterCaller(identity.CallerRegistration{Token: tok.Token, CSR: csrFor(t, newKey(t))})
 	require.ErrorIs(t, err, signer.ErrNotSynced)
-	_, err = s.RegisterCaller(identity.CallerRegistration{Token: "naru-ct-not-a-token", CSR: csrFor(t, newKey(t))})
+	_, err = s.RegisterCaller(identity.CallerRegistration{Token: "mvm-ct-not-a-token", CSR: csrFor(t, newKey(t))})
 	require.ErrorIs(t, err, signer.ErrNotSynced, "a bad token gets the same answer, so the answer says nothing of the token")
 	pushList(t, s, replica(t, e))
 	_, err = s.RegisterCaller(identity.CallerRegistration{Token: tok.Token, CSR: csrFor(t, newKey(t))})
@@ -387,7 +387,7 @@ func TestCallerRegistration_LogsTheTokenNonceOfARegistrationAndOfARefusedSpend(t
 	}
 	assert.True(t, registered, "the registration names the nonce: %s", logs.String())
 	assert.True(t, refused, "the refused second spend names the nonce: %s", logs.String())
-	assert.Empty(t, identity.CallerTokenNonce("naru-ct-%%%.x"), "a token that does not read names no nonce")
+	assert.Empty(t, identity.CallerTokenNonce("mvm-ct-%%%.x"), "a token that does not read names no nonce")
 	assert.Empty(t, identity.CallerTokenNonce("other"), "a string without the prefix names no nonce")
 	long := identity.CallerTokenPrefix + base64.RawURLEncoding.EncodeToString([]byte(`{"nonce":"`+strings.Repeat("a", 129)+`"}`)) + ".x"
 	assert.Empty(t, identity.CallerTokenNonce(long), "a nonce longer than any the signer issues is not logged")

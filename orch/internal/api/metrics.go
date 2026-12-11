@@ -15,7 +15,7 @@ type Metrics struct {
 // NewMetrics registers the request counter on reg.
 func NewMetrics(reg prometheus.Registerer) *Metrics {
 	m := &Metrics{requests: prometheus.NewCounterVec(prometheus.CounterOpts{
-		Name: "naru_orch_api_requests_total",
+		Name: "mvm_orchd_api_requests_total",
 		Help: "Requests the orch API answered, by route pattern and status code.",
 	}, []string{"route", "code"})}
 	reg.MustRegister(m.requests)

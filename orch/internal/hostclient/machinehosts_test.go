@@ -28,7 +28,7 @@ func TestMachineHostsListsWhatEachHostReportsApartFromTheOperatorsLabels(t *test
 	up, down := newHost(t), newHost(t)
 	down.status["GET /v1/disk-snapshots"] = 500
 	_, hosts := machineHosts(t, inventory{
-		{ID: "b-up", Address: up.addr(), Region: "kr-seoul", Labels: map[string]string{"naru.garam.sh/site": "a"}, Draining: true},
+		{ID: "b-up", Address: up.addr(), Region: "kr-seoul", Labels: map[string]string{"mvmd.garam.sh/site": "a"}, Draining: true},
 		{ID: "a-down", Address: down.addr(), Region: "kr-seoul"},
 	})
 	require.Len(t, hosts, 2)
@@ -37,8 +37,8 @@ func TestMachineHostsListsWhatEachHostReportsApartFromTheOperatorsLabels(t *test
 	h := hosts[1]
 	assert.True(t, h.Answering)
 	assert.True(t, h.Draining, "the inventory's flag")
-	assert.Equal(t, map[string]string{"naru.garam.sh/site": "a"}, h.Labels, "the operator's labels, from the inventory")
-	assert.Equal(t, map[string]string{"naru.garam.sh/virtualization": "metal"}, h.Reported, "the host's own, apart")
+	assert.Equal(t, map[string]string{"mvmd.garam.sh/site": "a"}, h.Labels, "the operator's labels, from the inventory")
+	assert.Equal(t, map[string]string{"mvmd.garam.sh/virtualization": "metal"}, h.Reported, "the host's own, apart")
 	assert.Equal(t, hostapi.Resources{CPU: 8, Memory: 16 << 30, Disk: 1 << 40}, h.Capacity, "its capacity, not what it calls free")
 	assert.Len(t, h.MicroVMs, 3)
 	assert.Equal(t, []hostapi.DiskSnapshot{{Name: "s-1-0", MicroVM: "m-0123456789abcdef-1", Disk: "data", SizeBytes: 1024, AllocatedBytes: 512}}, h.DiskSnapshots)
