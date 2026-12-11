@@ -286,6 +286,16 @@ func TestDir_RefusesAVMMPackageWhoseManifestOrLicenceIsNotItsVMMs(t *testing.T) 
 	})
 	_, err = check.Dir(dir, tag)
 	require.EqualError(t, err, `mvm-vmm-cloud-hypervisor 0.1.0rc.1-1: the Arch package's licence is "LicenseRef-Proprietary", not "Apache-2.0 AND BSD-3-Clause"`)
+
+	// A VMM package whose upgrade would not restart mvmd leaves mvmd's configuration naming the
+	// digest of the binary it replaced.
+	dir = t.TempDir()
+	require.NoError(t, exec.Command("cp", "-a", built+"/.", dir).Run())
+	rewriteArch(t, filepath.Join(dir, "mvm-vmm-firecracker-0.1.0rc.1-1-x86_64.pkg.tar.zst"), ".INSTALL", func(s string) string {
+		return strings.Replace(s, "restarts='mvmd.service'\n", "restarts=''\n", 1)
+	})
+	_, err = check.Dir(dir, tag)
+	require.ErrorContains(t, err, `the post-install script does not restart the other units ["mvmd.service"]`)
 }
 
 func TestBuild_RefusesAVMMVersionThatIsNotATag(t *testing.T) {

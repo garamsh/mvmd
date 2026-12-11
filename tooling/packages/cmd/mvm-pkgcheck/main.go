@@ -24,5 +24,5 @@ func main() {
 		fmt.Fprintln(os.Stderr, "packages:", err)
 		os.Exit(1)
 	}
-	fmt.Printf("packages: %d package(s) checked, every .deb and .rpm of %s in %s\n", len(lines), os.Args[2], os.Args[1])
+	fmt.Printf("packages: %d package(s) checked, every .deb, .rpm and Arch package of %s in %s\n", len(lines), os.Args[2], os.Args[1])
 }

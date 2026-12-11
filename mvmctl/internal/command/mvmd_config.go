@@ -124,4 +124,3 @@ func readVMMs(dir string) (map[string]vmmManifest, error) {
 	}
 	return vmms, nil
 }
-

@@ -1,6 +1,6 @@
 # ADR 0085: mvmd carries no open-source licence, and its packages and the image's SBOM declare its own code `LicenseRef-Proprietary`, amending ADR 0080 item 1
 
-> Status: accepted
+> Status: accepted; item 1 amended by [ADR 0087](./0087-each-vmm-ships-as-an-mvm-vmm-package-of-its-pinned-upstream-binary-and-licence-notices-whose-vmm-json-gives-mvmds-template-its-path-and-digest-amending-adr-0080-items-1-7-8-and-9-adr-0085-item-1-and-adr-0086-item-4.md), under which the VMM packages declare their upstream licence
 > Date: 2026-12-11
 
 Append-only: once merged, the body below is not rewritten. A fact later found wrong is corrected in an appended note, not edited out; a revised decision is a new ADR that supersedes this one.
