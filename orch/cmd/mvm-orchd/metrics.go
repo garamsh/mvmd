@@ -16,10 +16,10 @@ import (
 func newRegistry(member string) *prometheus.Registry {
 	reg := metrics.New()
 	promauto.With(reg).NewGaugeVec(prometheus.GaugeOpts{
-		Name: "naru_orchd_info", Help: "One series per running mvm-orchd, labelled with its etcd member name.",
+		Name: "mvm_orchd_info", Help: "One series per running mvm-orchd, labelled with its etcd member name.",
 	}, []string{"member"}).WithLabelValues(member).Set(1)
 	promauto.With(reg).NewGauge(prometheus.GaugeOpts{
-		Name: "naru_orchd_start_time_seconds", Help: "When mvm-orchd started, as Unix seconds.",
+		Name: "mvm_orchd_start_time_seconds", Help: "When mvm-orchd started, as Unix seconds.",
 	}).Set(float64(time.Now().Unix()))
 	return reg
 }

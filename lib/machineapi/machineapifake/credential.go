@@ -32,7 +32,7 @@ type issuer struct {
 func (f *Fake) Token(name string) string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	t := "naru-ct-" + rand.Text()
+	t := "mvm-ct-" + rand.Text()
 	f.tokens[t] = name
 	return t
 }

@@ -125,7 +125,7 @@ type CallerToken struct {
 
 // CallerTokenPrefix begins every caller registration token: the signer's base64url claims and
 // signature follow it, separated by a dot.
-const CallerTokenPrefix = "naru-ct-"
+const CallerTokenPrefix = "mvm-ct-"
 
 // CallerTokenNonce is the nonce a registration token claims, read without verifying the token, for
 // a log line that ties a refused or limited registration to the token the signer issued: "" when

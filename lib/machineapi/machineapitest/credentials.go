@@ -57,7 +57,7 @@ func Credentials(t *testing.T, c Config) {
 	_, again := newKey(t)
 	_, err = c.Anonymous.Register(ctx, token, again)
 	refused(t, err, http.StatusForbidden, machineapi.CodeTokenRefused, "a token spent twice")
-	_, err = c.Anonymous.Register(ctx, "naru-ct-"+unique("made-up"), again)
+	_, err = c.Anonymous.Register(ctx, "mvm-ct-"+unique("made-up"), again)
 	refused(t, err, http.StatusForbidden, machineapi.CodeTokenRefused, "a token never given")
 
 	sameCSR, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{Subject: pkix.Name{CommonName: "ignored"}}, c.CallerKey)

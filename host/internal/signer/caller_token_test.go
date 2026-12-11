@@ -15,7 +15,7 @@ import (
 // *ecdsa.PrivateKey, before the key was held as a crypto.Signer, and the throwaway key it was
 // signed with. Only this test uses the key.
 const (
-	tokenBeforeSigner    = "naru-ct-eyJuYW1lIjoid3MtcHJvdmlkZXIiLCJub25jZSI6IjAwMTEyMjMzNDQ1NTY2Nzc4ODk5YWFiYmNjZGRlZWZmMDAxMTIyMzM0NDU1NjY3Nzg4OTlhYWJiY2NkZGVlZmYiLCJleHBpcmVzQXQiOiIyMDMwLTAxLTAxVDAwOjAwOjAwWiJ9.MEYCIQDMwzAy--UcYw6r1w_o6Yp3F_VcIYuLFwmtmZlrSu4T2wIhALVrYWgw1u72XBckBG8N9lwCkpXMfNwU_ZnkQ279gumf"
+	tokenBeforeSigner    = "mvm-ct-eyJuYW1lIjoid3MtcHJvdmlkZXIiLCJub25jZSI6IjAwMTEyMjMzNDQ1NTY2Nzc4ODk5YWFiYmNjZGRlZWZmMDAxMTIyMzM0NDU1NjY3Nzg4OTlhYWJiY2NkZGVlZmYiLCJleHBpcmVzQXQiOiIyMDMwLTAxLTAxVDAwOjAwOjAwWiJ9.MEYCIQDMwzAy--UcYw6r1w_o6Yp3F_VcIYuLFwmtmZlrSu4T2wIhALVrYWgw1u72XBckBG8N9lwCkpXMfNwU_ZnkQ279gumf"
 	tokenBeforeSignerKey = `-----BEGIN PRIVATE KEY-----
 MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgqkOU2USLdbj0ORqt
 /AQTQeVOtFTYdJsjkKylYpA5oWehRANCAAQ0MotlEk0dRmlsVbCbny4168B2XI3v

@@ -139,18 +139,18 @@ func TestRevocation_TheListsAgeAndLastErrorAreMetrics(t *testing.T) {
 	clk.advance(2 * time.Minute)
 	require.False(t, e.refused(c))
 
-	out, err := testutil.GatherAndCount(e.metrics, "naru_hostd_revocation_list_age_seconds", "naru_hostd_revocation_list_seq", "naru_hostd_revocation_list_fetch_error")
+	out, err := testutil.GatherAndCount(e.metrics, "mvm_hostd_revocation_list_age_seconds", "mvm_hostd_revocation_list_seq", "mvm_hostd_revocation_list_fetch_error")
 	require.NoError(t, err)
 	require.Equal(t, 3, out)
 	mfs, err := e.metrics.Gather()
 	require.NoError(t, err)
 	var seen bool
 	for _, mf := range mfs {
-		if mf.GetName() == "naru_hostd_revocation_list_age_seconds" {
+		if mf.GetName() == "mvm_hostd_revocation_list_age_seconds" {
 			require.InDelta(t, 120, mf.GetMetric()[0].GetGauge().GetValue(), 1)
 			seen = true
 		}
-		if mf.GetName() == "naru_hostd_revocation_list_fetch_error" {
+		if mf.GetName() == "mvm_hostd_revocation_list_fetch_error" {
 			require.True(t, strings.Contains(mf.GetMetric()[0].GetLabel()[0].GetValue(), "the signer is down"))
 		}
 	}

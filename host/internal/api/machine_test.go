@@ -181,7 +181,7 @@ func TestDiskSnapshots_AreTakenOfADiskListedAndDeleted(t *testing.T) {
 
 func TestHost_ReportsItsVirtualizationApartFromTheOperatorsLabels(t *testing.T) {
 	e := startEnvRevoking(t, netip10(), true, nil, func(d *Deps) { d.Virtualization = hostapi.VirtualizationNested })
-	require.NoError(t, writeFile(e.hostFile, `{"region":"eu-1","labels":{"disk":"ssd","naru.garam.sh/virtualization":"metal"}}`))
+	require.NoError(t, writeFile(e.hostFile, `{"region":"eu-1","labels":{"disk":"ssd","mvmd.garam.sh/virtualization":"metal"}}`))
 	code, b := e.do(t, e.as(t, ReaderOrganization), "GET", "/v1/host", nil)
 	require.Equal(t, 200, code)
 	var h hostapi.Host

@@ -101,7 +101,7 @@ type NaruInfo struct {
 
 // LabelVirtualization is the label a host reports of how it runs microVMs: VirtualizationMetal, or
 // VirtualizationNested when its CPU reports the hypervisor flag (naru ADR 0110 item 3).
-const LabelVirtualization = "naru.garam.sh/virtualization"
+const LabelVirtualization = "mvmd.garam.sh/virtualization"
 
 // The values of LabelVirtualization.
 const (

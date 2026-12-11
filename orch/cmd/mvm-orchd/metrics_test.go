@@ -32,7 +32,7 @@ func TestServeMetrics_ServesTheMemberAndProcessMetrics(t *testing.T) {
 		body = string(b)
 		return resp.StatusCode == http.StatusOK
 	}, 5*time.Second, 10*time.Millisecond)
-	assert.Contains(t, body, `naru_orchd_info{member="host-1"} 1`)
-	assert.Contains(t, body, "naru_orchd_start_time_seconds")
+	assert.Contains(t, body, `mvm_orchd_info{member="host-1"} 1`)
+	assert.Contains(t, body, "mvm_orchd_start_time_seconds")
 	assert.Contains(t, body, "process_resident_memory_bytes")
 }

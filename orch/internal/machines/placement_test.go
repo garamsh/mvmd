@@ -19,7 +19,7 @@ func fits() machineapi.Spec {
 // roomy is a candidate that answers, in kr-seoul, with the room left given.
 func roomy(id string, cpu, memory, disk int64) candidate {
 	return candidate{
-		Host:        Host{ID: id, Region: "kr-seoul", Answering: true, Labels: map[string]string{"naru.garam.sh/site": "a"}, Reported: map[string]string{"naru.garam.sh/virtualization": "metal"}},
+		Host:        Host{ID: id, Region: "kr-seoul", Answering: true, Labels: map[string]string{"mvmd.garam.sh/site": "a"}, Reported: map[string]string{"mvmd.garam.sh/virtualization": "metal"}},
 		allocatable: amounts{64, 256 * gib, 4096 * gib},
 		left:        amounts{cpu, memory, disk},
 	}
@@ -53,7 +53,7 @@ func TestPlace_NamesTheFirstConditionNoHostMeets(t *testing.T) {
 	elsewhere := fits()
 	elsewhere.Shape.Region = "us-east"
 	labelled := fits()
-	labelled.Shape.Labels = map[string]string{"naru.garam.sh/site": "b"}
+	labelled.Shape.Labels = map[string]string{"mvmd.garam.sh/site": "b"}
 
 	down := roomy("h-a", 64, 256*gib, 4096*gib)
 	down.Answering = false
@@ -95,16 +95,16 @@ func TestPlace_FiguresCountOnlyTheHostsThatPassedTheEarlierFilters(t *testing.T)
 
 func TestPlace_MatchesALabelTheHostReportsOrTheOperatorSet(t *testing.T) {
 	for _, labels := range []map[string]string{
-		{"naru.garam.sh/virtualization": "metal"},
-		{"naru.garam.sh/site": "a"},
-		{"naru.garam.sh/site": "a", "naru.garam.sh/virtualization": "metal"},
+		{"mvmd.garam.sh/virtualization": "metal"},
+		{"mvmd.garam.sh/site": "a"},
+		{"mvmd.garam.sh/site": "a", "mvmd.garam.sh/virtualization": "metal"},
 	} {
 		s := fits()
 		s.Shape.Labels = labels
 		assert.Equal(t, "h-a", place("0123456789abcdef", s, []candidate{roomy("h-a", 64, 256*gib, 4096*gib)}, "").host, "%v", labels)
 	}
 	s := fits()
-	s.Shape.Labels = map[string]string{"naru.garam.sh/virtualization": "nested"}
+	s.Shape.Labels = map[string]string{"mvmd.garam.sh/virtualization": "nested"}
 	assert.Empty(t, place("0123456789abcdef", s, []candidate{roomy("h-a", 64, 256*gib, 4096*gib)}, "").host, "a value the host does not carry")
 }
 

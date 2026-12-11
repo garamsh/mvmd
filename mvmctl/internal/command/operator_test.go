@@ -136,7 +136,7 @@ func startFakeSigner(t *testing.T, roots *x509.CertPool) *fakeSigner {
 		if r.URL.Path == "/v1/caller-token" {
 			var c identity.CallerTokenRequest
 			_ = json.Unmarshal(body, &c)
-			_ = json.NewEncoder(w).Encode(identity.CallerToken{Token: "naru-ct-for-" + c.Name, ExpiresAt: time.Now().Add(time.Duration(c.TTLSeconds) * time.Second)})
+			_ = json.NewEncoder(w).Encode(identity.CallerToken{Token: "mvm-ct-for-" + c.Name, ExpiresAt: time.Now().Add(time.Duration(c.TTLSeconds) * time.Second)})
 			return
 		}
 		if r.URL.Path == "/v1/caller-issue" {

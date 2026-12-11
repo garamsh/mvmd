@@ -59,7 +59,7 @@ func TestOrch_ACallerRegistersWithoutACertificateAndUsesTheOneItGets(t *testing.
 	_, csr = keyAndCSR(t)
 	_, err = anon.Register(t.Context(), token, csr)
 	refused(t, err, http.StatusForbidden, machineapi.CodeTokenRefused, "a token spent twice")
-	_, err = anon.Register(t.Context(), "naru-ct-made-up", csr)
+	_, err = anon.Register(t.Context(), "mvm-ct-made-up", csr)
 	refused(t, err, http.StatusForbidden, machineapi.CodeTokenRefused, "a token never given")
 	_, err = anon.Register(t.Context(), o.c.Signer.CallerToken("ws-provider"), []byte("not a request"))
 	refused(t, err, http.StatusBadRequest, machineapi.CodeInvalid, "a request that does not parse")
@@ -90,7 +90,7 @@ func TestOrch_RegistrationsFromOneAddressAreBounded(t *testing.T) {
 	anon := o.c.MachineClient(t, 0, orchtest.Identity{})
 	_, csr := keyAndCSR(t)
 	for range 10 {
-		_, err := anon.Register(t.Context(), "naru-ct-made-up", csr)
+		_, err := anon.Register(t.Context(), "mvm-ct-made-up", csr)
 		refused(t, err, http.StatusForbidden, machineapi.CodeTokenRefused, "the control: within the burst the token is what refuses")
 	}
 	token := o.c.Signer.CallerToken("ws-provider")

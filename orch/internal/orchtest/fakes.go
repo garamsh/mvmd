@@ -422,7 +422,7 @@ func (s *Signer) CallerToken(name string) string {
 	if s.tokens == nil {
 		s.tokens = map[string]string{}
 	}
-	token := "naru-ct-" + rand.Text()
+	token := "mvm-ct-" + rand.Text()
 	s.tokens[token] = name
 	return token
 }

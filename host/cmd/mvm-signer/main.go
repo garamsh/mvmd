@@ -210,7 +210,7 @@ func runServe(log *slog.Logger, args []string) error {
 	}
 	reg := metrics.New()
 	requests := promauto.With(reg).NewCounterVec(prometheus.CounterOpts{
-		Name: "naru_signer_http_requests_total", Help: "Requests the signer served, by listener, method and status code.",
+		Name: "mvm_signer_http_requests_total", Help: "Requests the signer served, by listener, method and status code.",
 	}, []string{"listener", "method", "code"})
 	count := func(listener string, h http.Handler) http.Handler {
 		return promhttp.InstrumentHandlerCounter(requests.MustCurryWith(prometheus.Labels{"listener": listener}), h)
