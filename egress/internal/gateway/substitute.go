@@ -3,6 +3,7 @@ package gateway
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -12,7 +13,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
+	"github.com/garamsh/mvmd/egress/internal/provider"
 	"github.com/garamsh/mvmd/lib/egressapi"
 )
 
@@ -42,7 +45,7 @@ type destination struct {
 // and forwards none of it, when req carries a bound placeholder that cannot be put in, and records
 // the request either way.
 func (g *Gateway) relay(w io.Writer, req *http.Request, up net.Conn, ws egressapi.Allowed, to destination, rec record) {
-	put, r := prepare(w, req, ws.Bindings, to)
+	put, r := prepare(w, req, ws.Bindings, to, g.value)
 	if r.status != 0 {
 		g.refuse(w, rec, r)
 		return
@@ -67,9 +70,10 @@ func (g *Gateway) relay(w io.Writer, req *http.Request, up net.Conn, ws egressap
 // when it reads it, which it does only when a secret that may be put in the body applies to to.
 // A placeholder found anywhere whose secret is not allowed for to, or with no verified TLS to it,
 // refuses req. One whose secret applies is put in the header values, and in the query and the body
-// only for a secret that turned them on; the path is never changed. w takes the interim answer to
-// a request that waits for one before it sends its body, when prepare reads the body.
-func prepare(w io.Writer, req *http.Request, bs []egressapi.Bound, to destination) ([]string, refusal) {
+// only for a secret that turned them on; the path is never changed. value gives what is put in
+// for a secret, or the refusal when it cannot be had. w takes the interim answer to a request that
+// waits for one before it sends its body, when prepare reads the body.
+func prepare(w io.Writer, req *http.Request, bs []egressapi.Bound, to destination, value func(egressapi.Bound) (string, refusal)) ([]string, refusal) {
 	if req.Header.Get("Upgrade") != "" {
 		return nil, refusal{http.StatusNotImplemented, "the gateway does not carry a request to change protocol"}
 	}
@@ -134,10 +138,10 @@ func prepare(w io.Writer, req *http.Request, bs []egressapi.Bound, to destinatio
 		if !needs {
 			continue
 		}
-		if b.Value == "" {
-			return nil, refusal{http.StatusServiceUnavailable, "the gateway lacks the value of a secret the request needs"}
+		v, r := value(b)
+		if r.status != 0 {
+			return nil, r
 		}
-		v := string(b.Value)
 		headers = append(headers, b.Placeholder, v)
 		if b.Query {
 			query = append(query, b.Placeholder, url.QueryEscape(v))
@@ -265,4 +269,28 @@ func relayAnswer(w io.Writer, up *bufio.Reader) (status int, answered bool, err 
 	}
 	_, err = io.Copy(w, up)
 	return status, true, err
+}
+
+// value returns what is put in for b: its value for a fixed secret, and a token obtained with it
+// for a secret whose provider issues one (ADR 0083 item 4). It refuses with 503 a secret whose
+// value the gateway lacks (ADR 0081 item 9), and with 502 one whose token cannot be obtained,
+// naming the secret and the provider's reason, never the key, the JWT or a token.
+func (g *Gateway) value(b egressapi.Bound) (string, refusal) {
+	if b.Value == "" {
+		return "", refusal{http.StatusServiceUnavailable, "the gateway lacks the value of a secret the request needs"}
+	}
+	if b.GitHubApp == nil {
+		return string(b.Value), refusal{}
+	}
+	ctx, cancel := context.WithTimeout(g.ctx, requestTimeout)
+	defer cancel()
+	token, err := g.tokens.Token(ctx, b, time.Now())
+	if err != nil {
+		reason := "the provider failed"
+		if e, ok := errors.AsType[*provider.Error](err); ok {
+			reason = e.Reason
+		}
+		return "", refusal{http.StatusBadGateway, "the gateway could not obtain a token for " + b.Secret.String() + ": " + reason}
+	}
+	return token, refusal{}
 }

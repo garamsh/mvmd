@@ -6,17 +6,20 @@ package gateway
 
 import (
 	"context"
+	"crypto/tls"
 	"crypto/x509"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net"
+	"net/http"
 	"net/netip"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/garamsh/mvmd/egress/internal/ca"
+	"github.com/garamsh/mvmd/egress/internal/provider"
 	"github.com/garamsh/mvmd/lib/egressapi"
 )
 
@@ -56,6 +59,8 @@ type Gateway struct {
 	conns  sync.WaitGroup
 
 	state atomic.Pointer[state]
+	// tokens holds the short-lived tokens obtained for the secrets whose provider issues them.
+	tokens *provider.Tokens
 
 	mu       sync.Mutex // held while a table is set; guards listener
 	listener net.Listener
@@ -89,7 +94,32 @@ func New(conf Config) *Gateway {
 		conf.Authorities = ca.NewStore(DefaultStateDir)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Gateway{conf: conf, ctx: ctx, cancel: cancel}
+	g := &Gateway{conf: conf, ctx: ctx, cancel: cancel}
+	g.tokens = provider.NewTokens(&http.Client{Timeout: requestTimeout, Transport: &http.Transport{
+		DialContext:     g.dialChecked,
+		TLSClientConfig: &tls.Config{RootCAs: conf.Roots, MinVersion: tls.VersionTLS12},
+	}})
+	return g
+}
+
+// dialChecked connects to addr, a host and port, as the gateway connects for a workspace: resolved
+// once and admitted by the address check against the table's forbidden prefixes. It is how the
+// gateway reaches a token provider, whose API URL a secret names, so a secret cannot lead the
+// gateway to the host or a Machine either. A refusal is a *provider.DialError with its reason.
+func (g *Gateway) dialChecked(_ context.Context, _, addr string) (net.Conn, error) {
+	host, port, ok := splitAuthority(addr)
+	if !ok {
+		return nil, &provider.DialError{Reason: "the provider's address is not a host and a port"}
+	}
+	st := g.state.Load()
+	if st == nil {
+		return nil, &provider.DialError{Reason: "the gateway holds no table"}
+	}
+	up, r := g.connect(host, port, &st.Rules)
+	if up == nil {
+		return nil, &provider.DialError{Reason: r.reason}
+	}
+	return up, nil
 }
 
 // SetTable replaces the gateway's whole table. A table that does not check is refused with
@@ -138,6 +168,16 @@ func (g *Gateway) SetTable(t egressapi.Table) error {
 		g.conns.Go(func() { g.accept(l) })
 	}
 	g.state.Store(&state{Rules: rules, authorities: authorities})
+	g.tokens.Forget(func(ref egressapi.SecretRef) bool {
+		for a := range rules.All() {
+			for _, b := range a.Bindings {
+				if b.Secret == ref {
+					return true
+				}
+			}
+		}
+		return false
+	})
 	for id := range had {
 		if authorities[id] != nil {
 			continue
