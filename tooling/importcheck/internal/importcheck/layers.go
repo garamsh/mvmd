@@ -17,12 +17,13 @@ var apis = []string{"lib/runtimeapi", "lib/hostapi", "lib/routeapi", "lib/orchap
 // may import any API, as e2e/, mvmctl/ and tooling/ do.
 //
 // The runtime does not know its clients (ADR 0001): daemon/ takes only the runtime API, which
-// imports no other API. mvm-hostd serves the host API over the runtime API, writes the route API
-// and is the client of orch's enrollment, renewal and report calls. mvm-orchd serves orch's API and
+// imports no other API. mvm-hostd serves the host API over the runtime API, writes the route API,
+// is the client of orch's enrollment, renewal and report calls, and in single-host mode serves the
+// Machine API itself (naru ADR 0146). mvm-orchd serves orch's API and
 // the Machine API and drives hosts through the host API, never the runtime API.
 var layers = map[string][]string{
 	"daemon":         {"lib/runtimeapi"},
-	"host":           {"lib/runtimeapi", "lib/hostapi", "lib/routeapi", "lib/orchapi"},
+	"host":           {"lib/runtimeapi", "lib/hostapi", "lib/routeapi", "lib/orchapi", "lib/machineapi"},
 	"orch":           {"lib/hostapi", "lib/routeapi", "lib/orchapi", "lib/machineapi"},
 	"proxy":          {"lib/routeapi"},
 	"lib/runtimeapi": {},

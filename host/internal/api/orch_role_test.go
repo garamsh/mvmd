@@ -3,6 +3,7 @@ package api
 import (
 	"crypto/x509/pkix"
 	"net/http"
+	"net/netip"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -101,4 +102,16 @@ func TestRoles_ThePeopleAndToolsRolesTheSignerIssuesAreTheHostsRoles(t *testing.
 		code, _ = e.do(t, c, "DELETE", "/v1/microvms/"+name, nil)
 		assert.Equal(t, tc.del, code, "%s deletes", tc.unit)
 	}
+}
+
+func TestRoles_ASingleHostRefusesOrchAndServesItsOperator(t *testing.T) {
+	e := startEnvRevoking(t, netip.MustParseAddr("10.1.0.1"), true, nil, func(d *Deps) { d.SingleHost = true })
+	orch := e.asUnits(t, []string{string(identity.RoleOrch)}, nil)
+	for _, s := range []struct{ method, path string }{{"GET", "/v1/host"}, {"POST", "/v1/microvms"}} {
+		code, b := e.do(t, orch, s.method, s.path, createBody())
+		assert.Equal(t, http.StatusForbidden, code, "%s %s: %s", s.method, s.path, b)
+	}
+	assert.Empty(t, e.rt.machines, "a refused request reached mvmd")
+	code, _ := e.do(t, e.asUnits(t, []string{string(identity.RoleOperator)}, nil), "POST", "/v1/microvms", createBody())
+	assert.Equal(t, http.StatusCreated, code, "control: the operator writes")
 }

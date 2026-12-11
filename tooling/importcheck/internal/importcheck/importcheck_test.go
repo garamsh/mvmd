@@ -130,7 +130,7 @@ func TestCheck_ImportOfAnAPIAgainstTheProgramsDirectionFails(t *testing.T) {
 		{"the runtime imports a client's API", "daemon", "daemon", "lib/hostapi", "daemon"},
 		{"orchd skips hostd for the runtime API", "orch", "orch", "lib/runtimeapi", "orch"},
 		{"the proxy imports the host API", "proxy", "proxy", "lib/hostapi", "proxy"},
-		{"hostd imports the Machine API orchd serves", "host", "host", "lib/machineapi", "host"},
+		{"the proxy imports the Machine API", "proxy", "proxy", "lib/machineapi", "proxy"},
 		{"the runtime API imports another API", "lib/runtimeapi", "runtimeapi", "lib/hostapi", "lib/runtimeapi"},
 		{"the host API imports orch's", "lib/hostapi", "hostapi", "lib/orchapi", "lib/hostapi"},
 		{"the route API imports the host API", "lib/routeapi", "routeapi", "lib/hostapi", "lib/routeapi"},

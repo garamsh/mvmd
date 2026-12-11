@@ -14,7 +14,7 @@ import (
 
 // Create checks create's idempotency by name: 201 when it makes the Machine, 200 for the same
 // spec with State left out of the comparison, and 409 for another spec, which leaves the Machine as
-// it was.
+// it was. A Machine reports a cold move where the server offers one.
 func Create(t *testing.T, c Config) {
 	c = c.check(t)
 	ctx := t.Context()
@@ -27,7 +27,11 @@ func Create(t *testing.T, c Config) {
 	assert.Equal(t, machineapi.PhasePending, m.Status.Phase, "a create records the Machine, and placement follows")
 	assert.NotZero(t, m.Status.Generation)
 	assert.Contains(t, m.Status.Capabilities.Snapshot, machineapi.SnapshotVolumes)
-	assert.Contains(t, m.Status.Capabilities.Move, machineapi.MoveCold)
+	info, err := c.Caller.Info(ctx)
+	require.NoError(t, err)
+	if slices.Contains(info.Capabilities.Move, machineapi.MoveCold) {
+		assert.Contains(t, m.Status.Capabilities.Move, machineapi.MoveCold, "a cold move where the server offers it")
+	}
 
 	again, created, err := c.Caller.CreateMachine(ctx, name, c.Spec)
 	require.NoError(t, err, "the same spec")

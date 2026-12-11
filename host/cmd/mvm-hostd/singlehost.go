@@ -1,0 +1,68 @@
+package main
+
+import (
+	"context"
+	"crypto/tls"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"strings"
+
+	"github.com/garamsh/mvmd/host/internal/api"
+	"github.com/garamsh/mvmd/host/internal/machines"
+	"github.com/garamsh/mvmd/lib/identity"
+)
+
+// singleHostConfig is single-host mode's (naru ADR 0146): hostd serves the Machine API for the
+// Machines of its own host, with no orch.
+type singleHostConfig struct {
+	zone, addr, records, signerSocket string
+	aliasDomains                      aliasDomains
+	routes                            bool
+}
+
+// aliasDomains are the repeated --machine-alias-domain caller=domain, by caller.
+type aliasDomains map[string][]string
+
+func (a aliasDomains) String() string { return fmt.Sprint(map[string][]string(a)) }
+
+func (a aliasDomains) Set(v string) error {
+	caller, domain, ok := strings.Cut(v, "=")
+	if !ok || caller == "" || domain == "" {
+		return fmt.Errorf("%q is not caller=domain", v)
+	}
+	a[caller] = append(a[caller], domain)
+	return nil
+}
+
+// checkSingleHost refuses single-host mode where it cannot run: beside an orch, which a single host
+// has none of, and without a revocation list to check its callers against.
+func checkSingleHost(orchURL string, revocations *identity.RevocationList) error {
+	switch {
+	case orchURL != "":
+		return errors.New("--machine-zone serves the Machine API on a single host, which has no orch: drop --orch-url")
+	case revocations == nil:
+		return errors.New("--machine-zone checks its callers against the signer's revocation list: give --revocation-public-key and --revocation-signer-socket")
+	}
+	return nil
+}
+
+// serveMachineAPI serves the Machine API over the host's own code and runs its reconciler, until
+// ctx ends.
+func serveMachineAPI(ctx context.Context, c singleHostConfig, host *api.Server, conf *tls.Config, revocations *identity.RevocationList, log *slog.Logger) error {
+	m, err := machines.New(machines.Options{
+		Zone: c.zone, File: c.records, Host: host.Local(), Signer: machines.NewSignerSocket(c.signerSocket), Revocations: revocations,
+		AliasDomains: c.aliasDomains, Routes: c.routes, Log: log.With("component", "machines"),
+	})
+	if err != nil {
+		return err
+	}
+	ln, err := net.Listen("tcp", c.addr)
+	if err != nil {
+		return err
+	}
+	go m.Run(ctx)
+	log.Info("serving the Machine API in single-host mode", "addr", c.addr, "zone", c.zone)
+	return m.Serve(ctx, ln, machines.TLSConfig(conf))
+}

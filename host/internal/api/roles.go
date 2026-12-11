@@ -44,7 +44,7 @@ const (
 // automation are readers, and a host's own certificate is no role here.
 func roleOf(cert *x509.Certificate) Role {
 	role := None
-	if r, err := identity.RoleOf(cert); err == nil && r == identity.RoleOrch {
+	if isOrch(cert) {
 		role = Provisioner
 	}
 	switch identity.PersonAccess(cert) {
@@ -62,4 +62,10 @@ func roleOf(cert *x509.Certificate) Role {
 		}
 	}
 	return role
+}
+
+// isOrch reports whether cert carries lib/identity's orch role.
+func isOrch(cert *x509.Certificate) bool {
+	r, err := identity.RoleOf(cert)
+	return err == nil && r == identity.RoleOrch
 }

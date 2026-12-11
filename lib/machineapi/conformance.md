@@ -1,6 +1,6 @@
 # Machine API Conformance
 
-Which `machineapitest` scenario checks each numbered requirement of `machines/v1alpha1`, spec release 2, and what no scenario checks. The requirements are `docs/architecture/naru/machines.md` §The API; a number here is its `[MA-<n>]` tag there.
+Which `machineapitest` scenario checks each numbered requirement of `machines/v1alpha1`, spec release 3, and what no scenario checks. The requirements are `docs/architecture/naru/machines.md` §The API; a number here is its `[MA-<n>]` tag there.
 
 A scenario is the exported function of that name in `lib/machineapi/machineapitest`, which `Run` runs. The "Not checked" column was read from the scenarios' assertions; an implementation answers for it by its own tests.
 
@@ -43,7 +43,7 @@ A scenario is the exported function of that name in `lib/machineapi/machineapite
 | MA-35 | `generation` and `observedGeneration` | `Create`, `StartStop` (`generation`) | `observedGeneration` |
 | MA-36 | No host field; a silent host shows `unknown` | `NoHost` (no field of a running Machine, its status or its address is named for a host) | A silent host: `Config` has no hook that stops a server's host answering, and the API has no operation that does |
 | MA-37 | A `lost` Machine | none | All of it: a Machine is `lost` only after an operator abandons its host, which the API has no operation and `Config` no hook for |
-| MA-38 | The capabilities a Machine reports | `Create`, `Info` (`volumes`, `cold`) | `gpu`; `resize`, which orch does not report: not built |
+| MA-38 | The capabilities a Machine reports | `Create`, `Info` (`volumes`; `cold` where `info` offers it) | `gpu`; `resize`, which orch does not report: not built |
 | MA-39 | A call the capabilities exclude is 409 | none | All of it: no release so far has an operation a capability excludes |
 | MA-40 | The form of a renewal's `signed` | `Credentials` (the client's signing renews) | An Ed25519 key, the exact bytes signed beyond what the client sends; `lib/machineapi/signedrequest` tests an envelope built by hand |
 | MA-41 | Open enums: a client takes a value it does not know; a server refuses one in a request | `UnknownEnum` (the server's refusal of a `state`, a service `protocol` and `proxyProtocol`, and an egress `protocol`) | The client's taking of an unknown value in an answer: a server of this release sends none, and `Config` has no hook that makes one send it |

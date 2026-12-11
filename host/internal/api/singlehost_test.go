@@ -1,0 +1,290 @@
+package api
+
+import (
+	"context"
+	"crypto"
+	"crypto/ecdsa"
+	"crypto/ed25519"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"math/big"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/stretchr/testify/require"
+
+	"github.com/garamsh/mvmd/host/internal/machines"
+	"github.com/garamsh/mvmd/host/internal/signer"
+	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/machineapi"
+	"github.com/garamsh/mvmd/lib/machineapi/machineapitest"
+	"github.com/garamsh/mvmd/lib/routeapi"
+)
+
+// The zone of the single host's stable names, and the domains outside it hostd's configuration
+// grants garam, and garam and functions.
+const (
+	singleZone                   = "m.example.test"
+	singleDomain, singleShared   = "apps.garam.example", "shared.garam.example"
+	singleHostImage              = "registry.example.test/app@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	singleHostCPUs, singleHostGB = 256, 1024
+)
+
+// slowDelete holds each delete of a microVM for longer than a round trip of the Machine API, so a
+// deleted Machine is read as deleting before it is gone.
+type slowDelete struct{ *hostapi.Client }
+
+func (d slowDelete) DeleteMicroVM(ctx context.Context, name string) error {
+	time.Sleep(300 * time.Millisecond)
+	return d.Client.DeleteMicroVM(ctx, name)
+}
+
+// singleHost is hostd in single-host mode over the in-memory mvmd: its host API in process, the
+// signer on a unix socket, and the Machine API on a TLS listener.
+type singleHost struct {
+	t      *testing.T
+	o      machines.Options
+	served atomic.Pointer[http.Handler]
+	stop   func()
+}
+
+// start serves the Machine API from the records o.File holds and runs its reconciler.
+func (h *singleHost) start() {
+	m, err := machines.New(h.o)
+	require.NoError(h.t, err)
+	ctx, cancel := context.WithCancel(context.Background())
+	var wg sync.WaitGroup
+	wg.Go(func() { m.Run(ctx) })
+	handler := m.Handler()
+	h.served.Store(&handler)
+	h.stop = func() { cancel(); wg.Wait() }
+}
+
+func TestSingleHost_PassesTheMachineAPIConformanceScenarios(t *testing.T) {
+	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
+	dir := t.TempDir()
+	rt := newFake()
+	rt.info.CPUs, rt.info.MemoryBytes = singleHostCPUs, singleHostGB<<30
+	hostFile := filepath.Join(dir, "host.json")
+	require.NoError(t, os.WriteFile(hostFile, []byte(`{"region":"kr-seoul"}`), 0o600))
+	hostd := New(Deps{Runtime: rt, HostFile: hostFile, InitFile: filepath.Join(dir, "init.json"), Log: quiet, Metrics: prometheus.NewRegistry(), SingleHost: true,
+		Routes: &Routes{File: filepath.Join(dir, "routes.json"), GID: -1, RevisionFile: filepath.Join(dir, "revision")}})
+
+	sock, sg := startSigner(t)
+	auth, err := sg.s.Authorities()
+	require.NoError(t, err)
+	operators := x509.NewCertPool()
+	operators.AddCert(mustParse(t, auth.Operator))
+	revocations := &identity.RevocationList{Source: identity.SocketSource{Path: sock}, Key: ed25519.PublicKey(auth.RevocationKey), Log: quiet}
+
+	h := &singleHost{t: t, o: machines.Options{
+		Zone: singleZone, File: filepath.Join(dir, "machines.json"), Host: slowDelete{hostd.Local()},
+		Signer: machines.NewSignerSocket(sock), Revocations: revocations,
+		AliasDomains: map[string][]string{"garam": {singleDomain, singleShared}, "functions": {singleShared}},
+		Routes:       true, Interval: time.Hour, Log: quiet,
+	}}
+	h.start()
+	t.Cleanup(func() { h.stop() })
+
+	serving, roots := servingPair(t)
+	conf := machines.TLSConfig(&tls.Config{Certificates: []tls.Certificate{serving}, ClientCAs: operators, ClientAuth: tls.RequireAndVerifyClientCert})
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { (*h.served.Load()).ServeHTTP(w, r) })}
+	go func() { _ = srv.Serve(tls.NewListener(ln, conf)) }()
+	t.Cleanup(func() { _ = srv.Close() })
+	base := "https://" + ln.Addr().String()
+
+	client := func(pair *tls.Certificate) (*machineapi.Client, *http.Client) {
+		c := &tls.Config{MinVersion: tls.VersionTLS13, RootCAs: roots}
+		if pair != nil {
+			c.Certificates = []tls.Certificate{*pair}
+		}
+		hc := &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: c}}
+		cl, err := machineapi.New(base, hc)
+		require.NoError(t, err)
+		return cl, hc
+	}
+	// garam's certificate is in its last 30 days, so it renews.
+	garamKey, garam := sg.caller(t, "garam", 20)
+	_, functions := sg.caller(t, "functions", 0)
+	_, operator := sg.operator(t, "alice")
+	garamClient, garamHTTP := client(&garam)
+	functionsClient, _ := client(&functions)
+	operatorClient, _ := client(&operator)
+	anonymous, _ := client(nil)
+
+	t.Run("Routes", func(t *testing.T) {
+		m, _, err := garamClient.CreateMachine(t.Context(), "routed", singleSpec())
+		require.NoError(t, err)
+		require.Eventually(t, func() bool {
+			b, err := os.ReadFile(filepath.Join(dir, "routes.json"))
+			var f routeapi.File
+			if err != nil || json.Unmarshal(b, &f) != nil {
+				return false
+			}
+			return slices.ContainsFunc(f.Routes, func(r routeapi.Route) bool {
+				return r.Hostname == machineapi.StableName(m.ID, "", singleZone) && r.Running && r.Port == 8080
+			})
+		}, 10*time.Second, 20*time.Millisecond, "the proxy's routes name the running Machine's service")
+	})
+
+	machineapitest.Run(t, machineapitest.Config{
+		Caller: garamClient, Other: functionsClient, OtherRole: operatorClient, Anonymous: anonymous,
+		HTTP: garamHTTP, URL: base, Zone: singleZone, AliasDomain: singleDomain, SharedAliasDomain: singleShared,
+		Spec:       singleSpec(),
+		Timeout:    10 * time.Second,
+		Token:      func(t *testing.T, name string) string { return sg.token(t, name) },
+		CallerKey:  garamKey,
+		CallerCert: garam.Leaf,
+		// The log's age, as a restart from a records file whose log of garam's holds no event.
+		ExpireLog: func(t *testing.T) {
+			h.stop()
+			b, err := os.ReadFile(h.o.File)
+			require.NoError(t, err)
+			var rec map[string]any
+			require.NoError(t, json.Unmarshal(b, &rec))
+			rec["logs"].(map[string]any)["garam"].(map[string]any)["events"] = []any{}
+			b, err = json.Marshal(rec)
+			require.NoError(t, err)
+			require.NoError(t, os.WriteFile(h.o.File, b, 0o600))
+			h.start()
+		},
+		// The link is planted in the guest of the Machine's microVM, m-<id>-0.
+		Symlink: func(t *testing.T, machine, path, target string) {
+			m, err := garamClient.Machine(t.Context(), machine)
+			require.NoError(t, err)
+			rt.symlink(machineapi.MachinePrefix+m.ID+"-0", path, target)
+		},
+	})
+}
+
+// singleSpec is a spec the in-memory mvmd runs, with a volume and a service.
+func singleSpec() machineapi.Spec {
+	return machineapi.Spec{
+		Image: singleHostImage, CPU: 1, MemoryBytes: 512 << 20, RootDiskBytes: 1 << 30,
+		Volumes:  []machineapi.Volume{{Name: "data", SizeBytes: 1 << 30, MountPath: "/data"}},
+		Services: []machineapi.Service{{Name: "web", Port: 8080, Protocol: machineapi.ServiceHTTP}},
+		Env:      map[string]string{"TOKEN": "s3cret"},
+	}
+}
+
+// testSigner is the host's signer, initialised, with root's identity.
+type testSigner struct {
+	s       *signer.Signer
+	rootKey *ecdsa.PrivateKey
+	root    *x509.Certificate
+}
+
+// startSigner opens and initialises a signer and serves it on a unix socket, whose path it returns.
+func startSigner(t *testing.T) (string, *testSigner) {
+	t.Helper()
+	// A unix socket's path is bounded at 108 bytes, which a test's temporary directory may pass.
+	short, err := os.MkdirTemp("", "sg")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = os.RemoveAll(short) })
+	dir := filepath.Join(short, "signer")
+	require.NoError(t, os.Mkdir(dir, 0o700))
+	s, err := signer.Open(signer.Options{Dir: dir, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	require.NoError(t, err)
+	rec, err := identity.GenerateRecovery()
+	require.NoError(t, err)
+	pub, err := rec.Public().MarshalPublic()
+	require.NoError(t, err)
+	parsed, err := identity.ParseRecoveryPublic(pub)
+	require.NoError(t, err)
+	key, csr := newCSR(t)
+	issued, err := s.Init(signer.InitOptions{RecoveryPublic: parsed, RootCSR: csr})
+	require.NoError(t, err)
+	sock := filepath.Join(short, "s.sock")
+	ln, err := net.Listen("unix", sock)
+	require.NoError(t, err)
+	srv := &http.Server{Handler: s.Handler()}
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() { _ = srv.Close() })
+	return sock, &testSigner{s: s, rootKey: key, root: mustParse(t, issued.Certificate)}
+}
+
+func newCSR(t *testing.T) (*ecdsa.PrivateKey, []byte) {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	csr, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{Subject: pkix.Name{CommonName: "ignored"}}, key)
+	require.NoError(t, err)
+	return key, csr
+}
+
+func mustParse(t *testing.T, der []byte) *x509.Certificate {
+	t.Helper()
+	c, err := x509.ParseCertificate(der)
+	require.NoError(t, err)
+	return c
+}
+
+func (s *testSigner) signed(t *testing.T, action string, body any) []byte {
+	t.Helper()
+	b, err := identity.SignRequest(action, body, time.Now().Add(time.Minute), s.rootKey, s.root)
+	require.NoError(t, err)
+	return b
+}
+
+func pairOf(key *ecdsa.PrivateKey, der []byte, leaf *x509.Certificate) tls.Certificate {
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key, Leaf: leaf}
+}
+
+// caller has root issue a caller certificate valid days, or the longest when 0.
+func (s *testSigner) caller(t *testing.T, name string, days int) (crypto.Signer, tls.Certificate) {
+	t.Helper()
+	key, csr := newCSR(t)
+	issued, err := s.s.IssueCaller(s.signed(t, identity.ActionIssueCaller, identity.CallerRequest{Name: name, Days: days, CSR: csr}))
+	require.NoError(t, err)
+	return key, pairOf(key, issued.Certificate, mustParse(t, issued.Certificate))
+}
+
+func (s *testSigner) operator(t *testing.T, name string) (crypto.Signer, tls.Certificate) {
+	t.Helper()
+	key, csr := newCSR(t)
+	issued, err := s.s.IssueOperator(s.signed(t, identity.ActionIssueOperator, identity.IssueRequest{Name: name, Role: identity.RoleOperator, CSR: csr}))
+	require.NoError(t, err)
+	return key, pairOf(key, issued.Certificate, mustParse(t, issued.Certificate))
+}
+
+func (s *testSigner) token(t *testing.T, name string) string {
+	t.Helper()
+	tok, err := s.s.IssueCallerToken(s.signed(t, identity.ActionIssueCallerToken, identity.CallerTokenRequest{Name: name}))
+	require.NoError(t, err)
+	return tok.Token
+}
+
+// servingPair is a serving certificate for 127.0.0.1 and the pool that trusts it.
+func servingPair(t *testing.T) (tls.Certificate, *x509.CertPool) {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "hostd"}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
+		IPAddresses: []net.IP{net.ParseIP("127.0.0.1")}, IsCA: true, BasicConstraintsValid: true,
+		KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	require.NoError(t, err)
+	leaf := mustParse(t, der)
+	pool := x509.NewCertPool()
+	pool.AddCert(leaf)
+	return pairOf(key, der, leaf), pool
+}
