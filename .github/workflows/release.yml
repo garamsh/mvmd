@@ -2,8 +2,9 @@ name: release
 
 # A pushed tag v* builds the release assets with `make release` and publishes them as a GitHub
 # Release named after the tag. workflow_dispatch repeats a run for a tag that already exists.
-# The assets include the .deb and .rpm packages (ADR 0080) and the guest kernel's source, .config and
-# build scripts; the guest kernel is built in BuildKit, which the hosted runner's Docker daemon runs.
+# The assets include the .deb and .rpm packages (ADR 0080), the Arch package files (.pkg.tar.zst,
+# ADR 0086), and the guest kernel's source, .config and build scripts; the guest kernel is built in
+# BuildKit, which the hosted runner's Docker daemon runs.
 # The boot tests are `make test-firecracker`, `make test-cloud-hypervisor` and `make test-e2e`,
 # which ci.yml runs on a pull request; this workflow runs `make ci` on the tag, as naru's does.
 #
@@ -166,7 +167,7 @@ jobs:
           sha256sum --check SHA256SUMS
           n=$(ls | wc -l)
           echo "release: $n file(s), SHA256SUMS lists $(wc -l <SHA256SUMS)"
-          [ "$n" -eq 24 ] || { echo "release: expected 23 assets and SHA256SUMS" >&2; exit 1; }
+          [ "$n" -eq 32 ] || { echo "release: expected 31 assets and SHA256SUMS" >&2; exit 1; }
 
       # A tag publishes once. If the tag's release exists, its SHA256SUMS must be this build's, and
       # then nothing is uploaded, signed or attested again; a release without SHA256SUMS is not
@@ -209,7 +210,7 @@ jobs:
             echo "sha256sum --check SHA256SUMS"
             echo '```'
             echo
-            echo "The .deb and .rpm files are the packages of the release (ADR 0080); docs/operations/install.md says how to install them. A release that is not a pre-release is also served as signed apt and dnf repositories at https://${GH_REPO%%/*}.github.io/${GH_REPO#*/}/, whose key is mvmd.asc there. linux-*.tar.xz, mvm-guest-kernel-$TAG-linux-amd64.config and mvm-guest-kernel-build-$TAG.tar are the source of the guest kernel the mvm-guest package carries, the .config it was built with and the scripts that build it (GPL-2.0-only)."
+            echo "The .deb and .rpm files are the packages of the release (ADR 0080), and the .pkg.tar.zst files the same packages for Arch, installed with pacman -U (ADR 0086); docs/operations/install.md says how to install them. A release that is not a pre-release is also served as signed apt and dnf repositories at https://${GH_REPO%%/*}.github.io/${GH_REPO#*/}/, whose key is mvmd.asc there. linux-*.tar.xz, mvm-guest-kernel-$TAG-linux-amd64.config and mvm-guest-kernel-build-$TAG.tar are the source of the guest kernel the mvm-guest package carries, the .config it was built with and the scripts that build it (GPL-2.0-only)."
             echo
             echo "SHA-256 of each asset:"
             echo

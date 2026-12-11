@@ -3,12 +3,21 @@
 name: mvmd
 arch: amd64
 platform: linux
-version: ${VERSION}
+# build.sh gives each format its own spelling of the release's version (ADR 0086), so nfpm
+# takes it as it is.
+version: ${PKG_VERSION}
+version_schema: none
 section: admin
 priority: optional
 maintainer: garamsh <https://github.com/garamsh/mvmd>
 vendor: garamsh
 homepage: https://github.com/garamsh/mvmd
+archlinux:
+  packager: garamsh <https://github.com/garamsh/mvmd>
+  # pacman runs post_upgrade on an upgrade and post_install only on an install; the post-install
+  # script tells them apart by its arguments (ADR 0086).
+  scripts:
+    postupgrade: scripts/postinstall
 license: LicenseRef-Proprietary
 description: |-
   mvmd, the node-local microVM runtime, and the systemd unit that runs it.
@@ -23,6 +32,11 @@ overrides:
     depends:
       - mvmctl = ${RPM_VERSION}
       - mvm-guest = ${RPM_VERSION}
+      - e2fsprogs
+  archlinux:
+    depends:
+      - mvmctl=${ARCH_VERSION}
+      - mvm-guest=${ARCH_VERSION}
       - e2fsprogs
 contents:
   - src: ${INPUTS}/bin/mvmd

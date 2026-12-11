@@ -1,10 +1,13 @@
-// Package check reads the packages packaging/build.sh wrote for a release and fails unless each
-// installs what ADR 0080 says it does: its files with their modes, owned by root; its dependencies
-// on the release's other packages, at the release's version; the .rpm's licence, which ADR 0085
-// names; maintainer scripts that parse and, for a package with a unit, restart that unit on an
-// upgrade; units that systemd-analyze verify accepts; sysusers.d files that systemd-sysusers accepts
-// and that give each system user with a fixed ID the one lib/wire names, which the post-install
-// script requires; and a guest.json that names each guest file of mvm-guest by its SHA-256.
+// Package check reads the packages packaging/build.sh wrote for a release, a .deb, an .rpm and an
+// Arch package of each (ADR 0080, ADR 0086), and fails unless each installs what those ADRs say it
+// does: its files with their modes, owned by root, and in an Arch package the .deb's contents; its
+// dependencies on the release's other packages, at the release's version; the .rpm's and the Arch
+// package's licence, which ADR 0085 names; maintainer scripts that parse, are the same in every
+// format, with an Arch package's post-upgrade script its post-install script, and, for a package
+// with a unit, restart that unit on an upgrade; units that systemd-analyze verify accepts;
+// sysusers.d files that systemd-sysusers accepts and that give each system user with a fixed ID the
+// one lib/wire names, which the post-install script requires; and a guest.json that names each
+// guest file of mvm-guest by its SHA-256.
 package check
 
 import (
@@ -43,8 +46,8 @@ type spec struct {
 	scripts bool
 	// ids are the system users, by name, whose user and group must have the ID lib/wire names.
 	ids map[string]uint32
-	// license is the .rpm's License tag when it is not proprietary, the licence of this
-	// repository's own code (ADR 0085).
+	// license is the .rpm's License tag and the Arch package's licence when it is not proprietary,
+	// the licence of this repository's own code (ADR 0085).
 	license string
 }
 
@@ -85,21 +88,29 @@ var specs = []spec{
 			unit + "mvm-egress.service": data, sysusers + "mvm-egress.conf": data}},
 }
 
-// Versions returns the versions the two formats give a release's tag, as packaging/build.sh
-// names them: a pre-release's "-" is "~", and the rpm's release is 1.
-func Versions(tag string) (deb, rpm string) {
-	deb = strings.Replace(strings.TrimPrefix(tag, "v"), "-", "~", 1)
-	return deb, deb + "-1"
+// Versions returns the versions the three formats give a release's tag, as packaging/build.sh
+// names them: in a .deb and an .rpm a pre-release's "-" is "~", and the rpm's release is 1; in an
+// Arch package the "-" is dropped and the release is 1 (ADR 0086).
+func Versions(tag string) (deb, rpm, arch string) {
+	plain := strings.TrimPrefix(tag, "v")
+	deb = strings.Replace(plain, "-", "~", 1)
+	return deb, deb + "-1", strings.Replace(plain, "-", "", 1) + "-1"
 }
+
+// The file names packaging/build.sh gives a package's .deb, .rpm and Arch package.
+func debFile(name, version string) string  { return name + "_" + version + "_amd64.deb" }
+func rpmFile(name, version string) string  { return name + "-" + version + ".x86_64.rpm" }
+func archFile(name, version string) string { return name + "-" + version + "-x86_64" + pkgfile.ArchExt }
 
 // Dir checks the packages of the release tag in dir, which must hold those and nothing else, and
 // returns one line for each package it checked.
 func Dir(dir, tag string) ([]string, error) {
-	debV, rpmV := Versions(tag)
+	debV, rpmV, archV := Versions(tag)
 	want := map[string]bool{}
 	for _, s := range specs {
-		want[s.name+"_"+debV+"_amd64.deb"] = true
-		want[s.name+"-"+rpmV+".x86_64.rpm"] = true
+		want[debFile(s.name, debV)] = true
+		want[rpmFile(s.name, rpmV)] = true
+		want[archFile(s.name, archV)] = true
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -139,27 +150,37 @@ func Dir(dir, tag string) ([]string, error) {
 				units = append(units, after)
 			}
 		}
-		deb, err := pkgfile.Read(filepath.Join(dir, s.name+"_"+debV+"_amd64.deb"))
+		deb, err := pkgfile.Read(filepath.Join(dir, debFile(s.name, debV)))
 		if err != nil {
 			return nil, err
 		}
-		rpm, err := pkgfile.Read(filepath.Join(dir, s.name+"-"+rpmV+".x86_64.rpm"))
+		rpm, err := pkgfile.Read(filepath.Join(dir, rpmFile(s.name, rpmV)))
+		if err != nil {
+			return nil, err
+		}
+		arch, err := pkgfile.Read(filepath.Join(dir, archFile(s.name, archV)))
 		if err != nil {
 			return nil, err
 		}
 		errs = append(errs, s.check(deb, debV, func(n string) string { return n + " (= " + debV + ")" })...)
 		errs = append(errs, s.check(rpm, rpmV, func(n string) string { return n + " = " + rpmV })...)
+		errs = append(errs, s.check(arch, archV, func(n string) string { return n + "=" + archV })...)
 		errs = append(errs, s.checkIDs(deb)...)
-		if want := cmp.Or(s.license, proprietary); rpm.License != want {
+		want := cmp.Or(s.license, proprietary)
+		if rpm.License != want {
 			errs = append(errs, fmt.Errorf("%s %s: the .rpm's licence is %q, not %q", s.name, rpmV, rpm.License, want))
+		}
+		if arch.License != want {
+			errs = append(errs, fmt.Errorf("%s %s: the Arch package's licence is %q, not %q", s.name, archV, arch.License, want))
 		}
 		if !maps.Equal(deb.Scripts, rpm.Scripts) {
 			errs = append(errs, fmt.Errorf("%s: the .deb's and the .rpm's scripts differ", s.name))
 		}
+		errs = append(errs, s.checkArch(deb, arch)...)
 		if err := extract(deb, root); err != nil {
 			return nil, err
 		}
-		lines = append(lines, fmt.Sprintf("%s %s: %d file(s), %d script(s), %d unit(s) restarted on an upgrade, in the .deb and the .rpm",
+		lines = append(lines, fmt.Sprintf("%s %s: %d file(s), %d script(s), %d unit(s) restarted on an upgrade, in the .deb, the .rpm and the Arch package",
 			s.name, debV, len(deb.Files), len(deb.Scripts), len(s.units)))
 	}
 	errs = append(errs, verifyRoot(root, units)...)
@@ -225,6 +246,29 @@ func (s spec) check(p pkgfile.Package, version string, exact func(string) string
 	}
 	if !strings.Contains(p.Scripts[pkgfile.PostInstall], "fixed_ids='"+strings.Join(ids, " ")+"'\n") {
 		bad("the post-install script does not require the IDs %q", ids)
+	}
+	return errs
+}
+
+// checkArch fails unless the Arch package arch installs the .deb deb's contents and runs the .deb's
+// scripts, with its post-upgrade script, which pacman runs in place of the post-install script on
+// an upgrade, the .deb's post-install script (ADR 0086).
+func (s spec) checkArch(deb, arch pkgfile.Package) []error {
+	var errs []error
+	for _, path := range slices.Sorted(maps.Keys(deb.Files)) {
+		if a, ok := arch.Files[path]; ok && !bytes.Equal(a.Data, deb.Files[path].Data) {
+			errs = append(errs, fmt.Errorf("%s: the Arch package's %s is not the .deb's", s.name, path))
+		}
+	}
+	scripts := maps.Clone(arch.Scripts)
+	if s.scripts {
+		if scripts[pkgfile.PostUpgrade] != deb.Scripts[pkgfile.PostInstall] {
+			errs = append(errs, fmt.Errorf("%s: the Arch package's post-upgrade script is not the post-install script", s.name))
+		}
+		delete(scripts, pkgfile.PostUpgrade)
+	}
+	if !maps.Equal(deb.Scripts, scripts) {
+		errs = append(errs, fmt.Errorf("%s: the .deb's and the Arch package's scripts differ", s.name))
 	}
 	return errs
 }

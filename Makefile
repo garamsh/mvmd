@@ -359,10 +359,11 @@ guest-kernel:
 	$(GUEST_KERNEL)/naru-pkg unpack $(GUEST_KERNEL) $(GUEST_KERNEL)/pkgs/kernel-guest-naru.tar
 	ls -l $(GUEST_KERNEL)/kernel-guest-naru
 
-# packages builds the .deb and the .rpm of each package of packaging/nfpm (ADR 0080) into
-# $(PACKAGES_DIR) for VERSION, a tag such as v0.1.0, and checks them with mvm-pkgcheck: each
-# package's files, modes and owners, its dependencies and maintainer scripts, systemd-analyze verify
-# over the units and systemd-sysusers over the users. The programs are built as release builds
+# packages builds the .deb, the .rpm and the Arch package (.pkg.tar.zst) of each package of
+# packaging/nfpm (ADR 0080, ADR 0086) into $(PACKAGES_DIR) for VERSION, a tag such as v0.1.0, and
+# checks them with mvm-pkgcheck: each package's files, modes and owners, its dependencies, licence
+# and maintainer scripts in every format, systemd-analyze verify over the units and systemd-sysusers
+# over the users. The programs are built as release builds
 # them; the guest files are the two initrds and guest-kernel's kernel. The packages are amd64 only.
 PACKAGES_DIR := $(BUILD)/packages
 PACKAGE_INPUTS := $(BUILD)/package-inputs
@@ -394,14 +395,14 @@ repository:
 
 # release builds the assets of a release into build/release, for the architecture of the machine
 # running it: mvmd and mvmd-supervisor, the Guest Agent's and the converter's initrds, which the two
-# initrd targets build twice and compare, the .deb and .rpm files of packages, and what the GPLv2
-# asks of the guest kernel the mvm-guest package carries (ADR 0080): the kernel's source tarball,
-# fetched from its pin and checked against its SHA-256, the .config it was built with, and the
-# scripts and configuration that build it, a git archive of HEAD. Every file is named for what it
-# is, VERSION and the architecture, and SHA256SUMS lists them all, so a file added to the directory
-# is an asset. Go builds with -trimpath and -buildvcs=false and without cgo, so the binaries do not
-# depend on the checkout's path, its history or the host's libc. The release workflow signs
-# SHA256SUMS. VERSION is the tag the release is cut for and has no default.
+# initrd targets build twice and compare, the .deb, .rpm and .pkg.tar.zst files of packages (ADR
+# 0086), and what the GPLv2 asks of the guest kernel the mvm-guest package carries (ADR 0080): the
+# kernel's source tarball, fetched from its pin and checked against its SHA-256, the .config it was
+# built with, and the scripts and configuration that build it, a git archive of HEAD. Every file is
+# named for what it is, VERSION and the architecture, and SHA256SUMS lists them all, so a file added
+# to the directory is an asset. Go builds with -trimpath and -buildvcs=false and without cgo, so the
+# binaries do not depend on the checkout's path, its history or the host's libc. The release
+# workflow signs SHA256SUMS. VERSION is the tag the release is cut for and has no default.
 RELEASE_DIR := build/release
 RELEASE_ARCH := $(if $(filter x86_64,$(shell uname -m)),amd64,$(if $(filter aarch64 arm64,$(shell uname -m)),arm64,$(error release: no architecture for $(shell uname -m))))
 GUEST_KERNEL_SCRIPTS := image/build.env image/builder image/pkgs/build.sh image/pkgs/docker-bake.hcl image/pkgs/fetch.sh image/pkgs/kernel
@@ -416,7 +417,7 @@ release: packages
 	done; \
 	cp guest-agent/target/initrd.cpio $(RELEASE_DIR)/guest-agent-initrd-$(VERSION)-linux-$(RELEASE_ARCH).cpio; \
 	cp converter/target/initrd.cpio $(RELEASE_DIR)/converter-initrd-$(VERSION)-linux-$(RELEASE_ARCH).cpio; \
-	cp $(PACKAGES_DIR)/*.deb $(PACKAGES_DIR)/*.rpm $(RELEASE_DIR)/; \
+	cp $(PACKAGES_DIR)/*.deb $(PACKAGES_DIR)/*.rpm $(PACKAGES_DIR)/*.pkg.tar.zst $(RELEASE_DIR)/; \
 	. image/pkgs/kernel/pin.env; \
 	image/pkgs/fetch.sh "$$KERNEL_URL" "$$KERNEL_SHA256" $(RELEASE_DIR)/linux-$$KERNEL_VERSION.tar.xz; \
 	cp $(GUEST_KERNEL)/kernel-guest-naru/kernel.config $(RELEASE_DIR)/mvm-guest-kernel-$(VERSION)-linux-$(RELEASE_ARCH).config; \
@@ -424,7 +425,7 @@ release: packages
 	(cd $(RELEASE_DIR) && sha256sum -- * >../SHA256SUMS && mv ../SHA256SUMS SHA256SUMS); \
 	n=$$(wc -l <$(RELEASE_DIR)/SHA256SUMS); \
 	echo "$@: $$n asset(s) for $(VERSION) linux/$(RELEASE_ARCH), selected by listing $(RELEASE_DIR) after the build"; \
-	if [ "$$n" -ne 23 ]; then echo "$@: expected 23 assets: 2 programs, 2 initrds, 16 packages, and the guest kernel's source, .config and build scripts" >&2; exit 1; fi; \
+	if [ "$$n" -ne 31 ]; then echo "$@: expected 31 assets: 2 programs, 2 initrds, 24 package files, and the guest kernel's source, .config and build scripts" >&2; exit 1; fi; \
 	cat $(RELEASE_DIR)/SHA256SUMS
 
 # The image targets run in the builder container (docs/architecture/naru/image.md §The builder, naru ADR 0063):
