@@ -61,8 +61,30 @@ The client's own rules (an unknown phase, capability, field or code) are tested 
 
 ## What an implementation supplies
 
-`Config` in `lib/machineapi/machineapitest` is what the scenarios need beside the API, and its fields' comments say what each is. Three of them are for what the Go client cannot do, which an implementation outside this repository supplies as the fake and orch do (garamsh/naru#511):
+`Config` in `lib/machineapi/machineapitest` is what the scenarios need beside the API, and its fields' comments say what each is. A field is required by the scenarios this table names for it: such a scenario fails when the field is not set, and none is skipped, since a skipped scenario still lets `go test` pass and an implementation would then pass with its requirement unchecked. A requirement no `Config` field can reach is reported in the table above, under "Not checked".
 
-- `HTTP`: an HTTP client that presents `Caller`'s certificate, for the requests the Go client cannot send (`UnknownField`, `NoHost`, `UnknownPath`).
-- `URL`: the base URL of the server `HTTP` reaches.
-- `Symlink`: makes a symbolic link in a Machine's guest, which the API has no operation for (`FileWrites`).
+| Field | Scenarios that fail without it |
+| --- | --- |
+| `Caller` | Every scenario |
+| `Other` | Every scenario |
+| `OtherRole` | `OtherRole`; `Info` and `Credentials` leave out their check of another role without it |
+| `Zone` | Every scenario |
+| `AliasDomain` | `Aliases` |
+| `SharedAliasDomain` | `Aliases`, `Isolation` |
+| `Spec` | Every scenario |
+| `ExpireLog` | `CursorExpired` |
+| `Timeout` | None; zero is 2 minutes |
+| `Anonymous` | `Credentials` |
+| `Token` | `Credentials` |
+| `CallerKey` | `Credentials` |
+| `CallerCert` | `Credentials` |
+| `Symlink` | `FileWrites` |
+| `HTTP` | `UnknownField`, `NoHost`, `UnknownPath` |
+| `URL` | `UnknownField`, `NoHost`, `UnknownPath` |
+
+`ExpireLog`, `Token` and `Symlink` reach what the API has no operation for, and `HTTP` and `URL` send what the Go client cannot. An implementation outside this repository supplies them from its own side of the API, as the tests that run `Run` here do (`lib/machineapi/machineapifake/fake_test.go`, `orch/internal/orchd/machineapi_test.go`, `host/internal/api/singlehost_test.go`):
+
+- `ExpireLog`: drop the events of `Caller`'s log, as the log's age would.
+- `Token`: ask the signer, or whatever issues registration tokens, for a token for the name.
+- `Symlink`: plant the link in the guest, through the implementation's own reach into it; where the guest of `Spec` has `ln`, an exec of `ln -sfn <target> <path>` through `Caller` does it.
+- `HTTP` and `URL`: an HTTP client that presents `Caller`'s certificate, and the base URL of the server it reaches.
