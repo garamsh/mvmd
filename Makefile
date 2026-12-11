@@ -1,4 +1,4 @@
-.PHONY: lint lint-imports lint-modules format format-apply test test-cgroup build audit generate generate-check ci release guest-kernel packages repository
+.PHONY: lint lint-imports lint-modules format format-apply test test-cgroup build audit generate generate-check ci release guest-kernel builder-check packages repository
 
 # The one statement of the Go toolchain is the toolchain line of go.work.
 export GOTOOLCHAIN := $(shell sed -n 's/^toolchain //p' go.work)
@@ -347,6 +347,14 @@ generate-check:
 	  if [ "$$before" != "$$after" ]; then echo "$@: $$dir: regenerating changed files" >&2; exit 1; fi; \
 	  echo "$@: $$dir: regenerating changed nothing ($$(printf '%s\n' "$$before" | wc -l) files compared)"; \
 	fi)
+
+# builder-check builds the builder image from image/builder/Dockerfile and fails unless its config
+# digest is the one of image/builder/builder.env, which image/pkgs/build.sh checks again for the
+# stage 0 of every package. The pull request that changes the Dockerfile carries the new digest, so
+# CI runs this on every pull request. A machine that holds the image does not rebuild it, so run
+# `docker rmi naru-builder:<digest>` first to check from scratch.
+builder-check:
+	image/builder/run.sh true
 
 # guest-kernel builds the guest kernel the mvm-guest package carries, the image's kernel-guest-naru
 # package (naru ADR 0075), in BuildKit with image/pkgs/build.sh, which needs the Docker daemon, and
