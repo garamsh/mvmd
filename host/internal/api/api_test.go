@@ -221,8 +221,12 @@ func (e *env) manager() *network.Manager {
 	}
 }
 
+// client is an HTTP client presenting pair. Every request opens its own connection: the revocation
+// list is consulted once per handshake, so a request that reused a kept-alive connection would skip
+// the check and make a test that moves the clock and expects a refresh depend on whether the
+// connection had already gone back to the pool.
 func (e *env) client(pair tls.Certificate) *http.Client {
-	return &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{
+	return &http.Client{Transport: &http.Transport{DisableKeepAlives: true, TLSClientConfig: &tls.Config{
 		MinVersion: tls.VersionTLS13, RootCAs: e.pool, Certificates: []tls.Certificate{pair},
 	}}}
 }
