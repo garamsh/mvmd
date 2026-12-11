@@ -14,6 +14,8 @@
 # when the inputs were made.
 #
 # Usage: build.sh <version> <inputs> <out>
+# RELEASES_URL, in the environment, is where the release store serves a release's files, without the
+# version: SOURCES names <RELEASES_URL>/<version>/ (ADR 0095). It has no default here.
 # <version> is the release's tag, v and a semantic version, such as v0.1.0 or v0.1.0-rc.1; a
 # pre-release starts with a letter, which pacman needs to sort it before the release.
 set -euo pipefail
@@ -23,6 +25,7 @@ if [ "$#" -ne 3 ]; then
   exit 2
 fi
 version=$1
+: "${RELEASES_URL:?packages: RELEASES_URL is not set; it is the address the files of a release are served at, without the version}"
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/.." && pwd)
 inputs=$(cd "$2" && pwd)
@@ -99,9 +102,9 @@ cat >"$work/in/guest/SOURCES" <<EOF
 The guest kernel in $guest/kernels/naru/vmlinux is Linux $KERNEL_VERSION, licensed
 $KERNEL_LICENSE. It was built from $KERNEL_URL
 (SHA-256 $KERNEL_SHA256) with the configuration beside it, kernels/naru/config.
-The release $version of garamsh/mvmd publishes that tarball, the configuration and the
+The release $version of mvmd publishes that tarball, the configuration and the
 script that built the kernel as its assets:
-https://github.com/garamsh/mvmd/releases/tag/$version
+$RELEASES_URL/$version/
 EOF
 
 (cd "$root/tooling/nfpm" && GOWORK=off go build -o "$work/nfpm" github.com/goreleaser/nfpm/v2/cmd/nfpm)

@@ -1,7 +1,10 @@
 name: release
 
-# A pushed tag v* builds the release assets with `make release` and publishes them as a GitHub
-# Release named after the tag. workflow_dispatch repeats a run for a tag that already exists.
+# A pushed tag v* builds the release assets with `make release` and publishes them to the project's
+# release store (ADR 0095), under <prefix>/<tag>/ of an S3-compatible bucket, at the address
+# RELEASES_PUBLIC_URL serves; <prefix>/index.json lists the releases. workflow_dispatch repeats a
+# run for a tag that already exists. The store, its address and the secrets that write to it are
+# settings (the env block below), and no step names a vendor.
 # The assets include the .deb and .rpm packages (ADR 0080), the Arch package files (.pkg.tar.zst,
 # ADR 0086), among them the VMM packages of the pinned upstream binaries (ADR 0090), and the guest
 # kernel's source, .config and build scripts; the guest kernel is built in BuildKit, which the
@@ -14,22 +17,17 @@ name: release
 # unless that tag exists and names the same commit as <tag>, so a release never goes out beside a
 # library version a client cannot fetch. The two tags are pushed together.
 #
-# A tag whose name contains "-" (v0.1.0-dev.1 or v0.1.0-rc.1) is published as a pre-release and
-# not as the latest release; any other tag is published as the latest.
+# A tag with "-" in its name (v0.1.0-dev.1 or v0.1.0-rc.1) is a pre-release, which the index says.
 #
-# A tag publishes once. A run for a tag whose release exists compares the new build's SHA256SUMS
-# with the published one: if they agree it uploads, signs and attests nothing, and if they differ
-# it fails. The publish job signs SHA256SUMS with cosign, keyless through this workflow's OIDC
-# identity, and attests the provenance of every asset in it.
+# A tag publishes once. A run for a tag whose SHA256SUMS is published compares the new build's with
+# it: if they agree it uploads, signs and attests nothing, and if they differ it fails. The publish
+# job signs SHA256SUMS with cosign, keyless through this workflow's OIDC identity, and attests the
+# provenance of every asset in it, then puts the files, SHA256SUMS last. The index job then adds the
+# tag to index.json. The store is written with a key that only the environment `releases`, which
+# only a v* tag deploys to, holds; GitHub holds no other copy of a release.
 #
-# The repository job then builds the signed apt and dnf repositories of the release's packages
-# (packaging/repository.sh, ADR 0080) with the OpenPGP key in the repository secret
-# PACKAGES_SIGNING_KEY (armored) and its passphrase in PACKAGES_SIGNING_PASSPHRASE (empty when the
-# key has none). Only the owner holds the key; nothing here makes one. For a release that is not a
-# pre-release it deploys them to GitHub Pages with the packages of every earlier such release; a
-# pre-release's repositories hold its own packages, are built and checked, kept as an artifact for
-# 7 days and not served.
-# Without the secret a pre-release skips the repositories and says so, and a release fails.
+# The signed apt and dnf repositories (packaging/repository.sh) are not built here: they move to the
+# release store later (ADR 0095).
 #
 # Moved by (every pin below): Dependabot (.github/dependabot.yml) proposes the bump of each action
 # SHA. The cosign version is moved by the PM, in a pull request that reads cosign's current
@@ -54,6 +52,22 @@ concurrency:
 
 env:
   TAG: ${{ inputs.tag || github.ref_name }}
+  # Where a release is put and where it is read: an S3-compatible store, addressed by path, and the
+  # public address its objects are served at. They are settings, repository or environment
+  # variables, and the values here are the ones that stand when none is set; a release store that
+  # moves changes them and nothing else (ADR 0095). The write-only key pair is the secrets
+  # RELEASES_ACCESS_KEY_ID and RELEASES_SECRET_ACCESS_KEY of the environment `releases`.
+  RELEASES_ENDPOINT: ${{ vars.RELEASES_ENDPOINT || 'https://releases-s3.garam.sh' }}
+  RELEASES_BUCKET: ${{ vars.RELEASES_BUCKET || 'releases' }}
+  RELEASES_PREFIX: ${{ vars.RELEASES_PREFIX || 'mvmd' }}
+  RELEASES_REGION: ${{ vars.RELEASES_REGION || 'us-east-1' }}
+  RELEASES_PUBLIC_URL: ${{ vars.RELEASES_PUBLIC_URL || 'https://dl.garam.sh' }}
+  # The S3 client: the region the store signs for, the checksums an operation requires and no more,
+  # and no lookup of an instance's credentials.
+  AWS_DEFAULT_REGION: ${{ vars.RELEASES_REGION || 'us-east-1' }}
+  AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+  AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+  AWS_EC2_METADATA_DISABLED: "true"
 
 jobs:
   build:
@@ -131,6 +145,8 @@ jobs:
         run: make ci
 
       - name: Build the release assets
+        env:
+          RELEASES_URL: ${{ env.RELEASES_PUBLIC_URL }}/${{ env.RELEASES_PREFIX }}
         run: make release VERSION="$TAG"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -144,16 +160,14 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # The environment holds the secrets of the release store, which only a v* tag may use (its
+    # deployment rule). A run for a tag by workflow_dispatch is the tag's too.
+    environment: releases
     permissions:
-      contents: write
       # id-token: the keyless signature and the provenance attestation are made with this run's
       # OIDC token. attestations: the attestation is stored with the repository.
       id-token: write
       attestations: write
-    env:
-      COMMIT: ${{ needs.build.outputs.commit }}
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -170,56 +184,31 @@ jobs:
           echo "release: $n file(s), SHA256SUMS lists $(wc -l <SHA256SUMS)"
           [ "$n" -eq 38 ] || { echo "release: expected 37 assets and SHA256SUMS" >&2; exit 1; }
 
-      # A tag publishes once. If the tag's release exists, its SHA256SUMS must be this build's, and
-      # then nothing is uploaded, signed or attested again; a release without SHA256SUMS is not
-      # repaired here.
+      # A tag publishes once. SHA256SUMS is the last file a publication puts, so a tag with one is
+      # complete. It is read from the public address, which is what a user reads. If it is there it
+      # must be this build's, and then nothing is uploaded, signed or attested again; a run that
+      # stopped before SHA256SUMS is put leaves a tag that is published again, over what it put.
       - name: Compare with the release already published for the tag
         id: existing
         run: |
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            echo "release: $TAG has no release yet"
-            echo "identical=false" >>"$GITHUB_OUTPUT"
-            exit 0
-          fi
           mkdir published
-          gh release download "$TAG" --pattern SHA256SUMS --dir published || true
-          if [ ! -s published/SHA256SUMS ]; then
-            echo "release: the release of $TAG has no SHA256SUMS, so it cannot be compared; if nobody has used it, delete it (gh release delete $TAG) and run again" >&2
-            exit 1
-          fi
+          url="$RELEASES_PUBLIC_URL/$RELEASES_PREFIX/$TAG/SHA256SUMS"
+          code=$(curl -sS --retry 3 -o published/SHA256SUMS -w '%{http_code}' "$url")
+          case "$code" in
+            404)
+              echo "release: $TAG has no release yet"
+              echo "identical=false" >>"$GITHUB_OUTPUT"
+              exit 0
+              ;;
+            200) ;;
+            *) echo "release: $url answered $code" >&2; exit 1 ;;
+          esac
           if ! diff published/SHA256SUMS release/SHA256SUMS; then
             echo "release: this build of $TAG differs from the published release in the lines above" >&2
             exit 1
           fi
           echo "release: $TAG is already published and this build agrees with it; nothing to upload, sign or attest"
           echo "identical=true" >>"$GITHUB_OUTPUT"
-
-      - name: Write the release notes
-        if: steps.existing.outputs.identical != 'true'
-        run: |
-          {
-            echo "Commit $COMMIT."
-            echo
-            echo "The Go library of the runtime API is \`github.com/$GH_REPO/lib/runtimeapi\` at \`$TAG\`, tagged \`lib/runtimeapi/$TAG\`."
-            echo
-            echo "SHA256SUMS lists every asset and SHA256SUMS.sigstore.json is its cosign signature, made keyless with this workflow's identity. Verify it with:"
-            echo
-            echo '```'
-            echo "cosign verify-blob --bundle SHA256SUMS.sigstore.json \\"
-            echo "  --certificate-identity \"https://github.com/$GH_REPO/.github/workflows/release.yml@refs/tags/$TAG\" \\"
-            echo "  --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS"
-            echo "sha256sum --check SHA256SUMS"
-            echo '```'
-            echo
-            echo "The .deb and .rpm files are the packages of the release (ADR 0080), and the .pkg.tar.zst files the same packages for Arch, installed with pacman -U (ADR 0086); docs/operations/install.md says how to install them. mvm-vmm-firecracker and mvm-vmm-cloud-hypervisor carry the VMMs as their upstream releases publish them, under their upstream licence, Apache-2.0 AND BSD-3-Clause, with its notices in /usr/share/doc (ADR 0090). A release that is not a pre-release is also served as signed apt and dnf repositories at https://${GH_REPO%%/*}.github.io/${GH_REPO#*/}/, whose key is mvmd.asc there. linux-*.tar.xz, mvm-guest-kernel-$TAG-linux-amd64.config and mvm-guest-kernel-build-$TAG.tar are the source of the guest kernel the mvm-guest package carries, the .config it was built with and the scripts that build it (GPL-2.0-only)."
-            echo
-            echo "SHA-256 of each asset:"
-            echo
-            echo '```'
-            cat release/SHA256SUMS
-            echo '```'
-          } >notes.md
-          cat notes.md
 
       # cosign signs SHA256SUMS keyless: Fulcio issues a certificate for this workflow's OIDC
       # identity, and the bundle holds the signature, the certificate and the Rekor entry. SHA256SUMS
@@ -242,29 +231,61 @@ jobs:
         with:
           subject-checksums: release/SHA256SUMS
 
-      - name: Publish the release
+      # Every file is put under <prefix>/<tag>/ with a plain PutObject, SHA256SUMS last. The store
+      # never deletes a file, and the key may write only under the prefix.
+      - name: Upload the release
+        if: steps.existing.outputs.identical != 'true'
+        working-directory: release
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.RELEASES_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.RELEASES_SECRET_ACCESS_KEY }}
+        run: |
+          test -n "$AWS_ACCESS_KEY_ID" && test -n "$AWS_SECRET_ACCESS_KEY" \
+            || { echo "release: the environment releases lacks the secrets RELEASES_ACCESS_KEY_ID and RELEASES_SECRET_ACCESS_KEY" >&2; exit 1; }
+          aws --version
+          aws configure set default.s3.addressing_style path
+          put() {
+            aws s3api put-object --endpoint-url "$RELEASES_ENDPOINT" --bucket "$RELEASES_BUCKET" \
+              --key "$RELEASES_PREFIX/$TAG/$1" --body "$1" --output text --query ETag >/dev/null
+            echo "release: uploaded $RELEASES_PREFIX/$TAG/$1"
+          }
+          for f in *; do
+            case "$f" in
+              SHA256SUMS | SHA256SUMS.sigstore.json) ;;
+              *) put "$f" ;;
+            esac
+          done
+          put SHA256SUMS.sigstore.json
+          put SHA256SUMS
+
+      # What a user is told to check: a file is the one SHA256SUMS lists, and SHA256SUMS the one this
+      # workflow signed. The first run of a tag is checked from outside by this step.
+      - name: Check the published files
         if: steps.existing.outputs.identical != 'true'
         run: |
-          # A tag with "-" is a pre-release and never the latest release.
-          case "$TAG" in
-            *-*) kind="--prerelease --latest=false" ;;
-            *) kind="" ;;
-          esac
-          # The release of the tag does not exist (the step above failed on one that differs, and
-          # this step is skipped for one that agrees), so it is created, never edited or overwritten.
-          # shellcheck disable=SC2086
-          gh release create "$TAG" release/* --verify-tag --title "$TAG" --notes-file notes.md $kind
-          gh release view "$TAG" --json tagName,url,assets --jq '.tagName, .url, (.assets[] | "\(.name) \(.size)")'
+          mkdir check
+          for f in SHA256SUMS SHA256SUMS.sigstore.json; do
+            curl -fsS --retry 3 -o "check/$f" "$RELEASES_PUBLIC_URL/$RELEASES_PREFIX/$TAG/$f"
+          done
+          cmp check/SHA256SUMS release/SHA256SUMS
+          cosign verify-blob --bundle check/SHA256SUMS.sigstore.json \
+            --certificate-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/release.yml@$WORKFLOW_REF" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com check/SHA256SUMS
+        env:
+          WORKFLOW_REF: ${{ github.ref }}
 
-  repository:
+  # The index is put after every file of the tag, and by one run at a time, so two tags never read
+  # the same index and each put over the other's.
+  index:
     needs: [build, publish]
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    outputs:
-      serve: ${{ steps.kind.outputs.serve }}
+    timeout-minutes: 15
+    environment: releases
+    concurrency:
+      group: release-index
+      cancel-in-progress: false
     env:
-      GH_REPO: ${{ github.repository }}
-      GH_TOKEN: ${{ github.token }}
+      COMMIT: ${{ needs.build.outputs.commit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -276,84 +297,33 @@ jobs:
           name: release-assets
           path: release
 
-      - name: Decide whether the repositories are built and served
-        id: kind
+      # <prefix>/index.json lists every release: packaging/release-index.sh adds this tag's, keeps
+      # an identical one and refuses a differing one. A missing index (404) is the first.
+      - name: Add the release to the index
         env:
-          HAS_KEY: ${{ secrets.PACKAGES_SIGNING_KEY != '' }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.RELEASES_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.RELEASES_SECRET_ACCESS_KEY }}
         run: |
-          case "$TAG" in
-            *-*) serve=false ;;
-            *) serve=true ;;
+          aws configure set default.s3.addressing_style path
+          key="$RELEASES_PREFIX/index.json"
+          # The key only writes, so the index is read where users read it.
+          url="$RELEASES_PUBLIC_URL/$key"
+          code=$(curl -sS --retry 3 -o index.json -w '%{http_code}' "$url")
+          case "$code" in
+            200) echo "release: read $url" ;;
+            404)
+              echo "release: $url does not exist yet; this is the first release"
+              rm -f index.json
+              ;;
+            *) echo "release: $url answered $code" >&2; exit 1 ;;
           esac
-          if [ "$HAS_KEY" != true ]; then
-            if [ "$serve" = false ]; then
-              echo "::notice::repository: the secret PACKAGES_SIGNING_KEY is not set, so the pre-release $TAG has no signed repositories; its packages are release assets"
-              echo "build=false" >>"$GITHUB_OUTPUT"
-              echo "serve=false" >>"$GITHUB_OUTPUT"
-              exit 0
-            fi
-            echo "repository: the secret PACKAGES_SIGNING_KEY is not set, and the release $TAG is served as signed repositories" >&2
-            exit 1
-          fi
-          echo "build=true" >>"$GITHUB_OUTPUT"
-          echo "serve=$serve" >>"$GITHUB_OUTPUT"
+          packaging/release-index.sh index.json "$TAG" "$COMMIT" release >index.new.json
+          cat index.new.json
+          aws s3api put-object --endpoint-url "$RELEASES_ENDPOINT" --bucket "$RELEASES_BUCKET" --key "$key" \
+            --body index.new.json --content-type application/json --output text --query ETag >/dev/null
+          echo "release: put $key"
 
-      # The distribution's tools, not pinned: dpkg-scanpackages, rpmsign and createrepo_c.
-      - name: Install the repository tools
-        if: steps.kind.outputs.build == 'true'
+      - name: Check the published index
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends dpkg-dev rpm createrepo-c
-
-      - name: Build and sign the repositories
-        if: steps.kind.outputs.build == 'true'
-        env:
-          PACKAGES_SIGNING_KEY: ${{ secrets.PACKAGES_SIGNING_KEY }}
-          PACKAGES_SIGNING_PASSPHRASE: ${{ secrets.PACKAGES_SIGNING_PASSPHRASE }}
-          SERVE: ${{ steps.kind.outputs.serve }}
-        run: |
-          mkdir packages
-          cp release/*.deb release/*.rpm packages/
-          # A served repository holds the packages of every release that is not a pre-release, so
-          # that going back is the package manager's too; each earlier release's packages are
-          # checked against its SHA256SUMS first.
-          if [ "$SERVE" = true ]; then
-            gh release list --exclude-pre-releases --exclude-drafts --limit 1000 --json tagName --jq '.[].tagName' >tags
-            while read -r t; do
-              [ "$t" = "$TAG" ] && continue
-              if ! gh release view "$t" --json assets --jq '.assets[].name' | grep -q '\.deb$'; then
-                echo "repository: $t has no packages"
-                continue
-              fi
-              mkdir "earlier-$t"
-              gh release download "$t" --dir "earlier-$t" --pattern '*.deb' --pattern '*.rpm' --pattern SHA256SUMS
-              (cd "earlier-$t" && sha256sum --check --ignore-missing SHA256SUMS)
-              cp "earlier-$t"/*.deb "earlier-$t"/*.rpm packages/
-            done <tags
-          fi
-          packaging/repository.sh packages site "https://${GH_REPO%%/*}.github.io/${GH_REPO#*/}"
-          ls -l site site/deb site/rpm
-
-      # The site GitHub Pages serves, kept for 7 days for a pre-release, whose repositories are not
-      # served.
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
-        if: steps.kind.outputs.build == 'true'
-        with:
-          path: site/
-          retention-days: 7
-
-  pages:
-    needs: repository
-    if: needs.repository.outputs.serve == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      # deploy-pages publishes the site with this run's OIDC token.
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
-    steps:
-      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
-        id: deploy
+          curl -fsS --retry 3 -o published.json "$RELEASES_PUBLIC_URL/$RELEASES_PREFIX/index.json"
+          jq -e --arg v "$TAG" '.releases | map(.version) | index($v) != null' published.json

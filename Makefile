@@ -171,6 +171,7 @@ test: erofs-utils
 	@cmp $(GLOB_CASES)
 	@echo "$@: the glob cases of the Guest Agent and of the in-memory Guest are one file of $$(grep -vc '^#' $(firstword $(GLOB_CASES))) case(s)"
 	$(call each_rust, $(count_members); $(CARGO) test --workspace --locked)
+	packaging/release-index-test.sh
 	cd guest-agent && $(CARGO) build --locked -p guest-agent --bin guest-agent-channel
 	cd converter && $(CARGO) build --locked -p converter --bin converter-channel
 	$(call each_module, $(count_packages))
@@ -367,6 +368,11 @@ guest-kernel:
 	$(GUEST_KERNEL)/naru-pkg unpack $(GUEST_KERNEL) $(GUEST_KERNEL)/pkgs/kernel-guest-naru.tar
 	ls -l $(GUEST_KERNEL)/kernel-guest-naru
 
+# RELEASES_URL is where the release store serves a release's files, without the version, which the
+# guest package's SOURCES names. The release workflow sets it from its settings (ADR 0095); a build
+# by hand takes the address of the project's store.
+RELEASES_URL ?= https://dl.garam.sh/mvmd
+
 # packages builds the .deb, the .rpm and the Arch package (.pkg.tar.zst) of each package of
 # packaging/nfpm (ADR 0080, ADR 0086) into $(PACKAGES_DIR) for VERSION, a tag such as v0.1.0, and
 # checks them with mvm-pkgcheck: each package's files, modes and owners, its dependencies, licence
@@ -399,17 +405,17 @@ packages: guest-initrd converter-initrd guest-kernel
 	echo "$$MVMD_FIRECRACKER_VERSION" >$(PACKAGE_INPUTS)/vmm/firecracker/version; \
 	cp "$$MVMD_CLOUD_HYPERVISOR" $(VMM_FETCH)/cloud-hypervisor/cloud-hypervisor-notices/* $(PACKAGE_INPUTS)/vmm/cloud_hypervisor/; \
 	echo "$$MVMD_CLOUD_HYPERVISOR_VERSION" >$(PACKAGE_INPUTS)/vmm/cloud_hypervisor/version; \
-	packaging/build.sh "$(VERSION)" $(PACKAGE_INPUTS) $(PACKAGES_DIR); \
+	RELEASES_URL="$(RELEASES_URL)" packaging/build.sh "$(VERSION)" $(PACKAGE_INPUTS) $(PACKAGES_DIR); \
 	cd tooling/packages && go run ./cmd/mvm-pkgcheck $(PACKAGES_DIR) "$(VERSION)"
 
 # repository builds the signed package repositories of $(PACKAGES_DIR) into $(REPOSITORY_DIR) with
 # packaging/repository.sh: an apt repository under deb/ and a dnf repository under rpm/, signed with
 # the OpenPGP key in the environment variable PACKAGES_SIGNING_KEY (and PACKAGES_SIGNING_PASSPHRASE
-# when the key has one), which only the release workflow's secrets hold (ADR 0080), with the public
-# key, the dnf .repo file and the apt source for REPOSITORY_URL, where the release workflow serves
-# them. It needs dpkg-scanpackages, gpg, rpmsign and createrepo_c.
+# when the key has one), which only a workflow's secrets hold (ADR 0080, ADR 0095), with the public
+# key, the dnf .repo file and the apt source for REPOSITORY_URL, which the caller gives: the release
+# workflow does not run it (ADR 0095). It needs dpkg-scanpackages, gpg, rpmsign and createrepo_c.
 REPOSITORY_DIR := $(BUILD)/repository
-REPOSITORY_URL ?= https://garamsh.github.io/mvmd
+REPOSITORY_URL ?= $(error REPOSITORY_URL is not set)
 repository:
 	packaging/repository.sh $(PACKAGES_DIR) $(REPOSITORY_DIR) $(REPOSITORY_URL)
 

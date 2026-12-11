@@ -58,7 +58,9 @@ func buildIn(t *testing.T, version, in string, change func()) (string, []byte, e
 	write(t, filepath.Join(in, "vmm/cloud_hypervisor/version"), "v54.0\n", 0o644)
 	change()
 	out := t.TempDir()
-	b, err := exec.Command("../../../../packaging/build.sh", version, in, out).CombinedOutput()
+	cmd := exec.Command("../../../../packaging/build.sh", version, in, out)
+	cmd.Env = append(os.Environ(), "RELEASES_URL=https://releases.example/mvmd")
+	b, err := cmd.CombinedOutput()
 	return out, b, err
 }
 
