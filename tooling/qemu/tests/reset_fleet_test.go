@@ -81,56 +81,6 @@ func patchedJoinedHost(t *testing.T) (nd *node.Node, id string, admin, host node
 	return nd, id, admin, host, joined, storeOf(t, nd)
 }
 
-func TestFleet_AResetOfAJoinedHostsStoreReturnsItToTheConfigurationItsJoinBrought(t *testing.T) {
-	nd, id, admin, host, joined, _ := patchedJoinedHost(t)
-
-	// The control: a reset that names another host's ID is refused and the host does not reboot.
-	require.Error(t, resetJoined(t, host, "store", id+"-other").Err, "a reset aimed at another host is refused")
-	select {
-	case <-nd.Done():
-		t.Fatal("a refused reset rebooted the host")
-	case <-time.After(5 * time.Second):
-	}
-
-	// Scope store removes the stored configuration, so the seed's join form runs again as the base: the
-	// host holds its certificate and the configuration its join brought back, and applies that again
-	// (naru ADR 0058), without the patch.
-	r := resetJoined(t, host, "store", id)
-	require.NoError(t, r.Err, r.Stderr)
-	select {
-	case <-nd.Done():
-	case <-time.After(bootTimeout):
-		t.Fatal("the host did not reboot for the reset")
-	}
-	require.NoError(t, nd.Reboot())
-	// The boot after the reset runs the base and applies the join's configuration again, which ends in a
-	// reboot; the boot after that runs it as the stored configuration.
-	awaitRestarting(t, nd, "the host serves its Node API again on the configuration its join brought", func() bool {
-		return strings.Contains(nd.Console(), "running the stored configuration") && ctl(admin, "version").Err == nil
-	})
-	assert.Equal(t, joined, revisionOf(t, admin), "the host is back at the join's revision")
-	assert.NotContains(t, pids(t, admin), "naru49-idle", "the patch is gone with the store")
-}
-
-// TestFleet_AResetOfAJoinedHostsDataKeepsItsStoredConfiguration resets a joined host's data disk but
-// for what scope data keeps (naru ADR 0129): the stored configuration, and the host's key and the
-// certificate its admission issued, so the host serves both APIs again for its host ID under the
-// signer's authority, with no new enrolment, which its spent seed key would not pass.
-func TestFleet_AResetOfAJoinedHostsDataKeepsItsStoredConfiguration(t *testing.T) {
-	nd, id, admin, host, joined, stored := patchedJoinedHost(t)
-	r := resetJoined(t, host, "data", id)
-	require.NoError(t, r.Err, r.Stderr)
-	awaitRebootAndRestart(t, nd, admin)
-	require.NoError(t, nd.WaitFor(t.Context(), bootTimeout, "resetting as the host asked", "scope=data"))
-	assert.Equal(t, joined+1, revisionOf(t, admin), "a reset of the data leaves the stored configuration")
-	assert.Equal(t, stored, storeOf(t, nd))
-	eventually(t, "the host API answers root with the certificate the host had", func() bool {
-		return hctl(host, []string{"host"}).Err == nil
-	})
-	assert.Equal(t, id, hostIDOf(t, host), "the host keeps its host ID")
-	assert.NotContains(t, nd.Console(), "boot refused")
-}
-
 // TestNode_ASignerHostsDataIsResetOnlyWithARestoreForItAndItsSignerRestoresItselfAtTheNextBoot has
 // root ask the signer's own host for a reset (naru ADR 0129): scope all is refused, and scope data is
 // refused until the stored configuration holds spec.signer.restore with root's request for this
@@ -294,62 +244,4 @@ func (f *fleet) orchHostClient(t *testing.T, addr string) *hostapi.Client {
 		DisableKeepAlives: true,
 		DialContext:       func(context.Context, string, string) (net.Conn, error) { return route.Dial(via, addr) },
 	}})
-}
-
-func TestFleet_AWipeOfTheDataDiskMakesTheHostFormatItAgainAtItsNextBoot(t *testing.T) {
-	f, nd, id, firstBoot := joinedHost(t)
-	formatted := func() int { return strings.Count(nd.Console(), "data disk formatted as ext4") }
-	require.Equal(t, 1, strings.Count(firstBoot, "data disk formatted as ext4"), "the control: the blank data disk was formatted at the first boot")
-	api := nodeIP(2) + ":7443"
-
-	_, err := f.orchHostClient(t, api).Reset(t.Context(), hostapi.ResetRequest{Scope: hostapi.ResetAll, Confirm: id})
-	require.NoError(t, err)
-	select {
-	case <-nd.Done():
-	case <-time.After(bootTimeout):
-		t.Fatal("the host did not reboot")
-	}
-	require.NoError(t, nd.Reboot())
-
-	// The console is the new boot's: the disk it finds is blank, so init formats it as it did on the first boot.
-	require.NoError(t, nd.WaitFor(t.Context(), bootTimeout, "resetting as the host asked", "scope=all"))
-	require.NoError(t, nd.WaitFor(t.Context(), bootTimeout, "data disk formatted as ext4"))
-	assert.Equal(t, 1, formatted(), "this boot formatted the disk")
-	// The host enrolls again from its seed, as a new host, and its seed's key, spent by the first
-	// admission, is refused (naru ADR 0121): a wiped host is given a new seed.
-	require.NoError(t, nd.WaitFor(t.Context(), bootTimeout, enrollRefusal), "the spent key is refused")
-	assert.Empty(t, f.pending(), "and the host does not wait for admission")
-}
-
-func TestFleet_ARefusedHostIsReachableInMaintenanceByACertificateUnderOrchsAuthorityAndRefusedOnceItIsRevoked(t *testing.T) {
-	f, nd, id, _ := joinedHost(t)
-	api := nodeIP(2) + ":7443"
-	_, err := f.orchHostClient(t, api).Maintenance(t.Context())
-	require.Error(t, err, "the control: a host that booted is not in maintenance, and answers 404")
-	var apiErr *hostapi.Error
-	require.ErrorAs(t, err, &apiErr)
-	require.Equal(t, http.StatusNotFound, apiErr.Status)
-
-	// The operator breaks the seed and restarts the host: the boot is refused. The seed names no
-	// orch, so maintenance takes the anchor the last good boot stored.
-	require.NoError(t, nd.ReplaceUserData([]byte("spec: [this is not a NodeConfig"), []byte("version: 2\n")))
-	require.NoError(t, nd.Reboot())
-	require.NoError(t, nd.WaitFor(t.Context(), bootTimeout, "boot refused"))
-
-	var m hostapi.Maintenance
-	eventually(t, "a certificate of orch's authority reads the maintenance report", func() bool {
-		var err error
-		m, err = f.orchHostClient(t, api).Maintenance(t.Context())
-		return err == nil
-	})
-	assert.Equal(t, id, m.HostID)
-	assert.NotEmpty(t, m.Reason)
-
-	// Root revokes the certificate: maintenance refuses it once its list reaches the host.
-	serial := hostCertSerial(t, f.forward(1, orchPort))
-	f.must(nrun("operator", "revoke", "--admin", f.root.file, "--passphrase-file", f.pass, "--serial", serial, "--host-ca", f.c.Root.HostCA, "--endpoint", f.c.API.Addr), "revoke orch's certificate")
-	eventually(t, "maintenance refuses the revoked certificate", func() bool {
-		_, err := f.orchHostClient(t, api).Maintenance(t.Context())
-		return err != nil
-	})
 }

@@ -124,34 +124,3 @@ func pinOldDigests(t *testing.T, nd *node.Node, admin reach) {
 	r := ctl(admin, "apply", "-f", patchFile(t, string(patch)))
 	require.NoError(t, r.Err, r.refusal())
 }
-
-// A host that joined by enrollment has the configuration orch built from the fleet profile, whose mvmd
-// file the Node API shows redacted, and the profile holds no guest manifest: the upgrade needs no
-// hand-made configuration, and the host reaches Ready on the new image's digests.
-func TestFleet_AJoinedHostUpgradesAcrossAChangedGuestManifestWithNoHandMadeConfiguration(t *testing.T) {
-	changed := guestVersion(t)
-	changedGuest(t)
-	f := newFleet(t, fleetOpts{controls: 1, hosts: 1, upgradable: true, forward: []string{"50000"}})
-	f.startOrch()
-	h := f.hosts()[0]
-	id := f.enrollAndAdmit("eu-1")[h]
-	api := f.forward(h, "50000")
-	operator := f.operator("ops-1", "operator")
-	bundle, sums := bundleFor(t, "guest", changed)
-	call := func(words ...string) result {
-		args := append(append([]string{}, words...), "--identity", operator.file, "--passphrase-file", f.pass, "--host-ca", f.c.Root.HostCA, "--endpoint", api, "--server-name", id)
-		return nrun(args...)
-	}
-
-	f.must(call("upgrade", "--bundle", bundle, "--sums", sums), "an operator upgrades the joined host to the image with the changed guest manifest")
-
-	awaitRestarting(t, f.node(h), "the joined host runs the changed image and has promoted it", func() bool {
-		r := call("upgrade", "--status")
-		if r.Err != nil {
-			return false
-		}
-		s, err := parseUpgradeState(r.Stdout)
-		return err == nil && s.Version == changed && s.Slot == "default" && strings.Contains(s.Outcome, "promoted")
-	})
-	assert.NotContains(t, consolesOf(t, f.node(h)), "guest-initrd.cpio has digest", "mvmd took the digests of the image that booted")
-}

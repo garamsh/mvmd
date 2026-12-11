@@ -1,6 +1,6 @@
 //go:build qemu_real
 
-package tests_test
+package fleet_test
 
 import (
 	"crypto/tls"
@@ -50,8 +50,8 @@ func TestFleet_ARevokedOrchCertificateIsRefusedByAHostAndARevokedHostIsNotCalled
 	f.startOrch()
 	h := f.hosts()[0]
 	f.enrollAndAdmit("eu-1")
-	api := f.hostOfNode(h).Addr
-	orchCert, orchKey := filepath.Join(f.dir, orchName(1)+".crt"), f.keys[1]
+	api := f.hostAPI(h)
+	orchCert, orchKey := filepath.Join(f.dir, orchName(1)+".crt"), filepath.Join(f.dir, orchName(1)+".key")
 
 	// Before: orch reaches the host, and the host serves orch's certificate.
 	lastSeen := func() time.Time {
@@ -69,7 +69,7 @@ func TestFleet_ARevokedOrchCertificateIsRefusedByAHostAndARevokedHostIsNotCalled
 	// Root revokes orch's certificate: the host, which reads the list from orch, refuses it once the list reaches it.
 	// The list carries the revocation within its TTL; no restart of the host is needed.
 	serial := hostCertSerial(t, f.forward(1, orchPort))
-	f.must(nrun("operator", "revoke", "--admin", f.root.file, "--passphrase-file", f.pass, "--serial", serial, "--host-ca", f.c.Root.HostCA, "--endpoint", f.c.API.Addr), "revoke orch's certificate")
+	f.must(nrun("operator", "revoke", "--admin", f.root.file, "--passphrase-file", f.pass, "--serial", serial, "--socket", f.signer), "revoke orch's certificate")
 	eventually(t, "the host refuses the revoked orch certificate", func() bool {
 		_, err := hostdStatus(api, orchCert, orchKey)
 		return err != nil
@@ -97,7 +97,7 @@ func TestFleet_OrchStopsCallingAHostWhoseCertificateWasRevoked(t *testing.T) {
 		return !first.IsZero() && before.After(first)
 	})
 
-	f.must(nrun("operator", "revoke", "--admin", f.root.file, "--passphrase-file", f.pass, "--serial", hostCertSerial(t, f.hostOfNode(h).Addr), "--host-ca", f.c.Root.HostCA, "--endpoint", f.c.API.Addr), "revoke the host's certificate")
+	f.must(nrun("operator", "revoke", "--admin", f.root.file, "--passphrase-file", f.pass, "--serial", hostCertSerial(t, f.hostAPI(h)), "--socket", f.signer), "revoke the host's certificate")
 
 	// Orch holds the list in its signer; its next call to the host is refused before the TLS handshake finishes.
 	eventually(t, "orch stops hearing from the host", func() bool {
