@@ -20,7 +20,7 @@ var firstCell = regexp.MustCompile("^\\s*\\| `([^`]+)` \\|")
 // "### Observability" subsection, in the order of its tables.
 func observability(t *testing.T) []string {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("..", "..", "docs", "architecture", "machines.md"))
+	b, err := os.ReadFile(filepath.Join("..", "..", "docs", "architecture", "naru", "machines.md"))
 	require.NoError(t, err)
 	var out []string
 	in := false

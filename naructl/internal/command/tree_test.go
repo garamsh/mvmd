@@ -96,7 +96,7 @@ var (
 
 // TestDocs_EveryNaructlInvocationNamesACommandAndFlagsItHas reads each document under docs/ and
 // checks that the naructl commands it shows exist and take the flags it gives them. An ADR is left
-// out: its body is frozen once merged (docs/architecture/naru/README.md §Rules 2), so it keeps naming a
+// out: its body is frozen once merged (docs/architecture/README.md §Rules 2), so it keeps naming a
 // command a later ADR removed.
 func TestDocs_EveryNaructlInvocationNamesACommandAndFlagsItHas(t *testing.T) {
 	root := filepath.Join("..", "..", "..", "docs")

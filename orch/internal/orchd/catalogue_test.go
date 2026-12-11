@@ -18,7 +18,7 @@ import (
 // section returns the lines of the "### Observability" subsection of a responsibility document.
 func section(t *testing.T, doc string) []string {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("..", "..", "..", "docs", "architecture", doc))
+	b, err := os.ReadFile(filepath.Join("..", "..", "..", "docs", "architecture", "naru", doc))
 	require.NoError(t, err)
 	var out []string
 	in := false

@@ -138,7 +138,7 @@ func TestEmbeddedTrustRootIsTheOneTheArchitectureDocumentNames(t *testing.T) {
 	if got := hex.EncodeToString(sum[:]); got != documented {
 		t.Fatalf("trusted_root.json is %s, orch.md documents %s", got, documented)
 	}
-	doc, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "docs", "architecture", "orch.md"))
+	doc, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "docs", "architecture", "naru", "orch.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
