@@ -1,6 +1,6 @@
 //go:build qemu_real
 
-package tests_test
+package fleet_test
 
 import (
 	"testing"

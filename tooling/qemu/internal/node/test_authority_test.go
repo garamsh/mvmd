@@ -16,6 +16,7 @@ import (
 	"github.com/garamsh/mvmd/lib/init/config"
 	"github.com/garamsh/mvmd/tooling/qemu/internal/fixture"
 	"github.com/garamsh/mvmd/tooling/qemu/internal/mvmctl"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/testca"
 )
 
 // checkoutMvmctl builds mvmctl from the checkout into a directory of the test's.
@@ -41,7 +42,7 @@ func TestPlaceTestHostPair_InitTakesAHostThatServesTheTestAuthoritysPair(t *test
 		Firecracker: strings.Repeat("7", 64), Out: file, HostRegion: HostRegion,
 		Extra: append(testHostFlags(c, ext), "--host-management-prefix", "10.0.2.0/24"),
 	}))
-	a, err := NewTestAuthority("host authority")
+	a, err := testca.New("host authority")
 	require.NoError(t, err)
 
 	require.NoError(t, placeTestHostPair(file, a, c.Name, []net.IP{net.ParseIP(c.net().IP), net.IPv4(127, 0, 0, 1)}))
@@ -81,7 +82,7 @@ func TestPlaceTestHostPair_InitTakesAHostThatServesTheTestAuthoritysPair(t *test
 func TestPlaceTestHostPair_RefusesAHostWithAnAWSProfile(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "naru.yaml")
 	require.NoError(t, os.WriteFile(file, []byte("spec:\n  aws:\n    region: r\n  services:\n    - name: mvm-hostd\n"), 0o600))
-	a, err := NewTestAuthority("host authority")
+	a, err := testca.New("host authority")
 	require.NoError(t, err)
 
 	assert.ErrorContains(t, placeTestHostPair(file, a, "node-2", []net.IP{net.IPv4(127, 0, 0, 1)}), "spec.aws")

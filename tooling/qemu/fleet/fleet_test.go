@@ -1,0 +1,657 @@
+//go:build qemu_real
+
+package fleet_test
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/hex"
+	"encoding/json"
+	"encoding/pem"
+	"fmt"
+	"net"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/garamsh/mvmd/tooling/qemu/internal/distro"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/fixture"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/testca"
+)
+
+// The fleet is the control hosts and the hosts of a scenario (docs/architecture/structure.md):
+// hosts 1..controls run mvm-signer and mvm-orchd, the hosts after them mvmd and mvm-hostd, and every
+// host is on the QEMU multicast network at 10.78.0.<n>. The harness does what an operator does with
+// the install guide: it writes each daemon's flags in /etc/mvmd/<unit>.env and its files under
+// /etc/mvmd, and enables the units. The keys are throwaway ones the test makes with mvmctl; the
+// signer is bootstrapped with `mvm-signer init` and reached through its socket, which the harness
+// forwards over SSH (ADR 0145); the hosts enroll with an enrollment key and are admitted with the
+// pairing code their journal shows.
+
+// The ports of the fleet's services.
+const (
+	orchPort       = "7500"
+	orchPeerPort   = "7501"
+	orchClientPort = "7502"
+	signerPeerPort = "7601"
+	hostPort       = "7443"
+)
+
+// The metrics ports of mvm-hostd, mvm-orchd and mvm-signer, which listen on the harness NIC.
+const (
+	hostdMetricsPort  = "9101"
+	orchdMetricsPort  = "9102"
+	signerMetricsPort = "9103"
+)
+
+// managementPrefix is the fleet network, every host's --management-prefix.
+const managementPrefix = "10.78.0.0/24"
+
+// The paths on a host.
+const (
+	signerDir    = "/var/lib/naru/signer"
+	signerSocket = "/run/mvm-signer/signer.sock"
+	// signerOut is where the signer's setup commands write what the harness reads back, the signer's.
+	signerOut = "/var/lib/naru/signer-setup"
+	// signerEtc holds what the operator gives a replica signer to join, and the bootstrap's inputs.
+	signerEtc = "/etc/mvmd/signer"
+	orchEtc   = "/etc/mvmd/orch"
+	hostdEtc  = "/etc/mvmd/hostd"
+	inputsBin = distro.InputsMount + "/bin"
+)
+
+// defaultHostMiB is a host's memory with no microVM's.
+const defaultHostMiB = 2048
+
+type fleetOpts struct {
+	controls, hosts int
+	// vmMiB and vmCPUs are what each host gives its microVMs beyond its own: added to its memory, and
+	// its CPUs when set.
+	vmMiB  int
+	vmCPUs int
+	// capture records each host's fleet NIC.
+	capture bool
+	// orchArgs are flags added to mvm-orchd's on control host i.
+	orchArgs func(i int) []string
+}
+
+type fleet struct {
+	t    *testing.T
+	dir  string
+	opts fleetOpts
+	vms  map[int]*distro.VM
+
+	pass string
+	root person
+	rec  recovery
+	// rootCert is root's first certificate and revPub the revocation key's public half, PEM, as the
+	// first signer's `mvm-signer init` wrote them.
+	rootCert, revPub string
+	// signer is the first signer's socket, forwarded to the test host.
+	signer string
+
+	orchCA, orchCAFile, caSHA string
+	// orchTrust is what orch and the hosts trust their callers by: the orch, operator and host
+	// authorities, as `mvmctl signer ca` prints them.
+	orchTrust string
+	// hostAuthority is the signer's host authority, PEM.
+	hostAuthority string
+	// hostCA is the harness's test-only authority of the hosts' serving pairs, which orch's
+	// --host-ca trusts beside the signer's (the join without init is #867's).
+	hostCA *testca.Authority
+	// forwards are the test host's loopback addresses of each host's forwarded ports.
+	forwards map[int]map[string]string
+	fmu      sync.Mutex
+}
+
+type recovery struct{ key, pub string }
+
+type person struct {
+	file   string
+	serial string
+}
+
+func (f *fleet) controls() []int { return seq(1, f.opts.controls) }
+func (f *fleet) hosts() []int    { return seq(f.opts.controls+1, f.opts.controls+f.opts.hosts) }
+
+func seq(from, to int) []int {
+	var s []int
+	for i := from; i <= to; i++ {
+		s = append(s, i)
+	}
+	return s
+}
+
+func nodeIP(i int) string   { return distro.FleetAddress(i) }
+func hostName(i int) string { return fmt.Sprintf("node-%d", i) }
+func orchName(i int) string { return fmt.Sprintf("orch-%d", i) }
+
+func (f *fleet) node(i int) *distro.VM { return f.vms[i] }
+
+func (f *fleet) must(res result, what string) string {
+	f.t.Helper()
+	require.NoError(f.t, res.Err, "%s: %s", what, res.Stderr)
+	return res.Stdout
+}
+
+// sh runs the command as root on host i and fails the test when it fails.
+func (f *fleet) sh(i int, command string) string {
+	f.t.Helper()
+	r := f.node(i).Run(context.Background(), command, nil)
+	require.NoError(f.t, r.Err, "%s on %s: %s%s", command, hostName(i), r.Stdout, r.Stderr)
+	return r.Stdout
+}
+
+// put writes a file on host i, owned by owner ("user[:group]").
+func (f *fleet) put(i int, path string, mode os.FileMode, owner, content string) {
+	f.t.Helper()
+	require.NoError(f.t, f.node(i).WriteFile(context.Background(), path, mode, owner, []byte(content)), "write %s on %s", path, hostName(i))
+}
+
+// get reads a file of host i.
+func (f *fleet) read(i int, path string) string {
+	f.t.Helper()
+	b, err := f.node(i).ReadFile(context.Background(), path)
+	require.NoError(f.t, err, "read %s on %s", path, hostName(i))
+	return string(b)
+}
+
+// file writes a file of the test host in the fleet's directory and returns its path.
+func (f *fleet) file(name, content string) string {
+	p := filepath.Join(f.dir, name)
+	require.NoError(f.t, os.WriteFile(p, []byte(content), 0o600))
+	return p
+}
+
+// forward is the test host's address of addr ("ip:port") as host i reaches it, over its SSH.
+func (f *fleet) forwardTo(i int, addr string) string {
+	f.fmu.Lock()
+	defer f.fmu.Unlock()
+	if a, ok := f.forwards[i][addr]; ok {
+		return a
+	}
+	local, err := f.node(i).Forward(addr)
+	require.NoError(f.t, err)
+	if f.forwards[i] == nil {
+		f.forwards[i] = map[string]string{}
+	}
+	f.forwards[i][addr] = local
+	return local
+}
+
+// forward is the test host's address of a port host i serves on its harness NIC or loopback.
+func (f *fleet) forward(i int, port string) string {
+	if port == orchPort {
+		return f.forwardTo(i, net.JoinHostPort("127.0.0.1", port))
+	}
+	return f.forwardTo(i, net.JoinHostPort(distro.HarnessAddress, port))
+}
+
+// newFleet boots the hosts, which install the packages, checks each meets the host conditions
+// (mvmctl host check, ADR 0143), and bootstraps the first control host's signer.
+func newFleet(t *testing.T, o fleetOpts) *fleet {
+	t.Helper()
+	f := &fleet{t: t, dir: t.TempDir(), opts: o, vms: map[int]*distro.VM{}, forwards: map[int]map[string]string{}}
+	var err error
+	f.hostCA, err = testca.New("mvm-fleet-test-host-ca")
+	require.NoError(t, err)
+	f.boot()
+	f.bootstrapSigner()
+	f.readOrchCA()
+	return f
+}
+
+// boot starts every host and waits for its first boot: cloud-init's install of the packages, and
+// mvm-host-check.service, which every unit of the packages requires.
+func (f *fleet) boot() {
+	t := f.t
+	mcast := fmt.Sprintf("230.78.0.1:%d", 20000+randPort())
+	all := append(f.controls(), f.hosts()...)
+	var mu sync.Mutex
+	errs := map[int]error{}
+	var wg sync.WaitGroup
+	for _, i := range all {
+		key, err := distro.NewHostKey()
+		require.NoError(t, err)
+		mem, cpus := defaultHostMiB, 2
+		if i > f.opts.controls {
+			mem += f.opts.vmMiB + 1024
+			if f.opts.vmCPUs > 0 {
+				cpus = f.opts.vmCPUs
+			}
+		}
+		vm, err := distro.Start(distro.Spec{
+			Seed: distro.Seed{
+				Hostname: hostName(i), Index: i, AuthorizedKey: authorizedKey(t), HostKey: key, Packages: packages,
+				Commands: []string{"install -D -m 0755 " + inputsBin + "/firecracker /usr/local/lib/mvmd/firecracker"},
+			},
+			Dir: filepath.Join(f.dir, hostName(i)), Image: debian, Inputs: inputsDisk, Mcast: mcast,
+			MemoryMiB: mem, CPUs: cpus, Capture: f.opts.capture, Key: sshKey,
+		})
+		require.NoError(t, err, "start "+hostName(i))
+		f.vms[i] = vm
+		t.Cleanup(func() {
+			if t.Failed() {
+				t.Logf("%s's journal:\n%s", vm.Name, vm.Journal(context.Background()))
+			}
+			vm.Stop()
+		})
+		wg.Go(func() {
+			ctx, cancel := context.WithTimeout(context.Background(), bootTimeout)
+			defer cancel()
+			err := vm.Provision(ctx)
+			if err == nil {
+				if r := vm.Run(ctx, "systemctl start mvm-host-check.service", nil); r.Err != nil {
+					err = fmt.Errorf("the host check refused the host: %v\n%s", r.Err, vm.Journal(ctx, "mvm-host-check.service"))
+				}
+			}
+			mu.Lock()
+			errs[i] = err
+			mu.Unlock()
+		})
+	}
+	wg.Wait()
+	for _, i := range all {
+		require.NoError(t, errs[i], "%s's first boot", hostName(i))
+	}
+}
+
+func randPort() int {
+	b := make([]byte, 2)
+	_, _ = rand.Read(b)
+	return (int(b[0])<<8 | int(b[1])) % 40000
+}
+
+// bootstrapSigner bootstraps the first control host's signer from root's request and the recovery
+// key, as `mvm-signer init` does it as the signer's user (docs/operations/naru/first-hosts.md), and
+// starts it with its peer listener. It makes root's person file from the certificate init wrote.
+func (f *fleet) bootstrapSigner() {
+	t := f.t
+	secret := make([]byte, 16)
+	_, err := rand.Read(secret)
+	require.NoError(t, err)
+	f.pass = f.file("passphrase", hex.EncodeToString(secret)+"\n")
+	key, csr := filepath.Join(f.dir, "root.key"), filepath.Join(f.dir, "root.csr")
+	f.must(nrun("operator", "request", "--name", "root", "--key-out", key, "--csr-out", csr), "root's request")
+	rec := filepath.Join(f.dir, "recovery")
+	f.must(nrun("orch", "init", "--out-dir", rec, "--passphrase-file", f.pass), "the recovery key")
+	f.rec = recovery{key: filepath.Join(rec, "recovery.key"), pub: filepath.Join(rec, "recovery.pub")}
+
+	csrPEM, err := os.ReadFile(csr)
+	require.NoError(t, err)
+	recPub, err := os.ReadFile(f.rec.pub)
+	require.NoError(t, err)
+	f.put(1, signerEtc+"/root.csr", 0o644, "root", string(csrPEM))
+	f.put(1, signerEtc+"/recovery.pub", 0o644, "root", string(recPub))
+	f.signerDirs(1)
+	f.sh(1, "runuser -u mvm-signer -- mvm-signer init --dir "+signerDir+" --recovery-public "+signerEtc+"/recovery.pub --root-csr "+signerEtc+"/root.csr"+
+		" --root-cert "+signerOut+"/root.crt --revocation-public-key "+signerOut+"/revocation.pub")
+	f.rootCert, f.revPub = f.read(1, signerOut+"/root.crt"), f.read(1, signerOut+"/revocation.pub")
+	f.startSigner(1)
+
+	certFile := f.file("root.crt", f.rootCert)
+	f.root = f.personOf("root", key, certFile, parseCert(t, f.rootCert))
+	f.signer, err = f.node(1).ForwardUnix(f.dir, signerSocket)
+	require.NoError(t, err)
+}
+
+// signerDirs makes the signer's directory and the one its setup commands write to, the signer's.
+func (f *fleet) signerDirs(i int) {
+	f.sh(i, "install -d -o mvm-signer -g mvm-signer -m 0700 "+signerDir+" && install -d -o mvm-signer -g mvm-signer -m 0755 "+signerOut)
+}
+
+// startSigner writes the signer's flags on control host i and starts it: its socket, its peer
+// listener at the host's address, and its metrics on the harness NIC.
+func (f *fleet) startSigner(i int) {
+	args := []string{
+		"--dir=" + signerDir, "--socket=" + signerSocket, "--socket-mode=0660",
+		"--peer-listen=" + net.JoinHostPort(nodeIP(i), signerPeerPort), "--peer-name=" + nodeIP(i),
+		"--metrics-addr=" + net.JoinHostPort(distro.HarnessAddress, signerMetricsPort),
+	}
+	f.put(i, "/etc/mvmd/mvm-signer.env", 0o644, "root", "MVM_SIGNER_ARGS="+strings.Join(args, " ")+"\n")
+	f.sh(i, "systemctl enable --now mvm-signer.service")
+	eventually(f.t, hostName(i)+"'s signer listens on its socket", func() bool {
+		return f.node(i).Run(context.Background(), "test -S "+signerSocket, nil).Err == nil
+	})
+}
+
+// viaSigner are the flags of a signer command that reaches the first signer on its socket.
+func (f *fleet) viaSigner() []string { return []string{"--socket", f.signer} }
+
+func parseCert(t *testing.T, p string) *x509.Certificate {
+	block, _ := pem.Decode([]byte(p))
+	require.NotNil(t, block, "a certificate is PEM")
+	cert, err := x509.ParseCertificate(block.Bytes)
+	require.NoError(t, err)
+	return cert
+}
+
+// readOrchCA reads the authorities' certificates from the first signer with `mvmctl signer ca`, on its
+// socket, as an operator reads them on the signer's host.
+func (f *fleet) readOrchCA() {
+	var out string
+	eventually(f.t, "the first signer answers `mvmctl signer ca` on its socket", func() bool {
+		r := nrun(append([]string{"signer", "ca"}, f.viaSigner()...)...)
+		out = r.Stdout
+		return r.Err == nil
+	})
+	// The authorities come in the order orch, operator, host, each after its comment line.
+	var certs []*x509.Certificate
+	for rest := []byte(out); ; {
+		var block *pem.Block
+		block, rest = pem.Decode(rest)
+		if block == nil {
+			break
+		}
+		cert, err := x509.ParseCertificate(block.Bytes)
+		require.NoError(f.t, err, "an authority's certificate is PEM")
+		certs = append(certs, cert)
+	}
+	require.Len(f.t, certs, 3, "the orch, operator and host authorities")
+	enc := func(c *x509.Certificate) string {
+		return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: c.Raw}))
+	}
+	f.orchCA, f.hostAuthority = enc(certs[0]), enc(certs[2])
+	f.orchTrust = f.orchCA + enc(certs[1]) + enc(certs[2])
+	f.orchCAFile = f.file("orch-ca.pem", f.orchCA)
+	sum := sha256.Sum256(certs[0].RawSubjectPublicKeyInfo)
+	f.caSHA = hex.EncodeToString(sum[:])
+	only := f.must(nrun(append([]string{"orch", "ca"}, f.viaSigner()...)...), "orch ca")
+	require.Equal(f.t, "# orch authority, key SHA-256 "+f.caSHA+"\n"+f.orchCA, only)
+}
+
+func (f *fleet) personOf(name, key, certFile string, cert *x509.Certificate) person {
+	out := filepath.Join(f.dir, name+".person")
+	f.must(nrun("operator", "person", "--key", key, "--cert", certFile, "--passphrase-file", f.pass, "--out", out), "person file of "+name)
+	return person{file: out, serial: cert.SerialNumber.Text(16)}
+}
+
+// joinKey has the signer of replica control host i make its join key, as the signer's user, and
+// returns the key as `mvm-signer join-key` prints it, which root authorises.
+func (f *fleet) joinKey(i int) string {
+	f.signerDirs(i)
+	out := f.sh(i, "runuser -u mvm-signer -- mvm-signer join-key --dir "+signerDir+" --out "+signerOut+"/join.pub")
+	_, key, ok := strings.Cut(out, "join key (base64, the raw 32 bytes of the public key):\n")
+	require.True(f.t, ok, "mvm-signer join-key prints the key: %s", out)
+	return strings.TrimSpace(key)
+}
+
+// joinSigner has the signer of replica control host i join the first one with root's authorisation,
+// then starts it. Its host ID is the host's name, which the authorisation names.
+func (f *fleet) joinSigner(i int) {
+	jk := f.file(fmt.Sprintf("join-%d.key", i), f.joinKey(i)+"\n")
+	out := filepath.Join(f.dir, fmt.Sprintf("authorisation-%d", i))
+	f.must(nrun("signer", "authorise-replica", "--admin", f.root.file, "--passphrase-file", f.pass, "--host-id", hostName(i), "--join-key", jk, "--out", out), "authorise "+hostName(i))
+	b, err := os.ReadFile(out)
+	require.NoError(f.t, err)
+	f.put(i, signerEtc+"/peer-ca.pem", 0o644, "root", f.orchCA)
+	f.put(i, signerEtc+"/authorisation", 0o644, "root", string(b))
+	f.sh(i, "runuser -u mvm-signer -- mvm-signer join --dir "+signerDir+" --host-id "+hostName(i)+
+		" --peer https://"+net.JoinHostPort(nodeIP(1), signerPeerPort)+" --peer-ca "+signerEtc+"/peer-ca.pem --authorisation "+signerEtc+"/authorisation")
+	f.startSigner(i)
+}
+
+// issueOrch has root issue orch's certificate for control host i through the first signer's socket,
+// for its name, the host's address and the loopback, which the harness reaches it at.
+func (f *fleet) issueOrch(i int) (crt, key string) {
+	key, csr, out := filepath.Join(f.dir, orchName(i)+".key"), filepath.Join(f.dir, orchName(i)+".csr"), filepath.Join(f.dir, orchName(i)+".crt")
+	f.must(nrun("orch", "csr", "--name", orchName(i), "--dns", orchName(i)+".naru.test", "--ip", "127.0.0.1,"+nodeIP(i),
+		"--key-out", key, "--csr-out", csr), "orch's request")
+	f.must(nrun(append([]string{"orch", "issue", "--admin", f.root.file, "--passphrase-file", f.pass, "--csr", csr, "--name", orchName(i), "--out", out}, f.viaSigner()...)...), "issue "+orchName(i))
+	c, err := os.ReadFile(out)
+	require.NoError(f.t, err)
+	k, err := os.ReadFile(key)
+	require.NoError(f.t, err)
+	return string(c), string(k)
+}
+
+// orchArgs are mvm-orchd's flags on control host i in a cluster of the members, with the files
+// orchFiles writes (lib/init/config's orchService, the flags init gave it).
+func (f *fleet) orchArgs(i int, members []int) []string {
+	var cluster []string
+	for _, m := range members {
+		cluster = append(cluster, orchName(m)+"=https://"+net.JoinHostPort(nodeIP(m), orchPeerPort))
+	}
+	args := []string{
+		"--name=" + orchName(i), "--data-dir=/var/lib/naru/orch/etcd",
+		"--peer-url=https://" + net.JoinHostPort(nodeIP(i), orchPeerPort), "--client-url=https://" + net.JoinHostPort(nodeIP(i), orchClientPort),
+		"--initial-cluster=" + strings.Join(cluster, ","), "--initial-cluster-state=new", "--listen=0.0.0.0:" + orchPort,
+		"--cert=" + orchEtc + "/orch.crt", "--key=" + orchEtc + "/orch.key", "--ca=" + orchEtc + "/ca.crt",
+		"--signer-socket=" + signerSocket, "--snapshot-dir=/var/lib/naru/orch/snapshots",
+		"--revocation-public-key=" + orchEtc + "/revocation.pub",
+		"--host-client-cert=" + orchEtc + "/orch.crt", "--host-client-key=" + orchEtc + "/orch.key",
+		"--host-ca=" + orchEtc + "/host-ca.crt", "--recovery-public-key=" + orchEtc + "/recovery.pub",
+		"--metrics-addr=" + net.JoinHostPort(distro.HarnessAddress, orchdMetricsPort),
+	}
+	if f.opts.orchArgs != nil {
+		args = append(args, f.opts.orchArgs(i)...)
+	}
+	return args
+}
+
+// startOrch has the replica signers join the first signer, and starts mvm-orchd on every control
+// host as one cluster of the members.
+func (f *fleet) startOrch() {
+	members := f.controls()
+	for _, i := range members[1:] {
+		f.joinSigner(i)
+	}
+	recPub, err := os.ReadFile(f.rec.pub)
+	require.NoError(f.t, err)
+	for _, i := range members {
+		crt, key := f.issueOrch(i)
+		f.sh(i, "install -d -o root -g mvm-orchd -m 0750 "+orchEtc)
+		f.put(i, orchEtc+"/orch.crt", 0o644, "root", crt+f.orchCA)
+		f.put(i, orchEtc+"/orch.key", 0o600, "mvm-orchd:mvm-orchd", key)
+		f.put(i, orchEtc+"/ca.crt", 0o644, "root", f.orchTrust)
+		f.put(i, orchEtc+"/revocation.pub", 0o644, "root", f.revPub)
+		f.put(i, orchEtc+"/recovery.pub", 0o644, "root", string(recPub))
+		f.put(i, orchEtc+"/host-ca.crt", 0o644, "root", f.hostAuthority+string(f.hostCA.CertPEM))
+		f.put(i, "/etc/mvmd/mvm-orchd.env", 0o644, "root", "MVM_ORCHD_ARGS="+strings.Join(f.orchArgs(i, members), " ")+"\n")
+		f.sh(i, "systemctl enable --no-block --now mvm-orchd.service")
+	}
+	var last string
+	f.t.Cleanup(func() {
+		if f.t.Failed() {
+			f.t.Log("the last answer of orch: " + last)
+		}
+	})
+	eventually(f.t, "orch answers root on every control host", func() bool {
+		for _, i := range members {
+			if r := f.orchAs(f.root, i, "host", "pending"); r.Err != nil {
+				last = fmt.Sprintf("control host %d: %v: %s", i, r.Err, strings.TrimSpace(r.Stderr))
+				return false
+			}
+		}
+		return true
+	})
+}
+
+var (
+	pairingCode = regexp.MustCompile(`waits for admission, pairing code (\S+)`)
+	secretLine  = regexp.MustCompile(`(?m)^secret\s+(\S+)`)
+)
+
+// mvmdTemplate is the hosts' /etc/mvmd/mvmd.json.tmpl (ADR 0080): the package's example with the
+// Firecracker binary's digest, a small conversion, the registry's authority from the inputs disk,
+// and a Machine prefix of the host's own, 10.77.<i>.0/24, whose traffic to another host's prefix
+// keeps its source address for the tunnel's peer. mvmd.service renders it with mvm-guest's guest.json.
+const mvmdTemplate = `{
+  "socket": {"path": "/run/mvmd.sock", "mode": "0660"},
+  "state_dir": "/var/lib/mvmd",
+  "driver": "firecracker",
+  "vmm_uid_range": {"first": 100000, "count": 4096},
+  "registry": {"ca_file": "@REGISTRY_CA@"},
+  "firecracker": {
+    "binary": "/usr/local/lib/mvmd/firecracker",
+    "binary_sha256": "@FIRECRACKER_SHA256@",
+    "kernels": {{json .kernels}},
+    "default_kernel": {{json .default_kernel}},
+    "initrd": {{json .guest_initrd.path}},
+    "initrd_sha256": {{json .guest_initrd.sha256}}
+  },
+  "conversion": {
+    "kernel": {{json (index .kernels .default_kernel).path}},
+    "kernel_sha256": {{json (index .kernels .default_kernel).sha256}},
+    "initrd": {{json .converter_initrd.path}},
+    "initrd_sha256": {{json .converter_initrd.sha256}},
+    "converter": "mvmd-converter",
+    "vcpus": 2,
+    "memory_bytes": 536870912,
+    "output_bytes": 268435456,
+    "name_set_bytes": 1048576,
+    "limit": "5m"
+  },
+  "disk": {"mkfs": "/usr/sbin/mkfs.ext4"},
+  "supervision": {
+    "binary": "/usr/libexec/mvmd/mvmd-supervisor",
+    "cgroup": "/sys/fs/cgroup/mvmd-supervisors",
+    "vmm_cgroup": "/sys/fs/cgroup/mvmd-vmm"
+  },
+  "network": @NETWORK@,
+  "pull_timeout": "4m",
+  "boot_timeout": "2m",
+  "call_timeout": "5m"
+}
+`
+
+// machinePrefix is host i's Machine prefix.
+func machinePrefix(i int) string { return fmt.Sprintf("10.77.%d.0/24", i) }
+
+func (f *fleet) mvmdTemplate(i int) string {
+	network := map[string]any{
+		"ipv4_prefix": machinePrefix(i), "ipv4_gateway": fmt.Sprintf("10.77.%d.1", i), "resolvers": []string{fmt.Sprintf("10.77.%d.1", i)},
+	}
+	var others []string
+	for _, h := range f.hosts() {
+		if h != i {
+			others = append(others, machinePrefix(h))
+		}
+	}
+	if len(others) > 0 {
+		network["no_masquerade"] = others
+	}
+	n, err := json.Marshal(network)
+	require.NoError(f.t, err)
+	return strings.NewReplacer("@REGISTRY_CA@", distro.InputsMount+"/registry/ca.pem", "@FIRECRACKER_SHA256@", firecrackerSHA256, "@NETWORK@", string(n)).Replace(mvmdTemplate)
+}
+
+// registryUnit runs the test registry on a host, from the inputs disk, at fixture.RegistryAddr.
+const registryUnit = `[Unit]
+Description=the fleet tests' registry
+[Service]
+ExecStart=` + inputsBin + `/naru-registry -listen ` + fixture.RegistryAddr + ` -dir ` + distro.InputsMount + `/registry
+[Install]
+WantedBy=multi-user.target
+`
+
+// hostdArgs are mvm-hostd's flags on host i, with the files enroll writes: the serving pair from the
+// harness's test authority, the clients' authorities, the region file, and enrollment with orch
+// (lib/init/config's hostd flags, as init gave them).
+func (f *fleet) hostdArgs(i int) []string {
+	return []string{
+		"--listen=0.0.0.0:" + hostPort, "--cert=" + hostdEtc + "/tls.crt", "--key=" + hostdEtc + "/tls.key",
+		"--client-ca=" + hostdEtc + "/client-ca.crt", "--host-file=" + hostdEtc + "/host.json",
+		"--host-id=" + hostName(i), "--advertise=" + net.JoinHostPort(nodeIP(i), hostPort),
+		"--management-prefix=" + managementPrefix, "--tunnel-port=51820", "--egress-interface=" + distro.FleetNIC,
+		"--orch-url=https://" + net.JoinHostPort(nodeIP(1), orchPort), "--orch-ca-sha256=" + f.caSHA,
+		"--enroll-key-file=" + hostdEtc + "/enroll.key", "--client-ca-store=/var/lib/naru/hostd/client-ca.pem",
+		"--revocation-public-key=" + hostdEtc + "/revocation.pub",
+		"--metrics-addr=" + net.JoinHostPort(distro.HarnessAddress, hostdMetricsPort),
+	}
+}
+
+// enroll configures host i as an operator does with the install guide and starts mvmd and mvm-hostd,
+// which enrolls with the enrollment key. It returns the pairing code hostd's journal shows.
+func (f *fleet) enroll(i int, key string) string {
+	crt, tlsKey, err := f.hostCA.Serving(hostName(i), net.ParseIP(nodeIP(i)))
+	require.NoError(f.t, err)
+	f.put(i, "/etc/mvmd/mvmd.json.tmpl", 0o644, "root", f.mvmdTemplate(i))
+	f.sh(i, "install -d -m 0700 "+hostdEtc)
+	f.put(i, hostdEtc+"/tls.crt", 0o644, "root", string(crt))
+	f.put(i, hostdEtc+"/tls.key", 0o600, "root", string(tlsKey))
+	f.put(i, hostdEtc+"/client-ca.crt", 0o644, "root", string(f.hostCA.CertPEM)+f.orchTrust)
+	f.put(i, hostdEtc+"/host.json", 0o644, "root", `{"region":"eu-1","labels":{}}`+"\n")
+	f.put(i, hostdEtc+"/revocation.pub", 0o644, "root", f.revPub)
+	f.put(i, hostdEtc+"/enroll.key", 0o600, "root", key+"\n")
+	f.put(i, "/etc/mvmd/mvm-hostd.env", 0o644, "root", "MVM_HOSTD_ARGS="+strings.Join(f.hostdArgs(i), " ")+"\n")
+	f.put(i, "/etc/systemd/system/naru-registry.service", 0o644, "root", registryUnit)
+	f.sh(i, "systemctl daemon-reload && systemctl enable --now naru-registry.service mvmd.service mvm-hostd.service")
+	vm := f.node(i)
+	var journal string
+	eventually(f.t, vm.Name+" shows a pairing code", func() bool {
+		journal = vm.Journal(context.Background(), "mvm-hostd.service")
+		return pairingCode.MatchString(journal)
+	})
+	all := pairingCode.FindAllStringSubmatch(journal, -1)
+	return all[len(all)-1][1]
+}
+
+// saysAdmitted is whether host i's hostd logged its admission.
+func (f *fleet) saysAdmitted(i int) bool {
+	return distro.HasLine(f.node(i).Journal(context.Background(), "mvm-hostd.service"), "admitted")
+}
+
+// enrollmentKey has root make an enrollment key and returns its secret (naru ADR 0121).
+func (f *fleet) enrollmentKey() string {
+	out := f.must(f.orch("enroll-key", "create"), "enroll-key create")
+	m := secretLine.FindStringSubmatch(out)
+	require.NotNil(f.t, m, out)
+	return m[1]
+}
+
+// hostID is the ID of the pending host that shows the code, from `mvmctl host pending`.
+func (f *fleet) hostID(code string) string {
+	var id string
+	eventually(f.t, "orch lists the host with the code pending", func() bool {
+		r := f.orch("host", "pending")
+		for line := range strings.SplitSeq(r.Stdout, "\n") {
+			if fs := strings.Fields(line); len(fs) > 1 && fs[1] == code {
+				id = fs[0]
+				return true
+			}
+		}
+		return false
+	})
+	return id
+}
+
+// admit has root admit the host that shows the code, with its region and labels (key=value).
+func (f *fleet) admit(code, region string, labels ...string) string {
+	id := f.hostID(code)
+	args := []string{"host", "admit", id, "--code", code, "--region", region}
+	for _, l := range labels {
+		args = append(args, "--label", l)
+	}
+	f.must(f.orch(args...), "admit "+id)
+	return id
+}
+
+// enrollAndAdmit takes every host through the enrollment and the admission, in the region with the
+// labels, and returns the host IDs by host number once each host says it was admitted.
+func (f *fleet) enrollAndAdmit(region string, labels ...string) map[int]string {
+	ids := map[int]string{}
+	for _, i := range f.hosts() {
+		ids[i] = f.admit(f.enroll(i, f.enrollmentKey()), region, labels...)
+	}
+	for _, i := range f.hosts() {
+		eventually(f.t, hostName(i)+" says it was admitted", func() bool { return f.saysAdmitted(i) })
+	}
+	return ids
+}
+
+func (f *fleet) orchURL(i int) string { return "https://" + f.forward(i, orchPort) }
+
+// orchAs runs mvmctl as the person against the orch of control host i.
+func (f *fleet) orchAs(p person, i int, args ...string) result {
+	return nrun(append(append([]string{}, args...), "--orch-url", f.orchURL(i), "--orch-ca", f.orchCAFile, "--identity", p.file, "--passphrase-file", f.pass)...)
+}
+
+func (f *fleet) orch(args ...string) result { return f.orchAs(f.root, 1, args...) }

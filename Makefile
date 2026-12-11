@@ -433,7 +433,7 @@ release: packages
 # at /naru. Those prefixed targets are the recipes; run them by hand only inside the builder.
 # in_builder runs one of them with the variables the recipes read. A path given in a variable must
 # be inside the repository, and the container sees it under /naru.
-.PHONY: image image-upgrade disk image-release image-repro source-archive nodes judge-serial test-qemu test-fleet test-count test-release-upgrade in-builder-image in-builder-image-upgrade in-builder-disk in-builder-image-release
+.PHONY: image image-upgrade disk image-release image-repro source-archive nodes judge-serial test-qemu test-fleet test-fleet-image test-count test-release-upgrade in-builder-image in-builder-image-upgrade in-builder-disk in-builder-image-release
 BUILDER := image/builder/run.sh
 container_path = $(if $(1),$(if $(filter $(CURDIR)/%,$(abspath $(1))),/naru/$(patsubst $(CURDIR)/%,%,$(abspath $(1))),$(error $(1) is outside the repository, which is all the builder container sees)))
 in_builder = $(BUILDER) make $(1) IMAGE_VERSION='$(IMAGE_VERSION)' TEST_ROOT='$(call container_path,$(TEST_ROOT))' PREV_MANIFEST='$(call container_path,$(PREV_MANIFEST))' RECREATE='$(RECREATE)' $(2)
@@ -595,9 +595,27 @@ test-qemu:
 	cat "$$log"; \
 	$(MAKE) --no-print-directory test-count TARGET=$@ LOG="$$log" PATTERN='TestNode_'
 
-# test-fleet runs the TestFleet_ scenarios: several Nodes, hosts and an orch under QEMU, on the
-# image test-qemu runs on. It has a timeout of its own and the same count check as test-qemu.
+# test-fleet runs the TestFleet_ scenarios of tooling/qemu/fleet on package hosts: each host is a VM
+# of the Debian 13 cloud image tooling/debian/fetch.sh pins, which installs the packages `make
+# packages` builds, at FLEET_VERSION, with cloud-init (naru ADR 0142, ADR 0080); no host boots the
+# naru image. It needs /dev/kvm with nested virtualization, qemu-system-x86_64, qemu-img and
+# mkfs.ext4, has a timeout of its own and the same count check as test-qemu.
+FLEET_VERSION := v0.0.0-fleet.1
+FLEET_INPUTS := $(BUILD)/fleet
 test-fleet:
+	@set -e; \
+	$(MAKE) --no-print-directory packages VERSION=$(FLEET_VERSION); \
+	tooling/debian/fetch.sh $(FLEET_INPUTS)/debian; \
+	tooling/firecracker/fetch.sh --firecracker-only $(FLEET_INPUTS)/firecracker; \
+	log=$$(mktemp); trap 'rm -f "$$log"' EXIT; \
+	if ! (set -a; . $(FLEET_INPUTS)/debian/inputs.env; . $(FLEET_INPUTS)/firecracker/inputs.env; set +a; \
+	  cd tooling/qemu && MVM_ROOT=$(CURDIR) MVM_PACKAGES_DIR=$(PACKAGES_DIR) go test -tags qemu_real -count=1 -v -timeout 90m -run '^TestFleet_' ./fleet) >"$$log" 2>&1; then cat "$$log"; exit 1; fi; \
+	cat "$$log"; \
+	$(MAKE) --no-print-directory test-count TARGET=$@ LOG="$$log" PATTERN='TestFleet_'
+
+# test-fleet-image runs the TestFleet_ scenarios of tooling/qemu/tests, which still boot the image
+# test-qemu runs on, until each is moved to tooling/qemu/fleet or dropped (#864).
+test-fleet-image:
 	@set -e; \
 	(cd tooling/qemu && go run ./cmd/naru-testroot -out $(TESTROOT)); \
 	$(MAKE) --no-print-directory disk image-upgrade TEST_ROOT=$(TESTROOT)/ca.pem; \
