@@ -1,0 +1,154 @@
+package egressapi_test
+
+import (
+	"net/netip"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/garamsh/mvmd/lib/egressapi"
+)
+
+func TestParseDestination_TakesTheGatewayHostGrammar(t *testing.T) {
+	long := strings.Repeat("a.", 125) + "com" // 253 characters
+	tests := []struct {
+		host string
+		ok   bool
+	}{
+		{"api.example.com", true},
+		{"api.example.com:8443", true},
+		{"*.example.com", true},
+		{"*.example.com:22", true},
+		{"localhost", true},
+		{long, true},
+		{"x" + long, false},
+		{"API.example.com", false},
+		{"api.example.com:0", false},
+		{"api.example.com:65536", false},
+		{"api.example.com:0443", false},
+		{"api.example.com:", false},
+		{"*.", false},
+		{"*", false},
+		{"a.*.example.com", false},
+		{"**.example.com", false},
+		{"-api.example.com", false},
+		{"api..example.com", false},
+		{"api.example.com.", false},
+		{"10.0.0.1", false},
+		{"*.10.0.0.1", false},
+		{"[::1]:443", false},
+		{"", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.host, func(t *testing.T) {
+			_, err := egressapi.ParseDestination(tt.host)
+			assert.Equal(t, tt.ok, err == nil, "err: %v", err)
+		})
+	}
+}
+
+func TestDestination_Matches(t *testing.T) {
+	tests := []struct {
+		dest, host string
+		port       uint16
+		want       bool
+	}{
+		{"api.example.com", "api.example.com", 443, true},
+		{"api.example.com", "api.example.com", 80, false},
+		{"api.example.com", "www.example.com", 443, false},
+		{"api.example.com", "API.example.com", 443, false},
+		{"git.example.com:22", "git.example.com", 22, true},
+		{"git.example.com:22", "git.example.com", 443, false},
+		{"*.example.com", "a.example.com", 443, true},
+		{"*.example.com", "a.b.example.com", 443, true},
+		{"*.example.com", "example.com", 443, false},
+		{"*.example.com", "aexample.com", 443, false},
+		{"*.example.com", ".example.com", 443, false},
+		{"*.example.com", "a..example.com", 443, false},
+		{"*.example.com", "a b.example.com", 443, false},
+		{"*.example.com", "evil.com/.example.com", 443, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.dest+" "+tt.host, func(t *testing.T) {
+			d, err := egressapi.ParseDestination(tt.dest)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, d.Matches(tt.host, tt.port))
+		})
+	}
+}
+
+func validTable() egressapi.Table {
+	return egressapi.Table{
+		Listen:    netip.MustParseAddr("10.88.0.1"),
+		Forbidden: []netip.Prefix{netip.MustParsePrefix("10.88.0.0/16"), netip.MustParsePrefix("fd00::/8")},
+		Workspaces: []egressapi.Workspace{
+			{ID: "0123456789abcdef", Source: netip.MustParseAddr("10.88.0.2"), Hosts: []string{"api.example.com", "*.github.com:22"}},
+			{ID: "fedcba9876543210", Source: netip.MustParseAddr("10.88.0.3")},
+		},
+	}
+}
+
+func TestTable_CheckReturnsTheRulesOfAValidTable(t *testing.T) {
+	r, err := validTable().Check()
+	require.NoError(t, err)
+	assert.Equal(t, netip.MustParseAddr("10.88.0.1"), r.Listen())
+	assert.Equal(t, validTable().Forbidden, r.Forbidden())
+	assert.Equal(t, 2, r.Workspaces())
+
+	a, ok := r.Lookup(netip.MustParseAddr("10.88.0.2"))
+	require.True(t, ok)
+	assert.Equal(t, "0123456789abcdef", a.ID)
+	assert.True(t, a.Permits("api.example.com", 443))
+	assert.True(t, a.Permits("x.github.com", 22))
+	assert.False(t, a.Permits("x.github.com", 443))
+
+	b, ok := r.Lookup(netip.MustParseAddr("10.88.0.3"))
+	require.True(t, ok)
+	assert.False(t, b.Permits("api.example.com", 443), "a workspace with no hosts reaches none")
+
+	_, ok = r.Lookup(netip.MustParseAddr("10.88.0.4"))
+	assert.False(t, ok)
+}
+
+func TestTable_CheckRefusesATableWhole(t *testing.T) {
+	tests := []struct {
+		name   string
+		change func(*egressapi.Table)
+	}{
+		{"no listen address", func(t *egressapi.Table) { t.Listen = netip.Addr{} }},
+		{"an IPv6 listen address", func(t *egressapi.Table) { t.Listen = netip.MustParseAddr("fd00::1") }},
+		{"an unspecified listen address", func(t *egressapi.Table) { t.Listen = netip.IPv4Unspecified() }},
+		{"a multicast listen address", func(t *egressapi.Table) { t.Listen = netip.MustParseAddr("224.0.0.1") }},
+		{"the broadcast listen address", func(t *egressapi.Table) { t.Listen = netip.MustParseAddr("255.255.255.255") }},
+		{"an unmasked prefix", func(t *egressapi.Table) { t.Forbidden[0] = netip.MustParsePrefix("10.88.0.1/16") }},
+		{"an invalid prefix", func(t *egressapi.Table) { t.Forbidden[0] = netip.Prefix{} }},
+		{"an id that is no label", func(t *egressapi.Table) { t.Workspaces[1].ID = "Not a label" }},
+		{"an empty id", func(t *egressapi.Table) { t.Workspaces[1].ID = "" }},
+		{"two workspaces of one id", func(t *egressapi.Table) { t.Workspaces[1].ID = t.Workspaces[0].ID }},
+		{"two workspaces of one source", func(t *egressapi.Table) { t.Workspaces[1].Source = t.Workspaces[0].Source }},
+		{"no source", func(t *egressapi.Table) { t.Workspaces[1].Source = netip.Addr{} }},
+		{"an unspecified source", func(t *egressapi.Table) { t.Workspaces[1].Source = netip.IPv6Unspecified() }},
+		{"a multicast source", func(t *egressapi.Table) { t.Workspaces[1].Source = netip.MustParseAddr("ff02::1") }},
+		{"a source mapped into IPv6", func(t *egressapi.Table) { t.Workspaces[1].Source = netip.MustParseAddr("::ffff:10.88.0.3") }},
+		{"a source with a zone", func(t *egressapi.Table) { t.Workspaces[1].Source = netip.MustParseAddr("fe80::1%eth0") }},
+		{"a host that is no destination", func(t *egressapi.Table) { t.Workspaces[1].Hosts = []string{"api.example.com", "10.0.0.1"} }},
+		{"more hosts than MaxHosts", func(t *egressapi.Table) {
+			t.Workspaces[1].Hosts = make([]string, egressapi.MaxHosts+1)
+			for i := range t.Workspaces[1].Hosts {
+				t.Workspaces[1].Hosts[i] = "api.example.com"
+			}
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := validTable().Check()
+			require.NoError(t, err, "control: the table before the change checks")
+			table := validTable()
+			tt.change(&table)
+			_, err = table.Check()
+			assert.Error(t, err)
+		})
+	}
+}

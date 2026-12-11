@@ -8,10 +8,11 @@ import (
 
 // apis are the folders of the API modules: the contract one program serves, or, for the route API,
 // the table mvm-hostd writes and mvm-proxy reads.
-var apis = []string{"lib/runtimeapi", "lib/hostapi", "lib/routeapi", "lib/orchapi", "lib/machineapi"}
+var apis = []string{"lib/runtimeapi", "lib/hostapi", "lib/routeapi", "lib/orchapi", "lib/machineapi", "lib/egressapi"}
 
 // layers holds the direction the programs call each other in, runtime ← mvm-hostd ← mvm-orchd,
-// with mvm-proxy beside them on the route API alone (ADR 0079). Each key is a unit or a module
+// with mvm-proxy beside them on the route API alone (ADR 0079) and mvm-egress beside them on its
+// own control API alone (ADR 0083). Each key is a unit or a module
 // folder whose imports of the APIs are bounded, and its value the APIs it may import. A module
 // imports its own packages whatever the table says, and a unit or module the table does not name
 // may import any API, as e2e/, mvmctl/ and tooling/ do.
@@ -19,16 +20,18 @@ var apis = []string{"lib/runtimeapi", "lib/hostapi", "lib/routeapi", "lib/orchap
 // The runtime does not know its clients (ADR 0001): daemon/ takes only the runtime API, which
 // imports no other API. mvm-hostd serves the host API over the runtime API, writes the route API,
 // is the client of orch's enrollment, renewal and report calls, and in single-host mode serves the
-// Machine API itself (naru ADR 0146). mvm-orchd serves orch's API and
+// Machine API itself (naru ADR 0146), and sets the egress gateway's table. mvm-orchd serves orch's API and
 // the Machine API and drives hosts through the host API, never the runtime API.
 var layers = map[string][]string{
 	"daemon":         {"lib/runtimeapi"},
-	"host":           {"lib/runtimeapi", "lib/hostapi", "lib/routeapi", "lib/orchapi", "lib/machineapi"},
+	"host":           {"lib/runtimeapi", "lib/hostapi", "lib/routeapi", "lib/orchapi", "lib/machineapi", "lib/egressapi"},
 	"orch":           {"lib/hostapi", "lib/routeapi", "lib/orchapi", "lib/machineapi"},
 	"proxy":          {"lib/routeapi"},
+	"egress":         {"lib/egressapi"},
 	"lib/runtimeapi": {},
 	"lib/routeapi":   {},
 	"lib/machineapi": {},
+	"lib/egressapi":  {},
 	"lib/hostapi":    {"lib/routeapi"},
 	"lib/orchapi":    {"lib/machineapi"},
 }
@@ -49,7 +52,7 @@ func (v LayerViolation) String() string {
 	if a := layers[v.Layer]; len(a) > 0 {
 		allowed = strings.Join(a, ", ")
 	}
-	return fmt.Sprintf("%s: %s imports %s, of the API %s; of the APIs it imports only %s (runtime ← mvm-hostd ← mvm-orchd, mvm-proxy on the route API alone)",
+	return fmt.Sprintf("%s: %s imports %s, of the API %s; of the APIs it imports only %s (runtime ← mvm-hostd ← mvm-orchd, mvm-proxy on the route API alone, mvm-egress on its control API alone)",
 		v.File, v.Layer, v.Import, v.API, allowed)
 }
 
