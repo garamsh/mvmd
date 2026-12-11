@@ -1,7 +1,7 @@
-// Package pkgfile reads what a .deb or an .rpm installs and runs: its name, version and
-// dependencies, its files with their modes and owners, its maintainer scripts and, for a .deb, the
-// files' contents. It reads the formats nfpm writes (packaging/build.sh) and needs neither dpkg nor
-// rpm on the machine.
+// Package pkgfile reads what a .deb, an .rpm or an Arch package (.pkg.tar.zst) installs and runs:
+// its name, version and dependencies, its files with their modes and owners, its maintainer scripts,
+// its licence and, for a .deb and an Arch package, the files' contents. It reads the formats nfpm
+// writes (packaging/build.sh) and needs neither dpkg, rpm nor pacman on the machine.
 package pkgfile
 
 import (
@@ -16,16 +16,21 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/klauspost/compress/zstd"
 )
 
-// The scripts a package runs, by the name nfpm's configuration gives them.
+// The scripts a package runs, by the name nfpm's configuration gives them. Only an Arch package has
+// a PostUpgrade script: pacman runs it in place of the post-install script on an upgrade.
 const (
 	PostInstall = "postinstall"
 	PreRemove   = "preremove"
 	PostRemove  = "postremove"
+	PostUpgrade = "postupgrade"
 )
 
 // File is one file or directory a package installs.
@@ -33,7 +38,7 @@ type File struct {
 	Mode  fs.FileMode
 	Owner string
 	Group string
-	// Data is the file's contents, read from a .deb; an .rpm's are not read.
+	// Data is the file's contents, read from a .deb and an Arch package; an .rpm's are not read.
 	Data []byte
 }
 
@@ -41,28 +46,34 @@ type File struct {
 type Package struct {
 	Name    string
 	Version string
-	// Depends is each dependency as the format spells it: "mvmctl (= 1.0.0)" in a .deb, and
-	// "mvmctl = 1.0.0-1" in an .rpm.
+	// Depends is each dependency as the format spells it: "mvmctl (= 1.0.0)" in a .deb,
+	// "mvmctl = 1.0.0-1" in an .rpm and "mvmctl=1.0.0-1" in an Arch package.
 	Depends []string
 	// Files is every regular file the package installs, by its absolute path. Directories are left
 	// out: the two formats list them differently.
 	Files map[string]File
-	// Scripts is each maintainer script by PostInstall, PreRemove or PostRemove.
+	// Scripts is each maintainer script by PostInstall, PreRemove, PostRemove or PostUpgrade, and an
+	// Arch package's others by the name nfpm's configuration would give them.
 	Scripts map[string]string
-	// License is an .rpm's License tag; a .deb's control file has no licence field, so it is empty
-	// for a .deb.
+	// License is an .rpm's License tag or an Arch package's license line; a .deb's control file has
+	// no licence field, so it is empty for a .deb.
 	License string
 }
 
-// Read reads the package file at name, a .deb or an .rpm by its extension.
+// ArchExt is the extension of an Arch package file.
+const ArchExt = ".pkg.tar.zst"
+
+// Read reads the package file at name, a .deb, an .rpm or an Arch package by its extension.
 func Read(name string) (Package, error) {
-	switch path.Ext(name) {
-	case ".deb":
+	switch {
+	case strings.HasSuffix(name, ".deb"):
 		return readDeb(name)
-	case ".rpm":
+	case strings.HasSuffix(name, ".rpm"):
 		return readRPM(name)
+	case strings.HasSuffix(name, ArchExt):
+		return readArch(name)
 	}
-	return Package{}, fmt.Errorf("%s is neither a .deb nor an .rpm", name)
+	return Package{}, fmt.Errorf("%s is neither a .deb, an .rpm nor an Arch package", name)
 }
 
 // debScripts names a .deb's maintainer scripts as nfpm's configuration does.
@@ -357,4 +368,126 @@ func bigEndian(b []byte) uint64 {
 		v = v<<8 | uint64(c)
 	}
 	return v
+}
+
+// readArch reads an Arch package: a zstd-compressed tar whose .PKGINFO names the package, its
+// version, dependencies and licence, whose .INSTALL holds its scripts as shell functions, and whose
+// other regular files are what it installs. Its tar records a file's owner by number only, which
+// is spelled root for 0, as pacman extracts it.
+func readArch(name string) (Package, error) {
+	f, err := os.Open(name)
+	if err != nil {
+		return Package{}, err
+	}
+	defer f.Close()
+	z, err := zstd.NewReader(f)
+	if err != nil {
+		return Package{}, fmt.Errorf("%s: %w", name, err)
+	}
+	defer z.Close()
+	p := Package{Files: map[string]File{}, Scripts: map[string]string{}}
+	var pkginfo, install []byte
+	t := tar.NewReader(z)
+	for {
+		h, err := t.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return Package{}, fmt.Errorf("%s: %w", name, err)
+		}
+		if h.Typeflag != tar.TypeReg {
+			continue
+		}
+		data, err := io.ReadAll(t)
+		if err != nil {
+			return Package{}, fmt.Errorf("%s: %w", name, err)
+		}
+		switch h.Name {
+		case ".PKGINFO":
+			pkginfo = data
+		case ".INSTALL":
+			install = data
+		case ".MTREE", ".BUILDINFO":
+		default:
+			p.Files[path.Clean("/"+h.Name)] = File{Mode: h.FileInfo().Mode(), Owner: tarOwner(h.Uname, h.Uid),
+				Group: tarOwner(h.Gname, h.Gid), Data: data}
+		}
+	}
+	if pkginfo == nil {
+		return Package{}, fmt.Errorf("%s: no .PKGINFO names the package", name)
+	}
+	parsePkginfo(&p, string(pkginfo))
+	if p.Name == "" || p.Version == "" {
+		return Package{}, fmt.Errorf("%s: .PKGINFO names no package or no version", name)
+	}
+	if install != nil {
+		if p.Scripts, err = parseInstall(string(install)); err != nil {
+			return Package{}, fmt.Errorf("%s: .INSTALL: %w", name, err)
+		}
+	}
+	return p, nil
+}
+
+// tarOwner is the owner a tar header records: its name, or root for the ID 0 with no name, or the
+// ID.
+func tarOwner(name string, id int) string {
+	switch {
+	case name != "":
+		return name
+	case id == 0:
+		return "root"
+	}
+	return strconv.Itoa(id)
+}
+
+// parsePkginfo reads the package, version, dependencies and licence of an Arch package's .PKGINFO,
+// whose lines are "key = value"; the version is pkgver, which holds the package's release.
+func parsePkginfo(p *Package, pkginfo string) {
+	for line := range strings.Lines(pkginfo) {
+		key, value, ok := strings.Cut(strings.TrimSpace(line), " = ")
+		if !ok || strings.HasPrefix(key, "#") {
+			continue
+		}
+		switch key {
+		case "pkgname":
+			p.Name = value
+		case "pkgver":
+			p.Version = value
+		case "depend":
+			p.Depends = append(p.Depends, value)
+		case "license":
+			p.License = value
+		}
+	}
+}
+
+// installFunction is the line nfpm opens each script of an Arch package's .INSTALL with; the script
+// follows, then a line holding "}" and an empty line.
+var installFunction = regexp.MustCompile(`(?m)^function ([a-z_]+)\(\) \{\n`)
+
+// parseInstall returns the scripts of an Arch package's .INSTALL by the name nfpm's configuration
+// gives them: post_install is PostInstall, post_upgrade PostUpgrade, and so on.
+func parseInstall(install string) (map[string]string, error) {
+	scripts := map[string]string{}
+	heads := installFunction.FindAllStringSubmatchIndex(install, -1)
+	if len(heads) == 0 || heads[0][0] != 0 {
+		return nil, errors.New("does not start with a function")
+	}
+	for i, h := range heads {
+		end := len(install)
+		if i+1 < len(heads) {
+			end = heads[i+1][0]
+		}
+		body, ok := strings.CutSuffix(install[h[1]:end], "\n}\n\n")
+		if !ok {
+			return nil, fmt.Errorf("the function %s does not end with a line holding }", install[h[2]:h[3]])
+		}
+		name := strings.ReplaceAll(install[h[2]:h[3]], "_", "")
+		if _, dup := scripts[name]; dup {
+			return nil, fmt.Errorf("the function %s is defined twice", install[h[2]:h[3]])
+		}
+		scripts[name] = body
+	}
+	return scripts, nil
 }

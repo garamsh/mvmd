@@ -11,6 +11,7 @@ updates:
       - /daemon
       - /e2e
       - /lib/runtimeapi
+      - /tooling/packages
       - /tooling/protogen
     schedule:
       interval: weekly

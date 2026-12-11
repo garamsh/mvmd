@@ -1,6 +1,7 @@
 #!/bin/bash
-# Builds the .deb and the .rpm of every package of packaging/nfpm with the nfpm that tooling/nfpm
-# pins (ADR 0080), from the programs and the guest files in <inputs>, into <out>. <inputs> holds
+# Builds the .deb, the .rpm and the Arch package (.pkg.tar.zst) of every package of packaging/nfpm
+# with the nfpm that tooling/nfpm pins (ADR 0080, ADR 0086), from the programs and the guest files
+# in <inputs>, into <out>. <inputs> holds
 # bin/ (mvmd, mvmd-supervisor, mvm-hostd, mvm-signer, mvm-orchd, mvm-proxy, mvm-egress, mvmctl) and
 # guest/ (vmlinux, kernel.config, guest-initrd.cpio, converter-initrd.cpio); the script writes
 # guest.json, which names each guest file by its path on the host and its SHA-256, and SOURCES, which
@@ -8,7 +9,8 @@
 # image/build.env, so the packages do not depend on when the inputs were made.
 #
 # Usage: build.sh <version> <inputs> <out>
-# <version> is the release's tag, v and a semantic version, such as v0.1.0 or v0.1.0-rc.1.
+# <version> is the release's tag, v and a semantic version, such as v0.1.0 or v0.1.0-rc.1; a
+# pre-release starts with a letter, which pacman needs to sort it before the release.
 set -euo pipefail
 
 if [ "$#" -ne 3 ]; then
@@ -22,16 +24,20 @@ inputs=$(cd "$2" && pwd)
 mkdir -p "$3"
 out=$(cd "$3" && pwd)
 
-if ! printf '%s' "$version" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
-  echo "packages: the version $version is not v and a semantic version with no build metadata" >&2
+if ! printf '%s' "$version" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z][0-9A-Za-z.]*)?$'; then
+  echo "packages: the version $version is not v and a semantic version with no build metadata and no pre-release that starts with a digit" >&2
   exit 1
 fi
-# The versions nfpm gives the packages, which the dependencies between them name exactly: a
-# pre-release's "-" is "~", which sorts before the release, and rpm adds the release 1.
+# The versions the packages take, which the dependencies between them name exactly. In a .deb and
+# an .rpm a pre-release's "-" is "~", which sorts before the release, and rpm adds the release 1.
+# pacman has no "~": the pre-release follows the version with nothing between, so 0.1.0rc.1, and
+# pacman's vercmp sorts a version that goes on with a letter before the one that ends there; the
+# package's release is 1 (ADR 0086).
 plain=${version#v}
-export VERSION=$version
 export DEB_VERSION=${plain/-/\~}
 export RPM_VERSION=$DEB_VERSION-1
+arch_pkgver=${plain/-/}
+export ARCH_VERSION=$arch_pkgver-1
 
 # shellcheck source=../image/build.env
 . "$root/image/build.env"
@@ -83,7 +89,7 @@ packages=(
   "mvm-proxy|mvm-proxy.service|mvm-proxy.conf|mvm-proxy:6003"
   "mvm-egress|mvm-egress.service|mvm-egress.conf|mvm-egress:6004"
 )
-rm -f "$out"/*.deb "$out"/*.rpm
+rm -f "$out"/*.deb "$out"/*.rpm "$out"/*.pkg.tar.zst
 for p in "${packages[@]}"; do
   IFS='|' read -r name units sysusers ids <<<"$p"
   dir=$work/pkg/$name
@@ -93,15 +99,19 @@ for p in "${packages[@]}"; do
       -e "s|@FIXED_IDS@|'$ids'|g" "$here/scripts/$s.sh" >"$dir/scripts/$s"
     chmod 0755 "$dir/scripts/$s"
   done
-  for format in deb rpm; do
-    (cd "$dir" && INPUTS=$work/in PACKAGING=$here "$work/nfpm" package --config "$here/nfpm/$name.yaml" \
-      --packager "$format" --target "$out/" >/dev/null)
+  for format in deb rpm archlinux; do
+    pkg_version=$DEB_VERSION
+    if [ "$format" = archlinux ]; then
+      pkg_version=$arch_pkgver
+    fi
+    (cd "$dir" && INPUTS=$work/in PACKAGING=$here PKG_VERSION=$pkg_version "$work/nfpm" package \
+      --config "$here/nfpm/$name.yaml" --packager "$format" --target "$out/" >/dev/null)
   done
 done
 
-n=$(find "$out" -maxdepth 1 \( -name '*.deb' -o -name '*.rpm' \) | wc -l)
-echo "packages: $n package(s) for $version in $out, selected by listing its .deb and .rpm files" >&2
-if [ "$n" -ne $((2 * ${#packages[@]})) ]; then
-  echo "packages: expected $((2 * ${#packages[@]}))" >&2
+n=$(find "$out" -maxdepth 1 \( -name '*.deb' -o -name '*.rpm' -o -name '*.pkg.tar.zst' \) | wc -l)
+echo "packages: $n package file(s) for $version in $out, selected by listing its .deb, .rpm and .pkg.tar.zst files" >&2
+if [ "$n" -ne $((3 * ${#packages[@]})) ]; then
+  echo "packages: expected $((3 * ${#packages[@]}))" >&2
   exit 1
 fi

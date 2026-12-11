@@ -5,12 +5,17 @@
 name: mvm-guest
 arch: amd64
 platform: linux
-version: ${VERSION}
+# build.sh gives each format its own spelling of the release's version (ADR 0086), so nfpm
+# takes it as it is.
+version: ${PKG_VERSION}
+version_schema: none
 section: admin
 priority: optional
 maintainer: garamsh <https://github.com/garamsh/mvmd>
 vendor: garamsh
 homepage: https://github.com/garamsh/mvmd
+archlinux:
+  packager: garamsh <https://github.com/garamsh/mvmd>
 license: GPL-2.0-only AND LicenseRef-Proprietary
 description: |-
   The guest kernel and initrds mvmd boots Machines and converters on.

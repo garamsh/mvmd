@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/klauspost/compress/zstd"
 	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/mvmd/tooling/packages/internal/check"
@@ -19,9 +20,18 @@ import (
 
 const tag = "v0.1.0-rc.1"
 
-// build runs packaging/build.sh, as make packages does, on stand-in programs and guest files, and
-// returns the directory it wrote the packages to.
+// build runs packaging/build.sh, as make packages does, on stand-in programs and guest files for
+// the tag, and returns the directory it wrote the packages to.
 func build(t *testing.T) string {
+	t.Helper()
+	out, b, err := buildTag(t, tag)
+	require.NoError(t, err, "%s", b)
+	return out
+}
+
+// buildTag runs packaging/build.sh for version and returns the directory it wrote to and what it
+// printed.
+func buildTag(t *testing.T, version string) (string, []byte, error) {
 	t.Helper()
 	in := t.TempDir()
 	for _, b := range []string{"mvmd", "mvmd-supervisor", "mvm-hostd", "mvm-signer", "mvm-orchd", "mvm-proxy", "mvm-egress", "mvmctl"} {
@@ -31,10 +41,8 @@ func build(t *testing.T) string {
 		write(t, filepath.Join(in, "guest", g), "stand-in "+g+"\n", 0o644)
 	}
 	out := t.TempDir()
-	cmd := exec.Command("../../../../packaging/build.sh", tag, in, out)
-	b, err := cmd.CombinedOutput()
-	require.NoError(t, err, "%s", b)
-	return out
+	b, err := exec.Command("../../../../packaging/build.sh", version, in, out).CombinedOutput()
+	return out, b, err
 }
 
 func write(t *testing.T, name, content string, mode os.FileMode) {
@@ -49,7 +57,25 @@ func TestDir_AcceptsEveryPackageTheBuildWrites(t *testing.T) {
 	require.Len(t, lines, 8)
 	for i, name := range []string{"mvmctl", "mvm-guest", "mvmd", "mvm-hostd", "mvm-signer", "mvm-orchd", "mvm-proxy", "mvm-egress"} {
 		require.True(t, strings.HasPrefix(lines[i], name+" 0.1.0~rc.1: "), lines[i])
+		require.True(t, strings.HasSuffix(lines[i], ", in the .deb, the .rpm and the Arch package"), lines[i])
 	}
+}
+
+func TestBuild_WritesAReleaseInEveryFormatAndRefusesAPreReleasePacmanWouldSortAfterIt(t *testing.T) {
+	// A release's packages pass the check too: every format writes the version with no pre-release.
+	out, b, err := buildTag(t, "v1.2.3")
+	require.NoError(t, err, "%s", b)
+	_, err = check.Dir(out, "v1.2.3")
+	require.NoError(t, err)
+	for _, name := range []string{"mvmd_1.2.3_amd64.deb", "mvmd-1.2.3-1.x86_64.rpm", "mvmd-1.2.3-1-x86_64.pkg.tar.zst"} {
+		require.FileExists(t, filepath.Join(out, name))
+	}
+
+	// pacman's vercmp sorts 1.2.31 after 1.2.3, so a pre-release that starts with a digit would
+	// sort after its release; the control above builds the release and tag builds "rc.1".
+	_, b, err = buildTag(t, "v1.2.3-1")
+	require.Error(t, err)
+	require.Contains(t, string(b), "packages: the version v1.2.3-1 is not v and a semantic version with no build metadata and no pre-release that starts with a digit")
 }
 
 func TestDir_RefusesAUnitSystemdWarnsAbout(t *testing.T) {
@@ -75,7 +101,8 @@ func TestDir_RefusesASystemUserWhoseIDIsNotTheOneWireNames(t *testing.T) {
 		return strings.Replace(s, "u mvm-egress 6004 ", "u mvm-egress 6005 ", 1)
 	})
 	_, err = check.Dir(built, tag)
-	require.EqualError(t, err, "mvm-egress: /usr/lib/sysusers.d/mvm-egress.conf does not make the user mvm-egress with the ID 6004")
+	require.EqualError(t, err, "mvm-egress: /usr/lib/sysusers.d/mvm-egress.conf does not make the user mvm-egress with the ID 6004\n"+
+		"mvm-egress: the Arch package's /usr/lib/sysusers.d/mvm-egress.conf is not the .deb's")
 }
 
 func TestDir_RefusesAnRPMWhoseLicenceIsNotTheOneADR0085Names(t *testing.T) {
@@ -165,4 +192,85 @@ func rewriteTar(t *testing.T, gz []byte, member string, edit func(string) string
 	require.NoError(t, w.Close())
 	require.NoError(t, zw.Close())
 	return b.Bytes()
+}
+
+func TestDir_RefusesAnArchPackageThatIsNotTheDebInAnotherFormat(t *testing.T) {
+	built := build(t)
+	_, err := check.Dir(built, tag)
+	require.NoError(t, err, "the control: the packages as built")
+
+	const mvmd = "mvmd-0.1.0rc.1-1-x86_64.pkg.tar.zst"
+	for _, c := range []struct {
+		member string
+		edit   func(string) string
+		want   string
+	}{
+		{".PKGINFO", func(s string) string {
+			return strings.Replace(s, "license = LicenseRef-Proprietary\n", "license = Apache-2.0\n", 1)
+		}, `mvmd 0.1.0rc.1-1: the Arch package's licence is "Apache-2.0", not "LicenseRef-Proprietary"`},
+		{".PKGINFO", func(s string) string {
+			return strings.Replace(s, "depend = mvmctl=0.1.0rc.1-1\n", "depend = mvmctl\n", 1)
+		}, `mvmd 0.1.0rc.1-1: depends on ["mvmctl" "mvm-guest=0.1.0rc.1-1" "e2fsprogs"], not ["mvmctl=0.1.0rc.1-1" "mvm-guest=0.1.0rc.1-1" "e2fsprogs"]`},
+		{".INSTALL", func(s string) string {
+			return strings.Replace(s, "function post_upgrade() {\n", "function post_upgrade() {\nexit 0\n", 1)
+		}, "mvmd: the Arch package's post-upgrade script is not the post-install script"},
+		{".INSTALL", func(s string) string {
+			return strings.Replace(s, "function pre_remove() {\n", "function pre_remove() {\nexit 0\n", 1)
+		}, "mvmd: the .deb's and the Arch package's scripts differ"},
+		{"usr/share/mvmd/mvmd.json.tmpl", func(s string) string { return s + " " },
+			"mvmd: the Arch package's /usr/share/mvmd/mvmd.json.tmpl is not the .deb's"},
+	} {
+		dir := t.TempDir()
+		require.NoError(t, exec.Command("cp", "-a", built+"/.", dir).Run())
+		rewriteArch(t, filepath.Join(dir, mvmd), c.member, c.edit)
+		_, err := check.Dir(dir, tag)
+		require.EqualError(t, err, c.want, "%s edited", c.member)
+	}
+}
+
+func TestDir_RefusesADirectoryWithoutAnArchPackage(t *testing.T) {
+	built := build(t)
+	_, err := check.Dir(built, tag)
+	require.NoError(t, err, "the control: the directory as built")
+	require.NoError(t, os.Remove(filepath.Join(built, "mvm-proxy-0.1.0rc.1-1-x86_64.pkg.tar.zst")))
+	_, err = check.Dir(built, tag)
+	require.EqualError(t, err, "mvm-proxy-0.1.0rc.1-1-x86_64.pkg.tar.zst is missing")
+}
+
+// rewriteArch replaces the regular file member of the Arch package pkg, a zstd-compressed tar, with
+// edit of its contents.
+func rewriteArch(t *testing.T, pkg, member string, edit func(string) string) {
+	t.Helper()
+	f, err := os.Open(pkg)
+	require.NoError(t, err)
+	defer f.Close()
+	z, err := zstd.NewReader(f)
+	require.NoError(t, err)
+	defer z.Close()
+	r := tar.NewReader(z)
+	var b bytes.Buffer
+	zw, err := zstd.NewWriter(&b)
+	require.NoError(t, err)
+	w := tar.NewWriter(zw)
+	edited := false
+	for {
+		h, err := r.Next()
+		if err == io.EOF {
+			break
+		}
+		require.NoError(t, err)
+		data, err := io.ReadAll(r)
+		require.NoError(t, err)
+		if h.Name == member {
+			data, edited = []byte(edit(string(data))), true
+			h.Size = int64(len(data))
+		}
+		require.NoError(t, w.WriteHeader(h))
+		_, err = w.Write(data)
+		require.NoError(t, err)
+	}
+	require.True(t, edited, "no %s in %s", member, pkg)
+	require.NoError(t, w.Close())
+	require.NoError(t, zw.Close())
+	require.NoError(t, os.WriteFile(pkg, b.Bytes(), 0o644))
 }

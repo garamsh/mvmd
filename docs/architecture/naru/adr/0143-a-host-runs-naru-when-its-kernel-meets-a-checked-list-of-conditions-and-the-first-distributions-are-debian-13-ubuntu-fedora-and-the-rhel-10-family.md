@@ -1,6 +1,6 @@
 # ADR 0143: a host runs naru when its kernel meets a checked list of conditions, and the first distributions are Debian 13, Ubuntu, Fedora and the RHEL 10 family
 
-> Status: accepted
+> Status: accepted; item 3's Arch clause replaced by [mvmd ADR 0086](../../adr/0086-each-package-is-also-built-as-an-arch-package-file-that-a-release-carries-beside-its-deb-and-rpm-with-no-pacman-repository-amending-adr-0080-items-1-9-and-10-and-naru-adr-0143-item-3.md), under which a release carries Arch package files
 > Date: 2026-12-11
 
 Append-only: once merged, the body below is not rewritten. A fact later found wrong is corrected in an appended note, not edited out; a revised decision is a new ADR that supersedes this one.
