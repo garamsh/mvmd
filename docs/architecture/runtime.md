@@ -6,7 +6,7 @@ Checked against garamsh/discussions#2 as read on 2026-11-08 (decision-change rep
 
 ## Boundary with the client
 
-mvmd is a node-local microVM runtime, the kind of component containerd is to Kubernetes. It names no client, imports nothing from one, and does not define its client's resource API, Lease or epochs ([runtime-api.md](./runtime-api.md)). Its client is whatever calls the runtime API on the node, and the dependency runs from the client to mvmd only (#2 decision-change reply; §3 principle 3). The client now is naru's `naru-hostd`, which creates microVMs through the runtime API and renews the deadline ([naru/host.md](./naru/host.md), [naru/machines.md](./naru/machines.md)).
+mvmd is a node-local microVM runtime, the kind of component containerd is to Kubernetes. It names no client, imports nothing from one, and does not define its client's resource API, Lease or epochs ([runtime-api.md](./runtime-api.md)). Its client is whatever calls the runtime API on the node, and the dependency runs from the client to mvmd only (#2 decision-change reply; §3 principle 3). The client now is naru's `mvm-hostd`, which creates microVMs through the runtime API and renews the deadline ([naru/host.md](./naru/host.md), [naru/machines.md](./naru/machines.md)).
 
 | Concern | Owner | Source |
 |---|---|---|

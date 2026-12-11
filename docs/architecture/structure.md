@@ -60,7 +60,7 @@ In mvmd the composition site is in the daemon, placed as `docs/convention/stack-
 
 | Port | Kind | Counterpart | Basis |
 |---|---|---|---|
-| Runtime API | driving | the client, naru's `naru-hostd` now, through `lib/runtimeapi/`; the adapter is `daemon/internal/api/` | #2 decision-change reply; [runtime.md](./runtime.md) |
+| Runtime API | driving | the client, naru's `mvm-hostd` now, through `lib/runtimeapi/`; the adapter is `daemon/internal/api/` | #2 decision-change reply; [runtime.md](./runtime.md) |
 | VMM Driver | driven | Firecracker, Cloud Hypervisor; later an in-house VMM; the adapters are `daemon/internal/firecracker/` and `daemon/internal/cloudhypervisor/` | #2 §5, VMM Driver; [driver.md](./driver.md) |
 | Disk | driven | sparse raw files in the `disks/` directory of mvmd's state directory ([ADR 0021](./adr/0021-a-root-disk-is-a-file-in-the-disks-directory-of-mvmds-state-directory.md)); the interface is `daemon/internal/machine/disk.go`, the adapter `daemon/internal/diskfile/`, with an in-memory substitute under `daemon/internal/machine/memory/`; [ADR 0009](./adr/0009-a-machines-root-disk-is-a-sparse-raw-file-with-one-holder.md) | #2 §5, first implementation scope |
 | Network | driven | tap devices and one nftables table on the node; the interface is `daemon/internal/machine/network.go`, the adapter `daemon/internal/hostnet/`, with an in-memory substitute under `daemon/internal/machine/memory/`; [runtime.md](./runtime.md) §Network | #2 §5, first implementation scope; [ADR 0012](./adr/0012-nftables-on-the-host-enforces-each-machines-policy-at-its-tap.md), [ADR 0061](./adr/0061-a-machine-owns-routed-prefixes-accepted-as-source-only-from-its-tap-and-governed-by-its-policy.md) |
