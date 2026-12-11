@@ -55,6 +55,16 @@ func term(ctx context.Context, cl *clientv3.Client, name string, ttl time.Durati
 	return nil
 }
 
+// Held reports whether a member campaigns, and so one leads or is about to. It takes no lease, which
+// an etcd under its no-space alarm refuses.
+func Held(ctx context.Context, kv clientv3.KV) (bool, error) {
+	resp, err := kv.Get(ctx, Election+"/", clientv3.WithPrefix(), clientv3.WithCountOnly())
+	if err != nil {
+		return false, err
+	}
+	return resp.Count > 0, nil
+}
+
 // Current returns the name of the member that leads, or "" when none does.
 func Current(ctx context.Context, cl *clientv3.Client) (string, error) {
 	sess, err := concurrency.NewSession(cl, concurrency.WithTTL(5), concurrency.WithContext(ctx))

@@ -172,7 +172,11 @@ func (f *fakeCluster) Status(_ context.Context, endpoint string) (*clientv3.Stat
 	if size == 0 {
 		size, inUse = 1<<20, 1<<20
 	}
-	return &clientv3.StatusResponse{DbSize: size, DbSizeInUse: inUse}, nil
+	var id uint64
+	if i := slices.IndexFunc(f.members, func(m *etcdserverpb.Member) bool { return slices.Contains(m.ClientURLs, endpoint) }); i >= 0 {
+		id = f.members[i].ID
+	}
+	return &clientv3.StatusResponse{Header: &etcdserverpb.ResponseHeader{MemberId: id}, DbSize: size, DbSizeInUse: inUse}, nil
 }
 
 func (f *fakeCluster) MemberRemove(_ context.Context, id uint64) (*clientv3.MemberRemoveResponse, error) {
@@ -669,4 +673,25 @@ func TestHousekeeper_DisarmsTheNoSpaceAlarmOnceAHistoryThatFilledTheQuotaIsCompa
 		alarms, err := cl.AlarmList(t.Context())
 		return err == nil && len(alarms.Alarms) == 0
 	}, 30*time.Second, time.Second, "the housekeeper disarms every member's alarm with no write since the compaction")
+}
+
+func TestHousekeeper_WithNoLeaderActsOnItsOwnMemberAndOnOneOutOnlyAfterTheDepartureTime(t *testing.T) {
+	const quota = 100 << 20
+	cl := fakeMembers(3, 2)
+	cl.alarms = []*etcdserverpb.AlarmMember{
+		{MemberID: 1, Alarm: etcdserverpb.AlarmType_NOSPACE},
+		{MemberID: 2, Alarm: etcdserverpb.AlarmType_NOSPACE},
+		{MemberID: 3, Alarm: etcdserverpb.AlarmType_NOSPACE},
+	}
+	now := time.Now()
+	h := &member.Housekeeper{Client: cl, Quota: quota, Departure: time.Hour, Now: func() time.Time { return now }, Log: slog.New(slog.DiscardHandler)}
+	self := cl.members[0].ClientURLs[0]
+
+	require.NoError(t, h.Unled(t.Context(), self))
+	assert.Equal(t, []uint64{1}, cl.disarmed, "its own alone: member 2 answers and member 3 has not been out long")
+
+	now = now.Add(time.Hour)
+	require.NoError(t, h.Unled(t.Context(), self))
+	assert.Contains(t, cl.disarmed, uint64(3))
+	assert.NotContains(t, cl.disarmed, uint64(2), "control: a member that answers is left to itself")
 }

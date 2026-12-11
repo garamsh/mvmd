@@ -228,16 +228,94 @@ func (h *Housekeeper) Pass(ctx context.Context) error {
 		if a.Alarm != etcdserverpb.AlarmType_NOSPACE || slices.ContainsFunc(list.Members, func(m *etcdserverpb.Member) bool { return m.ID == a.MemberID }) {
 			continue
 		}
-		if _, err := h.Client.AlarmDisarm(ctx, (*clientv3.AlarmMember)(a)); err != nil {
-			errs = append(errs, fmt.Errorf("disarm the no-space alarm of removed member %x: %w", a.MemberID, err))
-			continue
-		}
-		h.Log.Info("disarmed the no-space alarm of a removed member", "memberID", fmt.Sprintf("%x", a.MemberID))
+		errs = append(errs, h.disarmGone(ctx, a, "disarmed the no-space alarm of a removed member"))
 	}
 	if len(down) > 0 || len(unstarted) > 0 {
 		errs = append(errs, h.depart(ctx, list.Members, down, unstarted))
 	}
 	return errors.Join(errs...)
+}
+
+// Unled is the pass of a member while no member of the cluster leads, whose client URL is self. An
+// armed no-space alarm refuses the lease an election needs, so no Pass would ever run to clear it
+// (ADR 0139). It acts only on the caller's own member, whatever the others answer: it defragments
+// and disarms it as Pass does. It disarms the alarm of a member no longer listed, and of one that
+// has not answered for the departure time, so that a leader can be elected and remove it. It does
+// nothing when no alarm is armed.
+func (h *Housekeeper) Unled(ctx context.Context, self string) error {
+	actx, cancel := context.WithTimeout(ctx, probeTimeout)
+	defer cancel()
+	alarms, err := h.Client.AlarmList(actx)
+	if err != nil {
+		return fmt.Errorf("list the alarms: %w", err)
+	}
+	if !slices.ContainsFunc(alarms.Alarms, func(a *etcdserverpb.AlarmMember) bool { return a.Alarm == etcdserverpb.AlarmType_NOSPACE }) {
+		h.Forget()
+		return nil
+	}
+	st, err := h.Client.Status(actx, self)
+	if err != nil {
+		return fmt.Errorf("status of this member: %w", err)
+	}
+	list, err := h.Client.MemberList(actx)
+	if err != nil {
+		return fmt.Errorf("list members: %w", err)
+	}
+	var down []*etcdserverpb.Member
+	for _, m := range list.Members {
+		if m.ID == st.Header.MemberId || len(m.ClientURLs) == 0 {
+			continue
+		}
+		pctx, cancel := context.WithTimeout(ctx, probeTimeout)
+		_, err := h.Client.Status(pctx, m.ClientURLs[0])
+		cancel()
+		if err != nil {
+			down = append(down, m)
+		}
+	}
+	h.note(list.Members, down, nil)
+	var errs []error
+	for _, a := range alarms.Alarms {
+		if a.Alarm != etcdserverpb.AlarmType_NOSPACE {
+			continue
+		}
+		i := slices.IndexFunc(list.Members, func(m *etcdserverpb.Member) bool { return m.ID == a.MemberID })
+		switch {
+		case i < 0:
+			errs = append(errs, h.disarmGone(ctx, a, "disarmed the no-space alarm of a removed member"))
+		case a.MemberID == st.Header.MemberId:
+			p := probe{list.Members[i], st}
+			after, err := h.defrag(ctx, p, true)
+			errs = append(errs, err)
+			if after != nil {
+				p.status = after
+				h.checkFit(ctx, p)
+			}
+			errs = append(errs, h.disarm(ctx, p, a))
+		case slices.Contains(down, list.Members[i]) && h.Now().Sub(h.since[a.MemberID]) >= h.departure():
+			errs = append(errs, h.disarmGone(ctx, a, "disarmed the no-space alarm of a member that stayed unreachable"))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// disarmGone clears the alarm of a member whose database cannot be asked, and logs said.
+func (h *Housekeeper) disarmGone(ctx context.Context, a *etcdserverpb.AlarmMember, said string) error {
+	pctx, cancel := context.WithTimeout(ctx, probeTimeout)
+	defer cancel()
+	if _, err := h.Client.AlarmDisarm(pctx, (*clientv3.AlarmMember)(a)); err != nil {
+		return fmt.Errorf("disarm the no-space alarm of member %x: %w", a.MemberID, err)
+	}
+	h.Log.Info(said, "memberID", fmt.Sprintf("%x", a.MemberID))
+	return nil
+}
+
+// departure is Departure, or DepartAfter when it is zero.
+func (h *Housekeeper) departure() time.Duration {
+	if h.Departure == 0 {
+		return DepartAfter
+	}
+	return h.Departure
 }
 
 // Forget drops what the housekeeper has seen of the members, for a member that no longer leads: a
@@ -364,10 +442,7 @@ func (h *Housekeeper) checkFit(ctx context.Context, p probe) {
 // spare it. A member inside its window as unstarted is not out: it has not answered yet because it
 // has not started, and counting it would keep a departed member from being removed.
 func (h *Housekeeper) depart(ctx context.Context, all, down, unstarted []*etcdserverpb.Member) error {
-	after := h.Departure
-	if after == 0 {
-		after = DepartAfter
-	}
+	after := h.departure()
 	now := h.Now()
 	// An unstarted voter counts toward the quorum, so each one added to a cluster whose join then
 	// failed costs it fault tolerance until it is gone. Removing it only lowers what the quorum

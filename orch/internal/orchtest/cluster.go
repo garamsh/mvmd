@@ -53,6 +53,8 @@ type Options struct {
 	Members int
 	Sealer  snapshot.Sealer
 	Limits  inventory.Config
+	// QuotaBytes is every member's etcd backend quota, derived from the disk when zero.
+	QuotaBytes int64
 	// LeaderTTL defaults to 3 seconds, which keeps failover tests short.
 	LeaderTTL time.Duration
 	// NewHosts gives the groups engine its hosts; without it no group is reconciled.
@@ -232,6 +234,7 @@ func (c *Cluster) member(t testing.TB, i, peerPort, clientPort int) (orchd.Confi
 			PeerURL:   fmt.Sprintf("https://127.0.0.1:%d", peerPort),
 			ClientURL: fmt.Sprintf("https://127.0.0.1:%d", clientPort),
 			Cert:      files.Cert, Key: files.Key, CA: files.CA,
+			QuotaBytes: o.QuotaBytes,
 		},
 		Listen: "127.0.0.1:0", ClientCA: files.CA, SnapshotDir: filepath.Join(dir, "snapshots"),
 		MachineAPIListen: "127.0.0.1:0", MachineZone: o.MachineZone,
