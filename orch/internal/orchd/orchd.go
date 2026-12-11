@@ -67,10 +67,16 @@ type Config struct {
 	// ForbiddenPrefixes are the prefixes no Machine reaches, --forbidden-prefix: a create whose
 	// egress rule overlaps one is 422 egress-forbidden (ADR 0088, MA-54).
 	ForbiddenPrefixes []netip.Prefix
-	// ClientCA verifies the certificates of the API's callers, with CAStore, the re-signings of
-	// its authorities the member has taken since (naru ADR 0123), when it is set.
+	// ClientCA verifies the certificates of the API's and the Machine API's callers, with CAStore,
+	// the re-signings of its authorities the member has taken since (naru ADR 0123), when it is set.
 	ClientCA string
 	CAStore  string
+	// HostAuthority, when set, is the file the member keeps its signer's host authority in, which
+	// the API, not the Machine API, verifies its callers against beside ClientCA and CAStore (ADR
+	// 0097). The member reads it from Deps.Authorities at start and every HostAuthorityInterval,
+	// DefaultHostAuthorityInterval when zero.
+	HostAuthority         string
+	HostAuthorityInterval time.Duration
 	// TrustPools are the member's pools of authorities by the flag that names them, each its files
 	// as trust.Config reads them. The member warns of each that ends within a year (naru ADR 0121);
 	// none warns of none.
@@ -158,6 +164,9 @@ type Deps struct {
 	// Renewal, when set, runs beside the API until the member stops: the check that renews the
 	// member's certificate and takes its authorities' re-signings (naru ADR 0123).
 	Renewal Runner
+	// Authorities is the local signer's GET /v1/ca, which Config.HostAuthority is taken from and
+	// RevocationKey verifies.
+	Authorities AuthoritySource
 }
 
 // Runner is what runs until its context ends.
@@ -175,7 +184,7 @@ type ExposureHosts interface {
 // Orchd is a running member.
 type Orchd struct {
 	metrics *api.Metrics
-	// clients is the pool the APIs verify their callers against.
+	// clients is the pool the Machine API verifies its callers against and the proxies are told.
 	clients *identity.FilePool
 	name    string
 	addr    string
@@ -214,9 +223,19 @@ func Start(ctx context.Context, c Config, d Deps) (*Orchd, error) {
 	if c.SnapshotInterval == 0 {
 		c.SnapshotInterval = snapshot.DefaultInterval
 	}
-	pair, clients, callersCA, err := serverTLS(c)
+	pair, callers, clients, callersCA, err := serverTLS(c)
 	if err != nil {
 		return nil, err
+	}
+	var hostCA *hostAuthority
+	if c.HostAuthority != "" {
+		if d.Authorities == nil || d.RevocationKey == nil {
+			return nil, errors.New("a host authority file needs the signer's authorities and the revocation key")
+		}
+		hostCA = &hostAuthority{src: d.Authorities, key: d.RevocationKey, file: c.HostAuthority, log: d.Log}
+		// The API trusts what the file holds from its first handshake: what this take wrote,
+		// or else what an earlier run's did.
+		hostCA.report(hostCA.take(ctx))
 	}
 	// A joined host's mvm-hostd trusts the authority orch's callers' certificates chain to.
 	c.Limits.OrchCA = string(callersCA)
@@ -238,7 +257,7 @@ func Start(ctx context.Context, c Config, d Deps) (*Orchd, error) {
 	} else if m, err = member.Start(ctx, c.Config); err != nil {
 		return nil, err
 	}
-	l, err := tls.Listen("tcp", c.Listen, api.TLSConfig(pair, clients))
+	l, err := tls.Listen("tcp", c.Listen, api.TLSConfig(pair, callers))
 	if err != nil {
 		if m != nil {
 			m.Close()
@@ -277,6 +296,11 @@ func Start(ctx context.Context, c Config, d Deps) (*Orchd, error) {
 	if d.Renewal != nil {
 		o.wg.Go(func() {
 			d.Renewal.Run(runCtx)
+		})
+	}
+	if hostCA != nil {
+		o.wg.Go(func() {
+			hostCA.run(runCtx, cmp.Or(c.HostAuthorityInterval, DefaultHostAuthorityInterval))
 		})
 	}
 	if machineL != nil {
@@ -547,22 +571,27 @@ func (o *Orchd) keepRunning(ctx context.Context, d Deps, r Reconciler) {
 	}
 }
 
-// serverTLS is the pair the API and the Machine API present, the pool they verify callers against,
-// and the PEM of ClientCA, the authority a joined host is told.
-func serverTLS(c Config) (*identity.FilePair, *identity.FilePool, []byte, error) {
+// serverTLS is the pair the API and the Machine API present, the pool the API verifies callers
+// against, the pool the Machine API does, and the PEM of ClientCA, the authority a joined host is
+// told. Only the API's pool holds the signer's host authority: a host calls no other.
+func serverTLS(c Config) (*identity.FilePair, *identity.FilePool, *identity.FilePool, []byte, error) {
 	pair, err := identity.NewFilePair(c.Cert, c.Key)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
+	}
+	callers, err := identity.NewFilePool(c.ClientCA, c.CAStore, c.HostAuthority)
+	if err != nil {
+		return nil, nil, nil, nil, err
 	}
 	clients, err := identity.NewFilePool(c.ClientCA, c.CAStore)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	pem, err := os.ReadFile(c.ClientCA)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
-	return pair, clients, pem, nil
+	return pair, callers, clients, pem, nil
 }
 
 // callerTrust is what a proxy checks a caller against: the authorities this member verifies its
