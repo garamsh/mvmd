@@ -79,6 +79,7 @@ func GatewaySecrets(t *testing.T, c Config) {
 		"an empty value":             {Value: "", Hosts: hosts},
 		"a value with a line feed":   {Value: value + "\n", Hosts: hosts},
 		"a value with a NUL":         {Value: value + "\x00", Hosts: hosts},
+		"a value that is not UTF-8":  {Value: value + "\xff", Hosts: hosts},
 		"a value above 8192 bytes":   {Value: value + strings.Repeat("x", machineapi.MaxSecretBytes), Hosts: hosts},
 		"no host":                    {Value: value},
 		"an address for a host":      {Value: value, Hosts: []string{"192.0.2.1"}},
@@ -105,6 +106,22 @@ func GatewaySecrets(t *testing.T, c Config) {
 		var refusal machineapi.ErrorBody
 		require.NoError(t, json.Unmarshal(answer, &refusal), "%s: %s", what, answer)
 		assert.Equal(t, http.StatusBadRequest, status, "%s (%s)", what, refusal.Error)
+		assert.Equal(t, machineapi.CodeInvalid, refusal.Code, what)
+		leaks(answer, "the refusal of "+what)
+	}
+	// A JSON decoder reads each of these as U+FFFD, without an error; the value is refused rather
+	// than stored changed. The control is a value of UTF-8 beyond ASCII, which is taken.
+	_, _, err = c.Caller.PutSecret(ctx, name, machineapi.SecretRequest{Value: changed + "-tök€n", Hosts: hosts[:1]})
+	require.NoError(t, err, "control: a value of UTF-8 beyond ASCII")
+	for what, body := range map[string]string{
+		"a byte that is not UTF-8":  `{"value":"` + value + "\xff" + `","hosts":["api.conformance.example"]}`,
+		"an escaped lone surrogate": `{"value":"` + value + `\ud800","hosts":["api.conformance.example"]}`,
+		"an escaped U+FFFD":         `{"value":"` + value + `\ufffd","hosts":["api.conformance.example"]}`,
+	} {
+		status, answer := c.send(t, http.MethodPut, "secrets/"+name, []byte(body))
+		var refusal machineapi.ErrorBody
+		require.NoError(t, json.Unmarshal(answer, &refusal), "%s: %s", what, answer)
+		assert.Equal(t, http.StatusUnprocessableEntity, status, "%s (%s)", what, refusal.Error)
 		assert.Equal(t, machineapi.CodeInvalid, refusal.Code, what)
 		leaks(answer, "the refusal of "+what)
 	}

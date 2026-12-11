@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // SecretRequest is the body of PUT .../secrets/{name}: the value, and the destination hosts the
@@ -38,7 +39,8 @@ type SecretBinding struct {
 
 // The bounds of a secret and of a Machine's use of the gateway.
 const (
-	// MaxSecretBytes is the most a secret's value holds: it goes into a request header.
+	// MaxSecretBytes is the most bytes a secret's value holds, its UTF-8 bytes and not its
+	// characters: it goes into a request header.
 	MaxSecretBytes = 8192
 	// MaxGatewayHosts is the most hosts a secret, or a Machine's gatewayHosts, names.
 	MaxGatewayHosts = 256
@@ -54,15 +56,19 @@ func (r SecretRequest) Answer(name string) Secret {
 }
 
 // Check refuses, with a FieldError, a secret a PUT cannot take: an empty value, one above
-// MaxSecretBytes or holding a control character other than a tab, which a header value cannot
-// carry, and hosts that are not 1 to MaxGatewayHosts distinct gateway hosts. No refusal quotes the
-// value.
+// MaxSecretBytes, counted in bytes, one that is not UTF-8 or holds U+FFFD, and one holding a
+// control character other than a tab, which a header value cannot carry; and hosts that are not 1
+// to MaxGatewayHosts distinct gateway hosts. A JSON decoder puts U+FFFD in place of a byte that is
+// not UTF-8, and of an escaped lone surrogate, without an error, so refusing U+FFFD keeps a value
+// from being stored other than as it was sent. No refusal quotes the value.
 func (r SecretRequest) Check() error {
 	switch {
 	case r.Value == "":
 		return invalid("value", "is empty")
 	case len(r.Value) > MaxSecretBytes:
 		return invalid("value", "is above %d bytes", MaxSecretBytes)
+	case !utf8.ValidString(r.Value) || strings.ContainsRune(r.Value, utf8.RuneError):
+		return invalid("value", "is not UTF-8, or holds U+FFFD, which a JSON decoder puts in place of a byte that is not UTF-8")
 	case strings.ContainsFunc(r.Value, func(c rune) bool { return c != '\t' && (c < 0x20 || c == 0x7f) }):
 		return invalid("value", "holds a control character other than a tab")
 	case len(r.Hosts) == 0:
