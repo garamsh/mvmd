@@ -272,11 +272,12 @@ test-e2e: guest-initrd converter-initrd
 	if [ "$$n" -eq 0 ]; then echo "$@: no test ran" >&2; exit 1; fi
 
 # build builds every module on its own, outside the workspace, so a module that builds only with
-# go.work's help fails here. naru-init (both), naru-signer and naru-orchd are static: each is
+# go.work's help fails here. Its output goes to /dev/null: a module of one main package would
+# otherwise leave the binary in its folder. naru-init (both), naru-signer and naru-orchd are static: each is
 # carried by an initramfs with no libc. naructl is static too: an operator runs it on any Linux amd64
 # host.
 build: rebuild-erofs-utils
-	$(call each_module, $(count_packages); (cd "$$dir" && GOWORK=off go build ./...))
+	$(call each_module, $(count_packages); (cd "$$dir" && GOWORK=off go build -o /dev/null ./...))
 	CGO_ENABLED=0 go build -trimpath -o $(BIN)/host/naru-init ./host/cmd/naru-init
 	CGO_ENABLED=0 go build -trimpath -o $(BIN)/node/naru-init ./node/cmd/naru-init
 	CGO_ENABLED=0 go build -trimpath -o $(BIN)/host/naru-signer ./host/cmd/naru-signer
