@@ -2,8 +2,9 @@
 // installs what ADR 0080 says it does: its files with their modes, owned by root; its dependencies
 // on the release's other packages, at the release's version; maintainer scripts that parse and,
 // for a package with a unit, restart that unit on an upgrade; units that systemd-analyze verify
-// accepts; sysusers.d files that systemd-sysusers accepts; and a guest.json that names each guest
-// file of mvm-guest by its SHA-256.
+// accepts; sysusers.d files that systemd-sysusers accepts and that give each system user with a fixed
+// ID the one lib/wire names, which the post-install script requires; and a guest.json that names each
+// guest file of mvm-guest by its SHA-256.
 package check
 
 import (
@@ -20,8 +21,10 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
+	"github.com/garamsh/mvmd/lib/wire"
 	"github.com/garamsh/mvmd/tooling/packages/internal/pkgfile"
 )
 
@@ -37,12 +40,15 @@ type spec struct {
 	units []string
 	// scripts is false for a package that runs none.
 	scripts bool
+	// ids are the system users, by name, whose user and group must have the ID lib/wire names.
+	ids map[string]uint32
 }
 
 const (
 	exe  fs.FileMode = 0o755
 	data fs.FileMode = 0o644
 	unit             = "/usr/lib/systemd/system/"
+	sysusers         = "/usr/lib/sysusers.d/"
 )
 
 // specs is every package of a release.
@@ -57,17 +63,20 @@ var specs = []spec{
 		units: []string{"mvmd.service"}, files: map[string]fs.FileMode{
 			"/usr/bin/mvmd": exe, "/usr/libexec/mvmd/mvmd-supervisor": exe, unit + "mvmd.service": data,
 			"/usr/share/mvmd/mvmd.json.tmpl": data}},
-	{name: "mvm-hostd", scripts: true, release: []string{"mvmctl", "mvmd"}, units: []string{"mvm-hostd.service"},
+	{name: "mvm-hostd", scripts: true, release: []string{"mvmctl", "mvmd", "mvm-egress"}, units: []string{"mvm-hostd.service"},
 		files: map[string]fs.FileMode{"/usr/bin/mvm-hostd": exe, unit + "mvm-hostd.service": data}},
 	{name: "mvm-signer", scripts: true, release: []string{"mvmctl"}, units: []string{"mvm-signer.service"},
 		files: map[string]fs.FileMode{"/usr/bin/mvm-signer": exe, unit + "mvm-signer.service": data,
-			"/usr/lib/sysusers.d/mvm-signer.conf": data}},
+			sysusers + "mvm-signer.conf": data}},
 	{name: "mvm-orchd", scripts: true, release: []string{"mvmctl"}, units: []string{"mvm-orchd.service"},
 		files: map[string]fs.FileMode{"/usr/bin/mvm-orchd": exe, unit + "mvm-orchd.service": data,
-			"/usr/lib/sysusers.d/mvm-orchd.conf": data}},
+			sysusers + "mvm-orchd.conf": data}},
 	{name: "mvm-proxy", scripts: true, release: []string{"mvmctl"}, units: []string{"mvm-proxy.service"},
-		files: map[string]fs.FileMode{"/usr/bin/mvm-proxy": exe, unit + "mvm-proxy.service": data,
-			"/usr/lib/sysusers.d/mvm-proxy.conf": data}},
+		ids: map[string]uint32{"mvm-proxy": wire.ProxyUID}, files: map[string]fs.FileMode{"/usr/bin/mvm-proxy": exe,
+			unit + "mvm-proxy.service": data, sysusers + "mvm-proxy.conf": data}},
+	{name: "mvm-egress", scripts: true, release: []string{"mvmctl"}, units: []string{"mvm-egress.service"},
+		ids: map[string]uint32{"mvm-egress": wire.EgressUID}, files: map[string]fs.FileMode{"/usr/bin/mvm-egress": exe,
+			unit + "mvm-egress.service": data, sysusers + "mvm-egress.conf": data}},
 }
 
 // Versions returns the versions the two formats give a release's tag, as packaging/build.sh
@@ -134,6 +143,7 @@ func Dir(dir, tag string) ([]string, error) {
 		}
 		errs = append(errs, s.check(deb, debV, func(n string) string { return n + " (= " + debV + ")" })...)
 		errs = append(errs, s.check(rpm, rpmV, func(n string) string { return n + " = " + rpmV })...)
+		errs = append(errs, s.checkIDs(deb)...)
 		if !maps.Equal(deb.Scripts, rpm.Scripts) {
 			errs = append(errs, fmt.Errorf("%s: the .deb's and the .rpm's scripts differ", s.name))
 		}
@@ -199,6 +209,33 @@ func (s spec) check(p pkgfile.Package, version string, exact func(string) string
 	units := "units='" + strings.Join(s.units, " ") + "'\n"
 	if !strings.Contains(p.Scripts[pkgfile.PostInstall], units) || !strings.Contains(p.Scripts[pkgfile.PreRemove], units) {
 		bad("the scripts do not name the units %q", s.units)
+	}
+	var ids []string
+	for _, name := range slices.Sorted(maps.Keys(s.ids)) {
+		ids = append(ids, fmt.Sprintf("%s:%d", name, s.ids[name]))
+	}
+	if !strings.Contains(p.Scripts[pkgfile.PostInstall], "fixed_ids='"+strings.Join(ids, " ")+"'\n") {
+		bad("the post-install script does not require the IDs %q", ids)
+	}
+	return errs
+}
+
+// checkIDs fails unless the sysusers.d file of the .deb deb makes each user of s.ids with its ID,
+// which systemd-sysusers also gives the user's group. Only a .deb's contents are read.
+func (s spec) checkIDs(deb pkgfile.Package) []error {
+	var errs []error
+	conf := sysusers + s.name + ".conf"
+	for _, name := range slices.Sorted(maps.Keys(s.ids)) {
+		id := strconv.FormatUint(uint64(s.ids[name]), 10)
+		found := false
+		for line := range strings.Lines(string(deb.Files[conf].Data)) {
+			if f := strings.Fields(line); len(f) >= 3 && f[0] == "u" && f[1] == name && f[2] == id {
+				found = true
+			}
+		}
+		if !found {
+			errs = append(errs, fmt.Errorf("%s: %s does not make the user %s with the ID %s", s.name, conf, name, id))
+		}
 	}
 	return errs
 }

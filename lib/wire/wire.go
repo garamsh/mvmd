@@ -106,6 +106,9 @@ const (
 	// of its control API (lib/egressapi), through which mvm-hostd sets its table.
 	EgressRunDir        = "/run/mvm-egress"
 	EgressControlSocket = EgressRunDir + "/control.sock"
+	// EgressUID is the user and group mvm-egress runs as, the ID after ProxyUID. The control
+	// socket is the gateway's, and mvm-hostd reaches it as root.
+	EgressUID uint32 = 6004
 )
 
 // ProxyMaxConns bounds the client connections mvm-proxy holds at once, and ProxyMaxPerSource

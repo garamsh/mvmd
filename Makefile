@@ -366,7 +366,7 @@ guest-kernel:
 # them; the guest files are the two initrds and guest-kernel's kernel. The packages are amd64 only.
 PACKAGES_DIR := $(BUILD)/packages
 PACKAGE_INPUTS := $(BUILD)/package-inputs
-PACKAGE_PROGRAMS := daemon:mvmd daemon:mvmd-supervisor host:mvm-hostd host:mvm-signer orch:mvm-orchd proxy:mvm-proxy mvmctl:mvmctl
+PACKAGE_PROGRAMS := daemon:mvmd daemon:mvmd-supervisor host:mvm-hostd host:mvm-signer orch:mvm-orchd proxy:mvm-proxy egress:mvm-egress mvmctl:mvmctl
 packages: guest-initrd converter-initrd guest-kernel
 	@set -e; \
 	if [ "$(RELEASE_ARCH)" != amd64 ]; then echo "$@: the packages are amd64 only, not $(RELEASE_ARCH)" >&2; exit 1; fi; \
@@ -424,7 +424,7 @@ release: packages
 	(cd $(RELEASE_DIR) && sha256sum -- * >../SHA256SUMS && mv ../SHA256SUMS SHA256SUMS); \
 	n=$$(wc -l <$(RELEASE_DIR)/SHA256SUMS); \
 	echo "$@: $$n asset(s) for $(VERSION) linux/$(RELEASE_ARCH), selected by listing $(RELEASE_DIR) after the build"; \
-	if [ "$$n" -ne 21 ]; then echo "$@: expected 21 assets: 2 programs, 2 initrds, 14 packages, and the guest kernel's source, .config and build scripts" >&2; exit 1; fi; \
+	if [ "$$n" -ne 23 ]; then echo "$@: expected 23 assets: 2 programs, 2 initrds, 16 packages, and the guest kernel's source, .config and build scripts" >&2; exit 1; fi; \
 	cat $(RELEASE_DIR)/SHA256SUMS
 
 # The image targets run in the builder container (docs/architecture/naru/image.md §The builder, naru ADR 0063):
