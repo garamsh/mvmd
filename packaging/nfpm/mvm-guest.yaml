@@ -16,7 +16,7 @@ vendor: garamsh
 homepage: https://github.com/garamsh/mvmd
 archlinux:
   packager: garamsh <https://github.com/garamsh/mvmd>
-license: GPL-2.0-only AND GPL-2.0-or-later AND MIT AND BSD-2-Clause AND Unlicense AND LicenseRef-Proprietary
+license: GPL-2.0-only AND GPL-2.0-or-later AND MIT AND BSD-2-Clause AND Unlicense AND Zlib AND LicenseRef-Proprietary
 description: |-
   The guest kernel and initrds mvmd boots Machines and converters on.
 contents:

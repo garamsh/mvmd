@@ -41,6 +41,10 @@ EROFS_VERSION=1.9.4
 # (ADR 0093): GPL-2.0-or-later OR MIT lib files, GPL-2.0 lib/hashmap.c, MIT mkfs/main.c,
 # BSD-2-Clause OR GPL-2.0-only lib/xxhash.c, Unlicense lib/sha256.c.
 EROFS_LICENSE='GPL-2.0-only AND GPL-2.0-or-later AND MIT AND BSD-2-Clause AND Unlicense'
+# What is linked into it besides erofs-utils, read from the pinned sources (ADR 0096): zlib's LICENSE
+# is the zlib licence; musl, which zig carries, is MIT as a whole, with the TRE regex that regcomp
+# and regexec come from under BSD-2-Clause; zig's own runtime is MIT. Both are named above already.
+ZLIB_LICENSE=Zlib
 
 if [ "$#" -lt 2 ] || [ "$#" -gt 3 ] || { [ "$#" -eq 3 ] && [ "$3" != --rebuild ]; }; then
   echo "usage: $0 <cache-dir> <output-dir> [--rebuild]" >&2
