@@ -61,6 +61,21 @@ signer. Every command that opens a person file in its last 90 days warns that it
 revoke --name revokes every certificate of a person's name issued until now, by any signer: a person whose file is
 lost, or whose renewals are not all known. A certificate issued after it is valid. Only root revokes root by name.`
 
+const setupSingleHostLong = `single-host runs on the host, as root, once the packages mvmd, mvm-hostd and mvm-signer are
+installed with a VMM, and sets it up as a single host (ADR 0088, docs/operations/naru/set-up-a-single-host.md).
+It checks the conditions naru runs under first, and where the image cache's is the one unmet, does what host
+image-cache does. It writes mvmd's template where there is none, makes the signer's authorities and root's
+person file in /var/lib/naru/single-host, writes the flags of mvm-signer and mvm-hostd, enables and starts
+mvm-signer, mvmd, mvm-egress and mvm-hostd in single-host mode with the Machine API on 127.0.0.1:7600, issues
+--caller a certificate under /var/lib/naru/callers/<caller>, given to --user, and waits until the Machine
+API answers it. A step already done is kept, so it is safe to run again; a caller's certificate is issued
+again within its last 30 days.
+
+Standard output is one line of JSON: state ready with the Machine API's URL, the zone and the paths of the
+caller's certificate, key and authority; no-kvm or host-unfit with the unmet conditions; or failed with the
+error. It exits 0 when ready, 3 without KVM, 4 when another condition is unmet, and 1 when it failed. A
+host without KVM or with an unmet condition is left as it was.`
+
 // newRoot is the tree of mvmctl's commands. Every command is built afresh, so the values its flags
 // hold are those of one run.
 func newRoot() *cobra.Command {
@@ -93,6 +108,8 @@ func newRoot() *cobra.Command {
 		leaf("upgrade", "send a host upgrade bundle, or print the boot slot and how the last upgrade ended", upgradeCmd),
 		leaf("reset", "remove the host's stored configuration or data by scope and reboot it", hostReset),
 		hostCommands(),
+		parent("setup", "set the host this runs on up",
+			described(leaf("single-host", "set this host up as a single host and issue a caller its certificate, as root", setupSingleHost), setupSingleHostLong, "")),
 		parent("microvm", "create, read and stop the microVMs a host runs",
 			leaf("create", "create a microVM, from an image or in the OS form", microvmCreate),
 			leaf("get <name>", "print a microVM", microvmGet),
