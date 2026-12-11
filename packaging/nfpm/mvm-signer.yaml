@@ -9,7 +9,7 @@ priority: optional
 maintainer: garamsh <https://github.com/garamsh/mvmd>
 vendor: garamsh
 homepage: https://github.com/garamsh/mvmd
-license: NOASSERTION
+license: LicenseRef-Proprietary
 description: |-
   mvm-signer, the process that holds the fleet's authority keys, and the systemd unit that runs it.
 # The packages of one release go together: the host API is internal to one release (naru ADR 0145).

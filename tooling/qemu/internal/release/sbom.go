@@ -182,7 +182,26 @@ type spdxDoc struct {
 	CreationInfo  spdxCreation   `json:"creationInfo"`
 	Packages      []spdxPackage  `json:"packages"`
 	Relationships []spdxRelation `json:"relationships"`
+	Extracted     []spdxLicense  `json:"hasExtractedLicensingInfos,omitempty"`
 }
+
+type spdxLicense struct {
+	ID   string `json:"licenseId"`
+	Text string `json:"extractedText"`
+	Name string `json:"name"`
+}
+
+// licenseRefs holds the licence each LicenseRef- a pin's licence expression may name stands for. SPDX
+// 2.3 requires a document to define every LicenseRef- it uses, so the SBOM carries the definition of
+// each one its components name, and a pin that names one missing here fails the release.
+var licenseRefs = map[string]spdxLicense{
+	"LicenseRef-Proprietary": {
+		ID: "LicenseRef-Proprietary", Name: "Proprietary",
+		Text: "All rights reserved. No licence to use, copy, modify or distribute this software is granted.",
+	},
+}
+
+var licenseRef = regexp.MustCompile(`LicenseRef-[A-Za-z0-9.-]+`)
 
 type spdxCreation struct {
 	Created  string   `json:"created"`
@@ -245,7 +264,18 @@ func SBOM(version string, epoch int64, comps []Component, bins []GoBinary) ([]by
 	rel := func(from, typ, to string) {
 		doc.Relationships = append(doc.Relationships, spdxRelation{from, typ, to})
 	}
+	refs := map[string]bool{}
 	for _, c := range comps {
+		for _, ref := range licenseRef.FindAllString(c.License, -1) {
+			def, ok := licenseRefs[ref]
+			if !ok {
+				return nil, fmt.Errorf("%s: %s names %s, which the SBOM has no definition of", c.Pin, c.Name, ref)
+			}
+			if !refs[ref] {
+				refs[ref] = true
+				doc.Extracted = append(doc.Extracted, def)
+			}
+		}
 		id := spdxID("Pkg", c.Name, c.Version)
 		p := spdxPackage{
 			Name: c.Name, SPDXID: id, VersionInfo: c.Version, LicenseConcluded: "NOASSERTION", LicenseDeclared: c.License,
@@ -290,6 +320,7 @@ func SBOM(version string, epoch int64, comps []Component, bins []GoBinary) ([]by
 			rel(id, "DEPENDS_ON", mid)
 		}
 	}
+	sort.Slice(doc.Extracted, func(i, j int) bool { return doc.Extracted[i].ID < doc.Extracted[j].ID })
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)

@@ -9,7 +9,7 @@ priority: optional
 maintainer: garamsh <https://github.com/garamsh/mvmd>
 vendor: garamsh
 homepage: https://github.com/garamsh/mvmd
-license: NOASSERTION
+license: LicenseRef-Proprietary
 description: |-
   The operator's tool for mvmd's hosts, and the host check their daemons' units require.
 contents:

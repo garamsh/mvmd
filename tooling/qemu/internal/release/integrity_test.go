@@ -132,6 +132,57 @@ func TestReadComponents_EveryPinOfTheRepositoryStatesALicense(t *testing.T) {
 	}
 }
 
+func TestReadComponents_MvmdReservesAllRightsAndTheSBOMDefinesItsLicence(t *testing.T) {
+	got, err := release.ReadComponents(repoRoot(t))
+	require.NoError(t, err)
+
+	var mvmd string
+	for _, c := range got {
+		if c.Name == "mvmd" {
+			mvmd = c.License
+		}
+	}
+	assert.Equal(t, "LicenseRef-Proprietary", mvmd, "image/pkgs/mvmd/pin.env")
+	_, err = release.SBOM("v9", epoch, got, nil)
+	require.NoError(t, err, "every LicenseRef- a pin of the repository names is one the SBOM defines")
+}
+
+func TestSBOM_DefinesEachLicenseRefItsComponentsNameOnce(t *testing.T) {
+	comps := []release.Component{
+		{Name: "ours", Version: "1", License: "LicenseRef-Proprietary", Repo: "https://example.test/ours", Commit: "c", Pin: "image/a/pin.env"},
+		{Name: "both", Version: "2", License: "GPL-2.0-only AND LicenseRef-Proprietary", URL: "https://example.test/both-2.tar.xz", SHA256: "ab", Pin: "image/b/pin.env"},
+	}
+	type doc struct {
+		HasExtractedLicensingInfos []struct{ LicenseID, ExtractedText, Name string }
+	}
+
+	out, err := release.SBOM("v9", epoch, comps, nil)
+	require.NoError(t, err)
+	var got doc
+	require.NoError(t, json.Unmarshal(out, &got))
+	require.Len(t, got.HasExtractedLicensingInfos, 1, "two components name it, and it is defined once")
+	assert.Equal(t, "LicenseRef-Proprietary", got.HasExtractedLicensingInfos[0].LicenseID)
+	assert.Contains(t, got.HasExtractedLicensingInfos[0].ExtractedText, "All rights reserved")
+
+	// The control: components that name no LicenseRef- get no definition.
+	out, err = release.SBOM("v9", epoch, comps[:0], nil)
+	require.NoError(t, err)
+	got = doc{}
+	require.NoError(t, json.Unmarshal(out, &got))
+	assert.Empty(t, got.HasExtractedLicensingInfos)
+	assert.NotContains(t, string(out), "hasExtractedLicensingInfos")
+}
+
+func TestSBOM_RefusesALicenseRefItHasNoDefinitionOfAndNamesThePin(t *testing.T) {
+	comps := []release.Component{{Name: "odd", Version: "1", License: "MIT AND LicenseRef-Unknown", Repo: "https://example.test/odd", Commit: "c", Pin: "image/odd/pin.env"}}
+
+	_, err := release.SBOM("v9", epoch, comps, nil)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "LicenseRef-Unknown")
+	assert.Contains(t, err.Error(), "image/odd/pin.env")
+}
+
 func TestSBOM_IsSPDXWithEveryComponentAndTheModulesOfEveryGoBinaryAndNoTimeButTheEpoch(t *testing.T) {
 	comps, _ := fakeComponents(t)
 	bins, err := release.ReadGoBinaries(nil, []string{tool(t).Bin}, nil)
