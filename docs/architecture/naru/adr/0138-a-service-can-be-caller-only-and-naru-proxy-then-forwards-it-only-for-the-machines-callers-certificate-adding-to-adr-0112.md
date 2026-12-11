@@ -27,3 +27,13 @@ A client of a caller-only service presents its caller certificate, so a browser 
 ## Signs the decision was wrong
 
 Services need to admit another party than the creating caller. Clients cannot present certificates. Caller-only names go missing often because orch cannot read the revocation list.
+
+## Errata
+
+- 2026-12-11 (#905): **a revocation does not end a connection already open.** Consequences say a revocation takes effect at the proxy with the next push. It reaches each handshake and each `http` request that starts after the proxy loads that table, as item 2 has it, and nothing already under way.
+  - A `tcp` service's stream is checked at its handshake only (`proxy/internal/proxy/stream.go`, `Server.stream`), and an upgraded HTTP connection, a WebSocket among them, only by the request that upgraded it (`proxy/internal/proxy/forward.go`, `Server.ServeHTTP`). A response still being sent is not stopped either.
+  - Such a connection lasts until one side closes it, or until it has carried nothing in either direction for 5 minutes, the proxy's idle limit (`proxy/internal/proxy/proxy.go`, `idleTimeout`). A revoked caller whose connection keeps carrying data keeps it.
+  - Whether the proxy cuts these connections when a table revokes their caller is put to the owner on #905; until it is decided, the proxy does not.
+- 2026-12-11 (#905): **a rollback of the proxy reopens caller-only services too, not only a rollback of orch.** Consequences name the orch rollback alone. A proxy of a release before this decision reads the routes file with `json.Unmarshal`, which ignores the fields it does not know (`proxy/internal/proxy/table.go` at commit 9fcbd45bcb446cf946be345bd8fe0a43ac80bdd6, the parent of commit 54f6dbe50a9235b0473a057502b2fb7706011f36, which garamsh/naru#524 merged). Rolled back on a host whose `routes.json` a later hostd wrote, it loads the caller-only routes without `caller` and forwards them for any client that reaches it.
+  - That lasts until hostd writes it a table again, which under orch is the next push, within one `--network-interval`, since a hostd of that release reports no `callerRoutes` (`lib/hostapi` at the same commit) and is sent no caller-only route; or, while orch is away, until the table is older than `--route-max-age`.
+  - Refusing a routes file with unknown fields in this release would not prevent it, since the proxy that reads the file is the earlier one.
