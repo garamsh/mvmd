@@ -78,6 +78,24 @@ func TestDir_RefusesASystemUserWhoseIDIsNotTheOneWireNames(t *testing.T) {
 	require.EqualError(t, err, "mvm-egress: /usr/lib/sysusers.d/mvm-egress.conf does not make the user mvm-egress with the ID 6004")
 }
 
+func TestDir_RefusesAnRPMWhoseLicenceIsNotTheOneADR0085Names(t *testing.T) {
+	built := build(t)
+	_, err := check.Dir(built, tag)
+	require.NoError(t, err, "the control: the packages as built")
+
+	// The License tag's string, replaced in place by one of the same length, so the header's
+	// offsets stay right.
+	rpm := filepath.Join(built, "mvmd-0.1.0~rc.1-1.x86_64.rpm")
+	b, err := os.ReadFile(rpm)
+	require.NoError(t, err)
+	old := []byte("LicenseRef-Proprietary")
+	require.Equal(t, 1, bytes.Count(b, old), "the .rpm holds the licence once")
+	other := append([]byte("Apache-2.0"), make([]byte, len(old)-len("Apache-2.0"))...)
+	require.NoError(t, os.WriteFile(rpm, bytes.Replace(b, old, other, 1), 0o644))
+	_, err = check.Dir(built, tag)
+	require.EqualError(t, err, `mvmd 0.1.0~rc.1-1: the .rpm's licence is "Apache-2.0", not "LicenseRef-Proprietary"`)
+}
+
 func TestDir_RefusesADirectoryWithoutEveryPackage(t *testing.T) {
 	built := build(t)
 	_, err := check.Dir(built, tag)
