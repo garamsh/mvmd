@@ -12,7 +12,7 @@
 #   mvmd.sources    the apt source, in the deb822 form
 #
 # The key is the OpenPGP secret key, armored, in the environment variable PACKAGES_SIGNING_KEY, and
-# its passphrase, if it has one, in PACKAGES_SIGNING_PASSPHRASE: the release workflow passes the
+# its passphrase, if it has one, in PACKAGES_SIGNING_PASSPHRASE: a workflow that runs it passes the
 # repository's secrets of the same names. The key is imported into a GNUPGHOME of its own, which
 # is removed on exit, and never written anywhere else. <base-url> is where <out> is served; the
 # .repo file and the apt source name it.
