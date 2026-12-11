@@ -14,7 +14,7 @@ import (
 
 // hostImageCache is host image-cache: the image cache of the packages' state directory on an ext4
 // with the verity feature in a file, where the host's own file system takes no fs-verity
-// (ADR 0086 item 1).
+// (ADR 0087 item 1).
 func hostImageCache(fs *pflag.FlagSet) runner {
 	sizeGiB := fs.Int64("size-gib", 64, "the size of the file system, in GiB, made sparse so that the host's file system holds only what is written to it; at least 8")
 	return func(args []string, stdout, _ io.Writer) error {

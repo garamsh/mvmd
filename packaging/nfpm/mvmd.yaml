@@ -1,5 +1,5 @@
 # mvmd and its supervisor, the unit that runs mvmd outside the supervisors' cgroup (ADR 0080), the
-# mount unit of its image cache and the sysctl.d file that turns IPv4 forwarding on (ADR 0086).
+# mount unit of its image cache and the sysctl.d file that turns IPv4 forwarding on (ADR 0087).
 # packaging/build.sh runs nfpm on it with the variables it names.
 name: mvmd
 arch: amd64

@@ -1,6 +1,6 @@
 // Package imagecache puts mvmd's image cache on a file system of its own with fs-verity, an ext4
 // with the verity feature in a file of the state directory, on a host whose own file system takes
-// no fs-verity, such as a desktop's ext4 (ADR 0086 item 1). The mvmd package's mount unit mounts
+// no fs-verity, such as a desktop's ext4 (ADR 0087 item 1). The mvmd package's mount unit mounts
 // the file at the image cache; this package makes the file and starts the unit.
 package imagecache
 

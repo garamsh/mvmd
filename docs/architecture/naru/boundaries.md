@@ -29,8 +29,8 @@ The words Node, host, microVM and Machine are those of the [glossary](./glossary
 | mvmd and the supervisor hold the capabilities, limits and kernel features that ADR 0003 (Consequences and Errata), ADR 0015 and ADR 0012 list. | ADR 0003; ADR 0015; ADR 0012 |
 | The host's kernel has nf_tables with the netdev and inet families, connection tracking and NAT. | ADR 0012 |
 | No other tool flushes the whole nftables ruleset or edits mvmd's two `mvmd` tables. | ADR 0012 |
-| IP forwarding is on per family the host serves; mvmd's configuration gives a prefix per family, an IPv4 gateway if IPv4 is served, and resolvers. | ADR 0011 |
-| mvmd's state directory is on a file system with fs-verity (ext4 with `verity`, f2fs with it, btrfs), never XFS. | ADR 0008 |
+| IP forwarding is on per family the host serves; mvmd's configuration gives a prefix per family, an IPv4 gateway if IPv4 is served, and resolvers. The mvmd package turns IPv4's on. | ADR 0011; ADR 0087 |
+| mvmd's image cache, `images/` of its state directory, is on a file system with fs-verity (ext4 with `verity`, f2fs with it, btrfs): the host's own, or the ext4 in a file `mvmctl host image-cache` makes. | ADR 0008; ADR 0087 |
 | `snapshots/` shares a file system with the Machines' run directories, and root disks stay files in `disks/` of the state directory. | `runtime.md` §State and stability; ADR 0021 |
 | The guest kernel meets mvmd's built-in conditions. | `guest.md` §Current decisions |
 

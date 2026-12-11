@@ -8,7 +8,7 @@ Documentation=https://github.com/garamsh/mvmd/blob/dev/docs/operations/install.m
 Requires=mvm-host-check.service
 After=mvm-host-check.service network-online.target
 Wants=network-online.target
-# The image cache, where var-lib-mvmd-images.mount puts it on a file system of its own (ADR 0086).
+# The image cache, where var-lib-mvmd-images.mount puts it on a file system of its own (ADR 0087).
 RequiresMountsFor=/var/lib/mvmd/images
 
 [Service]

@@ -1,5 +1,5 @@
 // Package hostcheck checks a host against the conditions its kernel, its network settings and
-// mvmd's image cache meet for naru to run on it (naru ADR 0143 item 1, ADR 0086), and names each
+// mvmd's image cache meet for naru to run on it (naru ADR 0143 item 1, ADR 0087), and names each
 // one that is unmet with what meets it.
 package hostcheck
 
@@ -44,7 +44,7 @@ func ImageCache(stateDir string) string { return path.Join(stateDir, "images") }
 
 // Check reads the host whose file tree is root (os.DirFS("/") for the running one) and whose
 // kernel is k, and returns every condition in ADR 0143's order, met or not, with IPv4 forwarding
-// after NAT (ADR 0086). stateDir is mvmd's state directory; Check makes and removes one file in
+// after NAT (ADR 0087). stateDir is mvmd's state directory; Check makes and removes one file in
 // its image cache, or in the nearest ancestor of it that exists, to learn whether its file system
 // takes fs-verity.
 func Check(root fs.FS, k Kernel, stateDir string) []Result {
@@ -178,7 +178,7 @@ func (h *host) landlock() Result {
 }
 
 // forwarding reads IPv4 forwarding, which mvmd needs for the IPv4 prefix of its configuration and
-// refuses to start without (ADR 0086 item 2).
+// refuses to start without (ADR 0087 item 2).
 func (h *host) forwarding() Result {
 	const c = "IPv4 forwarding, net.ipv4.ip_forward = 1"
 	b, err := fs.ReadFile(h.root, "proc/sys/net/ipv4/ip_forward")
@@ -381,7 +381,7 @@ func (h *host) imageCache(stateDir string) Result {
 	if f.Dir != dir {
 		where = fmt.Sprintf("%s (read at %s, the nearest directory that exists)", dir, f.Dir)
 	}
-	// A file system of its own in a file, which any host file system holds (ADR 0086 item 1).
+	// A file system of its own in a file, which any host file system holds (ADR 0087 item 1).
 	inFile := "put the image cache on an ext4 with the verity feature in a file, as mvmctl host image-cache does for the state directory " + DefaultStateDir
 	switch f.Type {
 	case "ext4", "f2fs", "btrfs":
@@ -406,5 +406,5 @@ func (h *host) imageCache(stateDir string) Result {
 }
 
 // DefaultStateDir is the state directory of the packages' configuration template, whose image
-// cache the mvmd package's mount unit mounts from a file when there is one (ADR 0086 item 1).
+// cache the mvmd package's mount unit mounts from a file when there is one (ADR 0087 item 1).
 const DefaultStateDir = "/var/lib/mvmd"

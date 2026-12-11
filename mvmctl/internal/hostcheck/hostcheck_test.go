@@ -131,7 +131,7 @@ func TestCheck_AFitHostMeetsEveryCondition(t *testing.T) {
 	f := fit()
 	results := f.check()
 
-	assert.Len(t, results, 14, "ADR 0143 item 1's conditions and ADR 0086's IPv4 forwarding, one result each")
+	assert.Len(t, results, 14, "ADR 0143 item 1's conditions and ADR 0087's IPv4 forwarding, one result each")
 	assert.Empty(t, unmet(results))
 	assert.Equal(t, []string{imageCache}, f.kernel.verityDirs, "fs-verity is tried in the image cache")
 }
