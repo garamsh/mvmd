@@ -19,8 +19,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/mvmd/lib/hostapi"
 	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/routeapi"
 )
 
 // clientCA is a test authority that issues caller certificates.
@@ -65,11 +65,11 @@ func (a clientCA) caller(t *testing.T, serial int64, name string) tls.Certificat
 }
 
 // writeCallers writes a table with the caller trust trust, and loads it.
-func (f *fixture) writeCallers(revision int64, trust *hostapi.CallerTrust, routes ...hostapi.Route) {
+func (f *fixture) writeCallers(revision int64, trust *routeapi.CallerTrust, routes ...routeapi.Route) {
 	f.t.Helper()
-	raw, err := json.Marshal(hostapi.RoutesFile{
-		RoutesRequest: hostapi.RoutesRequest{Revision: revision, SentAt: f.received, Routes: routes, Callers: trust},
-		ReceivedAt:    f.received,
+	raw, err := json.Marshal(routeapi.File{
+		Table:      routeapi.Table{Revision: revision, SentAt: f.received, Routes: routes, Callers: trust},
+		ReceivedAt: f.received,
 	})
 	require.NoError(f.t, err)
 	f.writeRaw(raw)
@@ -90,7 +90,7 @@ func (f *fixture) status(name string, certs ...tls.Certificate) (int, error) {
 	return resp.StatusCode, nil
 }
 
-func callerRoute(name, machine string, port int, caller string) hostapi.Route {
+func callerRoute(name, machine string, port int, caller string) routeapi.Route {
 	r := httpRoute(name, machine, port)
 	r.Caller = caller
 	return r
@@ -100,7 +100,7 @@ func TestProxy_ServesACallerOnlyRouteToThatCallerAlone(t *testing.T) {
 	b := newBackend(t)
 	ca, other := newClientCA(t), newClientCA(t)
 	f := newFixture(t, time.Hour, "")
-	f.writeCallers(2, &hostapi.CallerTrust{Authorities: ca.pem()}, callerRoute(nameA, machineA, b.port, "garam"))
+	f.writeCallers(2, &routeapi.CallerTrust{Authorities: ca.pem()}, callerRoute(nameA, machineA, b.port, "garam"))
 
 	_, err := f.status(nameA)
 	assert.Error(t, err, "no certificate")
@@ -122,11 +122,11 @@ func TestProxy_RefusesARevokedCallerOfACallerOnlyRoute(t *testing.T) {
 	cert := ca.caller(t, 7, "garam")
 	route := callerRoute(nameA, machineA, b.port, "garam")
 
-	f.writeCallers(2, &hostapi.CallerTrust{Authorities: ca.pem(), Serials: []string{"7"}}, route)
+	f.writeCallers(2, &routeapi.CallerTrust{Authorities: ca.pem(), Serials: []string{"7"}}, route)
 	_, err := f.status(nameA, cert)
 	assert.Error(t, err, "a revoked serial")
 
-	f.writeCallers(3, &hostapi.CallerTrust{Authorities: ca.pem(), Revoked: map[string]time.Time{"garam": time.Now()}}, route)
+	f.writeCallers(3, &routeapi.CallerTrust{Authorities: ca.pem(), Revoked: map[string]time.Time{"garam": time.Now()}}, route)
 	_, err = f.status(nameA, cert)
 	assert.Error(t, err, "a revoked caller")
 	assert.Zero(t, b.hits.Load())
@@ -136,7 +136,7 @@ func TestProxy_ChecksTheCallerOfEveryRequestOfAConnection(t *testing.T) {
 	b := newBackend(t)
 	ca := newClientCA(t)
 	f := newFixture(t, time.Hour, "")
-	trust := &hostapi.CallerTrust{Authorities: ca.pem()}
+	trust := &routeapi.CallerTrust{Authorities: ca.pem()}
 	open := httpRoute(nameB, machineB, b.port)
 	f.writeCallers(2, trust, open, callerRoute(nameA, machineA, b.port, "garam"))
 
@@ -169,8 +169,8 @@ func TestProxy_CarriesACallerOnlyTCPServiceForThatCallerAlone(t *testing.T) {
 	ca := newClientCA(t)
 	f := newFixture(t, time.Hour, "")
 	route := callerRoute(nameA, machineA, port, "garam")
-	route.Protocol = hostapi.RouteTCP
-	f.writeCallers(2, &hostapi.CallerTrust{Authorities: ca.pem()}, route)
+	route.Protocol = routeapi.RouteTCP
+	f.writeCallers(2, &routeapi.CallerTrust{Authorities: ca.pem()}, route)
 
 	if c, err := f.dialTLS(&tls.Config{ServerName: nameA}); err == nil {
 		// TLS 1.3 tells a client of the refusal on its first read.

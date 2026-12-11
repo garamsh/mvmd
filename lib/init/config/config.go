@@ -130,7 +130,7 @@ func (s Storage) Mount() string {
 // DefaultAPIListen is where the Node API listens when spec.api names no address.
 const DefaultAPIListen = "0.0.0.0:" + wire.NodeAPIPort
 
-// API is how the Node serves its API (docs/architecture/naru/adr/0017-the-node-api-is-served-by-init-over-mutual-tls-from-its-own-authority-and-mvmctl-is-its-client.md).
+// API is how the Node serves its API (docs/architecture/naru/adr/0017-the-node-api-is-served-by-init-over-mutual-tls-from-its-own-authority-and-naructl-is-its-client.md).
 type API struct {
 	// Listen is the TCP address, an IP address and a port. It is DefaultAPIListen when empty.
 	Listen string `yaml:"listen,omitempty"`

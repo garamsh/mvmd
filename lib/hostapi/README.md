@@ -8,6 +8,6 @@ The host API is not a public interface: it is internal to one release, the contr
 - A refusal or failure is a `*hostapi.Error` carrying the status, the message and the fields it names.
 - `hostapitest` is the conformance test of the host API: it drives an implementation through the client alone (naru ADR 0107).
 
-- `RoutesRequest` is the routing table orch is to put to a proxy host, and `RoutesFile` what hostd writes from it for mvm-proxy (`lib/wire.ProxyRoutesFile`).
+- `PUT /v1/routes` takes the routing table orch is to put to a proxy host, a `lib/routeapi.Table`, and answers `RoutesAnswer`. The table's own types are in `lib/routeapi`, so mvm-proxy reads them without this package.
 
-Linked by `host`, which serves these types, by `orch`, which calls them, and by `proxy`, which reads the routes file.
+Linked by `host`, which serves these types, and by `orch`, `mvmctl` and `tooling/qemu`, which call them.

@@ -16,6 +16,7 @@ import (
 	"github.com/garamsh/mvmd/lib/hostapi"
 	"github.com/garamsh/mvmd/lib/machineapi"
 	"github.com/garamsh/mvmd/lib/orchapi"
+	"github.com/garamsh/mvmd/lib/routeapi"
 	"github.com/garamsh/mvmd/lib/wire"
 	"github.com/garamsh/mvmd/orch/internal/machines"
 	"github.com/garamsh/mvmd/orch/internal/orchtest"
@@ -47,12 +48,12 @@ func TestTable_NamesEachServiceOfAPlacedMachineAndEachAliasOfOne(t *testing.T) {
 		{Hostname: "app.apps.example.test", MachineID: b.ID},
 	})
 	addrA, addrB := a.PrivateAddress, b.PrivateAddress
-	want := []hostapi.Route{
-		{Hostname: "app.apps.example.test", Machine: b.ID, Address: addrB, Port: 8080, Protocol: hostapi.RouteHTTP},
-		{Hostname: "m-00000000000000aa." + zone, Machine: a.ID, Address: addrA, Port: 8080, Protocol: hostapi.RouteHTTP, Running: true},
-		{Hostname: "m-00000000000000bb." + zone, Machine: b.ID, Address: addrB, Port: 8080, Protocol: hostapi.RouteHTTP},
-		{Hostname: "m-db--00000000000000aa." + zone, Machine: a.ID, Address: addrA, Port: 5432, Protocol: hostapi.RouteTCP, ProxyProtocol: "v2", Running: true},
-		{Hostname: "m-db--00000000000000bb." + zone, Machine: b.ID, Address: addrB, Port: 5432, Protocol: hostapi.RouteTCP, ProxyProtocol: "v2"},
+	want := []routeapi.Route{
+		{Hostname: "app.apps.example.test", Machine: b.ID, Address: addrB, Port: 8080, Protocol: routeapi.RouteHTTP},
+		{Hostname: "m-00000000000000aa." + zone, Machine: a.ID, Address: addrA, Port: 8080, Protocol: routeapi.RouteHTTP, Running: true},
+		{Hostname: "m-00000000000000bb." + zone, Machine: b.ID, Address: addrB, Port: 8080, Protocol: routeapi.RouteHTTP},
+		{Hostname: "m-db--00000000000000aa." + zone, Machine: a.ID, Address: addrA, Port: 5432, Protocol: routeapi.RouteTCP, ProxyProtocol: "v2", Running: true},
+		{Hostname: "m-db--00000000000000bb." + zone, Machine: b.ID, Address: addrB, Port: 5432, Protocol: routeapi.RouteTCP, ProxyProtocol: "v2"},
 	}
 	// The alias outside the zone carries a pair that does not load, so it is dropped: Check is the
 	// proxy's rule.
@@ -122,7 +123,7 @@ type fakeHosts struct {
 	maxAge    map[string]int64
 	admitted  []string
 	loaded    map[string]int64
-	pushed    map[string][]hostapi.RoutesRequest
+	pushed    map[string][]routeapi.Table
 	refuse    map[string]error
 	deadline  map[string]time.Duration
 	probe     func()
@@ -150,7 +151,7 @@ func (h *fakeHosts) Admitted(context.Context) ([]string, error) {
 	return append([]string(nil), h.admitted...), nil
 }
 
-func (h *fakeHosts) Push(ctx context.Context, host string, t hostapi.RoutesRequest) (int64, error) {
+func (h *fakeHosts) Push(ctx context.Context, host string, t routeapi.Table) (int64, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if d, ok := ctx.Deadline(); ok {
@@ -203,7 +204,7 @@ func newRig(t *testing.T) *rig {
 	r := &rig{
 		src: &fakeSource{recs: []machines.Record{machine("00000000000000aa", "10.200.0.5", machineapi.PhaseRunning)}, rev: 40},
 		hosts: &fakeHosts{proxies: []string{"p1", "p2"}, admitted: []string{"p1", "p2", "m1"}, maxAge: map[string]int64{}, loaded: map[string]int64{},
-			pushed: map[string][]hostapi.RoutesRequest{}, refuse: map[string]error{}, deadline: map[string]time.Duration{}},
+			pushed: map[string][]routeapi.Table{}, refuse: map[string]error{}, deadline: map[string]time.Duration{}},
 		acks: routesetcd.New(kv), clock: orchtest.NewClock(), fleet: &fleet{},
 	}
 	r.push = routes.New(routes.Config{Source: r.src, Hosts: r.hosts, Acks: r.acks, Zone: zone, Clock: r.clock, Fleet: r.fleet})

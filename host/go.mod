@@ -50,6 +50,7 @@ replace github.com/garamsh/mvmd/lib/init => ../lib/init
 
 require (
 	github.com/garamsh/mvmd/lib/init v0.0.0-00010101000000-000000000000
+	github.com/garamsh/mvmd/lib/routeapi v0.0.0-00010101000000-000000000000
 	github.com/vishvananda/netlink v1.3.1
 	golang.zx2c4.com/wireguard/wgctrl v0.0.0-20241231184526-a9ab2273dd10
 )
@@ -72,3 +73,5 @@ replace github.com/garamsh/mvmd/lib/atomicfile => ../lib/atomicfile
 replace github.com/garamsh/mvmd/lib/wire => ../lib/wire
 
 replace github.com/garamsh/mvmd/lib/machineapi => ../lib/machineapi
+
+replace github.com/garamsh/mvmd/lib/routeapi => ../lib/routeapi

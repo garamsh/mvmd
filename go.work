@@ -16,6 +16,7 @@ use (
 	./lib/machineapi
 	./lib/metrics
 	./lib/orchapi
+	./lib/routeapi
 	./lib/runtimeapi
 	./lib/wire
 	./mvmctl

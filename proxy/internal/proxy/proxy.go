@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/routeapi"
 	"github.com/garamsh/mvmd/lib/wire"
 )
 
@@ -203,7 +203,7 @@ func (s *Server) handle(ctx context.Context, raw net.Conn) {
 			}
 			chosen, leaf = r, cert.Leaf
 			c := &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{*cert}}
-			if r.Protocol == hostapi.RouteHTTP {
+			if r.Protocol == routeapi.RouteHTTP {
 				c.NextProtos = []string{"h2", "http/1.1"}
 			}
 			if r.Caller != "" {
@@ -220,7 +220,7 @@ func (s *Server) handle(ctx context.Context, raw net.Conn) {
 		_ = c.Close()
 		return
 	}
-	if chosen.Protocol == hostapi.RouteTCP {
+	if chosen.Protocol == routeapi.RouteTCP {
 		s.stream(ctx, c, chosen)
 		return
 	}

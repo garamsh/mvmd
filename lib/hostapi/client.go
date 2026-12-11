@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/garamsh/mvmd/lib/routeapi"
 )
 
 // maxResponse bounds a response body the client reads: an exec's MaxGuestBytes of output, base64
@@ -138,7 +140,7 @@ func (c *Client) DeleteNetwork(ctx context.Context, name string) error {
 
 // PutRoutes puts the routing table to the host's proxy, and returns the revision the proxy has
 // loaded.
-func (c *Client) PutRoutes(ctx context.Context, r RoutesRequest) (RoutesAnswer, error) {
+func (c *Client) PutRoutes(ctx context.Context, r routeapi.Table) (RoutesAnswer, error) {
 	var out RoutesAnswer
 	err := c.do(ctx, http.MethodPut, "/v1/routes", r, &out)
 	return out, err

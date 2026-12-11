@@ -1,6 +1,6 @@
 // Package api serves the Node API: HTTPS with JSON over mutual TLS 1.3, with a role taken from
 // the client certificate's Organization
-// (docs/architecture/naru/adr/0017-the-node-api-is-served-by-init-over-mutual-tls-from-its-own-authority-and-mvmctl-is-its-client.md).
+// (docs/architecture/naru/adr/0017-the-node-api-is-served-by-init-over-mutual-tls-from-its-own-authority-and-naructl-is-its-client.md).
 package api
 
 import (

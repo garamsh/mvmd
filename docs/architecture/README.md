@@ -112,5 +112,6 @@ Decisions:
 - [ADR 0076](./adr/0076-any-user-in-the-guest-may-bind-a-port-below-1024.md) — any user in the guest may bind a port below 1024
 - [ADR 0077](./adr/0077-naru-joins-this-repository-with-its-history-its-units-keep-their-paths-and-its-decisions-keep-their-numbers-under-docs-architecture-naru.md) — naru joins this repository with its history: its units keep their paths, and its decisions keep their numbers under `docs/architecture/naru/`
 - [ADR 0078](./adr/0078-a-pull-reads-a-docker-v2-schema-2-manifest-or-manifest-list-as-its-oci-equivalent-and-refuses-schema-1.md) — a pull reads a Docker v2 schema 2 manifest or manifest list as its OCI equivalent, and refuses schema 1 (it adds to steps 3 and 5 of ADR 0007's Pull image)
+- [ADR 0079](./adr/0079-narus-programs-and-modules-take-this-repositorys-names-the-route-api-is-a-module-of-its-own-and-lint-imports-holds-the-direction-runtime-hostd-orchd.md) — naru's programs and modules take this repository's names (`mvm-hostd`, `mvm-signer`, `mvm-orchd`, `mvm-proxy`, `mvmctl`), the route API is the module `lib/routeapi`, and `make lint-imports` holds the direction runtime ← hostd ← orchd
 
 The template for a new ADR is [adr/0000-template.md](./adr/0000-template.md).

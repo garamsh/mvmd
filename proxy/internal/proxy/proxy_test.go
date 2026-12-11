@@ -31,7 +31,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/routeapi"
 	"github.com/garamsh/mvmd/lib/wire"
 	"github.com/garamsh/mvmd/proxy/internal/proxy"
 )
@@ -113,11 +113,11 @@ func newBackend(t *testing.T) *backend {
 }
 
 // machineAddr is the address a test route names: a Machine's address is never loopback, which
-// hostapi.Route.Check refuses, so the fixture's dial takes 192.0.2.x to the backend at 127.0.0.x.
+// routeapi.Route.Check refuses, so the fixture's dial takes 192.0.2.x to the backend at 127.0.0.x.
 var machineAddr = netip.MustParseAddr("192.0.2.1")
 
-func httpRoute(name, machine string, port int) hostapi.Route {
-	return hostapi.Route{Hostname: name, Machine: machine, Address: machineAddr, Port: port, Protocol: hostapi.RouteHTTP, Running: true}
+func httpRoute(name, machine string, port int) routeapi.Route {
+	return routeapi.Route{Hostname: name, Machine: machine, Address: machineAddr, Port: port, Protocol: routeapi.RouteHTTP, Running: true}
 }
 
 // loopbackDial is the network substitute of the fixture: a dial to 192.0.2.x:port reaches
@@ -171,9 +171,9 @@ func (b *lockedBuffer) String() string {
 func (f *fixture) path() string     { return filepath.Join(f.dir, "routes.json") }
 func (f *fixture) revision() string { return filepath.Join(f.dir, "revision") }
 
-func (f *fixture) write(revision int64, mesh string, routes ...hostapi.Route) {
+func (f *fixture) write(revision int64, mesh string, routes ...routeapi.Route) {
 	f.t.Helper()
-	file := hostapi.RoutesFile{RoutesRequest: hostapi.RoutesRequest{Revision: revision, SentAt: f.received, Routes: routes}, ReceivedAt: f.received}
+	file := routeapi.File{Table: routeapi.Table{Revision: revision, SentAt: f.received, Routes: routes}, ReceivedAt: f.received}
 	if mesh != "" {
 		file.MeshAddress = netip.MustParseAddr(mesh)
 	}
@@ -189,13 +189,13 @@ func (f *fixture) writeRaw(raw []byte) {
 	require.NoError(f.t, os.Rename(tmp, f.path()))
 }
 
-func newFixture(t *testing.T, maxAge time.Duration, mesh string, routes ...hostapi.Route) *fixture {
+func newFixture(t *testing.T, maxAge time.Duration, mesh string, routes ...routeapi.Route) *fixture {
 	t.Helper()
 	return newFixtureWith(t, nil, maxAge, mesh, routes...)
 }
 
 // newFixtureWith is newFixture with tune, when not nil, changing the proxy's configuration.
-func newFixtureWith(t *testing.T, tune func(*proxy.Config), maxAge time.Duration, mesh string, routes ...hostapi.Route) *fixture {
+func newFixtureWith(t *testing.T, tune func(*proxy.Config), maxAge time.Duration, mesh string, routes ...routeapi.Route) *fixture {
 	t.Helper()
 	f := &fixture{t: t, pki: newPKI(t), dir: t.TempDir(), received: time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC), logs: &lockedBuffer{}}
 	now := f.received.Add(time.Minute)
@@ -332,7 +332,7 @@ func TestProxy_AnswersARequestForANameTheConnectionDoesNotServe421(t *testing.T)
 	shop := httpRoute(alias, machineB, b.port)
 	shop.Certificate, shop.Key = f.pki.aliasCert, f.pki.aliasKey
 	stream := httpRoute("0000000000000001.m.test", machineB, b.port)
-	stream.Protocol = hostapi.RouteTCP
+	stream.Protocol = routeapi.RouteTCP
 	f.write(2, "", httpRoute(nameA, machineA, a.port), httpRoute(nameB, machineB, b.port), shop, stream)
 	require.NoError(t, f.routes.Load())
 
@@ -430,7 +430,7 @@ func TestProxy_CarriesATCPServiceAsPlainTCPAfterAPROXYHeaderWhenItAsksForOne(t *
 		t.Run(fmt.Sprintf("header %v", header), func(t *testing.T) {
 			port, got := tcpBackend(t)
 			r := httpRoute(nameA, machineA, port)
-			r.Protocol = hostapi.RouteTCP
+			r.Protocol = routeapi.RouteTCP
 			if header {
 				r.ProxyProtocol = "v2"
 			}
@@ -475,7 +475,7 @@ func TestProxy_ClosesATCPServiceOfAMachineThatIsNotRunningWithoutDialling(t *tes
 		}
 	}()
 	r := httpRoute(nameA, machineA, l.Addr().(*net.TCPAddr).Port)
-	r.Protocol = hostapi.RouteTCP
+	r.Protocol = routeapi.RouteTCP
 	stopped := r
 	stopped.Hostname, stopped.Running = nameB, false
 	f := newFixture(t, time.Hour, "", r, stopped)

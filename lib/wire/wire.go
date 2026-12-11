@@ -72,7 +72,7 @@ const (
 const (
 	// ProxyUID is the user and group mvm-proxy runs as. The routes file is in its group.
 	ProxyUID uint32 = 6003
-	// ProxyRoutesDir holds ProxyRoutesFile, the table hostd writes for the proxy (hostapi.RoutesFile),
+	// ProxyRoutesDir holds ProxyRoutesFile, the table hostd writes for the proxy (routeapi.File),
 	// mode 0640 in ProxyUID's group. It is on the data disk, so a proxy that restarts forwards on
 	// the table it had while that table is young enough.
 	ProxyRoutesDir  = DataMount + "/proxy-routes"

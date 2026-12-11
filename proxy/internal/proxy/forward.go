@@ -10,7 +10,7 @@ import (
 	"net/netip"
 	"strconv"
 
-	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/routeapi"
 	"github.com/garamsh/mvmd/lib/wire"
 )
 
@@ -36,7 +36,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	host := hostOf(r.Host)
 	t := s.conf.Routes.table()
 	rt, ok := t.lookup(host)
-	if !ok || rt.Protocol != hostapi.RouteHTTP || leaf.VerifyHostname(host) != nil {
+	if !ok || rt.Protocol != routeapi.RouteHTTP || leaf.VerifyHostname(host) != nil {
 		http.Error(w, "this connection does not serve "+host, http.StatusMisdirectedRequest)
 		return
 	}

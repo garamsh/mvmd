@@ -17,7 +17,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/routeapi"
 	"github.com/garamsh/mvmd/proxy/internal/proxy"
 )
 
@@ -95,7 +95,7 @@ func TestProxy_ClosesATCPServiceOnATableOlderThanTheMaxAgeWithoutDialling(t *tes
 		}
 	}()
 	r := httpRoute(nameA, machineA, l.Addr().(*net.TCPAddr).Port)
-	r.Protocol = hostapi.RouteTCP
+	r.Protocol = routeapi.RouteTCP
 	f := newFixture(t, time.Hour, "", r)
 
 	read := func() string {
@@ -159,7 +159,7 @@ const idle = 300 * time.Millisecond
 
 func TestProxy_KeepsATCPServiceThatOnlyPushesAndClosesItOnceBothDirectionsAreSilent(t *testing.T) {
 	r := httpRoute(nameA, machineA, pusher(t, 4*idle, false))
-	r.Protocol = hostapi.RouteTCP
+	r.Protocol = routeapi.RouteTCP
 	f := newFixtureWith(t, func(c *proxy.Config) { c.Idle = idle }, time.Hour, "", r)
 
 	c, err := f.dialTLS(&tls.Config{ServerName: nameA})
@@ -263,7 +263,7 @@ func silent(t *testing.T) (int, <-chan time.Time) {
 func TestProxy_ClosesATCPServiceTheClientHalfClosedOnceTheMachineIsSilentForTheIdleTime(t *testing.T) {
 	port, _ := silent(t)
 	r := httpRoute(nameA, machineA, port)
-	r.Protocol = hostapi.RouteTCP
+	r.Protocol = routeapi.RouteTCP
 	f := newFixtureWith(t, func(c *proxy.Config) { c.Idle = idle }, time.Hour, "", r)
 
 	c, err := f.dialTLS(&tls.Config{ServerName: nameA})
@@ -281,7 +281,7 @@ func TestProxy_ClosesATCPServiceTheClientHalfClosedOnceTheMachineIsSilentForTheI
 func TestProxy_ClosesTheMachinesSideOfATCPServiceWhenTheClientsConnectionFails(t *testing.T) {
 	port, ended := silent(t)
 	r := httpRoute(nameA, machineA, port)
-	r.Protocol = hostapi.RouteTCP
+	r.Protocol = routeapi.RouteTCP
 	f := newFixtureWith(t, func(c *proxy.Config) { c.Idle = time.Minute }, time.Hour, "", r)
 
 	raw, err := net.Dial("tcp", f.addr)

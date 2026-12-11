@@ -87,7 +87,7 @@ func TestHostProfileNode_BuildsAHostConfigWithNoSignerOrchJoinOrPKISection(t *te
 	slices.Sort(names)
 	// A joined host has no inputs tree and so no naru-registry binary to run: a service for it would
 	// fail to start and be restarted by init for ever.
-	assert.Equal(t, []string{"mvmd", "mvm-hostd"}, names)
+	assert.Equal(t, []string{"mvm-hostd", "mvmd"}, names)
 	files := map[string]string{}
 	for _, f := range parsed.Spec.Files {
 		files[f.Path] = f.Content

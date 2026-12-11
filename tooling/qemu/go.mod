@@ -13,6 +13,7 @@ require (
 
 require (
 	github.com/garamsh/mvmd/lib/atomicfile v0.0.0-00010101000000-000000000000 // indirect
+	github.com/garamsh/mvmd/lib/routeapi v0.0.0-00010101000000-000000000000 // indirect
 	go.yaml.in/yaml/v4 v4.0.0 // indirect
 	golang.org/x/crypto v0.60.0 // indirect
 )
@@ -47,3 +48,5 @@ replace github.com/garamsh/mvmd/lib/orchapi => ../../lib/orchapi
 replace github.com/garamsh/mvmd/lib/wire => ../../lib/wire
 
 replace github.com/garamsh/mvmd/lib/machineapi => ../../lib/machineapi
+
+replace github.com/garamsh/mvmd/lib/routeapi => ../../lib/routeapi

@@ -8,8 +8,8 @@ import (
 	"cmp"
 	"slices"
 
-	"github.com/garamsh/mvmd/lib/hostapi"
 	"github.com/garamsh/mvmd/lib/machineapi"
+	"github.com/garamsh/mvmd/lib/routeapi"
 	"github.com/garamsh/mvmd/orch/internal/machines"
 )
 
@@ -24,9 +24,9 @@ type Dropped struct {
 // each alias of such a Machine. A route that fails Route.Check, and every route of a name given
 // twice, is dropped and returned, as a proxy drops them, so one bad name never stops a host taking
 // the rest.
-func Table(zone string, recs []machines.Record, aliases []machines.Alias) ([]hostapi.Route, []Dropped) {
+func Table(zone string, recs []machines.Record, aliases []machines.Alias) ([]routeapi.Route, []Dropped) {
 	routed := map[string]machines.Record{}
-	var out []hostapi.Route
+	var out []routeapi.Route
 	for _, r := range recs {
 		if r.Binding == nil || !r.PrivateAddress.IsValid() || r.Status.Phase == machineapi.PhaseDeleting {
 			continue
@@ -56,7 +56,7 @@ func Table(zone string, recs []machines.Record, aliases []machines.Alias) ([]hos
 		rt.Certificate, rt.Key = a.Certificate, a.Key
 		out = append(out, rt)
 	}
-	slices.SortFunc(out, func(a, b hostapi.Route) int { return cmp.Compare(a.Hostname, b.Hostname) })
+	slices.SortFunc(out, func(a, b routeapi.Route) int { return cmp.Compare(a.Hostname, b.Hostname) })
 	names := map[string]int{}
 	for _, rt := range out {
 		names[rt.Hostname]++
@@ -77,12 +77,12 @@ func Table(zone string, recs []machines.Record, aliases []machines.Alias) ([]hos
 	return kept, dropped
 }
 
-func route(hostname string, r machines.Record, svc machineapi.Service) hostapi.Route {
-	p := hostapi.RouteHTTP
+func route(hostname string, r machines.Record, svc machineapi.Service) routeapi.Route {
+	p := routeapi.RouteHTTP
 	if svc.Protocol == machineapi.ServiceTCP {
-		p = hostapi.RouteTCP
+		p = routeapi.RouteTCP
 	}
-	rt := hostapi.Route{
+	rt := routeapi.Route{
 		Hostname: hostname, Machine: r.ID, Address: r.PrivateAddress, Port: int(svc.Port), Protocol: p,
 		ProxyProtocol: svc.ProxyProtocol, Running: r.Status.Phase == machineapi.PhaseRunning,
 	}
@@ -93,6 +93,6 @@ func route(hostname string, r machines.Record, svc machineapi.Service) hostapi.R
 }
 
 // open are the routes that name no caller.
-func open(routes []hostapi.Route) []hostapi.Route {
-	return slices.DeleteFunc(slices.Clone(routes), func(r hostapi.Route) bool { return r.Caller != "" })
+func open(routes []routeapi.Route) []routeapi.Route {
+	return slices.DeleteFunc(slices.Clone(routes), func(r routeapi.Route) bool { return r.Caller != "" })
 }

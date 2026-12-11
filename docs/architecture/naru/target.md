@@ -14,7 +14,7 @@ The concepts are those of the Talos Linux Node operating system, cited by concep
 
 | Concept | Was decided in | Now |
 |---|---|---|
-| 1. Node API | [ADR 0017](./adr/0017-the-node-api-is-served-by-init-over-mutual-tls-from-its-own-authority-and-mvmctl-is-its-client.md) | ends with init ([ADR 0145](./adr/0145-the-host-api-is-internal-to-one-release-and-the-node-api-ends-with-init.md)): systemd and the package manager do its calls |
+| 1. Node API | [ADR 0017](./adr/0017-the-node-api-is-served-by-init-over-mutual-tls-from-its-own-authority-and-naructl-is-its-client.md) | ends with init ([ADR 0145](./adr/0145-the-host-api-is-internal-to-one-release-and-the-node-api-ends-with-init.md)): systemd and the package manager do its calls |
 | 2. Configuration model | [ADR 0018](./adr/0018-a-nodes-configuration-is-a-base-and-numbered-revisions-stored-on-the-data-disk-and-changed-by-merge-patch.md) | each daemon's own configuration files (garamsh/mvmd#863) |
 | Reboot, the step three others needed | [ADR 0022](./adr/0022-a-node-is-rebooted-through-the-node-api-by-post-v1-reboot-or-the-reboot-apply-mode-and-init-answers-before-it-stops.md) | the operator's |
 | 3. Reset, wipe and recovery | [ADR 0082](./adr/0082-a-host-resets-its-store-its-data-disk-or-both-through-post-v1-reset-at-its-next-boot-and-a-refused-host-serves-maintenance-mode-to-operators-under-orchs-host-ca.md), [ADR 0129](./adr/0129-a-reset-of-scope-data-keeps-the-hosts-identity-the-system-extensions-and-the-stored-configuration-and-a-signer-host-is-reset-only-of-its-data-with-a-restore-for-it-superseding-adr-0082-in-part.md) | the operator's, by stopping the units and removing their state |

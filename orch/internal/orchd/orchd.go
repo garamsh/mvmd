@@ -24,8 +24,8 @@ import (
 	clientv3 "go.etcd.io/etcd/client/v3"
 	"go.uber.org/zap"
 
-	"github.com/garamsh/mvmd/lib/hostapi"
 	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/routeapi"
 	"github.com/garamsh/mvmd/orch/internal/api"
 	"github.com/garamsh/mvmd/orch/internal/auth"
 	"github.com/garamsh/mvmd/orch/internal/crlsync"
@@ -564,20 +564,20 @@ func serverTLS(c Config) (*identity.FilePair, *identity.FilePool, []byte, error)
 
 // callerTrust is what a proxy checks a caller against: the authorities this member verifies its
 // callers with, and what the revocation list revokes of them. A nil crl gives none.
-func callerTrust(clients *identity.FilePool, crl func(context.Context) (*identity.CRL, error)) func(context.Context) (hostapi.CallerTrust, error) {
+func callerTrust(clients *identity.FilePool, crl func(context.Context) (*identity.CRL, error)) func(context.Context) (routeapi.CallerTrust, error) {
 	if crl == nil {
 		return nil
 	}
-	return func(ctx context.Context) (hostapi.CallerTrust, error) {
+	return func(ctx context.Context) (routeapi.CallerTrust, error) {
 		list, err := crl(ctx)
 		if err != nil {
-			return hostapi.CallerTrust{}, err
+			return routeapi.CallerTrust{}, err
 		}
 		pem, err := clients.PEM()
 		if err != nil {
-			return hostapi.CallerTrust{}, err
+			return routeapi.CallerTrust{}, err
 		}
-		return hostapi.CallerTrust{Authorities: string(pem), Serials: list.Serials, Revoked: list.Callers}, nil
+		return routeapi.CallerTrust{Authorities: string(pem), Serials: list.Serials, Revoked: list.Callers}, nil
 	}
 }
 

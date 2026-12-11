@@ -1,5 +1,6 @@
-// Command importcheck fails when a unit imports another unit, when lib/ imports a unit, or when
-// the modules under the root differ from go.work's use list (docs/architecture/naru/structure.md).
+// Command importcheck fails when a unit imports another unit, when lib/ imports a unit, when a
+// program imports an API against the direction runtime ← mvm-hostd ← mvm-orchd, or when the modules
+// under the root differ from go.work's use list (docs/architecture/structure.md).
 // `make lint-imports` runs it.
 package main
 
@@ -37,7 +38,13 @@ func main() {
 	if len(res.Violations) > 0 {
 		fmt.Fprintf(os.Stderr, "importcheck: %d import(s) cross a unit\n", len(res.Violations))
 	}
-	if len(res.Violations)+len(res.Unlisted)+len(res.Missing) > 0 {
+	for _, v := range res.LayerViolations {
+		fmt.Fprintln(os.Stderr, "importcheck:", v)
+	}
+	if len(res.LayerViolations) > 0 {
+		fmt.Fprintf(os.Stderr, "importcheck: %d import(s) of an API go against the programs' direction\n", len(res.LayerViolations))
+	}
+	if len(res.Violations)+len(res.LayerViolations)+len(res.Unlisted)+len(res.Missing) > 0 {
 		os.Exit(1)
 	}
 }
