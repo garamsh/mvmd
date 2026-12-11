@@ -49,6 +49,9 @@ type Package struct {
 	Files map[string]File
 	// Scripts is each maintainer script by PostInstall, PreRemove or PostRemove.
 	Scripts map[string]string
+	// License is an .rpm's License tag; a .deb's control file has no licence field, so it is empty
+	// for a .deb.
+	License string
 }
 
 // Read reads the package file at name, a .deb or an .rpm by its extension.
@@ -179,6 +182,7 @@ const (
 	rpmName         = 1000
 	rpmVersion      = 1001
 	rpmRelease      = 1002
+	rpmLicense      = 1014
 	rpmFileModes    = 1030
 	rpmFileUsers    = 1039
 	rpmFileGroups   = 1040
@@ -239,6 +243,9 @@ func parseRPM(b []byte) (Package, error) {
 		nvr[i] = v[0]
 	}
 	p.Name, p.Version = nvr[0], nvr[1]+"-"+nvr[2]
+	if v := h.strings[rpmLicense]; len(v) == 1 {
+		p.License = v[0]
+	}
 
 	names, flags, evrs := h.strings[rpmRequireNames], h.ints[rpmRequireFlags], h.strings[rpmRequireEVRs]
 	if len(flags) != len(names) || len(evrs) != len(names) {

@@ -23,7 +23,7 @@ version: 1.2.3
 release: 4
 maintainer: probe <probe@example.com>
 description: probe
-license: NOASSERTION
+license: LicenseRef-Proprietary
 depends:
   - other = 2.0-1
   - newer >= 1:3.0
@@ -92,6 +92,7 @@ func TestRead_ReadsWhatNfpmWroteIntoAnRPM(t *testing.T) {
 		Scripts: map[string]string{
 			pkgfile.PostInstall: "echo installed\n", pkgfile.PreRemove: "echo removing\n", pkgfile.PostRemove: "echo removed\n",
 		},
+		License: "LicenseRef-Proprietary",
 	}, p)
 }
 

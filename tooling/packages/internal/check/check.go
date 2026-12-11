@@ -1,14 +1,15 @@
 // Package check reads the packages packaging/build.sh wrote for a release and fails unless each
 // installs what ADR 0080 says it does: its files with their modes, owned by root; its dependencies
-// on the release's other packages, at the release's version; maintainer scripts that parse and,
-// for a package with a unit, restart that unit on an upgrade; units that systemd-analyze verify
-// accepts; sysusers.d files that systemd-sysusers accepts and that give each system user with a fixed
-// ID the one lib/wire names, which the post-install script requires; and a guest.json that names each
-// guest file of mvm-guest by its SHA-256.
+// on the release's other packages, at the release's version; the .rpm's licence, which ADR 0085
+// names; maintainer scripts that parse and, for a package with a unit, restart that unit on an
+// upgrade; units that systemd-analyze verify accepts; sysusers.d files that systemd-sysusers accepts
+// and that give each system user with a fixed ID the one lib/wire names, which the post-install
+// script requires; and a guest.json that names each guest file of mvm-guest by its SHA-256.
 package check
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -42,6 +43,9 @@ type spec struct {
 	scripts bool
 	// ids are the system users, by name, whose user and group must have the ID lib/wire names.
 	ids map[string]uint32
+	// license is the .rpm's License tag when it is not proprietary, the licence of this
+	// repository's own code (ADR 0085).
+	license string
 }
 
 const (
@@ -49,13 +53,15 @@ const (
 	data     fs.FileMode = 0o644
 	unit                 = "/usr/lib/systemd/system/"
 	sysusers             = "/usr/lib/sysusers.d/"
+	// proprietary is the SPDX licence of this repository's own code (ADR 0085).
+	proprietary = "LicenseRef-Proprietary"
 )
 
 // specs is every package of a release.
 var specs = []spec{
 	{name: "mvmctl", scripts: true, files: map[string]fs.FileMode{
 		"/usr/bin/mvmctl": exe, unit + "mvm-host-check.service": data, unit + "mvm.slice": data}},
-	{name: "mvm-guest", files: map[string]fs.FileMode{
+	{name: "mvm-guest", license: "GPL-2.0-only AND " + proprietary, files: map[string]fs.FileMode{
 		"/usr/lib/mvmd/guest/kernels/naru/vmlinux": data, "/usr/lib/mvmd/guest/kernels/naru/config": data,
 		"/usr/lib/mvmd/guest/guest-initrd.cpio": data, "/usr/lib/mvmd/guest/converter-initrd.cpio": data,
 		"/usr/lib/mvmd/guest/guest.json": data, "/usr/share/doc/mvm-guest/SOURCES": data}},
@@ -144,6 +150,9 @@ func Dir(dir, tag string) ([]string, error) {
 		errs = append(errs, s.check(deb, debV, func(n string) string { return n + " (= " + debV + ")" })...)
 		errs = append(errs, s.check(rpm, rpmV, func(n string) string { return n + " = " + rpmV })...)
 		errs = append(errs, s.checkIDs(deb)...)
+		if want := cmp.Or(s.license, proprietary); rpm.License != want {
+			errs = append(errs, fmt.Errorf("%s %s: the .rpm's licence is %q, not %q", s.name, rpmV, rpm.License, want))
+		}
 		if !maps.Equal(deb.Scripts, rpm.Scripts) {
 			errs = append(errs, fmt.Errorf("%s: the .deb's and the .rpm's scripts differ", s.name))
 		}
