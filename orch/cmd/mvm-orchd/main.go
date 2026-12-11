@@ -55,7 +55,7 @@ func main() {
 		machineZone = flag.String("machine-zone", "", "the zone Machines' stable names m-<id>.<zone> are under, such as garam.run, where orch takes no alias; empty serves no Machine API")
 		certFile    = flag.String("cert", "/var/lib/naru/orch/tls/orch.crt", "orch's certificate, followed by the authority's")
 		keyFile     = flag.String("key", "/var/lib/naru/orch/tls/orch.key", "orch's key")
-		caFile      = flag.String("ca", "/var/lib/naru/orch/tls/ca.crt", "the authority that issues every identity")
+		caFile      = flag.String("ca", "/var/lib/naru/orch/tls/ca.crt", "the orch, operator and host authorities; orch verifies its callers against them")
 		renewedCert = flag.String("renewed-cert", "/var/lib/naru/orch/renewed/orch.crt", "where the member keeps the certificate it renewed under --key, followed by the authority's, and presents it from: --cert's content until it renews; on the data disk, beside etcd-ca.pem, the authorities etcd trusts")
 		caStore     = flag.String("ca-store", "/var/lib/naru/orch/renewed/ca-store.pem", "where the member keeps the re-signings of the authorities of --ca and --host-ca it has taken, which it trusts beside them")
 		sock        = flag.String("signer-socket", "/run/mvm-signer/signer.sock", "mvm-signer's unix socket")

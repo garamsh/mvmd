@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -73,6 +74,12 @@ type Options struct {
 	Log *slog.Logger
 	// CA, when set, is the authority the cluster uses; a test that builds peers first passes it.
 	CA *CA
+	// HostCA, when set, is the stand-in signer's host authority, which issues the hosts'
+	// certificates in CA's place.
+	HostCA *CA
+	// ClientCA, when set, are the authorities of every member's --ca, which it verifies its callers
+	// against, as spec.orch.ca holds them; CA alone when empty.
+	ClientCA []*CA
 	// CRLPeers, when set, are the revocation list peers of the members, by index, and the members
 	// sync the list every CRLSyncInterval.
 	CRLPeers        []crlsync.Peer
@@ -151,7 +158,7 @@ const bindAttempts = 5
 // when one does not.
 func launch(t testing.TB, o Options) (*Cluster, error) {
 	t.Helper()
-	c := &Cluster{CA: o.CA, Signer: &Signer{CA: o.CA}, Clock: NewClock(), Log: o.Log, dir: t.TempDir(), opts: o}
+	c := &Cluster{CA: o.CA, Signer: &Signer{CA: o.CA, HostCA: o.HostCA}, Clock: NewClock(), Log: o.Log, dir: t.TempDir(), opts: o}
 
 	ports := pickPorts(t, 2*o.Members)
 	var initial []string
@@ -225,6 +232,16 @@ func (c *Cluster) member(t testing.TB, i, peerPort, clientPort int) (orchd.Confi
 	deps := orchd.Deps{Signer: c.Signer, Credentials: c.Signer, HostCredentials: c.Signer, PersonCredentials: c.Signer, Auth: auth.Revocations{List: &identity.RevocationList{Source: c.Signer, Key: c.CA.RevocationKey(), Now: time.Now, Log: o.Log}}, Sealer: o.Sealer, NewHosts: o.NewHosts, NewNetworkHosts: o.NewNetworkHosts, NewPrefixHosts: o.NewPrefixHosts, NewExposureHosts: o.NewExposureHosts, NewMachineHosts: o.NewMachineHosts, Metrics: o.Metrics, Clock: c.Clock, Log: o.Log.With("member", name), RevocationKey: c.CA.RevocationKey()}
 	if i < len(o.CRLPeers) {
 		deps.CRLPeer = o.CRLPeers[i]
+	}
+	if len(o.ClientCA) > 0 {
+		var pems []byte
+		for _, ca := range o.ClientCA {
+			pems = append(pems, ca.PEM()...)
+		}
+		cfg.ClientCA = filepath.Join(c.dir, name+"-client-ca.crt")
+		if err := os.WriteFile(cfg.ClientCA, pems, 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if o.TrustPools {
 		cfg.TrustPools = map[string][]string{"ca": {files.CA}}

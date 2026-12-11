@@ -39,12 +39,19 @@ type CA struct {
 // NewCA makes an authority valid for a day.
 func NewCA(t testing.TB) *CA {
 	t.Helper()
+	return NewCANamed(t, "test-ca")
+}
+
+// NewCANamed makes an authority valid for a day under the common name name. A TLS client offers a
+// certificate by its issuer's name, so authorities that stand in for the signer's are named apart.
+func NewCANamed(t testing.TB, name string) *CA {
+	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
 	tmpl := &x509.Certificate{
-		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "test-ca"},
+		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: name},
 		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(24 * time.Hour),
 		IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
 	}
