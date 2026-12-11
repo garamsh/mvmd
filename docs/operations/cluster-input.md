@@ -15,7 +15,7 @@ Checked as [README.md](./README.md) states. The cluster file's format is what `m
 
 ## Each host
 
-A Debian or Ubuntu x86_64 VM with `/dev/kvm` (nested virtualisation on the hypervisor), cgroup v2, a kernel with `CONFIG_FS_VERITY` and Landlock ABI 6, two disks (the root disk and the state disk) and one network interface on the LAN with a static address. Every member runs the same units: `mvm-signer`, `mvm-orchd`, `mvmd`, `mvm-hostd` and `mvm-egress`, which `mvm-hostd` starts. Three members are the first cluster; the count is odd.
+A Debian or Ubuntu x86_64 VM with `/dev/kvm` (nested virtualisation on the hypervisor), cgroup v2, a kernel with `CONFIG_FS_VERITY` and Landlock ABI 6, two disks (the root disk and the state disk) and one network interface on the LAN with a static address. Every member runs the same units: `mvm-signer`, `mvm-orchd`, `mvmd`, `mvm-hostd` and `mvm-egress`, which `mvm-hostd` starts. Three members are the first cluster; the count is odd. A host that runs Machines alone, listed under `hosts` in the cluster file, runs `mvmd`, `mvm-hostd` and `mvm-egress` and takes the six packages of section 1 other than `mvm-signer` and `mvm-orchd`.
 
 ## 1. The packages
 
@@ -74,6 +74,8 @@ Installing starts and enables nothing ([install.md](./install.md)).
 }
 ```
 
+A host that runs Machines alone is added as `"hosts": [{"name": "naru-4", "address": "192.168.0.34", "machinePrefix": "10.77.4.0/24"}]`; the other members' templates then list its prefix in `no_masquerade` too (section 5).
+
 The names and addresses are examples; aurora's are its current nodes'.
 
 | Key | Required | What it is | Checked |
@@ -83,6 +85,7 @@ The names and addresses are examples; aurora's are its current nodes'.
 | `members[].name` | yes | the host's ID, its signer's Node and its orch member's name, and its hostname | a DNS label (lower-case letters, digits, hyphens), unique |
 | `members[].address` | yes | the member's static IPv4 address | inside `managementPrefix`, unique |
 | `members[].machinePrefix` | yes | the prefix the member's Machines take their addresses from; its first address is their gateway | a masked IPv4 prefix of `/30` or wider, overlapping no other member's, `managementPrefix` or a forbidden prefix |
+| `hosts` | no | the hosts that run Machines alone, with no signer and no orch member ([new-cluster.md](./new-cluster.md) §A host that runs Machines alone); each entry has the fields of a member | names, addresses and prefixes checked with the members', and no count |
 | `managementPrefix` | yes | the LAN the members reach each other on | a masked IPv4 prefix |
 | `egressInterface` | yes | the interface a Machine's traffic leaves by, the one with the static address | not empty |
 | `forbiddenPrefixes` | no | every prefix of the LAN no Machine may reach, IPv4 and IPv6: for aurora `192.168.0.0/24` (the Proxmox hosts, the Talos nodes, the gateway 192.168.0.90 and the router), and the LAN's IPv6 prefixes if it has any | each masked |

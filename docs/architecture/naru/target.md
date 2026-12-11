@@ -33,4 +33,4 @@ The concepts are those of the Talos Linux Node operating system, cited by concep
 
 ## Open questions
 
-- **How a host that runs no signer gets its first serving pair without init**: garamsh/mvmd#977. The members of a cluster, which each run a signer, join as [ADR 0091](../adr/0091-a-new-cluster-of-package-hosts-is-bootstrapped-from-one-cluster-file-each-member-runs-the-signer-orch-and-hostd-serving-its-own-signers-pair-and-root-reaches-the-signer-through-its-socket-forwarded-over-ssh.md) says, which answers for them the question this section held, how a host joins orch without init's handoff ([ADR 0058](./adr/0058-a-host-boots-from-a-join-form-that-names-an-orch-and-an-enrollment-key-and-init-applies-the-configuration-hostd-brings-back.md) items 2, 3 and 5 to 8 superseded); a host with no signer still needs a pair before its admission.
+None.

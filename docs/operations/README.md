@@ -12,7 +12,7 @@ Checked against commit 01ddc72743a984b10756284d9e848e08bef6f4b9 of garamsh/mvmd,
 | [upgrade.md](./upgrade.md) | Replacing mvmd while Machines run: what survives a restart, the order, a package upgrade, a rollback |
 | [recovery.md](./recovery.md) | After an mvmd crash, after a host reboot, and when the state directory is damaged or lost |
 | [cluster-input.md](./cluster-input.md) | What the provisioning puts on each host of a new cluster: the packages, the state disk, the network, the cluster file, mvmd's template |
-| [new-cluster.md](./new-cluster.md) | Bootstrapping a new cluster of three package hosts with no init: the signers, orch, and each host's enrollment and admission |
+| [new-cluster.md](./new-cluster.md) | Bootstrapping a new cluster of three package hosts with no init: the signers, orch, and each host's enrollment and admission, and a host that runs Machines alone |
 
 These are the steps. Why mvmd behaves as it does is in `docs/architecture/`, which each step names.
 

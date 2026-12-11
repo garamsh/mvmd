@@ -45,3 +45,7 @@ Drafted for #963. It answers, for the members of a new cluster, the open questio
 - The rendered flags need a per-member exception often enough that the cluster file grows into each unit's flags.
 - Forwarding the socket over SSH proves unworkable where an operator has no shell on the members, which would need a signer listener after all.
 - A renewal is missed: a member's hostd serves a revoked pair, because the files changed in a way the follow does not see.
+
+## Errata
+
+- 2026-12-12: the Consequences' first item left a host that runs Machines and no signer without a pair before its admission and kept the harness's authority for the fleet tests' hosts; [ADR 0092](./0092-a-package-host-that-runs-no-signer-holds-no-pair-before-its-admission-and-serves-the-certificate-its-admission-had-the-signer-issue-from-the-next-handshake-on.md) settles both, and the fleet tests' hosts use no test authority.

@@ -48,6 +48,16 @@ func NewServing(certFile, keyFile, stored string) (*Serving, error) {
 	return &Serving{stored: stored, pair: pair, file: certFile, keyFile: keyFile}, nil
 }
 
+// NewPendingServing is a Serving that holds no pair yet: a handshake is refused until Replace gives
+// it one, which stored keeps as NewServing's does. It is for a host that has no pair of its own
+// before its admission, whose first pair is the certificate the signer issues it then (ADR 0092).
+func NewPendingServing(stored string) *Serving {
+	return &Serving{stored: stored}
+}
+
+// ErrNoPair is a handshake's refusal while a pending Serving holds no pair.
+var ErrNoPair = errors.New("the host has no pair to serve until it is admitted")
+
 // Follow has the pair follow its files: at each handshake after a change of either file, the pair
 // is read from them again (ADR 0091 item 4). It is for a pair another process renews in place, the
 // one the host's own signer issues it (naru ADR 0125), whose old serial the signer revokes as it
@@ -97,6 +107,9 @@ func (s *Serving) GetCertificate(*tls.ClientHelloInfo) (*tls.Certificate, error)
 	defer s.mu.Unlock()
 	if s.follow {
 		s.reread()
+	}
+	if len(s.pair.Certificate) == 0 {
+		return nil, ErrNoPair
 	}
 	pair := s.pair
 	return &pair, nil

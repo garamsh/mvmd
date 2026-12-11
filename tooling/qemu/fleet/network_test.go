@@ -189,7 +189,7 @@ func (f *fleet) networkFile(name, prefix string) string {
 }
 
 // hostClient is lib/hostapi's client of host i's API as p, for the calls mvmctl has no command for,
-// over mutual TLS with the person's certificate, trusting both authorities a host's pair may be of.
+// over mutual TLS with the person's certificate, trusting the signer's host authority.
 func (f *fleet) hostClient(i int, p person) *hostapi.Client {
 	f.t.Helper()
 	enc, err := os.ReadFile(p.file)
@@ -199,7 +199,7 @@ func (f *fleet) hostClient(i int, p person) *hostapi.Client {
 	who, err := identity.DecryptPerson(strings.TrimSpace(string(pass)), enc)
 	require.NoError(f.t, err)
 	roots := x509.NewCertPool()
-	require.True(f.t, roots.AppendCertsFromPEM(append(append([]byte{}, f.hostCA.CertPEM...), f.hostAuthority...)))
+	require.True(f.t, roots.AppendCertsFromPEM([]byte(f.hostAuthority)))
 	pair := tls.Certificate{Certificate: [][]byte{who.Cert.Raw}, PrivateKey: who.Key, Leaf: who.Cert}
 	hc := &http.Client{Timeout: 60 * time.Second, Transport: &http.Transport{
 		TLSClientConfig:   &tls.Config{MinVersion: tls.VersionTLS13, RootCAs: roots, Certificates: []tls.Certificate{pair}, ServerName: hostName(i)},

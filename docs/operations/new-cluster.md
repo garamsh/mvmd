@@ -1,6 +1,6 @@
 # Bootstrapping a new cluster of package hosts
 
-The operator's steps from three provisioned package hosts to one cluster: the first host's signer initialised, the others' joined to it, orch one etcd cluster of the three, and each host's `mvm-hostd` enrolled and admitted. No init and no Node API take part, and nothing joins an existing cluster: the cluster is new, and an old one's data is not carried over ([ADR 0091](../architecture/adr/0091-a-new-cluster-of-package-hosts-is-bootstrapped-from-one-cluster-file-each-member-runs-the-signer-orch-and-hostd-serving-its-own-signers-pair-and-root-reaches-the-signer-through-its-socket-forwarded-over-ssh.md)). A host that serves the Machine API alone, with no orch, is set up with `mvmctl setup single-host` instead ([naru/set-up-a-single-host.md](./naru/set-up-a-single-host.md)).
+The operator's steps from three provisioned package hosts to one cluster: the first host's signer initialised, the others' joined to it, orch one etcd cluster of the three, and each host's `mvm-hostd` enrolled and admitted; and, for a host that runs Machines alone, the steps that join it to the cluster. No init and no Node API take part, and nothing joins a cluster of image hosts: the cluster is new, and an old one's data is not carried over ([ADR 0091](../architecture/adr/0091-a-new-cluster-of-package-hosts-is-bootstrapped-from-one-cluster-file-each-member-runs-the-signer-orch-and-hostd-serving-its-own-signers-pair-and-root-reaches-the-signer-through-its-socket-forwarded-over-ssh.md)). A host that serves the Machine API alone, with no orch, is set up with `mvmctl setup single-host` instead ([naru/set-up-a-single-host.md](./naru/set-up-a-single-host.md)).
 
 Checked as [README.md](./README.md) states. The commands' flags are checked against `mvmctl` by its tests; the fleet scenario `TestFleet_ThreePackageHostsBootstrapANewClusterFromOneFileAndEachServesItsOwnSignersPair` (`tooling/qemu/fleet`) runs these steps on three VMs, with the harness in the operator's place, and needs KVM. Where a step was not run that way it says so.
 
@@ -12,6 +12,7 @@ Checked as [README.md](./README.md) states. The commands' flags are checked agai
 - Orch
 - The hosts
 - Check the cluster
+- A host that runs Machines alone
 - Starting over
 
 ## Before you start
@@ -195,6 +196,49 @@ For each member:
 - The cluster has three etcd members: with any one member stopped, `mvmctl host list` against either of the others still answers.
 
 Then stop the SSH forward of step 6. Keep `<dir>`: root's person file, the recovery key and `recovery.pub` are what [naru/recover-the-control-plane.md](./naru/recover-the-control-plane.md) starts from.
+
+## A host that runs Machines alone
+
+A host that runs only `mvmd`, `mvm-hostd` and `mvm-egress`, with no signer and no orch member, joins the cluster with an enrollment key and its pairing code and holds no pair before its admission: its host API refuses every handshake until then, and afterwards serves the certificate the admission had the first member's signer issue for the host's own key ([ADR 0092](../architecture/adr/0092-a-package-host-that-runs-no-signer-holds-no-pair-before-its-admission-and-serves-the-certificate-its-admission-had-the-signer-issue-from-the-next-handshake-on.md)). It is listed under `hosts` in the cluster file ([cluster-input.md](./cluster-input.md) §4), provisioned as it says without the `mvm-signer` and `mvm-orchd` packages, and joins after the cluster of "Check the cluster" answers. `<name>` and `<address>` are its entry's. Steps 18 and 21 run on the workstation, with the files of "Root's person file and the signer from the workstation".
+
+18. **An enrollment key** for it:
+
+    ```
+    mvmctl enroll-key create --ttl 24h
+    ```
+
+    It prints `id`, `expires` and `secret` lines and `The secret is shown once; orch keeps only its hash.`
+19. **On the host**, hostd's files, with `<dir>/revocation.pub` copied to `/etc/mvmd/hostd/revocation.pub` and `<dir>/authorities.pem` to `/etc/mvmd/hostd/client-ca.crt`, both mode 0644, then its flags:
+
+    ```
+    install -d -m 0700 /etc/mvmd/hostd
+    install -m 0600 /dev/stdin /etc/mvmd/hostd/enroll.key <<< '<secret>'
+    mvmctl gen cluster-host --unit hostd --orch-ca-sha256 <orch-ca-sha256>
+    ```
+
+    It prints `wrote /etc/mvmd/mvm-hostd.env` and `wrote /etc/mvmd/hostd/host.json`. The flags carry `--admitted-pair` and no `--cert` or `--key`, enroll with the first member's orch under the host's name, and read the revocation list from orch.
+20. **Start** mvmd and hostd:
+
+    ```
+    systemctl enable --now mvmd mvm-hostd
+    systemctl is-active mvm-egress
+    ```
+
+    `is-active` prints `active`, and `journalctl -u mvm-hostd` shows `mvm-hostd: host <name> waits for admission, pairing code <code>`. Until step 21 a client that dials `<address>:7443` is refused at the handshake.
+21. **Admit it** with that code, in the region and with the labels the cluster file gives:
+
+    ```
+    mvmctl host admit <name> --code <code> --region <region> --label <key>=<value>
+    ```
+
+    It prints `mvmctl: admitted host <name> in region <region>`, and hostd logs `admitted`. The admission spends the key: remove `/etc/mvmd/hostd/enroll.key` and the secret.
+22. **Check** that the host serves the signer's pair, which root reaches with the host authority alone:
+
+    ```
+    mvmctl microvm list --identity <dir>/root.person --passphrase-file <pass> --host-ca <dir>/host-ca.pem --endpoint <address>:7443 --server-name <name>
+    ```
+
+    It prints an empty list, and `mvmctl host list` has a row for the host whose `LAST SEEN` is a time. (read: the fleet scenarios, which run on KVM, give such hosts the same flags and the same steps, with the harness in the operator's place; this procedure was not run on a host by hand.)
 
 ## Starting over
 

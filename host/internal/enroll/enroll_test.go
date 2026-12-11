@@ -551,3 +551,41 @@ func TestAgent_AHostKeyWhoseWriteIsCutShortIsNotLeftAtItsPath(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, left, "neither a part of the key at its path nor a temporary file")
 }
+
+func TestServeEnrolledGivesServeTheAdmissionsCertificateAndTheHostsKeyBeforeItReports(t *testing.T) {
+	f := newFakeOrch(t, "naru-ek-secret")
+	dir := t.TempDir()
+	var mu sync.Mutex
+	var crt, key []byte
+	var heartsAtServe int
+	a := agent(t, f, dir, &lockedBuffer{}, func(c *enroll.Config) {
+		c.ServeEnrolled = true
+		c.Serve = func(certPEM, keyPEM []byte) error {
+			_, hearts, _ := f.counts()
+			mu.Lock()
+			defer mu.Unlock()
+			crt, key, heartsAtServe = certPEM, keyPEM, hearts
+			return nil
+		}
+	})
+	stop := runAgent(t, a)
+	mu.Lock()
+	require.Nil(t, crt, "nothing is served before the admission")
+	mu.Unlock()
+	require.Eventually(t, func() bool { e, _, _ := f.counts(); return e == 1 }, 5*time.Second, 20*time.Millisecond)
+	f.admit()
+	require.Eventually(t, func() bool { _, hearts, _ := f.counts(); return hearts >= 1 }, 5*time.Second, 20*time.Millisecond)
+	stop()
+
+	mu.Lock()
+	defer mu.Unlock()
+	pair, err := tls.X509KeyPair(crt, key)
+	require.NoError(t, err, "what Serve was given is a pair")
+	leaf, err := x509.ParseCertificate(pair.Certificate[0])
+	require.NoError(t, err)
+	assert.Equal(t, "host-a", leaf.Subject.CommonName)
+	onDisk, err := os.ReadFile(filepath.Join(dir, "host.crt"))
+	require.NoError(t, err)
+	assert.Equal(t, strings.TrimSpace(string(onDisk)), strings.TrimSpace(string(crt)), "it is the certificate the admission issued")
+	assert.Zero(t, heartsAtServe, "and it is served before the host reports with it")
+}
