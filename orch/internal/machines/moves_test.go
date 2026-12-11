@@ -573,6 +573,8 @@ func TestMove_RunsNoMoveAnEarlierPassStillRanWhileThisPassRead(t *testing.T) {
 	assert.Equal(t, "stopped", r.hosts.MicroVMs("h-a")["m-"+m.ID+"-1"].State, "the source was not started again")
 	r.hosts.RefuseImports("h-b", nil)
 	r.pass()
+	// The pass waits for its move only an interval, and the move goes on after it.
+	require.Eventually(t, func() bool { return r.record("web").Move == nil }, 5*time.Second, 10*time.Millisecond)
 	r.moved(m)
 }
 

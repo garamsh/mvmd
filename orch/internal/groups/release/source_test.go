@@ -97,12 +97,18 @@ func TestHTTPSStoreGivesUpOnAStalledStore(t *testing.T) {
 	files := http.FileServer(http.Dir(r.dir))
 	mux := http.NewServeMux()
 	mux.Handle("/store/", http.StripPrefix("/store", files))
-	mux.HandleFunc("/silent/", func(w http.ResponseWriter, req *http.Request) { <-req.Context().Done() })
+	// A stalled store answers nothing more, not even when the client gives up: a handler that
+	// returned would be answered 200, which can reach the client as it closes the connection.
+	mux.HandleFunc("/silent/", func(w http.ResponseWriter, req *http.Request) {
+		<-req.Context().Done()
+		panic(http.ErrAbortHandler)
+	})
 	mux.HandleFunc("/halfway/", func(w http.ResponseWriter, req *http.Request) {
 		w.Header().Set("Content-Length", "1000")
 		w.Write([]byte("begin"))
 		w.(http.Flusher).Flush()
 		<-req.Context().Done()
+		panic(http.ErrAbortHandler)
 	})
 	mux.HandleFunc("/trickle/", func(w http.ResponseWriter, req *http.Request) {
 		for range 8 {
@@ -113,6 +119,13 @@ func TestHTTPSStoreGivesUpOnAStalledStore(t *testing.T) {
 	})
 	srv := httpStore(t, r, mux)
 	const stall = 200 * time.Millisecond
+	// The controls reuse a connection made here, so a slow TLS handshake is not taken for a stall.
+	warm, err := srv.Client().Get(srv.URL + "/store/SHA256SUMS")
+	if err != nil {
+		t.Fatal(err)
+	}
+	io.Copy(io.Discard, warm.Body)
+	warm.Body.Close()
 
 	// /trickle takes 480ms in all, longer than the stall, but never goes quiet for the stall.
 	for _, c := range []struct {
