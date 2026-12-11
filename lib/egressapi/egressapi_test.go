@@ -142,6 +142,12 @@ func TestTable_CheckRefusesATableWhole(t *testing.T) {
 		{"a secret named twice", func(t *egressapi.Table) { t.Secrets = append(t.Secrets, t.Secrets[0]) }},
 		{"a secret with no host", func(t *egressapi.Table) { t.Secrets[0].Hosts = nil }},
 		{"a secret host that is no destination", func(t *egressapi.Table) { t.Secrets[0].Hosts = []string{"api.github.com:0"} }},
+		{"a secret value with a line break", func(t *egressapi.Table) { t.Secrets[0].Value = "token\r\nX-Injected: 1" }},
+		{"a secret value with a NUL", func(t *egressapi.Table) { t.Secrets[0].Value = "tok\x00en" }},
+		{"a secret value with a DEL", func(t *egressapi.Table) { t.Secrets[0].Value = "tok\x7fen" }},
+		{"a secret value longer than MaxValue", func(t *egressapi.Table) {
+			t.Secrets[0].Value = egressapi.Value(strings.Repeat("v", egressapi.MaxValue+1))
+		}},
 		{"a binding to a secret the table does not hold", func(t *egressapi.Table) {
 			t.Workspaces[0].Bindings[0].Secret.Caller = "bob"
 		}},
@@ -218,4 +224,37 @@ func TestTable_CheckInterceptsWhatTheWorkspaceAndASecretItBindsBothAllow(t *test
 	require.True(t, ok)
 	assert.Empty(t, b.Intercepted, "a workspace that binds no secret has nothing intercepted")
 	assert.True(t, b.Permits("plain.example.net", 443))
+}
+
+func TestTable_CheckCarriesEachBindingWithItsSecret(t *testing.T) {
+	gh := egressapi.SecretRef{Caller: "alice", Name: "github"}
+	table := egressapi.Table{
+		Listen: netip.MustParseAddr("10.88.0.1"),
+		Workspaces: []egressapi.Workspace{{ID: "bound", Source: netip.MustParseAddr("10.88.0.2"), Hosts: []string{"api.github.com"},
+			Bindings: []egressapi.Binding{{Placeholder: "GH_TOKEN", Secret: gh}}}},
+		Secrets: []egressapi.Secret{{SecretRef: gh, Hosts: []string{"api.github.com"}, Value: "v\tt " + egressapi.Value(strings.Repeat("v", egressapi.MaxValue-4)), Query: true}},
+	}
+	r, err := table.Check()
+	require.NoError(t, err, "control: a value of MaxValue bytes with a tab and a space checks")
+	a, _ := r.Lookup(netip.MustParseAddr("10.88.0.2"))
+	require.Len(t, a.Bindings, 1)
+	b := a.Bindings[0]
+	assert.Equal(t, "GH_TOKEN", b.Placeholder)
+	assert.Equal(t, gh, b.Secret)
+	assert.Equal(t, table.Secrets[0].Value, b.Value)
+	assert.True(t, b.Query)
+	assert.False(t, b.Body, "the body is off unless the secret turns it on")
+	assert.True(t, b.Allows("api.github.com", 443))
+	assert.False(t, b.Allows("api.github.com", 80))
+	assert.Equal(t, "alice/github", b.Secret.String())
+}
+
+func TestValue_PrintsAsSetAndNeverAsItself(t *testing.T) {
+	v := egressapi.Value("s3cret")
+	b := egressapi.Bound{Placeholder: "P", Value: v}
+	for _, s := range []string{fmt.Sprint(v), fmt.Sprintf("%v %s %q %+v %#v %x", v, v, v, v, v, v), fmt.Sprintf("%v %+v %#v", b, b, b)} {
+		assert.NotContains(t, s, "s3cret")
+	}
+	assert.Equal(t, "<set>", v.String())
+	assert.Empty(t, egressapi.Value("").String(), "an empty value is one the gateway lacks")
 }
