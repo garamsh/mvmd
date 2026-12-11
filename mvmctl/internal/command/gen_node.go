@@ -87,7 +87,7 @@ func (f *nodeFlags) declare(fs *pflag.FlagSet) {
 	fs.StringVar(&f.orchMachineZone, "orch-machine-zone", "", "spec.orch: the zone of Machines' stable names, m-<id>.<zone>, such as garam.run; without it orch serves no Machine API")
 	fs.Var(&f.orchSANs, "orch-san", "spec.orch: a name or address of orch's certificate, repeatable")
 	fs.StringVar(&f.orchCert, "orch-certificate", "", "spec.orch: the file holding orch's certificate then the authority's, PEM")
-	fs.StringVar(&f.orchCA, "orch-ca", "", "spec.orch: the file holding the authority's certificate, PEM")
+	fs.StringVar(&f.orchCA, "orch-ca", "", "spec.orch.ca: the file holding the orch, operator and host authorities' certificates, PEM")
 	fs.StringVar(&f.orchRevocation, "orch-revocation-public-key", "", "spec.orch: the file holding the revocation public key, PKIX PEM, which the signer's init printed")
 	fs.StringVar(&f.orchHostCA, "orch-host-ca", "", "spec.orch: the file holding the PEM of the authority the hosts' API certificates chain to, the host authority; without it orch trusts --orch-ca for them")
 	fs.StringVar(&f.hostRevocation, "host-revocation-public-key", "", "spec.host: the file holding the revocation public key, PKIX PEM, which the signer's init printed: mvm-hostd checks its clients against the signed list, read from --host-orch-url (with --host-region)")

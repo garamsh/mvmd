@@ -125,7 +125,9 @@ type Orch struct {
 	// SANs are the names and addresses of the member's certificate. They are ["127.0.0.1"] when empty.
 	SANs []string `yaml:"sans,omitempty"`
 	// Certificate is the PEM of orch's certificate followed by the authority's, CA the PEM of the
-	// authority, and RevocationPublicKey the PKIX PEM of the key that signs the revocation list.
+	// orch, operator and host authorities, which orch verifies its callers against (without the
+	// host authority it refuses every joined host's heartbeat), and RevocationPublicKey the PKIX PEM
+	// of the key that signs the revocation list.
 	Certificate         string `yaml:"certificate"`
 	CA                  string `yaml:"ca"`
 	RevocationPublicKey string `yaml:"revocationPublicKey"`
