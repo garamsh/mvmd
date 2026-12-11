@@ -1,12 +1,12 @@
 # Runtime
 
-What mvmd owns on a node, its boundary with gaon, and the invariants it provides.
+What mvmd owns on a node, its boundary with its client, and the invariants it provides.
 
 Checked against garamsh/discussions#2 as read on 2026-11-08 (decision-change reply discussioncomment-19466961). Section links below are to the section comments of that discussion: §1 discussioncomment-19288316, §2 -19288318, §3 -19288319, §4 -19288320, §5 -19288321, §6 -19288322. The discussion's figures are estimates and nothing here states one as measured.
 
-## Boundary with gaon
+## Boundary with the client
 
-mvmd is a node-local microVM runtime, the kind of component containerd is to Kubernetes. It does not know gaon, imports nothing from gaon, and does not define gaon's resource API, Lease or epochs. gaon's Node Agent is its client and the dependency runs gaon to mvmd only (#2 decision-change reply; §3 principle 3).
+mvmd is a node-local microVM runtime, the kind of component containerd is to Kubernetes. It names no client, imports nothing from one, and does not define its client's resource API, Lease or epochs ([runtime-api.md](./runtime-api.md)). Its client is whatever calls the runtime API on the node, and the dependency runs from the client to mvmd only (#2 decision-change reply; §3 principle 3). The client now is naru's `naru-hostd`, which creates microVMs through the runtime API and renews the deadline ([naru/host.md](./naru/host.md), [naru/machines.md](./naru/machines.md)).
 
 | Concern | Owner | Source |
 |---|---|---|
@@ -16,12 +16,12 @@ mvmd is a node-local microVM runtime, the kind of component containerd is to Kub
 | Snapshot store | mvmd | #2 decision-change reply |
 | VMM Drivers and the Guest Agent | mvmd | #2 decision-change reply |
 | Local fencing deadline mechanism | mvmd | #2 decision-change reply |
-| Watch, Lease renewal, epoch checks, status reports | gaon Node Agent | #2 decision-change reply |
-| The decision to run, wake, suspend or stop a Machine | gaon Node Agent | #2 decision-change reply; §3 wake case |
-| Desired state, binding and epochs | gaon | #2 §3 state ownership table |
-| Cells, the global layer, Gateway and Cell Router | gaon | #2 §3 stability structure |
+| Watch, Lease renewal, epoch checks, status reports | the client | #2 decision-change reply |
+| The decision to run, wake, suspend or stop a Machine | the client | #2 decision-change reply; §3 wake case |
+| Desired state, binding and epochs | the client and what stands above it | #2 §3 state ownership table |
+| Cells, the global layer, Gateway and Cell Router | above the client | #2 §3 stability structure |
 
-mvmd executes what its client asks and reports what happened. Wake signals from the Gateway and Cell Router go to gaon's Node Agent, which decides and calls mvmd.
+mvmd executes what its client asks and reports what happened. Wake signals from the Gateway and Cell Router go to the client, which decides and calls mvmd.
 
 ## Runtime API scope
 
@@ -50,11 +50,11 @@ mvmd owns the actual VM state on its node and the snapshot and image caches; the
 - **Snapshots are files beside it**, in a `snapshots/` directory of mvmd's state directory: one directory per snapshot holding its root disk copy, its state files and its record, with a `staging/` directory for snapshots being built or removed, which the Snapshot Store adapter empties when it opens. The record is not in bbolt, so a snapshot becomes visible by one rename. `snapshots/` must be on the same file system as the Machines' run directories, because a Put takes the Driver's state files in by rename; on another file system Put fails and leaves the files where they were. A Put makes each state file owned by mvmd's own user and group, mode 0444, before the publishing rename, so the VMM of any restoring Machine, a user of its own, can read them through the read-only bind of its root, and no other host user reaches the store's 0700 directories; the root disk copy stays 0600. The record, `record.json`, is written mode 0600 and holds the source Machine's command, args, env with values, user and files with content, which may be Secret data: only the daemon reads it, no call returns it whole, and removing the snapshot removes them; a record written before they were kept has none, and its restore boots with the image's run ([ADR 0031](./adr/0031-the-snapshot-store-publishes-a-snapshots-state-files-owned-by-mvmd-and-read-only.md)).
 - **Disks are files beside them**, in a `disks/` directory of mvmd's state directory, which the Disk adapter alone creates, reads and removes ([ADR 0021](./adr/0021-a-root-disk-is-a-file-in-the-disks-directory-of-mvmds-state-directory.md)): one file per Machine for its root disk, and one per disk the runtime API's Create disk made, which keeps the request that made it as an extended attribute of the file ([ADR 0036](./adr/0036-the-runtime-api-creates-lists-and-deletes-a-node-local-disk-through-the-disk-adapter.md)). No file is published over another. A Machine's state directory is the supervision adapter's, made at start and removed by Delete Machine after the root disk and before the record, so no hard link to a disk file outlives the Machine; the removal fails while the Machine has a supervisor, a failure fails Delete Machine and keeps the record so that a repeat retries it, and the start-up reconciliation removes the state directory of a Machine the State Store does not hold. A root disk exists before any start and outlives a stop. A restore's root disk is a sparse copy of the snapshot's, made in `disks/` under a temporary name and published by rename. A disk file is owned by the user of the Machine that holds it, and by mvmd's own user when no Machine does, so the VMM's user can open what it is attached ([ADR 0038](./adr/0038-a-disk-file-belongs-to-the-machine-that-holds-it.md)). A disk file grows in place: the Disk adapter extends it while no VMM has it open, which is when no Machine holds it or the Machine is Created or Stopped, and a Running Machine's disk is grown by the VMM through the Driver ([ADR 0055](./adr/0055-a-node-local-disk-grows-offline-or-online-on-a-driver-that-reports-disk-resize-and-the-guest-grows-the-filesystem.md)).
 - Running Machines keep running while the control plane or the client is down, until the fencing deadline passes, whether or not the mvmd process is running (#2 §3 stability structure, static stability).
-- Lease, epochs, cells and the global layer belong to gaon.
+- Lease, epochs, cells and the global layer are not mvmd's: they belong to the client and what stands above it.
 
 ## Fencing
 
-If gaon's Node Agent dies while mvmd keeps VMs running, a rescheduled Machine could run on two nodes (#2 §4 invariant 1). mvmd therefore holds a deadline its client renews; when the deadline is not renewed in time, mvmd stops every Machine under it. The client sets the length of the deadline; the mechanism is mvmd's (#2 decision-change reply). How the client sets and renews it, and what holds across an mvmd restart, is in [runtime-api.md](./runtime-api.md) §Fencing deadline. The expiry is enforced whether or not the mvmd process is running: a VM runs at most δ past a recorded expiry, where δ is the time the enforcing process takes to end the VMM. The guarantee covers failures of mvmd, of the enforcing process and of the host, not a privileged host process acting on the enforcing process, and the client's margin covers δ ([runtime-api.md](./runtime-api.md) §Fencing deadline).
+If the client dies while mvmd keeps VMs running, a rescheduled Machine could run on two nodes (#2 §4 invariant 1). mvmd therefore holds a deadline its client renews; when the deadline is not renewed in time, mvmd stops every Machine under it. The client sets the length of the deadline; the mechanism is mvmd's (#2 decision-change reply). How the client sets and renews it, and what holds across an mvmd restart, is in [runtime-api.md](./runtime-api.md) §Fencing deadline. The expiry is enforced whether or not the mvmd process is running: a VM runs at most δ past a recorded expiry, where δ is the time the enforcing process takes to end the VMM. The guarantee covers failures of mvmd, of the enforcing process and of the host, not a privileged host process acting on the enforcing process, and the client's margin covers δ ([runtime-api.md](./runtime-api.md) §Fencing deadline).
 
 How it is enforced ([ADR 0003](./adr/0003-a-per-machine-supervisor-enforces-the-fencing-expiry.md)):
 
@@ -75,7 +75,7 @@ How it is enforced ([ADR 0003](./adr/0003-a-per-machine-supervisor-enforces-the-
 
 ## Network
 
-How a Machine reaches the network on its node ([ADR 0011](./adr/0011-each-machine-gets-a-routed-tap-and-addresses-mvmd-assigns.md), [ADR 0012](./adr/0012-nftables-on-the-host-enforces-each-machines-policy-at-its-tap.md)). Cross-node networking, the Gateway and the Cell Router are gaon's (#2 §3, §4).
+How a Machine reaches the network on its node ([ADR 0011](./adr/0011-each-machine-gets-a-routed-tap-and-addresses-mvmd-assigns.md), [ADR 0012](./adr/0012-nftables-on-the-host-enforces-each-machines-policy-at-its-tap.md)). Cross-node networking, the Gateway and the Cell Router are not mvmd's (#2 §3, §4).
 
 - **One routed tap per Machine.** mvmd creates it, with its link down, before the VMM starts and deletes it after the VMM has ended. No two Machines share an L2 segment; the host is each guest's only next hop.
 - **Disk snapshots are files beside the disks**, in a `disk-snapshots/` directory of mvmd's state directory, which the disk snapshot store alone creates, reads and removes ([ADR 0056](./adr/0056-a-node-local-disk-is-snapshotted-into-a-file-beside-the-disks-and-a-new-disk-is-created-from-a-snapshot.md)). A snapshot is a directory named by a digest of its identifier, holding the copy of the disk's file and a record of the disk, the request, the size, the filesystem and the time, made in `disk-snapshots/staging/` and published by one rename; the store empties `staging/` when it opens. `disk-snapshots/` must be on the file system of `disks/`: a copy is made by `FICLONE` where the file system supports it and by a sparse copy where it does not, and a clone is not made across file systems, so the node checks it at start by a hard link between the two directories and refuses to start when it fails.
@@ -84,8 +84,8 @@ How a Machine reaches the network on its node ([ADR 0011](./adr/0011-each-machin
 - **A real Driver needs the `network` section.** A node whose Driver is Firecracker or Cloud Hypervisor refuses a configuration without it, at load, as it does for `supervision`, `conversion` and `disk`. No mode runs Machines unenforced: a Machine starts only once its policy is applied (§Invariants 6), and without the section the node would hold a tap name that was never made. The memory Driver may leave the section out and then keeps the in-memory Network, which makes no tap and no rule; it may also set it.
 - **Forwarding is a prerequisite the host sets.** For each family the node serves, `net.ipv4.ip_forward` (IPv4) and `net.ipv6.conf.all.forwarding` (IPv6) must read 1 in the network namespace mvmd runs in. mvmd writes no host-wide sysctl; it owns its nftables table and its taps (ADR 0012), and a switch it flipped would outlive it and surprise whatever else runs on the host. mvmd reads them at start, before it serves any call, and refuses to start on a served family that reads anything else, or cannot be read, naming the sysctl. A family the node does not serve is not read. This is the node's part of ADR 0011's "a prefix and forwarding for each family it serves".
 - **Enforcement.** One nftables table mvmd owns. At each tap, frames not from the Machine's MAC, addresses and routed prefixes are dropped, ARP and the ICMPv6 neighbour solicitations and advertisements it needs are admitted, and router advertisements, redirects and router solicitations from a guest are dropped. The inet chains accept only what the Machine's policy allows, plus replies and their ICMP errors; everything else is dropped. Traffic leaving the node is masqueraded to the node's address of its family, IPv6 included, unless its destination is in a no-masquerade prefix (below).
-- **A destination in `network.no_masquerade` keeps the Machine's source address** ([ADR 0049](./adr/0049-traffic-to-a-configured-no-masquerade-prefix-keeps-the-machines-source-address-and-runtime-info-reports-the-machine-prefixes.md)). The list is CIDRs in the node's configuration, empty by default; each must be a valid CIDR in a family the node serves, or the start is refused naming it. One accept for each prefix sits in the table's postrouting chain ahead of the masquerade, so every other destination is masqueraded as above, and the Machine's egress policy still decides what leaves. Routes to those prefixes are the network's and gaon's, not mvmd's.
-- **The node reports the prefixes it assigns from.** Runtime info lists them, one for each configured family ([runtime-api.md](./runtime-api.md) §Observation), so gaon's Node Agent can read them from the node.
+- **A destination in `network.no_masquerade` keeps the Machine's source address** ([ADR 0049](./adr/0049-traffic-to-a-configured-no-masquerade-prefix-keeps-the-machines-source-address-and-runtime-info-reports-the-machine-prefixes.md)). The list is CIDRs in the node's configuration, empty by default; each must be a valid CIDR in a family the node serves, or the start is refused naming it. One accept for each prefix sits in the table's postrouting chain ahead of the masquerade, so every other destination is masqueraded as above, and the Machine's egress policy still decides what leaves. Routes to those prefixes are the network's and the client's, not mvmd's.
+- **The node reports the prefixes it assigns from.** Runtime info lists them, one for each configured family ([runtime-api.md](./runtime-api.md) §Observation), so the client can read them from the node.
 - **One table of two families.** nftables gives a table one family, so mvmd's table is a netdev table (a chain at each tap) and an inet table (the policy chains), both named `mvmd`, created, replaced and changed in the same transaction ([ADR 0012](./adr/0012-nftables-on-the-host-enforces-each-machines-policy-at-its-tap.md), Errata).
 - **Changed only by transactions**, which take effect whole or not at all (ADR 0012, at the Linux and nftables versions it names), and the table outlives an mvmd restart, which replaces it from mvmd's durable state before serving any call.
 - **No IP traffic from a VMM's own sockets.** The table's output chain drops every packet whose socket belongs to a UID in the node's VMM range, which covers a VMM that shares the host's network namespace ([ADR 0015](./adr/0015-the-supervisor-confines-every-vmm-process-the-same-way.md)).
@@ -119,7 +119,7 @@ What the node's `registry` configuration section makes mvmd read and run on the 
 
 ## Invariants
 
-mvmd provides the mechanism for three of the invariants of #2 §4; gaon's Node Agent enforces invariants 4 and 5 (issue garamsh/mvmd#1, Context). Invariant 3, who writes spec, binding and status, concerns gaon's resource API and is not mvmd's.
+mvmd provides the mechanism for three of the invariants of #2 §4; the client enforces invariants 4 and 5 (issue garamsh/mvmd#1, Context). Invariant 3, who writes spec, binding and status, concerns the client's resource API and is not mvmd's.
 
 | Invariant (#2 §4) | mvmd's part |
 |---|---|
@@ -139,7 +139,7 @@ mvmd provides the mechanism for three of the invariants of #2 §4; gaon's Node A
 - Why an OS-form Machine boots a node-named kernel and initrd and has no image or agent: [ADR 0058](./adr/0058-an-os-form-machine-boots-a-node-named-kernel-and-initrd-with-a-command-line-and-disks-attached-at-boot-and-has-no-image-or-guest-agent.md).
 - Why a Machine keeps its probes and the daemon holds their results in memory and streams each change: [ADR 0057](./adr/0057-a-machine-keeps-its-probes-and-the-daemon-follows-the-agents-results-in-memory-and-streams-each-change.md).
 - Why a VMM sees the Machine's files at fixed paths, and how the file checked is the file presented: [ADR 0019](./adr/0019-a-vmm-sees-its-machines-files-at-fixed-paths-in-its-root.md).
-- Why the boundary sits at a runtime API and not at gaon's resource API: the original requirement of swappable components behind interfaces, and a one-way dependency (#2 §3 principle 3).
+- Why the boundary sits at a runtime API and not at the client's resource API: the original requirement of swappable components behind interfaces, and a one-way dependency (#2 §3 principle 3).
 
 ## Open questions
 
