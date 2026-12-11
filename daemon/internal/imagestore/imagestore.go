@@ -81,7 +81,7 @@ func New(dir string, clock machine.WallClock) (*Store, error) {
 		return nil, fmt.Errorf("set the mode of the cache's images: %w", err)
 	}
 	if err := s.probeVerity(); err != nil {
-		return nil, fmt.Errorf("the image cache at %s cannot hold fs-verity files, so mvmd will not start; its state directory has to be on ext4 or f2fs with the verity feature, or on btrfs: %w", dir, err)
+		return nil, fmt.Errorf("the image cache at %s cannot hold fs-verity files, so mvmd will not start; it has to be on ext4 or f2fs with the verity feature, or on btrfs, such as the ext4 in a file mvmctl host image-cache mounts there (ADR 0087): %w", dir, err)
 	}
 	return s, nil
 }

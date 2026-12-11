@@ -15,8 +15,11 @@ import (
 )
 
 const (
-	release  = "6.12.57+deb13-amd64"
-	stateDir = "/var/lib/mvmd"
+	release    = "6.12.57+deb13-amd64"
+	stateDir   = "/var/lib/mvmd"
+	imageCache = "/var/lib/mvmd/images"
+	cacheCond  = "mvmd's image cache /var/lib/mvmd/images on a file system with fs-verity"
+	landlockC  = "Landlock ABI 6 or later, with landlock in the active LSM list"
 )
 
 // fitConfig is the part of a Debian 13 kernel's configuration the check reads.
@@ -31,6 +34,7 @@ CONFIG_NFT_NAT=m
 CONFIG_NFT_MASQ=m
 CONFIG_TUN=m
 CONFIG_WIREGUARD=m
+CONFIG_SECURITY_LANDLOCK=y
 # CONFIG_IKCONFIG is not set
 `
 
@@ -65,10 +69,12 @@ func fit() fixture {
 			"sys/fs/cgroup/cgroup.controllers":        file("cpuset cpu io memory hugetlb pids rdma misc\n"),
 			"boot/config-" + release:                  file(fitConfig),
 			"lib/modules/" + release + "/modules.dep": file(fitModulesDep),
-			"dev/kvm":      {Mode: fs.ModeDevice | fs.ModeCharDevice | 0o660},
-			"proc/cpuinfo": file("processor\t: 0\nflags\t\t: fpu vme de pse vmx sse sse2\n"),
+			"dev/kvm":                      {Mode: fs.ModeDevice | fs.ModeCharDevice | 0o660},
+			"proc/cpuinfo":                 file("processor\t: 0\nflags\t\t: fpu vme de pse vmx sse sse2\n"),
+			"proc/sys/net/ipv4/ip_forward": file("1\n"),
+			"etc/os-release":               file("PRETTY_NAME=\"Debian GNU/Linux 13 (trixie)\"\nID=debian\nVERSION_ID=\"13\"\n"),
 		},
-		kernel: &fakeKernel{abi: 6, fs: hostcheck.FileSystem{Dir: stateDir, Type: "ext4"}, verity: true},
+		kernel: &fakeKernel{abi: 6, fs: hostcheck.FileSystem{Dir: imageCache, Type: "ext4"}, verity: true},
 	}
 }
 
@@ -125,9 +131,9 @@ func TestCheck_AFitHostMeetsEveryCondition(t *testing.T) {
 	f := fit()
 	results := f.check()
 
-	assert.Len(t, results, 13, "ADR 0143 item 1's conditions, one result each")
+	assert.Len(t, results, 14, "ADR 0143 item 1's conditions and ADR 0087's IPv4 forwarding, one result each")
 	assert.Empty(t, unmet(results))
-	assert.Equal(t, []string{stateDir}, f.kernel.verityDirs, "fs-verity is tried in the state directory")
+	assert.Equal(t, []string{imageCache}, f.kernel.verityDirs, "fs-verity is tried in the image cache")
 }
 
 // TestCheck_NamesTheOneConditionAHostMisses takes one thing away from a fit host per case. Each
@@ -146,13 +152,21 @@ func TestCheck_NamesTheOneConditionAHostMisses(t *testing.T) {
 		{"landlock not in the LSM list", func(f fixture) {
 			f.root["sys/kernel/security/lsm"] = &fstest.MapFile{Data: []byte("lockdown,capability,yama,apparmor\n")}
 			f.kernel.abi = 0
-		}, "Landlock ABI 6 or later, with landlock in the active LSM list", "lsm=lockdown,capability,yama,apparmor,landlock"},
+		}, landlockC, "lsm=lockdown,capability,yama,apparmor,landlock"},
 		{"no Landlock and no LSM list to read", func(f fixture) {
 			delete(f.root, "sys/kernel/security/lsm")
 			f.kernel.abi = 0
-		}, "Landlock ABI 6 or later, with landlock in the active LSM list", "the kernel offers no Landlock"},
+		}, landlockC, "the kernel offers no Landlock"},
 		{"Landlock ABI 5", func(f fixture) { f.kernel.abi = 5 },
-			"Landlock ABI 6 or later, with landlock in the active LSM list", "Landlock ABI 5"},
+			landlockC, "the kernel reports Landlock ABI 5, which lacks ABI 6's scoping of abstract Unix sockets and signals that mvmd's supervisor confines each VMM with, so mvmd refuses to start: boot a 6.12 or later kernel"},
+		{"a kernel built without Landlock", func(f fixture) {
+			setConfig(f, "CONFIG_SECURITY_LANDLOCK", "")
+			f.root["sys/kernel/security/lsm"] = &fstest.MapFile{Data: []byte("lockdown,capability,yama,selinux,bpf\n")}
+			f.kernel.abi = 0
+		}, landlockC, "the kernel is built without CONFIG_SECURITY_LANDLOCK, so no lsm= boot parameter turns Landlock on"},
+		{"IPv4 forwarding off", func(f fixture) {
+			f.root["proc/sys/net/ipv4/ip_forward"] = &fstest.MapFile{Data: []byte("0\n")}
+		}, "IPv4 forwarding, net.ipv4.ip_forward = 1", "reads \"0\": the mvmd package's /usr/lib/sysctl.d/60-mvmd.conf sets it at boot"},
 		{"cgroup v1 or hybrid at /sys/fs/cgroup", func(f fixture) {
 			f.root["proc/self/mountinfo"] = &fstest.MapFile{Data: []byte(strings.Replace(fitMountinfo, "- cgroup2 cgroup2", "- tmpfs tmpfs", 1))}
 		}, "cgroup v2 as the unified hierarchy at /sys/fs/cgroup", "systemd.unified_cgroup_hierarchy=1"},
@@ -191,17 +205,17 @@ func TestCheck_NamesTheOneConditionAHostMisses(t *testing.T) {
 			"tun", "built without CONFIG_TUN"},
 		{"no WireGuard", func(f fixture) { setConfig(f, "CONFIG_WIREGUARD", "") },
 			"WireGuard", "built without CONFIG_WIREGUARD"},
-		{"a state directory on XFS", func(f fixture) { f.kernel.fs.Type = "xfs" },
-			"mvmd's state directory /var/lib/mvmd on a file system with fs-verity", "is on XFS"},
-		{"a state directory on tmpfs", func(f fixture) { f.kernel.fs.Type = "tmpfs" },
-			"mvmd's state directory /var/lib/mvmd on a file system with fs-verity", "is on tmpfs"},
+		{"an image cache on XFS", func(f fixture) { f.kernel.fs.Type = "xfs" },
+			cacheCond, "is on XFS, which has no fs-verity: put the image cache on an ext4 with the verity feature in a file, as mvmctl host image-cache does"},
+		{"an image cache on tmpfs", func(f fixture) { f.kernel.fs.Type = "tmpfs" },
+			cacheCond, "is on tmpfs"},
 		{"ext4 without verity, read at the nearest directory", func(f fixture) {
 			f.kernel.fs.Dir, f.kernel.verity = "/var/lib", false
-		}, "mvmd's state directory /var/lib/mvmd on a file system with fs-verity", "(read at /var/lib, the nearest directory that exists) is on ext2, ext3 or ext4 without the verity feature: on ext4, turn it on with tune2fs -O verity"},
+		}, cacheCond, "(read at /var/lib, the nearest directory that exists) is on ext2, ext3 or ext4 without the verity feature: put the image cache on an ext4 with the verity feature in a file, as mvmctl host image-cache does for the state directory /var/lib/mvmd, or turn the feature on with tune2fs -O verity"},
 		{"f2fs without verity", func(f fixture) { f.kernel.fs.Type, f.kernel.verity = "f2fs", false },
-			"mvmd's state directory /var/lib/mvmd on a file system with fs-verity", "mkfs.f2fs -O verity"},
+			cacheCond, "mkfs.f2fs -O verity"},
 		{"btrfs without fs-verity", func(f fixture) { f.kernel.fs.Type, f.kernel.verity = "btrfs", false },
-			"mvmd's state directory /var/lib/mvmd on a file system with fs-verity", "CONFIG_FS_VERITY"},
+			cacheCond, "CONFIG_FS_VERITY"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -245,10 +259,72 @@ func TestCheck_TakesALoadedModuleThatIsNotInstalled(t *testing.T) {
 func TestCheck_TriesNoFSVerityOffTheFileSystemsThatHaveIt(t *testing.T) {
 	f := fit()
 	f.kernel.fs.Type = "xfs"
-	require.Contains(t, unmet(f.check()), "mvmd's state directory /var/lib/mvmd on a file system with fs-verity")
+	require.Contains(t, unmet(f.check()), cacheCond)
 	assert.Empty(t, f.kernel.verityDirs, "no file is made on XFS")
 
 	f.kernel.fs.Type = "ext4"
 	f.check()
-	assert.Equal(t, []string{stateDir}, f.kernel.verityDirs)
+	assert.Equal(t, []string{imageCache}, f.kernel.verityDirs)
+}
+
+// TestCheck_NamesWhatADesktopKernelLacks reads the kernels of the first distributions whose
+// default kernel is not Debian 13's: Ubuntu 24.04's general-availability and HWE kernels and the
+// RHEL 10 family's (naru ADR 0143 item 3), as their os-release, release and Landlock state read.
+func TestCheck_NamesWhatADesktopKernelLacks(t *testing.T) {
+	ubuntu := "PRETTY_NAME=\"Ubuntu 24.04.3 LTS\"\nNAME=\"Ubuntu\"\nVERSION_ID=\"24.04\"\nID=ubuntu\nID_LIKE=debian\n"
+	rhel := "NAME=\"Rocky Linux\"\nVERSION_ID=\"10.0\"\nID=\"rocky\"\nID_LIKE=\"rhel centos fedora\"\n"
+	hwe := "on Ubuntu 24.04, install the HWE kernel, apt install linux-generic-hwe-24.04 (Linux 6.14 or later from 24.04.3 on), and boot it"
+	tests := []struct {
+		name    string
+		release string
+		os      string
+		abi     int
+		lsm     string
+		built   bool
+		want    map[string]string
+	}{
+		{"Ubuntu 24.04's general-availability kernel, 6.8 with ABI 4", "6.8.0-88-generic", ubuntu, 4, "lockdown,capability,landlock,yama,apparmor", true, map[string]string{
+			"Linux 6.12 or later": "the kernel is 6.8.0-88-generic: " + hwe,
+			landlockC:             "the kernel reports Landlock ABI 4, which lacks ABI 6's scoping of abstract Unix sockets and signals that mvmd's supervisor confines each VMM with, so mvmd refuses to start: " + hwe,
+		}},
+		{"Ubuntu 24.04's HWE kernel before 24.04.3, 6.11 with ABI 5", "6.11.0-29-generic", ubuntu, 5, "lockdown,capability,landlock,yama,apparmor", true, map[string]string{
+			"Linux 6.12 or later": "the kernel is 6.11.0-29-generic: " + hwe,
+			landlockC:             "the kernel reports Landlock ABI 5, which lacks ABI 6's scoping of abstract Unix sockets and signals that mvmd's supervisor confines each VMM with, so mvmd refuses to start: " + hwe,
+		}},
+		{"Ubuntu 24.04's HWE kernel from 24.04.3, 6.14 with ABI 6", "6.14.0-37-generic", ubuntu, 6, "lockdown,capability,landlock,yama,apparmor", true, map[string]string{}},
+		{"a RHEL 10 family kernel with Landlock outside the LSM list", "6.12.0-55.9.1.el10_0.x86_64", rhel, 0, "lockdown,capability,yama,selinux,bpf", true, map[string]string{
+			landlockC: `the active LSM list is "lockdown,capability,yama,selinux,bpf": add landlock to the lsm= boot parameter, lsm=lockdown,capability,yama,selinux,bpf,landlock`,
+		}},
+		{"a RHEL 10 family kernel built without Landlock", "6.12.0-55.9.1.el10_0.x86_64", rhel, 0, "lockdown,capability,yama,selinux,bpf", false, map[string]string{
+			landlockC: "the kernel is built without CONFIG_SECURITY_LANDLOCK, so no lsm= boot parameter turns Landlock on: boot a kernel built with it",
+		}},
+		{"a RHEL 10 family kernel with Landlock in force", "6.12.0-55.9.1.el10_0.x86_64", rhel, 6, "lockdown,capability,yama,selinux,bpf,landlock", true, map[string]string{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := fit()
+			require.Empty(t, unmet(f.check()), "the fit host meets every condition before the change")
+
+			if !tt.built {
+				setConfig(f, "CONFIG_SECURITY_LANDLOCK", "")
+			}
+			setRelease(f, tt.release)
+			f.root["etc/os-release"] = &fstest.MapFile{Data: []byte(tt.os)}
+			f.root["sys/kernel/security/lsm"] = &fstest.MapFile{Data: []byte(tt.lsm + "\n")}
+			f.kernel.abi = tt.abi
+			assert.Equal(t, tt.want, unmet(f.check()))
+		})
+	}
+}
+
+func TestCheck_ReadsTheDistributionFromUsrLibWhereEtcHasNoOSRelease(t *testing.T) {
+	f := fit()
+	delete(f.root, "etc/os-release")
+	f.root["usr/lib/os-release"] = &fstest.MapFile{Data: []byte("ID=ubuntu\nVERSION_ID=\"24.04\"\n")}
+	setRelease(f, "6.8.0-88-generic")
+	assert.Contains(t, unmet(f.check())["Linux 6.12 or later"], "linux-generic-hwe-24.04")
+
+	delete(f.root, "usr/lib/os-release")
+	assert.Contains(t, unmet(f.check())["Linux 6.12 or later"], "such as the default kernel of a distribution naru supports",
+		"without an os-release the check names no distribution's package")
 }

@@ -4,6 +4,9 @@
 [Unit]
 Description=Check the host meets the conditions of mvmd's daemons
 Documentation=https://github.com/garamsh/mvmd/blob/dev/docs/operations/install.md
+# The check reads the file system of mvmd's image cache, which var-lib-mvmd-images.mount of the
+# mvmd package mounts where the host's own takes no fs-verity (ADR 0087).
+RequiresMountsFor=/var/lib/mvmd/images
 
 [Service]
 Type=oneshot

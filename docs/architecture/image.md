@@ -66,7 +66,7 @@ The use case is `daemon/internal/image/` ([structure.md](./structure.md) §Ports
 - **Set** when a pull enables fs-verity on the output, after the converter's VMM has ended and before publish.
 - **Checked** before every start and restore that boots the image: the Image Store measures the file, in constant time, and a file that is not a verity file or carries another digest fails the call before the boot begins.
 - **Verified on every read** by the host kernel, whatever I/O the VMM uses; a corrupted block reaches the guest as a read error. The guest does nothing for integrity.
-- **Host filesystem.** mvmd's state directory is on ext4 or f2fs with the `verity` feature, or on btrfs; mvmd refuses to start where fs-verity cannot be enabled in its image cache. The Image Store checks this when it opens the cache, by enabling fs-verity on a file it then removes.
+- **Host filesystem.** mvmd's image cache, `images/` of the state directory, is on ext4 or f2fs with the `verity` feature, or on btrfs; mvmd refuses to start where fs-verity cannot be enabled in it. Where the state directory's own file system takes none, such as a desktop's ext4, the cache is an ext4 with the `verity` feature in the sparse file `images.ext4` beside it, which `mvmctl host image-cache` makes and the mvmd package's `var-lib-mvmd-images.mount` mounts before mvmd starts ([ADR 0087](./adr/0087-a-desktop-hosts-image-cache-is-an-ext4-with-fs-verity-in-a-file-the-mvmd-package-turns-ipv4-forwarding-on-and-the-host-check-names-why-landlock-abi-6-is-missing.md)). The Image Store checks this when it opens the cache, by enabling fs-verity on a file it then removes.
 - **The adapter's tests** need such a file system and fail where they find none. They look for one in the directory named by `MVMD_VERITY_DIR`, then in the temporary directory, and then make an ext4 with the `verity` feature in a file and loop-mount it through passwordless sudo, as the GitHub-hosted runner allows.
 
 ## Rationale
@@ -80,6 +80,7 @@ The use case is `daemon/internal/image/` ([structure.md](./structure.md) §Ports
 - Why a Docker v2 schema 2 image is read and a schema 1 one is not, and why the mapping sits in the Registry adapter: [ADR 0078](./adr/0078-a-pull-reads-a-docker-v2-schema-2-manifest-or-manifest-list-as-its-oci-equivalent-and-refuses-schema-1.md).
 - Why an OCI image layout and one index swap: [ADR 0007](./adr/0007-the-node-image-cache-is-an-oci-image-layout-published-by-one-index-swap.md).
 - Why fs-verity on the host and not dm-verity in the guest: [ADR 0008](./adr/0008-fs-verity-on-the-host-guards-every-read-of-a-machineimage.md).
+- Why a host without fs-verity holds the cache in an ext4 in a file, and not the whole state directory: [ADR 0087](./adr/0087-a-desktop-hosts-image-cache-is-an-ext4-with-fs-verity-in-a-file-the-mvmd-package-turns-ipv4-forwarding-on-and-the-host-check-names-why-landlock-abi-6-is-missing.md).
 - The Image Store, the Registry and the Converter channel are driven ports ([structure.md](./structure.md) §Ports); the application sequences a pull across them.
 
 ## Open questions
