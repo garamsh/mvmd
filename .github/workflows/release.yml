@@ -57,7 +57,7 @@ env:
   # variables, and the values here are the ones that stand when none is set; a release store that
   # moves changes them and nothing else (ADR 0095). The write-only key pair is the secrets
   # RELEASES_ACCESS_KEY_ID and RELEASES_SECRET_ACCESS_KEY of the environment `releases`.
-  RELEASES_ENDPOINT: ${{ vars.RELEASES_ENDPOINT || 'https://releases-s3.garam.sh' }}
+  RELEASES_ENDPOINT: ${{ vars.RELEASES_ENDPOINT || 'https://s3.garam.sh' }}
   RELEASES_BUCKET: ${{ vars.RELEASES_BUCKET || 'releases' }}
   RELEASES_PREFIX: ${{ vars.RELEASES_PREFIX || 'mvmd' }}
   RELEASES_REGION: ${{ vars.RELEASES_REGION || 'us-east-1' }}
