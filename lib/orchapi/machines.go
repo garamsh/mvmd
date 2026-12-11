@@ -24,7 +24,7 @@ type Machine struct {
 	Move *MachineMove `json:"move,omitempty"`
 }
 
-// The steps of a move (ADR 0109 item 5), in their order. A move is recorded at requested, holds
+// The steps of a move (naru ADR 0109 item 5), in their order. A move is recorded at requested, holds
 // the target's capacity at reserved, and from committed runs on the target and completes forward.
 const (
 	MoveRequested = "requested"
@@ -64,12 +64,12 @@ type MoveShape struct {
 type MoveRequest struct {
 	Shape *MoveShape `json:"shape,omitempty"`
 	// AbandonVolumes moves a lost Machine, whose host was abandoned, with new, empty volumes in
-	// place of the ones left on that host; it is refused for any other Machine (ADR 0109 item 6).
+	// place of the ones left on that host; it is refused for any other Machine (naru ADR 0109 item 6).
 	AbandonVolumes bool `json:"abandonVolumes,omitempty"`
 }
 
 // AbandonedVolumes are the volumes of one Machine's epoch left behind, which orch keeps listed
-// until an operator deletes them (ADR 0109 item 7). Role is RoleBound for the placement on an
+// until an operator deletes them (naru ADR 0109 item 7). Role is RoleBound for the placement on an
 // abandoned host, and RoleSource for a move's stopped source copy, left on a host that answers when
 // the move's target was abandoned after the commit; Deleting is a delete of a source copy the
 // reconciler has yet to carry out there.
@@ -107,7 +107,7 @@ func (c *Client) DeleteAbandonedVolumes(ctx context.Context, caller, name, host 
 const ByDrain = "drain"
 
 // MachineBinding is the host a Machine runs on and the epoch of its placement there: its microVM
-// on the host is m-<id>-<epoch> (ADR 0109).
+// on the host is m-<id>-<epoch> (naru ADR 0109).
 type MachineBinding struct {
 	Host  string `json:"host"`
 	Epoch uint64 `json:"epoch"`
@@ -143,7 +143,7 @@ func (c *Client) CancelMove(ctx context.Context, caller, name string) (Machine, 
 }
 
 // CallerSpec is what the operator grants a caller of the Machine API: the domains outside the zone
-// it may publish aliases in (ADR 0112 item 3). It replaces the caller's grant; an alias already
+// it may publish aliases in (naru ADR 0112 item 3). It replaces the caller's grant; an alias already
 // published stays when its domain leaves it.
 type CallerSpec struct {
 	AliasDomains []string `json:"aliasDomains"`

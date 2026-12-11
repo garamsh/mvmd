@@ -18,7 +18,7 @@ import (
 	"github.com/garamsh/naru/lib/machineapi/signedrequest"
 )
 
-// The envelope here is written from docs/architecture/machines.md MA-40, not with Sign, so a change
+// The envelope here is written from docs/architecture/naru/machines.md MA-40, not with Sign, so a change
 // of the form Open takes fails until the document changes too.
 func TestOpen_TakesAnEnvelopeWrittenAsTheSpecificationSays(t *testing.T) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)

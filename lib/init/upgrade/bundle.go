@@ -14,10 +14,10 @@ import (
 )
 
 // bundleExtensionDir is the directory of the extension members of a bundle, which follow the
-// manifest (ADR 0084).
+// manifest (naru ADR 0084).
 const bundleExtensionDir = "extensions/"
 
-// The members of the upgrade bundle, in this order (ADR 0020).
+// The members of the upgrade bundle, in this order (naru ADR 0020).
 const (
 	bundleKernel   = "kernel.efi"
 	bundleManifest = "manifest.json"

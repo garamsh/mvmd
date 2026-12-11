@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The test of the shutdown (ADR 0022) gives a Node a mounted system extension, reboots it, and reads
+// The test of the shutdown (naru ADR 0022) gives a Node a mounted system extension, reboots it, and reads
 // what init logged as it undid the mounts once the services were stopped: the extension first, then
 // the data disk, each unmounted and none refused.
 func TestNode_AShutdownUnmountsTheExtensionThenTheDataDiskAndLogsNoFailure(t *testing.T) {

@@ -54,7 +54,7 @@ func (s *service) Enroll(ctx context.Context, source string, req orchapi.EnrollR
 	// The writes below hold only while the host is not admitted and the key is as it was read, so
 	// a request that meets an admission or another enrollment in between starts over: it reads the
 	// key again, which the admission spent or the other enrollment bound, and is refused. A host
-	// whose admission it missed polls for its certificate instead (ADR 0121 item 8).
+	// whose admission it missed polls for its certificate instead (naru ADR 0121 item 8).
 	for i := range enrollRetries {
 		if i > 0 {
 			if key, err = s.usableKey(ctx, req); err != nil {
@@ -129,7 +129,7 @@ func raced(err error) error {
 
 // refused records the refusal of a stored key as an EventKeyRefused, within the key's rate, and
 // returns err; any other error is returned as it is. The host is answered ErrKeyRefused alone
-// (ADR 0121 item 8), and an unknown key, which names no stored key, is not an event.
+// (naru ADR 0121 item 8), and an unknown key, which names no stored key, is not an event.
 func (s *service) refused(ctx context.Context, key Key, req orchapi.EnrollRequest, err error) error {
 	if !errors.Is(err, ErrKeyRefused) || key.ID == "" {
 		return err

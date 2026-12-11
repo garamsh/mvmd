@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds the UEFI disk image from the kernel that the bzImage package holds, initramfs inside:
 # naru.img, a raw GPT disk whose one EFI system partition holds the kernel as \EFI\BOOT\BOOTX64.EFI
-# and has room for a second, the trial slot \EFI\BOOT\TRIAL.EFI (ADR 0020), and naru.qcow2, the same
+# and has room for a second, the trial slot \EFI\BOOT\TRIAL.EFI (naru ADR 0020), and naru.qcow2, the same
 # disk as an uncompressed qcow2 for Proxmox's import_from. The disk is written by tooling/disk
 # with mkfs.fat and sgdisk; nothing needs root or mtools. Every identifier is fixed by disk.env and
 # image/build.env, so the same inputs give the same bytes.

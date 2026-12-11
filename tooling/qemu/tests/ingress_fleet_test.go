@@ -17,7 +17,7 @@ import (
 	"github.com/garamsh/naru/tooling/qemu/internal/node"
 )
 
-// The ingress scenario (#387, ADR 0112 item 7): of the hosts' own addresses on the mesh, only a
+// The ingress scenario (#387, naru ADR 0112 item 7): of the hosts' own addresses on the mesh, only a
 // proxy host's reaches a Machine, and only on the ports its ingress admits. Three hosts take mesh
 // addresses: the first runs naru-proxy, the second runs two microVMs as the reconciler creates a
 // Machine's, each admitting the mesh pool to one port (8080, where naru-entry's probe listens, and
@@ -88,7 +88,7 @@ func TestFleet_OnlyAProxyHostsMeshAddressReachesAMachineAndOnlyOnItsServicePorts
 		"--out", profile), "gen host-profile")
 	f.must(f.orch("host", "profile", "set", "-f", profile), "host profile set")
 	ids := f.enrollAndAdmit("eu-1")
-	// A host's proxy is trusted with the role only once the operator grants it (ADR 0119).
+	// A host's proxy is trusted with the role only once the operator grants it (naru ADR 0119).
 	f.must(f.orch("host", "grant-proxy", ids[proxyHost]), "host grant-proxy")
 
 	// The first microVM admits the mesh pool to 8080, and the harness's route to its probe, which

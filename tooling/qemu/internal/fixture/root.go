@@ -16,7 +16,7 @@ import (
 )
 
 // WriteRoot writes ca.pem and ca.key into dir: a throwaway root for the test image's bundle (the
-// Makefile's TEST_ROOT, ADR 0026). A Node trusts what this root signs only through the image's
+// Makefile's TEST_ROOT, naru ADR 0026). A Node trusts what this root signs only through the image's
 // bundle, with nothing in its configuration.
 func WriteRoot(dir string) error {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)

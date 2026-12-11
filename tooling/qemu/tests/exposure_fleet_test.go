@@ -191,7 +191,7 @@ func TestFleet_AClientOnTheLANReachesAMicroVMThroughALeasedAddressAndNotOnceTheL
 	}
 }
 
-// The operator's exposure (ADR 0102): orch assigns the address from the operator's pool, a host
+// The operator's exposure (naru ADR 0102): orch assigns the address from the operator's pool, a host
 // announces it on the LAN, and a client outside the network reaches a microVM through it. The host that
 // announces is stopped and the address moves to the other; the exposure is deleted and the address is freed.
 const (
@@ -340,7 +340,7 @@ func TestFleet_AnExposureIsLeasedOnlyToTheHostOfItsBackendAndMovesWithIt(t *test
 	eventually(t, "the client reaches the backend again through it", func() bool { return holds(h2) && !holds(h1) && reaches() })
 }
 
-// The operator's exposure of a member's port outside a Service's old range (ADR 0102), as of a member's
+// The operator's exposure of a member's port outside a Service's old range (naru ADR 0102), as of a member's
 // API server on 6443, at the address the operator declared.
 func TestFleet_TheOperatorDeclaresALANAddressForAMembersPortAndReleasesIt(t *testing.T) {
 	target := lbAddress + ":6443"

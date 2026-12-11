@@ -14,7 +14,7 @@ import (
 )
 
 // trustedRootJSON is the public-good Sigstore trusted root, as the TUF client of sigstore-go
-// v1.3.0 served it on 2026-11-21. docs/architecture/orch.md names how it is refreshed.
+// v1.3.0 served it on 2026-11-21. docs/architecture/naru/orch.md names how it is refreshed.
 //
 //go:embed trusted_root.json
 var trustedRootJSON []byte

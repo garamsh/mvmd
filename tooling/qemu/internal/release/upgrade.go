@@ -9,7 +9,7 @@ import (
 	"os"
 )
 
-// The members of the upgrade bundle (ADR 0020): the kernel, which carries the initramfs, and the
+// The members of the upgrade bundle (naru ADR 0020): the kernel, which carries the initramfs, and the
 // manifest that names its version and digest. A bundle is a tar of exactly these two, in this
 // order, owned by root, with every time zero, so the same inputs give the same bytes.
 const (
@@ -17,7 +17,7 @@ const (
 	BundleManifest = "manifest.json"
 )
 
-// BundleExtension is an extension image the bundle carries after the manifest (ADR 0084).
+// BundleExtension is an extension image the bundle carries after the manifest (naru ADR 0084).
 type BundleExtension struct {
 	// Name is the extension's name and Path the image file.
 	Name, Path string
@@ -36,7 +36,7 @@ type BundleManifestJSON struct {
 	} `json:"kernel"`
 	// Extensions are the members that follow the manifest, in order.
 	Extensions []bundleExtensionJSON `json:"extensions,omitempty"`
-	// ESP is the partition of the boot disk this release's image is built with (ADR 0037). A
+	// ESP is the partition of the boot disk this release's image is built with (naru ADR 0037). A
 	// manifest of an earlier release has none.
 	ESP struct {
 		Bytes int64 `json:"bytes"`

@@ -23,7 +23,7 @@ import (
 	"github.com/garamsh/naru/lib/identity"
 )
 
-// A disk is copied host to host (ADR 0109 items 5 and 8): orch asks the source for an export, which
+// A disk is copied host to host (naru ADR 0109 items 5 and 8): orch asks the source for an export, which
 // reads the disk for its digest and answers a grant bound to the target's host ID; orch then asks
 // the target to import with that grant, and the target fetches the stream from the source over the
 // mesh with its own certificate, writing it into mvmd, which publishes the disk only when its bytes
@@ -61,7 +61,7 @@ type Importer struct {
 	// source's export checks the grant against.
 	Pair func() (*tls.Certificate, error)
 	// Roots returns the authorities a source's serving certificate chains to, read at each fetch so
-	// a refreshed pool is taken (ADR 0122); the certificate must also name the source's host ID.
+	// a refreshed pool is taken (naru ADR 0122); the certificate must also name the source's host ID.
 	Roots func() *x509.CertPool
 	// Address is host:port of the API of the host by ID over the mesh: its mesh address and the
 	// port the host API listens on.

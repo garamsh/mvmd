@@ -1,5 +1,5 @@
 // Package trust warns of a pool of authorities that has not taken an authority's renewed
-// certificate a year before the pool stops trusting it (ADR 0121).
+// certificate a year before the pool stops trusting it (naru ADR 0121).
 //
 // The signer signs each authority again under its key when two of its ten years remain, and every
 // pool that trusts the authority takes the new certificate within those two years. A pool that
@@ -34,7 +34,7 @@ type Config struct {
 	Member string
 	// Pools are this member's pools by the flag that names them, each the files of PEM
 	// certificates read together: the first, which must be there, and the stores of re-signings
-	// after it, which may be absent (ADR 0123).
+	// after it, which may be absent (naru ADR 0123).
 	Pools map[string][]string
 	// Hosts, when set, are the admitted hosts whose reported pools are checked too: the leader's.
 	Hosts    Hosts

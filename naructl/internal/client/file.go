@@ -1,5 +1,5 @@
 // Package client is the Node API's client: the operator's client file and the calls of every
-// endpoint init serves (docs/architecture/adr/0017-the-node-api-is-served-by-init-over-mutual-tls-from-its-own-authority-and-naructl-is-its-client.md).
+// endpoint init serves (docs/architecture/naru/adr/0017-the-node-api-is-served-by-init-over-mutual-tls-from-its-own-authority-and-naructl-is-its-client.md).
 package client
 
 import (

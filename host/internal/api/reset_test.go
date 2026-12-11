@@ -160,7 +160,7 @@ func TestReset_ScopeAllIsRefusedWhileThePairThatWouldServeIsRevoked(t *testing.T
 	_, err := os.Stat(re.marker)
 	assert.True(t, os.IsNotExist(err), "a refused reset left a marker")
 
-	// Scopes store and data leave the stored pair on the disk (ADR 0129), so neither is refused.
+	// Scopes store and data leave the stored pair on the disk (naru ADR 0129), so neither is refused.
 	for _, scope := range []string{hostapi.ResetStore, hostapi.ResetData} {
 		code, _ = re.do(t, prov, "POST", "/v1/reset", hostapi.ResetRequest{Scope: scope, Confirm: "host-1"})
 		assert.Equal(t, 202, code, scope)

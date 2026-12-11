@@ -13,7 +13,7 @@ import (
 )
 
 // withToken returns a client that sends the leader token of the request's context with every call
-// that is not a read, and ends the term when a host answers that it has seen a later one (ADR 0071).
+// that is not a read, and ends the term when a host answers that it has seen a later one (naru ADR 0071).
 // A call whose context carries no term is an operator's and goes as it is.
 func withToken(hc *http.Client) *http.Client {
 	c := *hc

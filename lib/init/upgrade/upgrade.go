@@ -1,4 +1,4 @@
-// Package upgrade carries out the in-place A/B upgrade of a Node (ADR 0025, ADR 0020): it writes
+// Package upgrade carries out the in-place A/B upgrade of a Node (naru ADR 0025, naru ADR 0020): it writes
 // a bundle's kernel to the trial slot of the ESP and arms the firmware to boot it once, tells a
 // trial boot from a default one, promotes a trial that proved healthy by one rename, and cleans up
 // after a trial that did not.
@@ -31,7 +31,7 @@ const (
 // The bounds an upgrade runs within.
 const (
 	// MaxBundleBytes caps the body of an upgrade: the kernel the ESP holds one of per slot, and the
-	// extensions of the release (ADR 0084), which go to the data disk.
+	// extensions of the release (naru ADR 0084), which go to the data disk.
 	MaxBundleBytes = 4 << 30
 	// Settle is how long every service of a trial boot must have run without a restart for the
 	// trial to be healthy.
@@ -75,7 +75,7 @@ type Config struct {
 	Stage   func(name, sha256, version string, body io.Reader) (added bool, err error)
 	Unstage func(sha256 string)
 	// Prune removes the stored extension images built for another version than the running one
-	// that no pinned entry of the configuration names (ADR 0084). It runs when an upgrade has
+	// that no pinned entry of the configuration names (naru ADR 0084). It runs when an upgrade has
 	// ended: after a promotion and on a default boot. Nil prunes nothing.
 	Prune func()
 	// Changed is called each time an upgrade ends, once the outcome is recorded and the slot is
@@ -352,7 +352,7 @@ func (u *Upgrader) Reconcile() {
 	}
 	// Install refuses until this has run, so no bundle is being received now and none is armed that
 	// this could take for an unfinished upgrade; and a prune cannot remove an image a bundle has
-	// just staged (ADR 0084).
+	// just staged (naru ADR 0084).
 	u.installing.Lock()
 	defer u.installing.Unlock()
 	defer u.setSettling(false)

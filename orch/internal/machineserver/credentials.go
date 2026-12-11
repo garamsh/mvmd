@@ -14,7 +14,7 @@ import (
 )
 
 // Credentials is the signer as a caller's registration and renewal reach it: the member passes
-// each to its own signer and adds no authority (ADR 0116 item 7).
+// each to its own signer and adds no authority (naru ADR 0116 item 7).
 type Credentials interface {
 	RegisterCaller(ctx context.Context, token string, csr []byte) (identity.Issued, error)
 	RenewCaller(ctx context.Context, signed []byte) (identity.Issued, error)

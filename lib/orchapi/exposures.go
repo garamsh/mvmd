@@ -10,7 +10,7 @@ import (
 
 // AddressPoolSpec is what an operator declares for an address pool: the IPv4 ranges the LAN's
 // owner gave naru and the networks whose exposures may draw from them. A proxy exposure may draw
-// from any pool (ADR 0112 item 8).
+// from any pool (naru ADR 0112 item 8).
 type AddressPoolSpec struct {
 	CIDRs    []string `json:"cidrs"`
 	Networks []string `json:"networks"`
@@ -53,8 +53,8 @@ type ExposureSpec struct {
 	ProxyProtocol    string         `json:"proxyProtocol,omitempty"`
 }
 
-// OwnerOperator is the owner of every exposure orch makes. An exposure stored before ADR 0114 may
-// be owned by "exposer", and one stored before ADR 0102 by none: orch leases neither, and the
+// OwnerOperator is the owner of every exposure orch makes. An exposure stored before naru ADR 0114 may
+// be owned by "exposer", and one stored before naru ADR 0102 by none: orch leases neither, and the
 // operator deletes them.
 const OwnerOperator = "operator"
 
@@ -69,7 +69,7 @@ const (
 type Exposure struct {
 	ID      string `json:"id"`
 	Network string `json:"network"`
-	// Owner is OwnerOperator, the role that made it, but in an exposure stored before ADR 0114.
+	// Owner is OwnerOperator, the role that made it, but in an exposure stored before naru ADR 0114.
 	Owner         string         `json:"owner"`
 	Pool          string         `json:"pool"`
 	Address       string         `json:"address"`
@@ -83,7 +83,7 @@ type Exposure struct {
 	Refusal string `json:"refusal,omitempty"`
 }
 
-// ProxyExposureSpec is what the operator declares for a proxy exposure (ADR 0112 item 8): an
+// ProxyExposureSpec is what the operator declares for a proxy exposure (naru ADR 0112 item 8): an
 // address from Pool, any pool, that the holding host redirects to its own naru-proxy.
 // Ports are 443, and optionally 80, which the proxy answers with a redirect to https.
 type ProxyExposureSpec struct {

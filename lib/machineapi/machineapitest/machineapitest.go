@@ -1,6 +1,6 @@
 // Package machineapitest is the conformance test of the Machine API, machines/v1alpha1. It drives
 // an implementation through machineapi.Client alone, reaches into none, and fails it where it
-// departs from docs/architecture/machines.md §The API (ADR 0108 item 2).
+// departs from docs/architecture/naru/machines.md §The API (naru ADR 0108 item 2).
 //
 // Run runs every scenario; each is also exported, so an implementation that builds the API in
 // parts runs the scenarios of the parts it has. Each scenario names its Machines, snapshots and

@@ -108,7 +108,7 @@ type GroupSpec struct {
 var dnsLabel = regexp.MustCompile(`^[a-z]([a-z0-9-]{0,38}[a-z0-9])?$`)
 
 // MachinePrefix begins the name of every microVM orch's Machine reconciler makes, which deletes
-// one of a Machine that is gone (ADR 0109 item 4). A group's members are named after the group, so
+// one of a Machine that is gone (naru ADR 0109 item 4). A group's members are named after the group, so
 // no group name begins with it.
 const MachinePrefix = "m-"
 

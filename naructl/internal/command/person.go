@@ -26,7 +26,7 @@ import (
 var personNotice io.Writer = io.Discard
 
 // pendingSuffix names the file beside a person file that holds the new key of a renewal not yet
-// answered, so that asking again asks for the same key (ADR 0124).
+// answered, so that asking again asks for the same key (naru ADR 0124).
 const pendingSuffix = ".renewing"
 
 // warnRenewal tells w when cert, the certificate of the person file at path, is in its last
@@ -44,7 +44,7 @@ func warnRenewal(w io.Writer, path string, cert *x509.Certificate, now time.Time
 
 // operatorRenew renews the person file's certificate for a new key made here, through orch or
 // straight to the signer, and replaces the file with the new key and certificate under the same
-// passphrase (ADR 0124). The new key is kept, encrypted, beside the file until the file is
+// passphrase (naru ADR 0124). The new key is kept, encrypted, beside the file until the file is
 // replaced, so a run whose answer was lost asks again for the same key, which the signer answers
 // again; the certificate it renews is revoked from the first answer on.
 func operatorRenew(fs *pflag.FlagSet) runner {

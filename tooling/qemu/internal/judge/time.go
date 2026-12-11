@@ -1,7 +1,7 @@
 package judge
 
 // TimeSynced is what the console of a Node whose spec.time names server shows of init's time sync
-// (ADR 0021): the clock stepped from that server, before init started the first service, and no
+// (naru ADR 0021): the clock stepped from that server, before init started the first service, and no
 // line saying the Node's time is not synchronised.
 func TimeSynced(server string) []Expect {
 	return []Expect{

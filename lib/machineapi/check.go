@@ -50,7 +50,7 @@ func CheckName(name string) error {
 func IsMachineID(s string) bool { return idForm.MatchString(s) }
 
 // MachinePrefix begins every label naru answers in the Machine zone, a zone other names share
-// (ADR 0120).
+// (naru ADR 0120).
 const MachinePrefix = "m-"
 
 // MaxServiceName is the longest a service's name may be, so that its stable name,
@@ -58,7 +58,7 @@ const MachinePrefix = "m-"
 const MaxServiceName = 63 - len(MachinePrefix) - len("--") - 16
 
 // StableName is the stable name in zone of the Machine id's default service when service is "",
-// m-<id>.<zone>, or of its named service, m-<service>--<id>.<zone> (ADR 0120).
+// m-<id>.<zone>, or of its named service, m-<service>--<id>.<zone> (naru ADR 0120).
 func StableName(id, service, zone string) string {
 	if service == "" {
 		return MachinePrefix + id + "." + zone
@@ -66,7 +66,7 @@ func StableName(id, service, zone string) string {
 	return MachinePrefix + service + "--" + id + "." + zone
 }
 
-// gib is the unit a GPU Machine's memory is a whole number of (ADR 0111 item 6).
+// gib is the unit a GPU Machine's memory is a whole number of (naru ADR 0111 item 6).
 const gib = 1 << 30
 
 // CheckPath refuses a guest path that is not absolute and clean, is "/", or is under /proc, /sys,

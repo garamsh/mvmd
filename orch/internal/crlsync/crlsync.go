@@ -41,7 +41,7 @@ type Store interface {
 }
 
 // EventRenewedTwice is the event a member appends when the list its signer holds shows one person
-// certificate renewed for two keys, at two signers within the sync interval (ADR 0124): a copy of the
+// certificate renewed for two keys, at two signers within the sync interval (naru ADR 0124): a copy of the
 // person's file is in another hand, and the operator revokes the person by name. Its subject is
 // `serial/<the renewed serial>`, and its detail the two keys' thumbprints.
 const EventRenewedTwice = "person.renewed-twice"

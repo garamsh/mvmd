@@ -13,7 +13,7 @@ import (
 // one of an older epoch of a live Machine is stopped and left with its disks, with an event, and
 // one of an epoch the record lists abandoned is reported once per leader, its disks kept; one
 // whose id has neither a record nor a tombstone, as after an etcd restore, is left as it is, with
-// an event: a missing record is no deleted Machine (ADR 0109 item 7).
+// an event: a missing record is no deleted Machine (naru ADR 0109 item 7).
 func (r *Reconciler) sweep(ctx context.Context, p *pass, host string) []error {
 	var errs []error
 	for _, vm := range p.hosts[host].MicroVMs {

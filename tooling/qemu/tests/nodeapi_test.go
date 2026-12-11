@@ -28,8 +28,8 @@ import (
 	"github.com/garamsh/naru/tooling/qemu/internal/node"
 )
 
-// The tests of the Node API (ADR 0017, ADR 0018) boot one Node with the user-data naructl writes,
-// whose signer issues the Node API its certificate and root its first (ADR 0125), and run the naructl
+// The tests of the Node API (naru ADR 0017, naru ADR 0018) boot one Node with the user-data naructl writes,
+// whose signer issues the Node API its certificate and root its first (naru ADR 0125), and run the naructl
 // built from the checkout on the host against node-1's API through the host forward, as people the
 // signer issued. Each waits on a condition: the
 // API answering, a service listed, a line on the console.
@@ -313,7 +313,7 @@ func rawApply(t *testing.T, file reach, revision int, patchYAML, mode string) (i
 // (node.Person), or a client file (clientFile).
 type reach interface{ Args() []string }
 
-// clientFile is a Node API client file: one the naructl of a release from before ADR 0125 item 8
+// clientFile is a Node API client file: one the naructl of a release from before naru ADR 0125 item 8
 // wrote (gen api-client), or one the harness signed under a TEST-ONLY authority (testNodeAPI) for a
 // Node that runs no signer.
 type clientFile string
@@ -387,7 +387,7 @@ func extensionRows(t *testing.T, file reach) map[string][]string {
 	return rows
 }
 
-// mountedAt is where a Node mounts the naru-orch extension spec.extensions names (ADR 0055).
+// mountedAt is where a Node mounts the naru-orch extension spec.extensions names (naru ADR 0055).
 const mountedAt = "/usr/lib/naru/extensions/naru-orch"
 
 // secondImage writes a second image of the naru-orch extension and returns its path and SHA-256: the
@@ -442,9 +442,9 @@ func TestNode_ASpecExtensionIsMountedReadOnlyAtBootAndAMountedOneCannotBeRemoved
 	r := ctl(admin, "extension", "add", image)
 	require.NoError(t, r.Err, r.refusal())
 
-	// spec.extensions changes only at a boot (ADR 0055): staged, then the Node boots again, and the
+	// spec.extensions changes only at a boot (naru ADR 0055): staged, then the Node boots again, and the
 	// signer runs from the second image, which holds the same programs. The list merges by sha256
-	// (ADR 0018), so the patch removes the first image's entry and adds the second's.
+	// (naru ADR 0018), so the patch removes the first image's entry and adds the second's.
 	patch := "spec:\n  extensions:\n    - {sha256: " + ext.SHA256 + ", \"$patch\": delete}\n    - {name: naru-orch, sha256: " + digest + "}\n"
 	r = ctl(admin, "apply", "-f", patchFile(t, patch), "--mode", "staged")
 	require.NoError(t, r.Err, r.refusal())

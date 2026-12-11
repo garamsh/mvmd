@@ -90,7 +90,7 @@ func (t *table) lookup(name string) (route, bool) {
 }
 
 // expired reports whether the table is older than maxAge at now, after which the proxy forwards
-// on it no more (ADR 0112 item 5). A nil table has expired.
+// on it no more (naru ADR 0112 item 5). A nil table has expired.
 func (t *table) expired(now time.Time, maxAge time.Duration) bool {
 	return t == nil || now.Sub(t.receivedAt) > maxAge
 }

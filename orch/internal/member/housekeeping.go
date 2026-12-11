@@ -16,7 +16,7 @@ import (
 	clientv3 "go.etcd.io/etcd/client/v3"
 )
 
-// What bounds the space etcd takes (ADR 0088).
+// What bounds the space etcd takes (naru ADR 0088).
 const (
 	// CompactionRetention is how much history etcd keeps: it compacts every revision older than this,
 	// every tenth of it.
@@ -32,14 +32,14 @@ const (
 	MinQuota = 128 << 20
 	MaxQuota = 2 << 30
 	// DefragHighWater is the percent of the quota a database must reach before it is defragmented, and
-	// DefragReclaimable the percent of the file that must be free pages for the pause to be worth it (ADR 0104).
+	// DefragReclaimable the percent of the file that must be free pages for the pause to be worth it (naru ADR 0104).
 	DefragHighWater   = 80
 	DefragReclaimable = 10
 	// DisarmShare is the share of the quota a database must be under for its no-space alarm to be
 	// cleared: half, so that the alarm does not return at the next write.
 	DisarmShare = 2
 	// DepartAfter is how long the leader sees a member unreachable before it removes the member, so
-	// that it rejoins with an empty data directory (ADR 0088).
+	// that it rejoins with an empty data directory (naru ADR 0088).
 	DepartAfter = 30 * time.Minute
 	// minMembers is the fewest members a cluster has for the leader to remove one.
 	minMembers = 3
@@ -49,7 +49,7 @@ const (
 	defragTimeout = 5 * time.Minute
 	// armedDefragCooldown is how long a member whose alarm is armed is left alone after the
 	// defragmentation that alarm called for. Its live data may really be over the line, which no
-	// defragmentation frees, and each one blocks the member (ADR 0131).
+	// defragmentation frees, and each one blocks the member (naru ADR 0131).
 	armedDefragCooldown = 30 * time.Minute
 )
 
@@ -135,10 +135,10 @@ type Housekeeper struct {
 	Now       func() time.Time
 	Log       *slog.Logger
 	// Fence, when set, is called just before a removal and fails it when the pass no longer leads
-	// (ADR 0071), so a leader that paused past the end of its term removes nothing.
+	// (naru ADR 0071), so a leader that paused past the end of its term removes nothing.
 	Fence func(ctx context.Context) error
 	// Report, when set, records that the live data of the named member is over a DisarmShare of the
-	// quota, which no defragmentation can free: the quota is to be raised (ADR 0088). It is called
+	// quota, which no defragmentation can free: the quota is to be raised (naru ADR 0088). It is called
 	// once per member for as long as the pass leads; a cluster whose no-space alarm is armed accepts
 	// no write, so there the record fails and only the log says so.
 	Report func(ctx context.Context, member string, detail map[string]string) error
@@ -238,7 +238,7 @@ func (h *Housekeeper) Pass(ctx context.Context) error {
 
 // Unled is the pass of a member while no member of the cluster leads, whose client URL is self. An
 // armed no-space alarm refuses the lease an election needs, so no Pass would ever run to clear it
-// (ADR 0139). It acts only on the caller's own member, whatever the others answer: it defragments
+// (naru ADR 0139). It acts only on the caller's own member, whatever the others answer: it defragments
 // and disarms it as Pass does. It disarms the alarm of a member no longer listed, and of one that
 // has not answered for the departure time, so that a leader can be elected and remove it. It does
 // nothing when no alarm is armed.

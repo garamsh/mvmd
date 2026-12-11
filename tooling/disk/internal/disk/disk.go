@@ -1,7 +1,7 @@
 // Package disk builds naru's UEFI disk image: a raw GPT disk with one EFI system partition that
 // holds the kernel, with its initramfs inside it, as \EFI\BOOT\BOOTX64.EFI, the default boot slot,
 // and room for a second kernel, the trial slot \EFI\BOOT\TRIAL.EFI that an upgrade writes
-// (ADR 0020), each slot up to twice the size of the kernel the disk was built with (ADR 0037). The
+// (naru ADR 0020), each slot up to twice the size of the kernel the disk was built with (naru ADR 0037). The
 // same inputs give the same bytes: every GUID, the volume id and every timestamp are arguments.
 package disk
 
@@ -53,7 +53,7 @@ const (
 )
 
 // ESPBytes is the size of the ESP of a disk built with a kernel of kernelSize bytes: the larger of
-// 1 GiB and Slots slots of slotGrowth kernels each with slack, a whole number of MiB (ADR 0037).
+// 1 GiB and Slots slots of slotGrowth kernels each with slack, a whole number of MiB (naru ADR 0037).
 func ESPBytes(kernelSize int64) int64 {
 	return max(minESPBytes, roundUp(Slots*slotGrowth*kernelSize+espSlackByte, mib))
 }

@@ -26,7 +26,7 @@ import (
 	"github.com/garamsh/naru/tooling/qemu/internal/seed"
 )
 
-// The tests of the in-place upgrade (ADR 0025) run one Node on the boot disk the build made, with
+// The tests of the in-place upgrade (naru ADR 0025) run one Node on the boot disk the build made, with
 // its ESP writable and the Node API on, and send it a bundle with the naructl of the checkout. The
 // bundles hold the kernels `make image-upgrade` builds: the same tree stamped with another
 // version, and a naru-init that cannot find its configuration drive. QEMU runs with -no-reboot, so
@@ -128,7 +128,7 @@ func bundleFor(t *testing.T, kind, version string) (bundle, sums string) {
 }
 
 // bundleWithExtensionFor is bundleFor with the naru-orch extension that make image-upgrade built for
-// the kernel's version, as the release's bundle carries it (ADR 0084). It also returns the extension's
+// the kernel's version, as the release's bundle carries it (naru ADR 0084). It also returns the extension's
 // SHA-256, which `naructl extension list` shows.
 func bundleWithExtensionFor(t *testing.T, kind, version string) (bundle, sums, extSHA string) {
 	t.Helper()
@@ -281,14 +281,14 @@ func TestNode_UpgradeToAKernelThatRefusesIsRolledBackByTheNodeToTheVersionBefore
 
 // startUpgradeNodeMounting is startUpgradeNode for a Node whose spec.extensions names the
 // extension the data disk stores, which is built for the version the Node runs: the entry of a
-// control host before its upgrade (ADR 0055).
+// control host before its upgrade (naru ADR 0055).
 func startUpgradeNodeMounting(t *testing.T) (*node.Node, reach) {
 	t.Helper()
 	return startUpgradeNodeNaming(t, "{name: naru-orch, sha256: "+inputs.Extension.SHA256+"}")
 }
 
 // startUpgradeNodeNaming is startUpgradeNodeMounting for the entry of spec.extensions given as YAML.
-// An entry with no sha256 is resolved by init to the image built for its version (ADR 0084).
+// An entry with no sha256 is resolved by init to the image built for its version (naru ADR 0084).
 func startUpgradeNodeNaming(t *testing.T, entry string) (*node.Node, reach) {
 	t.Helper()
 	nd, admin := startUpgradeNode(t)
@@ -318,7 +318,7 @@ func TestNode_UpgradeIsRefusedByTheNodeWith422WhenAnExtensionEntryHasNoImageForT
 	require.Error(t, r.Err)
 	assert.Contains(t, r.refusal(), "422", "the Node answers before it writes the slot")
 	assert.Contains(t, r.refusal(), "naru-orch", "the refusal names the extension")
-	assert.Contains(t, r.refusal(), "ADR 0084", "and the pinned-entry steps")
+	assert.Contains(t, r.refusal(), "naru ADR 0084", "and the pinned-entry steps")
 	after, err := statusOf(tool, admin)
 	require.NoError(t, err)
 	assert.Equal(t, before.BootID, after.BootID, "the Node was not rebooted")

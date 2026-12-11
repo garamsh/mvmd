@@ -1,6 +1,6 @@
 # Signer
 
-What `naru-signer` is: the one process that holds the keys of naru's authorities and issues certificates, so that no other process, orch included, can make an identity. It is the first of garamsh/aurora#811's A2 to A5 built; the roles, the revocation list, the admission statement and the encrypted files it uses are `lib/identity`'s ([README](../../lib/identity/README.md)).
+What `naru-signer` is: the one process that holds the keys of naru's authorities and issues certificates, so that no other process, orch included, can make an identity. It is the first of garamsh/aurora#811's A2 to A5 built; the roles, the revocation list, the admission statement and the encrypted files it uses are `lib/identity`'s ([README](../../../lib/identity/README.md)).
 
 ## Current decisions
 

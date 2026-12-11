@@ -28,7 +28,7 @@ import (
 	"github.com/garamsh/naru/tooling/qemu/internal/seed"
 )
 
-// The tests of the reset and of maintenance mode (ADR 0082). A reset is carried out at the next boot, and
+// The tests of the reset and of maintenance mode (naru ADR 0082). A reset is carried out at the next boot, and
 // QEMU runs with -no-reboot, so a host that reboots for one ends its QEMU process, which is what each test
 // waits on, and the Node is then started again on its disks, as a hypervisor does.
 
@@ -49,7 +49,7 @@ func hostIDOf(t *testing.T, file reach) string {
 
 // joinedRoot is root at the Node API and the host API of the host joinedHost admitted as id, through
 // node-1's route: the host serves the certificate its admission issued under the signer's host
-// authority, for its host ID, and trusts root's certificate (ADR 0080).
+// authority, for its host ID, and trusts root's certificate (naru ADR 0080).
 func (f *fleet) joinedRoot(id string) (nodeAPI, hostAPI node.Person) {
 	via := f.forward(1, hostRoutePort)
 	at := func(port string) node.Person {
@@ -94,7 +94,7 @@ func TestFleet_AResetOfAJoinedHostsStoreReturnsItToTheConfigurationItsJoinBrough
 
 	// Scope store removes the stored configuration, so the seed's join form runs again as the base: the
 	// host holds its certificate and the configuration its join brought back, and applies that again
-	// (ADR 0058), without the patch.
+	// (naru ADR 0058), without the patch.
 	r := resetJoined(t, host, "store", id)
 	require.NoError(t, r.Err, r.Stderr)
 	select {
@@ -113,7 +113,7 @@ func TestFleet_AResetOfAJoinedHostsStoreReturnsItToTheConfigurationItsJoinBrough
 }
 
 // TestFleet_AResetOfAJoinedHostsDataKeepsItsStoredConfiguration resets a joined host's data disk but
-// for what scope data keeps (ADR 0129): the stored configuration, and the host's key and the
+// for what scope data keeps (naru ADR 0129): the stored configuration, and the host's key and the
 // certificate its admission issued, so the host serves both APIs again for its host ID under the
 // signer's authority, with no new enrolment, which its spent seed key would not pass.
 func TestFleet_AResetOfAJoinedHostsDataKeepsItsStoredConfiguration(t *testing.T) {
@@ -132,7 +132,7 @@ func TestFleet_AResetOfAJoinedHostsDataKeepsItsStoredConfiguration(t *testing.T)
 }
 
 // TestNode_ASignerHostsDataIsResetOnlyWithARestoreForItAndItsSignerRestoresItselfAtTheNextBoot has
-// root ask the signer's own host for a reset (ADR 0129): scope all is refused, and scope data is
+// root ask the signer's own host for a reset (naru ADR 0129): scope all is refused, and scope data is
 // refused until the stored configuration holds spec.signer.restore with root's request for this
 // Node's metadata.name, which is not the host ID the reset is confirmed with. Root then applies the restore through the Node API, with the recovery key and its
 // passphrase as the signer's files, as the runbook has it, and resets the data: at the next boot
@@ -210,7 +210,7 @@ func TestNode_ASignerHostsDataIsResetOnlyWithARestoreForItAndItsSignerRestoresIt
 
 // joinedHost boots the host of Node 2 from the installation seed beside a control host, admits it and
 // waits until orch hears from it with the configuration orch built, as the join test does. A join ends in
-// a reboot (ADR 0058), so the host it returns is in its second boot, serving its API, and firstBoot is the
+// a reboot (naru ADR 0058), so the host it returns is in its second boot, serving its API, and firstBoot is the
 // console of the boot before, which the second boot's console does not repeat.
 func joinedHost(t *testing.T) (f *fleet, nd *node.Node, id, firstBoot string) {
 	t.Helper()
@@ -282,7 +282,7 @@ func joinedHostWith(t *testing.T, profile ...string) (f *fleet, nd *node.Node, i
 }
 
 // orchHostClient is a host API client at addr, the joined host's API reached through node-1's route, that
-// presents orch's certificate, which the host trusts and which holds the provisioner role (ADR 0017), and
+// presents orch's certificate, which the host trusts and which holds the provisioner role (naru ADR 0017), and
 // that checks nothing of the host's certificate.
 func (f *fleet) orchHostClient(t *testing.T, addr string) *hostapi.Client {
 	t.Helper()
@@ -316,7 +316,7 @@ func TestFleet_AWipeOfTheDataDiskMakesTheHostFormatItAgainAtItsNextBoot(t *testi
 	require.NoError(t, nd.WaitFor(t.Context(), bootTimeout, "data disk formatted as ext4"))
 	assert.Equal(t, 1, formatted(), "this boot formatted the disk")
 	// The host enrolls again from its seed, as a new host, and its seed's key, spent by the first
-	// admission, is refused (ADR 0121): a wiped host is given a new seed.
+	// admission, is refused (naru ADR 0121): a wiped host is given a new seed.
 	require.NoError(t, nd.WaitFor(t.Context(), bootTimeout, enrollRefusal), "the spent key is refused")
 	assert.Empty(t, f.pending(), "and the host does not wait for admission")
 }

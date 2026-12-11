@@ -25,8 +25,8 @@ import (
 	"github.com/garamsh/naru/tooling/qemu/internal/seed"
 )
 
-// The scenario below follows docs/operate/first-hosts.md: hosts that boot from one installation seed
-// and have nothing of their own but a DHCP lease (ADR 0058, 0059). Node 1 is the control host; the
+// The scenario below follows docs/operations/naru/first-hosts.md: hosts that boot from one installation seed
+// and have nothing of their own but a DHCP lease (naru ADR 0058, 0059). Node 1 is the control host; the
 // hosts are started beside the cluster, from the seed, with a blank data disk and no network-config.
 
 const (
@@ -181,7 +181,7 @@ func TestFleet_TwoHostsInstalledFromOneSeedEnrollAreAdmittedWithTheirOwnIdentity
 	f.startOrch()
 
 	// Each host boots from a seed of its own, which carries an enrollment key that enrolls one host
-	// (ADR 0121).
+	// (naru ADR 0121).
 	orchURL := "https://" + nodeIP(1) + ":" + orchPort
 	seedFor := func(name string) (iso, keyID string) {
 		created := f.must(f.orch("enroll-key", "create"), "enroll-key create")

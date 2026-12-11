@@ -19,7 +19,7 @@ var keyed = map[string]string{
 }
 
 // keyedFallback names, for a list, the key of an element that lacks its first key: an entry of
-// spec.extensions with no sha256 is an unpinned entry, identified by its name (ADR 0084).
+// spec.extensions with no sha256 is an unpinned entry, identified by its name (naru ADR 0084).
 var keyedFallback = map[string]string{
 	"spec.extensions": "name",
 }

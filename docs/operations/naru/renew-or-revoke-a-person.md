@@ -1,6 +1,6 @@
 # Renew or revoke a person
 
-Renew the certificate of a person file (root's, an operator's, a reader's or an automation's) from the person's own device before it ends, and revoke a person by name when a file is lost or stolen. It does not cover a lost root person file, which the recovery key reissues (`naructl signer reissue-root`, [signer.md](../architecture/signer.md)). The design is [ADR 0124](../architecture/adr/0124-a-person-renews-its-certificate-for-a-new-key-in-its-last-90-days-the-renewal-revokes-the-old-one-a-person-is-revoked-by-name-and-a-persons-authority-files-trust-the-authority-by-its-key-superseding-adr-0121-in-part.md).
+Renew the certificate of a person file (root's, an operator's, a reader's or an automation's) from the person's own device before it ends, and revoke a person by name when a file is lost or stolen. It does not cover a lost root person file, which the recovery key reissues (`naructl signer reissue-root`, [signer.md](../../architecture/naru/signer.md)). The design is [naru ADR 0124](../../architecture/naru/adr/0124-a-person-renews-its-certificate-for-a-new-key-in-its-last-90-days-the-renewal-revokes-the-old-one-a-person-is-revoked-by-name-and-a-persons-authority-files-trust-the-authority-by-its-key-superseding-adr-0121-in-part.md).
 
 `<person file>` is the file `naructl operator person` wrote, and `<passphrase file>` the file of its passphrase. `<admin>` is root's or an operator's person file.
 

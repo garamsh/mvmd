@@ -15,7 +15,7 @@ import (
 
 // FormatBlankDataDisk makes the data disk d names when spec.dataDisk.formatBlank asks for it: if
 // no disk is ext4 and labelled d.Label, it formats the one blank disk (isBlankDisk: first and last MiB all zeros) as
-// ext4 with the verity feature and that label (ADR 0003's data disk), and logs it. A disk that
+// ext4 with the verity feature and that label (naru ADR 0003's data disk), and logs it. A disk that
 // holds anything is never formatted, and a disk labelled d.Label is left as it is. More than one
 // blank disk is an error: init does not guess which is the data disk. With d.FirstBlank (the join
 // form) it takes the first blank whole disk instead, never the one the ESP init booted from, and

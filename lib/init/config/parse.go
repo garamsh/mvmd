@@ -113,7 +113,7 @@ func validate(cfg NodeConfig) error {
 		v.fail("metadata.name", "must be lowercase letters, digits and '-', at most 63 characters, got %q", cfg.Metadata.Name)
 	}
 	if cfg.Spec.ControlPlane {
-		v.fail("spec.controlPlane", "must not be true: naru runs no control plane (ADR 0114); leave the field out")
+		v.fail("spec.controlPlane", "must not be true: naru runs no control plane (naru ADR 0114); leave the field out")
 	}
 	v.services(cfg.Spec.Services)
 	v.dataDisk(cfg.Spec.DataDisk)
@@ -123,7 +123,7 @@ func validate(cfg NodeConfig) error {
 	v.api(cfg.Spec)
 	v.time(cfg.Spec.Time)
 	if len(cfg.Spec.PKI.Authorities) > 0 || len(cfg.Spec.PKI.Certificates) > 0 {
-		v.fail("spec.pki", "must carry no authority and no certificate: init issues none (ADR 0115); leave the field out")
+		v.fail("spec.pki", "must carry no authority and no certificate: init issues none (naru ADR 0115); leave the field out")
 	}
 	v.registries(cfg.Spec.Registries)
 	v.aws(cfg.Spec.AWS)
@@ -161,7 +161,7 @@ func (v *validation) services(services []Service) {
 		}
 		seen[s.Name] = true
 		if s.ControlPlane {
-			v.fail(field+".controlPlane", "must not be true: naru runs no control plane (ADR 0114); leave the field out")
+			v.fail(field+".controlPlane", "must not be true: naru runs no control plane (naru ADR 0114); leave the field out")
 		}
 		if !isCleanAbs(s.Binary) {
 			v.fail(field+".binary", "must be a clean absolute path, got %q", s.Binary)

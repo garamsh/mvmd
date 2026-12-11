@@ -50,7 +50,7 @@ func TestGenNode_PassesEveryFieldAsItsFlag(t *testing.T) {
 	}
 }
 
-// The naructl of a release before ADR 0114 writes a Node only from the cluster's authority and an API
+// The naructl of a release before naru ADR 0114 writes a Node only from the cluster's authority and an API
 // server, so it is given both and leaves out every service a Node of this checkout does not run.
 func TestGenNode_AnOlderReleasesNaructlWritesAWorkerWithItsClusterServicesLeftOut(t *testing.T) {
 	tool, out := recorder(t)
@@ -109,7 +109,7 @@ func TestTool_LegacySpeaksTheFlagSpellingsOfAReleaseBeforeCobra(t *testing.T) {
 	}
 }
 
-// The checkout's gen node takes no authorities' directory (ADR 0125 item 8), and an earlier
+// The checkout's gen node takes no authorities' directory (naru ADR 0125 item 8), and an earlier
 // release's is given the one Node.CA names.
 func TestGenNode_NamesTheAuthoritiesDirectoryOnlyWhenNodeCAIsSet(t *testing.T) {
 	tool, out := recorder(t)

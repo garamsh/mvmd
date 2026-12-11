@@ -50,7 +50,7 @@ func (p ProxyPorts) target(port int) uint16 {
 }
 
 // ExposurePort is a port of an exposure: the port on the address and the BackendPort it goes to
-// on the backends. Which ports a caller may name is orch's policy (ADR 0102); the host forwards what its lease says.
+// on the backends. Which ports a caller may name is orch's policy (naru ADR 0102); the host forwards what its lease says.
 type ExposurePort struct {
 	Protocol    wire.Protocol `json:"protocol"`
 	Port        int           `json:"port"`
@@ -58,9 +58,9 @@ type ExposurePort struct {
 }
 
 // Exposure is a lease on a LAN address: the host owns the address and forwards its ports to the
-// backends, the Nodes of Network, until Deadline (ADR 0085 items 5 and 6). With Proxy the TCP ports
+// backends, the Nodes of Network, until Deadline (naru ADR 0085 items 5 and 6). With Proxy the TCP ports
 // go through hostd's proxy, which writes a PROXY protocol v2 header, and are not forwarded by DNAT.
-// With ToProxy it is a proxy exposure's (ADR 0112 item 8): no network and no backends, and its
+// With ToProxy it is a proxy exposure's (naru ADR 0112 item 8): no network and no backends, and its
 // ports, TCP 443 and 80, are redirected to the host's own naru-proxy.
 type Exposure struct {
 	Address  netip.Addr     `json:"address"`
@@ -263,7 +263,7 @@ func checkReserved(c Config, a netip.Addr) error {
 
 // isAttached reports whether a is the address of a microVM attached to the network on this host. A
 // backend on another host is refused: the host has no source for a flow to it that both ends accept
-// (ADR 0085 item 6).
+// (naru ADR 0085 item 6).
 func isAttached(c Config, n Network, a netip.Addr) bool {
 	return slices.ContainsFunc(c.Members, func(x Member) bool { return x.Network == n.Name && x.Address == a })
 }

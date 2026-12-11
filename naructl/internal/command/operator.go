@@ -68,7 +68,7 @@ func operatorRevoke(fs *pflag.FlagSet) runner {
 	admin := fs.String("admin", "", "root's or an operator's encrypted person file")
 	pass := fs.String("passphrase-file", "", "file holding the person file's passphrase")
 	serial := fs.String("serial", "", "the certificate's serial, hexadecimal")
-	name := fs.String("name", "", "instead of --serial, the person's name: every certificate of it issued until now, by any signer (ADR 0124)")
+	name := fs.String("name", "", "instead of --serial, the person's name: every certificate of it issued until now, by any signer (naru ADR 0124)")
 	sg := addSignerFlags(fs, "admin", admin, pass)
 	return func(args []string, stdout, stderr io.Writer) error {
 		if err := sg.check(fs); err != nil {

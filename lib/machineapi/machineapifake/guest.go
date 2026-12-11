@@ -11,7 +11,7 @@ import (
 // maxLinks is how many links a read follows before it gives up, as Linux's 40.
 const maxLinks = 40
 
-// write puts b at p as a guest's write does (docs/architecture/machines.md §The API, the files row):
+// write puts b at p as a guest's write does (docs/architecture/naru/machines.md §The API, the files row):
 // it follows no link. A link or a file at a directory of p refuses it, as does a directory at p; a
 // link at p is replaced. A directory is any path something is kept below, so the missing
 // directories of p are made by keeping the file.

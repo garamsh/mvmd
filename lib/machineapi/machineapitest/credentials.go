@@ -25,7 +25,7 @@ func newKey(t *testing.T) (*ecdsa.PrivateKey, []byte) {
 	return key, csr
 }
 
-// Credentials checks a caller's registration and renewal (ADR 0116): a client with no certificate
+// Credentials checks a caller's registration and renewal (naru ADR 0116): a client with no certificate
 // reaches register and nothing else; a token registers the caller it names for the caller's own key
 // once, and a token spent or never given is refused with one code; Caller renews its pair once, in
 // its last 30 days, for a new key and not its current one; a pair not yet due, a pair that renewed

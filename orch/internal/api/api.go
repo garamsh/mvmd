@@ -97,7 +97,7 @@ type Machines interface {
 }
 
 // HostCredentials is the signer a host renews its certificate through, and reads the authorities
-// from (ADR 0122). Orch passes a host's signed requests on unread but for the certificate that
+// from (naru ADR 0122). Orch passes a host's signed requests on unread but for the certificate that
 // signed them; the signer verifies them.
 type HostCredentials interface {
 	// RenewHost returns the certificate the signer issued for a renewal the host signed. A renewal
@@ -109,7 +109,7 @@ type HostCredentials interface {
 	Authorities(ctx context.Context) (identity.Authorities, error)
 }
 
-// PersonCredentials is the signer a person renews its certificate through (ADR 0124). Orch passes
+// PersonCredentials is the signer a person renews its certificate through (naru ADR 0124). Orch passes
 // the person's signed request on unread but for the certificate that signed it; the signer
 // verifies it.
 type PersonCredentials interface {
@@ -230,7 +230,7 @@ func NewRestoring(d RestoreDeps) http.Handler {
 
 // TLSConfig is the server's configuration: it presents pair as its files stand, and the client's
 // certificate is verified against clients when it sends one, read again at a handshake when one of
-// their files has changed (ADR 0123). The handlers refuse a request that needs one and has none.
+// their files has changed (naru ADR 0123). The handlers refuse a request that needs one and has none.
 func TLSConfig(pair *identity.FilePair, clients *identity.FilePool) *tls.Config {
 	conf := func() *tls.Config {
 		return &tls.Config{
@@ -345,7 +345,7 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 		status, msg = http.StatusTooManyRequests, err.Error()
 	case errors.Is(err, inventory.ErrKeyRefused):
 		// One body for every refusal, so the answer does not tell a stolen key's holder whether its
-		// host has used it (ADR 0121 item 8); the reason is logged.
+		// host has used it (naru ADR 0121 item 8); the reason is logged.
 		status, msg = http.StatusForbidden, inventory.ErrKeyRefused.Error()
 		logger(r).Info("an enrollment key was refused", "reason", err.Error())
 	case errors.Is(err, inventory.ErrCodeMismatch), errors.Is(err, inventory.ErrSignerRefused):
@@ -468,7 +468,7 @@ func (h *handler) callerList(w http.ResponseWriter, r *http.Request, _ identity.
 	reply(w, r, out, err)
 }
 
-// callerApply replaces a caller's grant of alias domains (ADR 0112 item 3).
+// callerApply replaces a caller's grant of alias domains (naru ADR 0112 item 3).
 func (h *handler) callerApply(w http.ResponseWriter, r *http.Request, _ identity.Identity) {
 	var spec orchapi.CallerSpec
 	if decode(w, r, &spec) {
@@ -489,7 +489,7 @@ func (h *handler) events(w http.ResponseWriter, r *http.Request, _ identity.Iden
 
 // crl answers without a client certificate: the list is signed by the revocation key and holds
 // only serial numbers, so it is public, and a host that has none of the certificates orch accepts
-// needs it to check the ones it is offered (ADR 0062).
+// needs it to check the ones it is offered (naru ADR 0062).
 func (h *handler) crl(w http.ResponseWriter, r *http.Request) {
 	out, err := h.Signer.CRL(r.Context())
 	if err != nil {
@@ -790,7 +790,7 @@ func (h *handler) operatorExposureGet(w http.ResponseWriter, r *http.Request, _ 
 }
 
 // operatorExposureDelete releases an exposure of the network the path names, of whichever owner: an
-// operator's own, and one an exposer stored before ADR 0114.
+// operator's own, and one an exposer stored before naru ADR 0114.
 func (h *handler) operatorExposureDelete(w http.ResponseWriter, r *http.Request, who identity.Identity) {
 	svc, err := h.exposures()
 	if err != nil {
@@ -804,7 +804,7 @@ func (h *handler) operatorExposureDelete(w http.ResponseWriter, r *http.Request,
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// proxyExposureList shows a reader the proxy exposures (ADR 0112 item 8).
+// proxyExposureList shows a reader the proxy exposures (naru ADR 0112 item 8).
 func (h *handler) proxyExposureList(w http.ResponseWriter, r *http.Request, _ identity.Identity) {
 	svc, err := h.exposures()
 	if err != nil {
@@ -931,7 +931,7 @@ func ownRequest(w http.ResponseWriter, r *http.Request, who identity.Identity, a
 	return signed, true
 }
 
-// renewHost passes on a renewal the host signed with the certificate it connects with (ADR 0122).
+// renewHost passes on a renewal the host signed with the certificate it connects with (naru ADR 0122).
 func (h *handler) renewHost(w http.ResponseWriter, r *http.Request, who identity.Identity) {
 	signed, ok := ownRequest(w, r, who, identity.ActionRenewHost)
 	if !ok {
@@ -944,7 +944,7 @@ func (h *handler) renewHost(w http.ResponseWriter, r *http.Request, who identity
 	reply(w, r, out, err)
 }
 
-// retireHost passes on a retire the host signed with its renewed certificate (ADR 0122).
+// retireHost passes on a retire the host signed with its renewed certificate (naru ADR 0122).
 func (h *handler) retireHost(w http.ResponseWriter, r *http.Request, who identity.Identity) {
 	signed, ok := ownRequest(w, r, who, identity.ActionRetireOwnHost)
 	if !ok {
@@ -979,7 +979,7 @@ func (h *handler) renewPerson(w http.ResponseWriter, r *http.Request, who identi
 }
 
 // authorities answers the signer's authorities to a host, which adds to its pool only a re-signing
-// of an authority it already trusts (ADR 0122).
+// of an authority it already trusts (naru ADR 0122).
 func (h *handler) authorities(w http.ResponseWriter, r *http.Request, _ identity.Identity) {
 	out, err := h.HostCredentials.Authorities(r.Context())
 	reply(w, r, out, err)

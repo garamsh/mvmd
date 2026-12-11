@@ -25,15 +25,15 @@ type Host struct {
 	// placed on it until it is undrained.
 	Draining bool `json:"draining"`
 	// Proxy is whether an operator granted the host the proxy role: only such a host, when it
-	// reports a proxy, is sent the routing table and named a proxy to its peers (ADR 0119).
+	// reports a proxy, is sent the routing table and named a proxy to its peers (naru ADR 0119).
 	Proxy bool `json:"proxy"`
 	// MachinePrefix is the prefix orch allocated for the Machines of a host that joined from the
 	// install seed. It is empty for a host enrolled with its own configuration.
 	MachinePrefix string `json:"machinePrefix,omitempty"`
-	// MeshAddress is the host's own address on its tunnel, from the profile's mesh pool (ADR 0113
+	// MeshAddress is the host's own address on its tunnel, from the profile's mesh pool (naru ADR 0113
 	// item 1). It is empty until orch gives the host one.
 	MeshAddress string `json:"meshAddress,omitempty"`
-	// Abandonment is the operator's abandonment of the host, absent while it has none (ADR 0109
+	// Abandonment is the operator's abandonment of the host, absent while it has none (naru ADR 0109
 	// item 6): its Machines are lost, and it is in no peer list.
 	Abandonment *HostAbandonment `json:"abandonment,omitempty"`
 }

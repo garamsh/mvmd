@@ -58,7 +58,7 @@ func run() error {
 	flag.StringVar(&o.Out, "out", "", "directory that receives the assets")
 	flag.StringVar(&o.Version, "version", "", "version in the asset names")
 	flag.StringVar(&o.Naructl, "naructl", "", "the naructl binary (static, linux/amd64): an asset, and it writes the user-data")
-	flag.StringVar(&o.PrevManifest, "prev-manifest", "", "the manifest.json of the previous release's upgrade bundle, to refuse a kernel its Nodes cannot take (ADR 0037)")
+	flag.StringVar(&o.PrevManifest, "prev-manifest", "", "the manifest.json of the previous release's upgrade bundle, to refuse a kernel its Nodes cannot take (naru ADR 0037)")
 	flag.BoolVar(&o.RequiresRecreation, "requires-recreation", false, "allow a kernel the previous release's Nodes cannot take: the notes tell them to be recreated")
 	flag.StringVar(&o.Figures, "notes-figures", "", "a file to write the release notes' figures to (ESP_BYTES, LARGEST_UPGRADE_KERNEL_BYTES); not in -out, whose files are all assets")
 	var epoch, binaries, archives, downloads string
@@ -170,7 +170,7 @@ func notes(args []string, out io.Writer) error {
 	var n release.Notes
 	var tmpl, sums, cacertPin string
 	fs.StringVar(&cacertPin, "cacert-pin", "", "image/pkgs/cacert/pin.env, whose CACERT_DATE the notes state")
-	fs.StringVar(&tmpl, "template", "", "the release notes template (docs/operate/release-notes.md.tmpl)")
+	fs.StringVar(&tmpl, "template", "", "the release notes template (docs/operations/naru/release-notes.md.tmpl)")
 	fs.StringVar(&sums, "sums", "", "the build's SHA256SUMS")
 	fs.StringVar(&n.Tag, "tag", "", "the release's tag")
 	fs.StringVar(&n.Commit, "commit", "", "the commit built")

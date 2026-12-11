@@ -30,7 +30,7 @@ func routes(t *testing.T, path string) []struct{ To, Via string } {
 }
 
 // guestAction is what stands for a value of the booted image's guest.json in the stored file: init
-// renders it at each write (ADR 0106), so a test of the rest of the file reads it as null.
+// renders it at each write (naru ADR 0106), so a test of the rest of the file reads it as null.
 var guestAction = regexp.MustCompile(`\{\{json [^}]*\}\}`)
 
 // mvmdJSON is the stored mvmd configuration with the guest's values left out.

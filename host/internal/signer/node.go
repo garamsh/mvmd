@@ -21,7 +21,7 @@ import (
 )
 
 // NodeOptions is the signer's own Node, which the signer issues a host certificate that the Node
-// API and hostd serve (ADR 0125).
+// API and hostd serve (naru ADR 0125).
 type NodeOptions struct {
 	// ID is the Node's host ID, its metadata.name: the certificate's CN and first DNS name.
 	ID string

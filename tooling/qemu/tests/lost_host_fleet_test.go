@@ -10,7 +10,7 @@ import (
 
 // A host that stops answering loses its members to another host that fits, with no drain: the
 // stateless group keeps its count on the host that is left, which the operator's recovery of a lost
-// host relies on (docs/operate/recover-a-member-or-host.md).
+// host relies on (docs/operations/naru/recover-a-member-or-host.md).
 func TestFleet_AStatelessMemberOfAHostThatStopsAnsweringIsMadeOnTheOtherHostWithNoDrain(t *testing.T) {
 	f := newFleet(t, fleetOpts{controls: 1, hosts: 2, vmMiB: 1536, vmCPUs: 4})
 	f.startOrch()

@@ -1,7 +1,7 @@
 // Package apply changes a running Node's configuration: it merges a patch into
 // the stored configuration, validates the result, stores it as the next
 // revision and carries the change out on the running Node
-// (docs/architecture/adr/0018-a-nodes-configuration-is-a-base-and-numbered-revisions-stored-on-the-data-disk-and-changed-by-merge-patch.md).
+// (docs/architecture/naru/adr/0018-a-nodes-configuration-is-a-base-and-numbered-revisions-stored-on-the-data-disk-and-changed-by-merge-patch.md).
 package apply
 
 import (

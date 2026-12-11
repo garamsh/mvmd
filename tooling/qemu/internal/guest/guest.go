@@ -1,6 +1,6 @@
 // Package guest reads guest.json, which the initramfs-host package (image/pkgs) writes and the image carries: the
 // guest kernels and initrds a Node boots Machines from, each with the path it has inside the image
-// and its SHA-256 (ADR 0010). The tests' mvmd configuration is made from it, so a path or a digest
+// and its SHA-256 (naru ADR 0010). The tests' mvmd configuration is made from it, so a path or a digest
 // is written once, by the build that produced the file.
 package guest
 

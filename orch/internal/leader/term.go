@@ -15,7 +15,7 @@ var ErrTermLost = errors.New("the leadership term has ended")
 var errNoTerm = errors.New("a leader write needs the context of a leadership term")
 
 // Term is one leadership of one member. Its Token is the revision at which the member's election
-// key was created, which only grows from one term to the next (ADR 0071).
+// key was created, which only grows from one term to the next (naru ADR 0071).
 type Term struct {
 	// Token is the fencing token: the CreateRevision of the election key.
 	Token int64

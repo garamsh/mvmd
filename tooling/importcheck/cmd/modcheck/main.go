@@ -1,5 +1,5 @@
 // Command modcheck fails when two modules of go.work require one dependency at different versions,
-// or when a go.mod's go directive is not go.work's (docs/architecture/structure.md). `make lint-modules`
+// or when a go.mod's go directive is not go.work's (docs/architecture/naru/structure.md). `make lint-modules`
 // runs it.
 package main
 

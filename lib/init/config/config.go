@@ -1,5 +1,5 @@
 // Package config parses and validates a Node's naru.yaml, the file init reads
-// at boot (docs/architecture/config.md).
+// at boot (docs/architecture/naru/config.md).
 package config
 
 import (
@@ -58,13 +58,13 @@ type RetiredPKI struct {
 // Spec is what the Node is configured to run.
 type Spec struct {
 	Services []Service `yaml:"services"`
-	// ControlPlane is retired: naru runs no control plane (docs/architecture/adr/0114-naru-runs-no-kubernetes-or-gaon-and-their-layouts-programs-images-tests-and-documents-are-removed.md).
+	// ControlPlane is retired: naru runs no control plane (docs/architecture/naru/adr/0114-naru-runs-no-kubernetes-or-gaon-and-their-layouts-programs-images-tests-and-documents-are-removed.md).
 	// A configuration written before then carries false, which is read as no field; true is refused.
 	ControlPlane bool     `yaml:"controlPlane,omitempty"`
 	DataDisk     DataDisk `yaml:"dataDisk"`
 	Network      Network  `yaml:"network"`
 	Files        []File   `yaml:"files"`
-	// PKI is retired: init issues no certificate (docs/architecture/adr/0115-init-issues-no-certificates-and-spec-pki-is-removed.md).
+	// PKI is retired: init issues no certificate (docs/architecture/naru/adr/0115-init-issues-no-certificates-and-spec-pki-is-removed.md).
 	// A configuration written before then carries two empty lists, which are read as no field; an entry is refused.
 	PKI RetiredPKI `yaml:"pki,omitempty"`
 	// Time is how the Node keeps its clock. It is nil when init keeps none.
@@ -76,18 +76,18 @@ type Spec struct {
 	// AWS is the identity the credential helpers use. It is nil when the Node has none.
 	AWS *AWS `yaml:"aws,omitempty"`
 	// Storage lists the extra disks init prepares and mounts for mvmd's disks
-	// (docs/architecture/adr/0027-a-node-offers-an-extra-disk-as-xfs-storage-for-mvmds-disks-formatted-when-blank-mounted-hardened-and-grown-at-boot.md).
+	// (docs/architecture/naru/adr/0027-a-node-offers-an-extra-disk-as-xfs-storage-for-mvmds-disks-formatted-when-blank-mounted-hardened-and-grown-at-boot.md).
 	Storage []Storage `yaml:"storage,omitempty"`
 	// Host is the region and labels naru-hostd reports. It is nil when the Node serves no host API.
 	Host *Host `yaml:"host,omitempty"`
-	// Orch makes init run naru-orchd (docs/architecture/adr/0050-the-image-carries-orch-and-the-signer-and-init-runs-them-as-separate-users-from-spec-orch-spec-signer-and-spec-metrics.md). It is nil when the Node runs no orch member.
+	// Orch makes init run naru-orchd (docs/architecture/naru/adr/0050-the-image-carries-orch-and-the-signer-and-init-runs-them-as-separate-users-from-spec-orch-spec-signer-and-spec-metrics.md). It is nil when the Node runs no orch member.
 	Orch *Orch `yaml:"orch,omitempty"`
 	// Signer makes init run naru-signer. It is nil when the Node runs no signer.
 	Signer *SignerSection `yaml:"signer,omitempty"`
-	// Proxy makes init run naru-proxy (docs/architecture/proxy.md). It is nil when the Node runs no proxy.
+	// Proxy makes init run naru-proxy (docs/architecture/naru/proxy.md). It is nil when the Node runs no proxy.
 	Proxy *Proxy `yaml:"proxy,omitempty"`
 	// Extensions are the system extension images init mounts read-only before any service starts
-	// (docs/architecture/adr/0055-orch-and-the-signer-are-delivered-as-a-system-extension-a-squashfs-image-init-mounts-read-only.md).
+	// (docs/architecture/naru/adr/0055-orch-and-the-signer-are-delivered-as-a-system-extension-a-squashfs-image-init-mounts-read-only.md).
 	Extensions []Extension `yaml:"extensions,omitempty"`
 	// Metrics makes init serve /metrics and gives each daemon its --metrics-addr. It is nil when none serves metrics.
 	Metrics *Metrics `yaml:"metrics,omitempty"`
@@ -130,7 +130,7 @@ func (s Storage) Mount() string {
 // DefaultAPIListen is where the Node API listens when spec.api names no address.
 const DefaultAPIListen = "0.0.0.0:" + wire.NodeAPIPort
 
-// API is how the Node serves its API (docs/architecture/adr/0017-the-node-api-is-served-by-init-over-mutual-tls-from-its-own-authority-and-naructl-is-its-client.md).
+// API is how the Node serves its API (docs/architecture/naru/adr/0017-the-node-api-is-served-by-init-over-mutual-tls-from-its-own-authority-and-naructl-is-its-client.md).
 type API struct {
 	// Listen is the TCP address, an IP address and a port. It is DefaultAPIListen when empty.
 	Listen string `yaml:"listen,omitempty"`
@@ -145,7 +145,7 @@ type API struct {
 	KeyFile string `yaml:"keyFile,omitempty"`
 	// RevocationPublicKey is the PKIX PEM of the key that signs the revocation list. With it the API
 	// refuses a client certificate on the list, and every client while no list newer than
-	// RevocationMaxAge can be had (docs/architecture/adr/0062-every-naru-tls-peer-is-checked-against-the-signed-revocation-list-by-one-verifier-in-lib-identity-and-fails-closed-when-the-list-is-older-than-its-max-age.md).
+	// RevocationMaxAge can be had (docs/architecture/naru/adr/0062-every-naru-tls-peer-is-checked-against-the-signed-revocation-list-by-one-verifier-in-lib-identity-and-fails-closed-when-the-list-is-older-than-its-max-age.md).
 	// Without it no revocation is checked. The list is read from the signer on this Node when
 	// spec.signer is set, and otherwise fetched from orch, at spec.host.orch.
 	RevocationPublicKey string `yaml:"revocationPublicKey,omitempty"`
@@ -154,11 +154,11 @@ type API struct {
 	RevocationMaxAge string `yaml:"revocationMaxAge,omitempty"`
 	// SignerPair is set by Parse when the API serves the pair the Node's signer issued it, with the
 	// signer's pool, in SignerNodeDir: spec.signer.nodeNames is set, so ClientCA, Certificate, Key
-	// and KeyFile are empty (ADR 0125, ADR 0133).
+	// and KeyFile are empty (naru ADR 0125, naru ADR 0133).
 	SignerPair bool `yaml:"-" json:"-"`
 	// ClientCAStore is set by Parse, on a host enrolled with orch (spec.host.orch), to the file of
 	// re-signings hostd keeps of its clients' authorities, which the API trusts beside ClientCA and
-	// reads again when it changes, so a re-signing reaches the Node API as it reaches hostd (ADR 0126).
+	// reads again when it changes, so a re-signing reaches the Node API as it reaches hostd (naru ADR 0126).
 	ClientCAStore string `yaml:"-" json:"-"`
 }
 
@@ -205,7 +205,7 @@ func (f File) Perm() os.FileMode {
 // Service is an opaque binary init starts and supervises.
 type Service struct {
 	Name string `yaml:"name"`
-	// ControlPlane is retired: naru runs no control plane (docs/architecture/adr/0114-naru-runs-no-kubernetes-or-gaon-and-their-layouts-programs-images-tests-and-documents-are-removed.md).
+	// ControlPlane is retired: naru runs no control plane (docs/architecture/naru/adr/0114-naru-runs-no-kubernetes-or-gaon-and-their-layouts-programs-images-tests-and-documents-are-removed.md).
 	// A configuration written before then carries false, which is read as no field; true is refused.
 	ControlPlane bool              `yaml:"controlPlane,omitempty"`
 	Binary       string            `yaml:"binary"`
@@ -213,7 +213,7 @@ type Service struct {
 	Env          map[string]string `yaml:"env"`
 	// RestartOnChange lists files, each a clean absolute path, that something other than init
 	// writes and the service reads once at start. init restarts the service when the content of
-	// one changes, or the file appears or goes missing (docs/architecture/adr/0029-aws-credentials-is-a-service-serving-the-instance-metadata-endpoint-to-mvmd.md).
+	// one changes, or the file appears or goes missing (docs/architecture/naru/adr/0029-aws-credentials-is-a-service-serving-the-instance-metadata-endpoint-to-mvmd.md).
 	RestartOnChange []string `yaml:"restartOnChange,omitempty"`
 	// LogFiles lists files, each a clean absolute path, that the service or a program it runs
 	// writes its log to. init keeps the lines appended to one while the service runs as lines of
@@ -305,7 +305,7 @@ type DataDisk struct {
 // Network holds the families for which forwarding is turned on and the routes init adds.
 type Network struct {
 	Forwarding []Family `yaml:"forwarding"`
-	// Routes are static IPv4 routes, one per destination prefix (docs/architecture/adr/0023-spec-network-routes-are-static-ipv4-routes-init-applies-live.md).
+	// Routes are static IPv4 routes, one per destination prefix (docs/architecture/naru/adr/0023-spec-network-routes-are-static-ipv4-routes-init-applies-live.md).
 	Routes []Route `yaml:"routes,omitempty"`
 }
 

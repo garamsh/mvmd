@@ -1,6 +1,6 @@
 // Package layout is the one owner of how a Node is laid out: the services it runs and their
 // arguments, the certificates it carries and where, mvmd's configuration, and the paths on the
-// data disk (ADR 0015, ADR 0060). It writes a Node's NoCloud user-data (naru.yaml) and
+// data disk (naru ADR 0015, naru ADR 0060). It writes a Node's NoCloud user-data (naru.yaml) and
 // network-config.
 package layout
 
@@ -40,7 +40,7 @@ const (
 	EcrLoginLog = MvmdHome + "/.ecr/log/ecr-login.log"
 	// AWSCredentialsPort is the loopback TCP port the aws-credentials service serves the instance
 	// metadata endpoint on, and AWSCredentialsEndpoint what mvmd's AWS_EC2_METADATA_SERVICE_ENDPOINT
-	// is (ADR 0029). 9911 is aws_signing_helper's default; no other service of a Node uses it.
+	// is (naru ADR 0029). 9911 is aws_signing_helper's default; no other service of a Node uses it.
 	AWSCredentialsPort     = "9911"
 	AWSCredentialsEndpoint = "http://127.0.0.1:" + AWSCredentialsPort
 	// HelperPath is mvmd's PATH: the image's programs and /run/bin, where a file in spec.files may
@@ -65,7 +65,7 @@ type Peer struct {
 type Node struct {
 	// Name is the Node's name, such as "node-1".
 	Name string
-	// Joined is set for a host orch admitted (ADR 0059): it is named by its ID, has no inputs tree and
+	// Joined is set for a host orch admitted (naru ADR 0059): it is named by its ID, has no inputs tree and
 	// so no registry service of its own, and serves the host API from the certificate orch's signer
 	// issued to the key the host made.
 	Joined bool
@@ -99,7 +99,7 @@ type Node struct {
 	// tunnel carries them to, which hostd routes through the interface it makes.
 	NoMasquerade []netip.Prefix
 	// FirecrackerSHA256 is the digest of the Firecracker binary. The guest kernels and initrds have no
-	// field: the booted image's guest.json names them (ADR 0106).
+	// field: the booted image's guest.json names them (naru ADR 0106).
 	FirecrackerSHA256 string
 
 	// Host, when set, makes the Node serve the host API: naru-hostd runs, with the pair Host names,
@@ -376,7 +376,7 @@ func (n Node) UserData() ([]byte, error) {
 	c.Kind = "NodeConfig"
 	c.Metadata.Name = "naru-" + n.Name
 	if n.Joined {
-		// A joined host is named by its ID: the join form had no name for it (ADR 0059).
+		// A joined host is named by its ID: the join form had no name for it (naru ADR 0059).
 		c.Metadata.Name = n.Name
 	}
 	c.Spec.DataDisk.Label = wire.DataLabel
@@ -440,7 +440,7 @@ func (n Node) services() []service {
 }
 
 // awsCredentials is the service that serves the Node's IAM Roles Anywhere session on the
-// loopback, as the instance metadata endpoint the AWS SDK reads (ADR 0029). naru-hostd's pair is
+// loopback, as the instance metadata endpoint the AWS SDK reads (naru ADR 0029). naru-hostd's pair is
 // its certificate and key; a new certificate restarts it.
 func (n Node) awsCredentials(a AWS) service {
 	cert, key := n.hostPair()
@@ -457,7 +457,7 @@ func (n Node) awsCredentials(a AWS) service {
 
 // mvmdEnv is mvmd's environment: PATH, for the credential helpers it runs; HOME, where they write
 // their logs; and with spec.aws the region and the endpoint the AWS SDK reads its credential from
-// (ADR 0029).
+// (naru ADR 0029).
 func (n Node) mvmdEnv() map[string]string {
 	env := map[string]string{"PATH": HelperPath, "HOME": MvmdHome}
 	if a := n.AWS; a != nil {

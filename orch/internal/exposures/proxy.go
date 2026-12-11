@@ -11,7 +11,7 @@ import (
 	"github.com/garamsh/naru/orch/internal/inventory"
 )
 
-// MaxProxyExposures bounds the proxy exposures, which no network's limit counts (ADR 0112 item 8).
+// MaxProxyExposures bounds the proxy exposures, which no network's limit counts (naru ADR 0112 item 8).
 const MaxProxyExposures = 64
 
 // The ports a proxy exposure may carry: 443 for the proxy's TLS listeners, and 80 for its redirect
@@ -53,7 +53,7 @@ func proxyPorts(ports []int) ([]orchapi.ExposurePort, error) {
 }
 
 // ApplyProxyExposure creates the proxy exposure or replaces its ports. It may draw from any pool
-// (ADR 0112 item 8, amending ADR 0085 item 3), and a missing one is ErrForbidden, as a pool not
+// (naru ADR 0112 item 8, amending naru ADR 0085 item 3), and a missing one is ErrForbidden, as a pool not
 // open to a network is for a network's exposure. A new proxy exposure gets the requested address
 // when it is in the pool and free, else the lowest free address; an existing one keeps its pool
 // and address.

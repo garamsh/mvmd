@@ -25,7 +25,7 @@ const maxRoutesBody = 64 << 20
 // maxRevisionFile bounds the proxy's revision file, a decimal int64 and a newline.
 const maxRevisionFile = 32
 
-// Routes is where the host hands orch's routing table to its naru-proxy (ADR 0112 item 5): the
+// Routes is where the host hands orch's routing table to its naru-proxy (naru ADR 0112 item 5): the
 // routes file hostd writes, in the proxy's group, and the revision file the proxy writes back.
 type Routes struct {
 	// File is the routes file, written mode 0640; GID is its group, and a negative GID leaves the

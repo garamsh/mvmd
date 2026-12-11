@@ -12,7 +12,7 @@ import (
 )
 
 // MaxKeyLife is the longest an enrollment key may live, as a caller's registration token does
-// (ADR 0121).
+// (naru ADR 0121).
 const MaxKeyLife = 24 * time.Hour
 
 // KeyClockSkew is how far past MaxKeyLife a requested expiry may be, for a client whose clock is

@@ -1,4 +1,4 @@
-// Command naru-orchd is one member of orch (docs/architecture/orch.md): an embedded etcd, one
+// Command naru-orchd is one member of orch (docs/architecture/naru/orch.md): an embedded etcd, one
 // elected leader, and the HTTPS API that enrolls and admits hosts. It is the composition site.
 package main
 
@@ -231,7 +231,7 @@ func hostPair(f runFlags) (cert, key string) {
 // trustPools are the member's pools of authorities by flag, each read with the store: --ca, and
 // --host-ca when it names another file. etcd-ca is the file etcd trusts, which etcd reads once, at
 // start: it stops trusting an authority when the pool does, unless the member is restarted after
-// the store took the re-signing (ADR 0123).
+// the store took the re-signing (naru ADR 0123).
 func trustPools(ca, hostCA, store, etcdCA string) map[string][]string {
 	pools := map[string][]string{"ca": {ca, store}, "etcd-ca": {etcdCA}}
 	if hostCA != "" && hostCA != ca {

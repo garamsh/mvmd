@@ -715,7 +715,7 @@ func TestExposer_ALeaseThatFailsValidationIsDroppedAtLoadWithAWarning(t *testing
 }
 
 // A state file written while hostd spelled the protocols "tcp" and "udp" holds leases the shared
-// spelling refuses (ADR 0107): they are dropped at load with a warning, and orch's next renewal,
+// spelling refuses (naru ADR 0107): they are dropped at load with a warning, and orch's next renewal,
 // sent in the shared spelling, takes the address again.
 func TestExposer_ALeaseStoredInTheOldProtocolSpellingIsDroppedWithAWarningAndTakenAgain(t *testing.T) {
 	state := filepath.Join(t.TempDir(), "networks.json")

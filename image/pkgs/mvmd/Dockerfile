@@ -1,8 +1,8 @@
 # mvmd is a Go workspace, so its build leaves GOFLAGS and GOWORK unset and takes the modules from go.work.
-# mvmd, its supervisor and the Firecracker binary (ADR 0010, 0075), from the pinned mvmd commit. The
+# mvmd, its supervisor and the Firecracker binary (naru ADR 0010, 0075), from the pinned mvmd commit. The
 # two programs are static Go. Firecracker comes from mvmd's own checked fetch,
 # tooling/firecracker/fetch.sh --firecracker-only, which downloads the release tarball and verifies
-# its digest and the binary's; it requests no guest kernel (naru builds its own, ADR 0010).
+# its digest and the binary's; it requests no guest kernel (naru builds its own, naru ADR 0010).
 # /inputs.env is what that script writes, naming MVMD_FIRECRACKER and MVMD_FIRECRACKER_SHA256, which
 # the QEMU tests read; its path is rewritten to where the package puts the binary.
 FROM builder AS build

@@ -10,7 +10,7 @@ import (
 var dnsName = regexp.MustCompile(`^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$`)
 
 // IsNodeName reports whether name may be a name of the host certificate a signer issues its own
-// Node (ADR 0125): an IP address, or a DNS name of at most 253 characters with no wildcard, which
+// Node (naru ADR 0125): an IP address, or a DNS name of at most 253 characters with no wildcard, which
 // a client's hostname check matches as written.
 func IsNodeName(name string) bool {
 	if _, err := netip.ParseAddr(name); err == nil {

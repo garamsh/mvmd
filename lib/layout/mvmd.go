@@ -43,8 +43,8 @@ func asTemplate(doc []byte) []byte {
 // `template: guest`): the Firecracker driver on the guest files of the image and every declared kernel,
 // the registry section for the files init writes from spec.registries, supervisors outside mvmd's
 // cgroup, and a Machine network of its own per Node. The guest kernels, initrds and their digests are
-// not in it: they are the booted image's guest.json (ADR 0010), which init reads at each write, so an
-// upgrade that changes them changes the file with no edit of the configuration (ADR 0106).
+// not in it: they are the booted image's guest.json (naru ADR 0010), which init reads at each write, so an
+// upgrade that changes them changes the file with no edit of the configuration (naru ADR 0106).
 func (n Node) mvmdJSON() ([]byte, error) {
 	if !digestPattern.MatchString(n.FirecrackerSHA256) {
 		return nil, fmt.Errorf("the Firecracker digest %q is not 64 lowercase hex digits", n.FirecrackerSHA256)
@@ -58,7 +58,7 @@ func (n Node) mvmdJSON() ([]byte, error) {
 	}
 	if len(n.Peers)+len(n.NoMasquerade) > 0 {
 		// A Machine's traffic to another Node's Machines keeps its source address, so the peer's
-		// Machines see who sent it (mvmd ADR 0049).
+		// Machines see who sent it (ADR 0049).
 		keep := make([]string, 0, len(n.Peers)+len(n.NoMasquerade))
 		for _, p := range n.Peers {
 			keep = append(keep, p.MachinePrefix.String())
@@ -83,7 +83,7 @@ func (n Node) mvmdJSON() ([]byte, error) {
 	}
 	// Without storage supervision.dir is left out, so it is "machines" under state_dir on the data
 	// disk. With it, the run directories sit on the storage mount that init links disks/ and
-	// snapshots/ into, so mvmd's rename of a snapshot stays on one file system (ADR 0073).
+	// snapshots/ into, so mvmd's rename of a snapshot stays on one file system (naru ADR 0073).
 	supervision := map[string]any{"binary": "/bin/mvmd-supervisor", "cgroup": SupervisorCgroup}
 	if len(n.Storage) > 0 {
 		supervision["dir"] = wire.MvmdStorageMount + "/machines"

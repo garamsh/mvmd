@@ -77,7 +77,7 @@ func TestParse_Valid(t *testing.T) {
 }
 
 // A host's layout wrote spec.controlPlane: false, and controlPlane: false on each service, before
-// naru ran no control plane (ADR 0114), so a stored configuration with them still boots; true is
+// naru ran no control plane (naru ADR 0114), so a stored configuration with them still boots; true is
 // refused.
 func TestParse_ARetiredControlPlaneOfFalseIsReadAsNoFieldAndTrueIsRefused(t *testing.T) {
 	without, err := config.Parse([]byte(valid))
@@ -94,7 +94,7 @@ func TestParse_ARetiredControlPlaneOfFalseIsReadAsNoFieldAndTrueIsRefused(t *tes
 }
 
 // A host's layout wrote spec.pki with two empty lists before init issued no certificate
-// (ADR 0115), so a stored configuration with them still boots; an entry is refused.
+// (naru ADR 0115), so a stored configuration with them still boots; an entry is refused.
 func TestParse_ARetiredPKIWithEmptyListsIsReadAsNoFieldAndAnEntryIsRefused(t *testing.T) {
 	without, err := config.Parse([]byte(valid))
 	require.NoError(t, err)

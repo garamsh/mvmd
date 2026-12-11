@@ -154,7 +154,7 @@ func (r *Reconciler) Run(ctx context.Context) error {
 // then reads the table and puts it to every proxy host at once, each push bounded by
 // hostapi.MaxRouteDelay, raising each host's Ack to the revision its proxy has loaded. So a table
 // older than a commit is sent with a time before the commit, and a host that may take it is
-// tracked before a delete after the commit asks (ADR 0112 item 6).
+// tracked before a delete after the commit asks (naru ADR 0112 item 6).
 func (r *Reconciler) Reconcile(ctx context.Context) error {
 	probe, err := r.cfg.Hosts.Proxies(ctx)
 	if err != nil {
@@ -311,7 +311,7 @@ func (r *Reconciler) logDropped(dropped []Dropped) {
 // Delivered reports whether no proxy forwards on a table older than rev, which was committed at or
 // before at: every admitted host that may hold a table has acknowledged rev or above, or, for one
 // that has not, the longest max age it reported for its proxy and hostapi.RouteRelease have passed
-// since at, after which it forwards on no table sent before rev (ADR 0112 item 6). A host removed
+// since at, after which it forwards on no table sent before rev (naru ADR 0112 item 6). A host removed
 // from the inventory or abandoned leaves the set.
 func (r *Reconciler) Delivered(ctx context.Context, rev int64, at time.Time) (bool, error) {
 	acks, err := r.cfg.Acks.Acks(ctx)

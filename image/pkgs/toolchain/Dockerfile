@@ -1,4 +1,4 @@
-# The cross toolchain x86_64-linux-musl, installed in /toolchain (ADR 0075): binutils, gcc (C only,
+# The cross toolchain x86_64-linux-musl, installed in /toolchain (naru ADR 0075): binutils, gcc (C only,
 # static) and musl, built by the builder's gcc, the one distribution compiler left in the image. Every
 # C package compiles with this and never with the builder's gcc. Each source is a pinned tarball
 # checked by SHA-256, the Linux UAPI headers come from the pinned kernel tarball, and no step

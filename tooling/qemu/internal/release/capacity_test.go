@@ -17,7 +17,7 @@ const (
 	dev8Kernel = 211239936
 )
 
-// manifestOf is a bundle manifest. esp 0 is a release before ADR 0037, which records none.
+// manifestOf is a bundle manifest. esp 0 is a release before naru ADR 0037, which records none.
 func manifestOf(version string, kernel, esp int64) BundleManifestJSON {
 	var m BundleManifestJSON
 	m.Version = version

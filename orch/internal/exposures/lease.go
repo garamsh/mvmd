@@ -17,7 +17,7 @@ import (
 	"github.com/garamsh/naru/lib/orchapi"
 )
 
-// Lease timing (ADR 0085 item 5). A host removes an address LeaseSeconds after it received the
+// Lease timing (naru ADR 0085 item 5). A host removes an address LeaseSeconds after it received the
 // last renewal; orch renews every pass, so the pass interval is a third of the lease.
 const (
 	LeaseSeconds    = 15
@@ -44,7 +44,7 @@ const (
 // an exposure's backends on the exposure's network is no candidate for it. Silent is an admitted
 // host that did not answer this pass: it is no candidate for a new address, and keeps the ones
 // it holds for SilentGrace. Proxy is a host whose naru-proxy answered its health check, the only
-// candidate for a proxy exposure (ADR 0112 item 8).
+// candidate for a proxy exposure (naru ADR 0112 item 8).
 type Host struct {
 	ID       string
 	LAN      string
@@ -142,7 +142,7 @@ func (r *Reconciler) Run(ctx context.Context) error {
 // Choose returns the host that should hold the address among the candidates, by rendezvous
 // hashing, so a lost host moves only its own addresses and a returned host takes back only its own.
 // A candidate is a host that answered, with a LAN interface, that runs a microVM on the network,
-// and that runs at least one of the exposure's backends on that network (ADR 0085 item 6, as
+// and that runs at least one of the exposure's backends on that network (naru ADR 0085 item 6, as
 // amended by #296). Members is keyed by network so a backend address on one network cannot match
 // a microVM of the same address on a different network.
 func Choose(address, network string, backends []string, hosts []Host) (string, bool) {
@@ -196,7 +196,7 @@ func score(address, id string) uint64 {
 }
 
 // SpreadProxies returns the host each proxy exposure's address is to be held on, among the hosts
-// that answered, have a LAN interface and whose proxy is healthy (ADR 0117). kept are the addresses
+// that answered, have a LAN interface and whose proxy is healthy (naru ADR 0117). kept are the addresses
 // that stay where they are, on a silent holder, which is no candidate for the rest. The rest are
 // assigned in rounds over every pair of an address and a candidate, highest score first: in each
 // round every candidate takes at most one more address, so the addresses are spread evenly, and
@@ -440,8 +440,8 @@ func (r *Reconciler) vacated(ctx context.Context, hosts []Host, rec Record, now 
 }
 
 // EventExposureRefused is the event of a stored exposure the reconciler does not lease because the
-// operator does not own it: an exposer's, stored before ADR 0114, or one with no owner, stored
-// before ADR 0102.
+// operator does not own it: an exposer's, stored before naru ADR 0114, or one with no owner, stored
+// before naru ADR 0102.
 const EventExposureRefused = "exposure.refused"
 
 // refuse returns the error that keeps rec from being leased, nil when it may be. It logs the refusal
@@ -451,7 +451,7 @@ func (r *Reconciler) refuse(ctx context.Context, rec Record) error {
 		return nil
 	}
 	err := forbidden("owner %q is not the operator", rec.Owner)
-	reason := "stored before ADR 0114 or ADR 0102: delete it, and apply it again as the operator's (" + err.Error() + ")"
+	reason := "stored before naru ADR 0114 or naru ADR 0102: delete it, and apply it again as the operator's (" + err.Error() + ")"
 	r.log.Error("exposure not leased", "exposure", rec.ID, "network", rec.Network, "reason", reason)
 	key := recordKey(rec)
 	r.mu.Lock()
@@ -502,7 +502,7 @@ func (r *Reconciler) one(ctx context.Context, hosts []Host, networkLive bool, re
 	}
 	// The lease carries only the backends that run on the announcing host on the exposure's
 	// network. For a silent holder whose Members are unknown, the last-leased backends are used so
-	// the host keeps receiving the same list it already accepted (ADR 0085 item 6, as amended by
+	// the host keeps receiving the same list it already accepted (naru ADR 0085 item 6, as amended by
 	// #296). LeasedBackends is written with the deadline in one UpdateExposure.
 	local := rec.LeasedBackends
 	for _, h := range hosts {

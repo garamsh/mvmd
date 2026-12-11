@@ -151,7 +151,7 @@ func parsePin(rel, text string) ([]Component, error) {
 var copyleftToken = regexp.MustCompile(`(^|[ (])(GPL|LGPL|AGPL)-`)
 
 // Copyleft reports whether the component's licence expression names a GPL, LGPL or AGPL licence:
-// the release then carries its exact source (ADR 0076).
+// the release then carries its exact source (naru ADR 0076).
 func (c Component) Copyleft() bool { return copyleftToken.MatchString(c.License) }
 
 // TarballName is the file name the component's URL ends in, which is how the build directories

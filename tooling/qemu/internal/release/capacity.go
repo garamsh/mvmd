@@ -51,7 +51,7 @@ func ReadManifest(path string) (BundleManifestJSON, error) {
 }
 
 // ESPOf is the ESP size of the image a release was built with: the one its manifest records, or,
-// for a release before ADR 0037, which records none, the size the disk builder of that time gave
+// for a release before naru ADR 0037, which records none, the size the disk builder of that time gave
 // it: the larger of 64 MiB and two kernels with 8 MiB, a whole number of MiB.
 func (m BundleManifestJSON) ESPOf() int64 {
 	if m.ESP.Bytes > 0 {
@@ -107,8 +107,8 @@ func CheckSuccessor(prev BundleManifestJSON, kernelBytes int64) error {
 	return nil
 }
 
-// MaxNodeInitramfsBytes is the largest Node initramfs a release ships: the 256 MiB of ADR 0083, which
-// the extension the initramfs carries for a blank Node's first boot counts against (ADR 0096).
+// MaxNodeInitramfsBytes is the largest Node initramfs a release ships: the 256 MiB of naru ADR 0083, which
+// the extension the initramfs carries for a blank Node's first boot counts against (naru ADR 0096).
 const MaxNodeInitramfsBytes = 256 << 20
 
 // checkNodeInitramfs refuses a Node initramfs larger than MaxNodeInitramfsBytes, and says the size
@@ -120,7 +120,7 @@ func checkNodeInitramfs(path string) error {
 	}
 	fmt.Printf("release: the Node initramfs is %d bytes (the limit is %d)\n", info.Size(), MaxNodeInitramfsBytes)
 	if info.Size() > MaxNodeInitramfsBytes {
-		return fmt.Errorf("the Node initramfs of %d bytes is larger than the %d bytes ADR 0083 allows: the extension it carries for the first boot counts against it", info.Size(), MaxNodeInitramfsBytes)
+		return fmt.Errorf("the Node initramfs of %d bytes is larger than the %d bytes naru ADR 0083 allows: the extension it carries for the first boot counts against it", info.Size(), MaxNodeInitramfsBytes)
 	}
 	return nil
 }

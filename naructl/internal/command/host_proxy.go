@@ -9,7 +9,7 @@ import (
 
 // hostProxy is host grant-proxy or host revoke-proxy: it asks orch to give the host the proxy
 // role, so its proxy takes the routing table and its peers let it reach their Machines, or to take
-// the role back (ADR 0119). verb is "grant" or "revoke".
+// the role back (naru ADR 0119). verb is "grant" or "revoke".
 func hostProxy(verb string) binder {
 	return func(fs *pflag.FlagSet) runner {
 		o := newOrchFlags(fs)

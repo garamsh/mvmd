@@ -1,4 +1,4 @@
-// Package signer is naru-signer (docs/architecture/signer.md): the process that alone holds the
+// Package signer is naru-signer (docs/architecture/naru/signer.md): the process that alone holds the
 // authority keys of naru's identities, issues certificates against signed requests and
 // admission statements, and keeps the revocation list.
 package signer
@@ -27,9 +27,9 @@ var (
 	ErrUnknownHost = errors.New("the signer holds no certificate for this host")
 	// ErrUnknownOrch is returned when a request names an orch member, or a member's serial, of
 	// which the signer holds no record: a member's renewals are recorded only at the signer that
-	// issued them (ADR 0123).
+	// issued them (naru ADR 0123).
 	// ErrRootRevokedAhead is a reissue of root while the list revokes root by name until after the
-	// root it would issue, which would be refused at once (ADR 0124 item 5).
+	// root it would issue, which would be refused at once (naru ADR 0124 item 5).
 	ErrRootRevokedAhead = errors.New("the list revokes root by name until after now")
 	ErrUnknownOrch      = errors.New("the signer holds no certificate for this orch member")
 	// ErrSuperseded is returned for a retire an orch member's certificate signed when the member

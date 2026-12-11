@@ -39,7 +39,7 @@ func onStorage(nd *node.Node) (disks, snapshots, machines int) {
 }
 
 // A Node with a storage disk runs mvmd: state_dir stays on the data disk, and the disks,
-// the snapshots and the run directories are on the XFS (ADR 0073). Before that layout mvmd
+// the snapshots and the run directories are on the XFS (naru ADR 0073). Before that layout mvmd
 // refused to start, so no host API call that needs it was answered.
 func TestNode_AStorageDiskHoldsMvmdsDisksSnapshotsAndRunDirectoriesWhileAMicroVMIsCreatedSnapshotAndResumed(t *testing.T) {
 	c := start(t, node.ClusterSpec{N: 1, GenNode: true, NodeAPI: true, Host: true, Configure: withStorageDisk})

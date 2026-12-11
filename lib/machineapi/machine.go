@@ -84,7 +84,7 @@ type Spec struct {
 	User       string            `json:"user,omitempty"`
 	WorkingDir string            `json:"workingDir,omitempty"`
 	Files      []File            `json:"files,omitempty"`
-	// Services are the ports a proxy may reach; the first is the default service (ADR 0112).
+	// Services are the ports a proxy may reach; the first is the default service (naru ADR 0112).
 	Services      []Service     `json:"services,omitempty"`
 	NetworkPolicy NetworkPolicy `json:"networkPolicy"`
 	Shape         Shape         `json:"shape"`
@@ -165,7 +165,7 @@ type Shape struct {
 	GPU    *GPU              `json:"gpu,omitempty"`
 }
 
-// GPU is a count of whole devices of one model (ADR 0111).
+// GPU is a count of whole devices of one model (naru ADR 0111).
 type GPU struct {
 	Model string `json:"model"`
 	Count uint32 `json:"count"`

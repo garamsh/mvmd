@@ -13,7 +13,7 @@ import (
 	"github.com/garamsh/naru/lib/machineapi"
 )
 
-// Reserve is what each host keeps for itself, apart from what orch places (ADR 0110 item 1:
+// Reserve is what each host keeps for itself, apart from what orch places (naru ADR 0110 item 1:
 // --host-reserve-cpu and --host-reserve-memory).
 type Reserve struct {
 	CPU    uint32
@@ -69,7 +69,7 @@ func takes(m hostapi.MicroVM) amounts {
 // account is a host's allocatable resources, its capacity less the reserve, and what of them is
 // left: less what orch gave away there (alloc, the Machines bound there, stopped ones included),
 // every disk snapshot the host keeps, and every microVM it reports that is not of a binding in
-// bound, a group's member included (ADR 0110 item 1).
+// bound, a group's member included (naru ADR 0110 item 1).
 func account(h Host, reserve Reserve, alloc hostapi.Resources, bound map[string]bool) (allocatable, left amounts) {
 	allocatable = of(h.Capacity).minus(amounts{int64(reserve.CPU), int64(reserve.Memory), 0})
 	left = allocatable.minus(of(alloc))
@@ -97,7 +97,7 @@ type placement struct {
 	reason, operatorReason string
 }
 
-// stage is one condition of ADR 0110 item 4, in its order: none is the reason when no host meets
+// stage is one condition of naru ADR 0110 item 4, in its order: none is the reason when no host meets
 // it, and figures the operator's, given the candidates that reached it.
 type stage struct {
 	holds   func(c candidate) bool
@@ -105,7 +105,7 @@ type stage struct {
 	figures func(cs []candidate) string
 }
 
-// place chooses the host of the spec of the Machine id among the candidates: the filters of ADR 0110
+// place chooses the host of the spec of the Machine id among the candidates: the filters of naru ADR 0110
 // item 4, then the one with the largest share of its allocatable memory left after the placement,
 // a tie broken by rendezvous hashing of id over the hosts' IDs (item 5). A restore goes only to the
 // snapshot's host, onto, and its reasons name that host.
@@ -116,7 +116,7 @@ func place(id string, spec machineapi.Spec, cs []candidate, onto string) placeme
 		{func(c candidate) bool { return !c.Draining }, "every host that answers is draining", nil},
 		{func(c candidate) bool { return spec.Shape.Region == "" || c.Region == spec.Shape.Region }, "no host is in the shape's region", nil},
 		{func(c candidate) bool { return carries(c.Host, spec.Shape.Labels) }, "no host carries the shape's labels", nil},
-		// No host reports GPUs before the later goal's GPU hosts (ADR 0111), so a GPU Machine waits.
+		// No host reports GPUs before the later goal's GPU hosts (naru ADR 0111), so a GPU Machine waits.
 		{func(c candidate) bool { return spec.Shape.GPU == nil }, "no host has the shape's GPUs", nil},
 		{func(c candidate) bool { return c.left.cpu >= n.cpu }, "no host fits the CPU", func(cs []candidate) string {
 			return fmt.Sprintf("no host has %d CPUs free; the most free is %d", n.cpu, most(cs, func(a amounts) int64 { return a.cpu }))

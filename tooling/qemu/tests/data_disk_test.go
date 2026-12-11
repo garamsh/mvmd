@@ -20,7 +20,7 @@ const dataDiskGrownSize = 10 << 30
 
 // TestNode_ADataDiskGrownBetweenBootsHasItsFileSystemGrownAtTheNextBoot enlarges a Node's data disk
 // while it is off, as an operator enlarges the volume of a control host, and checks that init grows
-// the data file system at the next boot (ADR 0088).
+// the data file system at the next boot (naru ADR 0088).
 func TestNode_ADataDiskGrownBetweenBootsHasItsFileSystemGrownAtTheNextBoot(t *testing.T) {
 	dir := t.TempDir()
 	c, err := node.StartCluster(node.ClusterSpec{

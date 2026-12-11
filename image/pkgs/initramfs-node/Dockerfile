@@ -1,12 +1,12 @@
-# The Node's initramfs (ADR 0020, 0075): node-initrd.cpio.gz, an archive of the programs the Node runs,
+# The Node's initramfs (naru ADR 0020, 0075): node-initrd.cpio.gz, an archive of the programs the Node runs,
 # laid out by initramfs.list, which the Host's initramfs carries as the boot set it starts a Node
-# from (ADR 0054). naru-init is built here, not taken from the naru package, since it reports the
+# from (naru ADR 0054). naru-init is built here, not taken from the naru package, since it reports the
 # version the image is built for (NARU_VERSION) and EXTRA_LDFLAGS adds to the linker's flags: the
 # upgrade tests' refuse variant sets the data disk's label to one that is absent, so a trial boot
-# of it refuses (ADR 0025). The archive is made by the kernel's own gen_init_cpio with every time
+# of it refuses (naru ADR 0025). The archive is made by the kernel's own gen_init_cpio with every time
 # SOURCE_DATE_EPOCH and compressed with gzip -9n, which stores no name or time: the same inputs give
 # the same bytes. The root bundle is the cacert package's, with the throwaway root of the `testroot`
-# context appended when a test image has one (ADR 0026); a release has none.
+# context appended when a test image has one (naru ADR 0026); a release has none.
 FROM builder AS build
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 ARG SOURCE_DATE_EPOCH

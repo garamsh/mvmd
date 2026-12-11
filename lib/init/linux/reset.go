@@ -12,7 +12,7 @@ import (
 )
 
 // ClearDataDisk removes everything on the mounted data disk except wire.DataResetKeeps, which is
-// the reset of scope data (ADR 0082, ADR 0129): the stored configuration, the system extensions,
+// the reset of scope data (naru ADR 0082, naru ADR 0129): the stored configuration, the system extensions,
 // what the file system itself keeps and the host's identity. It goes on past an entry it cannot
 // remove and returns the first such error.
 func (h *Host) ClearDataDisk() error {
@@ -34,7 +34,7 @@ func (h *Host) ClearDataDisk() error {
 }
 
 // HoldsSigner reports whether the mounted data disk holds config.SignerDir with any entry in it
-// (ADR 0129). A directory that is not there holds nothing; one that cannot be read is an error.
+// (naru ADR 0129). A directory that is not there holds nothing; one that cannot be read is an error.
 func (h *Host) HoldsSigner() (bool, error) {
 	if h.dataMountPoint == "" {
 		return false, errors.New("the data disk is not mounted")
@@ -78,7 +78,7 @@ func clearExcept(root, rel string, keep, holds map[string]bool) error {
 
 // WipeDataDisk unmounts the data disk and blanks it: its first and its last blankProbe bytes become
 // zeros, which is what leaves no file system signature and no partition table for the format of a
-// blank disk to find (ADR 0070). It is the reset of scope all (ADR 0082).
+// blank disk to find (naru ADR 0070). It is the reset of scope all (naru ADR 0082).
 func (h *Host) WipeDataDisk(d config.DataDisk) error {
 	dev := d.Device
 	if dev == "" {

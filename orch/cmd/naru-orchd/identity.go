@@ -60,7 +60,7 @@ func newSealer(path string) (snapshot.Sealer, error) {
 // newHostHTTP is the HTTP client the groups engine drives the hosts' APIs with. It presents the
 // pair in certFile and keyFile as they stand, orch's own renewed identity unless the operator
 // names another, and trusts the authority in caFile with the re-signings in store, read again at a
-// handshake when one has changed (ADR 0123).
+// handshake when one has changed (naru ADR 0123).
 func newHostHTTP(certFile, keyFile, caFile, store string) (*http.Client, error) {
 	pair, err := identity.NewFilePair(certFile, keyFile)
 	if err != nil {

@@ -24,7 +24,7 @@ type MaintenanceInfo struct {
 	Reason string
 }
 
-// MaintenanceHandler returns the routes of a host in maintenance mode (ADR 0082): the maintenance
+// MaintenanceHandler returns the routes of a host in maintenance mode (naru ADR 0082): the maintenance
 // report and the reset, behind the same middleware as Handler. Nothing else is served, as no
 // runtime is behind it.
 func (s *Server) MaintenanceHandler(info MaintenanceInfo) http.Handler {
@@ -42,9 +42,9 @@ func (s *Server) routeReset(mux *http.ServeMux) {
 }
 
 // SignerNode is what a reset knows of the signer a host runs, whose authorities are on the data
-// disk (ADR 0129). Scope all of such a host is refused, and scope data unless the host's
+// disk (naru ADR 0129). Scope all of such a host is refused, and scope data unless the host's
 // configuration holds a restore the signer would take at the next boot, as the reset clears the
-// signer's directory and the host comes back only by restoring it (ADR 0127).
+// signer's directory and the host comes back only by restoring it (naru ADR 0127).
 type SignerNode struct {
 	// Name is the Node's metadata.name, which the signer restores for and a restore authorisation
 	// names; it is not the host ID a reset is confirmed with.
@@ -68,7 +68,7 @@ type SignerRestore struct {
 
 // RestoreMargin is the least a restore authorisation must have left when a reset of scope data is
 // asked for: the reboot and the boot up to the signer's start come between the reset and the
-// signer's check of it (ADR 0129).
+// signer's check of it (naru ADR 0129).
 const RestoreMargin = 10 * time.Minute
 
 // resetMarker is the file hostd leaves for init, which reads it first after it mounts the data disk.
@@ -77,10 +77,10 @@ type resetMarker struct {
 }
 
 // reset records a reset of the data disk by scope and reboots the host, which carries it out at its
-// next boot (ADR 0082). The confirmation must be the host's ID. Scope all is refused with 409 while
+// next boot (naru ADR 0082). The confirmation must be the host's ID. Scope all is refused with 409 while
 // the pair the configuration names is revoked, as it blanks the stored serving pair with the rest
 // of the disk, so the host would serve the configuration's pair after the reboot and be
-// unreachable. Scope data keeps the stored pair (ADR 0129), so the host serves after it the pair it
+// unreachable. Scope data keeps the stored pair (naru ADR 0129), so the host serves after it the pair it
 // serves now.
 func (s *Server) reset(w http.ResponseWriter, r *http.Request) {
 	var req hostapi.ResetRequest
@@ -130,7 +130,7 @@ func (s *Server) reset(w http.ResponseWriter, r *http.Request) {
 }
 
 // signerRefusal returns why a reset of scope is refused on a host that runs the signer, or may, and
-// the Code it is refused with; "" when it is not (ADR 0129).
+// the Code it is refused with; "" when it is not (naru ADR 0129).
 func (s *Server) signerRefusal(scope string) (msg, code string) {
 	n := s.deps.Signer
 	if n == nil || scope == hostapi.ResetStore {
@@ -140,9 +140,9 @@ func (s *Server) signerRefusal(scope string) (msg, code string) {
 		return "whether this host runs the signer cannot be told, so a reset of scope " + scope + " is refused and scope store is not: " + n.Unknown, hostapi.CodeSignerHost
 	}
 	if scope == hostapi.ResetAll {
-		return "this host runs the signer, whose authorities are on its data disk, so a reset of scope all is refused: re-install the host from the release disks (docs/operate/recover-the-control-plane.md)", hostapi.CodeSignerHost
+		return "this host runs the signer, whose authorities are on its data disk, so a reset of scope all is refused: re-install the host from the release disks (docs/operations/naru/recover-the-control-plane.md)", hostapi.CodeSignerHost
 	}
-	const why = "this host runs the signer and a reset of scope data clears the signer's directory, so it is refused unless spec.signer.restore holds a restore the signer would take (ADR 0127), with which the host restores the signer at its next boot: "
+	const why = "this host runs the signer and a reset of scope data clears the signer's directory, so it is refused unless spec.signer.restore holds a restore the signer would take (naru ADR 0127), with which the host restores the signer at its next boot: "
 	if n.Restore == nil {
 		return why + "the configuration has no spec.signer.restore", hostapi.CodeSignerRestore
 	}
@@ -188,7 +188,7 @@ func ServerTLS(get func(*tls.ClientHelloInfo) (*tls.Certificate, error), pool *x
 // or "" when it would, as far as a reset can tell: the request carries a nonce of the signer's
 // length, names this Node and the bundle beside it, is no further ahead of the clock and lives no longer than the signer allows, and has
 // RestoreMargin left. The signature and whether the nonce was used are not verified; the signer
-// does that (ADR 0129).
+// does that (naru ADR 0129).
 func restoreRefusal(r SignerRestore, name string, now time.Time) string {
 	req, rfc := r.Request, time.RFC3339
 	switch {

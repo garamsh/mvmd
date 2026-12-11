@@ -63,7 +63,7 @@ func (s *service) Heartbeat(ctx context.Context, hostID string) error {
 		return err
 	}
 	if a := h.Abandonment; a != nil {
-		// An abandoned host that still reaches orch is the sign ADR 0109 names that its fence did
+		// An abandoned host that still reaches orch is the sign naru ADR 0109 names that its fence did
 		// not hold. Its last-seen is left as it was, and the event is recorded once per member.
 		if _, seen := s.abandonedBeats.LoadOrStore(hostID, true); !seen {
 			state := "pending: " + a.Revocation.Error

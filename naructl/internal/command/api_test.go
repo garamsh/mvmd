@@ -67,7 +67,7 @@ func TestGenNode_WithoutASignerCarriesNoSpecAPI(t *testing.T) {
 }
 
 // fakeNode is an in-memory Node API: a TLS 1.3 server that requires a client certificate from the
-// API authority and speaks the wire shapes of ADR 0017 and ADR 0018, with a serving pair of the
+// API authority and speaks the wire shapes of naru ADR 0017 and naru ADR 0018, with a serving pair of the
 // deployment's TEST-ONLY Node API authority.
 type fakeNode struct {
 	srv *httptest.Server

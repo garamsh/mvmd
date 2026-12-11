@@ -16,7 +16,7 @@ import (
 
 // spec.host.network, spec.signer, spec.orch, spec.proxy and spec.metrics, which make init run the
 // virtual networks' part of naru-hostd, naru-signer, naru-orchd and naru-proxy
-// (docs/architecture/adr/0050-the-image-carries-orch-and-the-signer-and-init-runs-them-as-separate-users-from-spec-orch-spec-signer-and-spec-metrics.md).
+// (docs/architecture/naru/adr/0050-the-image-carries-orch-and-the-signer-and-init-runs-them-as-separate-users-from-spec-orch-spec-signer-and-spec-metrics.md).
 // naructl does not import init's config package, so these mirror its fields.
 const (
 	// OrchKeyFile is orch's private key, the one file of orch's directory that spec.files carries,
@@ -28,7 +28,7 @@ const (
 	ProxyKeyFile = wire.ProxyRunDir + "/zone.key"
 	// SignerNodeCertFile and SignerNodeKeyFile are the pair a signer issues its own Node, which
 	// hostd and the AWS credential helper serve from on a Node whose spec.signer.nodeNames is set
-	// (ADR 0125).
+	// (naru ADR 0125).
 	SignerNodeCertFile = "/var/lib/naru/signer/node/tls.crt"
 	SignerNodeKeyFile  = "/var/lib/naru/signer/node/tls.key"
 )
@@ -63,7 +63,7 @@ type Signer struct {
 	Replica           bool
 	Join              *SignerJoin
 	// Restore fills the blank signer from a sealed bundle at its start (spec.signer.restore,
-	// ADR 0127). It excludes the bootstrap and Replica.
+	// naru ADR 0127). It excludes the bootstrap and Replica.
 	Restore *SignerRestore
 }
 
@@ -124,7 +124,7 @@ type Proxy struct {
 const OrchExtension = "naru-orch"
 
 // Extension is one entry of spec.extensions. An entry with no SHA256 is resolved by init to the one
-// stored image of its name built for init's version (ADR 0084).
+// stored image of its name built for init's version (naru ADR 0084).
 type Extension struct {
 	Name   string `yaml:"name"`
 	SHA256 string `yaml:"sha256,omitempty"`
@@ -372,7 +372,7 @@ func (n Node) daemonSpecs(c *nodeConfig) {
 }
 
 // signerPair reports whether the Node's signer issues the Node its own certificate, which hostd
-// serves, and the Node API too when the Node has no API authority (ADR 0125).
+// serves, and the Node API too when the Node has no API authority (naru ADR 0125).
 func (n Node) signerPair() bool { return n.Signer != nil && len(n.Signer.NodeNames) > 0 }
 
 // checkNodeNames refuses a name of the Node's own certificate that init refuses: one that is no

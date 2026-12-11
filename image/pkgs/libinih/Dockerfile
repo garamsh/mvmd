@@ -1,4 +1,4 @@
-# inih (ADR 0027, 0075): one source file and one header, archived by hand into libinih.a, for xfsprogs.
+# inih (naru ADR 0027, 0075): one source file and one header, archived by hand into libinih.a, for xfsprogs.
 # Compiled by the toolchain.
 FROM builder AS build
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]

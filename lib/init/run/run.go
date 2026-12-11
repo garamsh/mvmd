@@ -231,7 +231,7 @@ func specsOf(applied *atomic.Pointer[apply.Engine]) func() ([]config.Extension, 
 }
 
 // nextBootExtensions returns spec.extensions of the configuration the next boot runs and the stored
-// images, which an upgrade is checked against and stages a bundle for (ADR 0055). specs gives that
+// images, which an upgrade is checked against and stages a bundle for (naru ADR 0055). specs gives that
 // configuration: the base at revision 0 on a Node with no store, the newest revision after an apply.
 func nextBootExtensions(extensions *extension.Manager, specs func() ([]config.Extension, bool)) ([]upgrade.Entry, []upgrade.Image, error) {
 	list, _ := specs()
@@ -254,7 +254,7 @@ func nextBootExtensions(extensions *extension.Manager, specs func() ([]config.Ex
 }
 
 // stageExtension stores an extension member of an upgrade bundle, and says what is wrong with it
-// in the terms the upgrade's refusals use (ADR 0084).
+// in the terms the upgrade's refusals use (naru ADR 0084).
 func stageExtension(extensions *extension.Manager) func(name, sha256, version string, body io.Reader) (bool, error) {
 	return func(name, sha256, version string, body io.Reader) (bool, error) {
 		_, added, err := extensions.Stage(body, sha256, name, version)

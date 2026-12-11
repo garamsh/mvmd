@@ -17,7 +17,7 @@ func clientCertificate(r *http.Request) *x509.Certificate {
 }
 
 // Role is what a client may do, taken from its certificate's Organization, or from its
-// OrganizationalUnit when the signer issued it (ADR 0100).
+// OrganizationalUnit when the signer issued it (naru ADR 0100).
 type Role int
 
 const (

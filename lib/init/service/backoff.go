@@ -2,7 +2,7 @@ package service
 
 import "time"
 
-// The restart delay is fixed in P0 (docs/architecture/config.md §Current decisions).
+// The restart delay is fixed in P0 (docs/architecture/naru/config.md §Current decisions).
 const (
 	backoffInitial = time.Second
 	backoffMax     = 30 * time.Second

@@ -18,7 +18,7 @@ var sha256RE = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // Extension names a system extension image. A SHA256 pins the image by the digest of its file; an
 // entry with none is resolved by init to the one stored image of its name built for init's own
-// version (ADR 0084).
+// version (naru ADR 0084).
 type Extension struct {
 	Name   string `yaml:"name"`
 	SHA256 string `yaml:"sha256,omitempty"`
@@ -49,7 +49,7 @@ func ExtensionOf(svc Service) string {
 }
 
 // extensions checks spec.extensions (a name may repeat with distinct digests, so that an upgrade
-// and a rollback each find their own version's image, ADR 0055), and that spec.orch and spec.signer, and every service that
+// and a rollback each find their own version's image, naru ADR 0055), and that spec.orch and spec.signer, and every service that
 // runs from an extension, have the entry for it.
 func (v *validation) extensions(spec Spec) {
 	names := map[string]bool{}

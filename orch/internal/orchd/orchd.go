@@ -65,11 +65,11 @@ type Config struct {
 	MachineAPIListen string
 	MachineZone      string
 	// ClientCA verifies the certificates of the API's callers, with CAStore, the re-signings of
-	// its authorities the member has taken since (ADR 0123), when it is set.
+	// its authorities the member has taken since (naru ADR 0123), when it is set.
 	ClientCA string
 	CAStore  string
 	// TrustPools are the member's pools of authorities by the flag that names them, each its files
-	// as trust.Config reads them. The member warns of each that ends within a year (ADR 0121);
+	// as trust.Config reads them. The member warns of each that ends within a year (naru ADR 0121);
 	// none warns of none.
 	TrustPools map[string][]string
 	// SnapshotDir holds the sealed snapshots; SnapshotInterval and SnapshotKeep default to every
@@ -103,9 +103,9 @@ type Deps struct {
 	Signer inventory.Signer
 	// Credentials is the signer a caller registers and renews through on the Machine API.
 	Credentials machineserver.Credentials
-	// HostCredentials is the signer a host renews its certificate through (ADR 0122).
+	// HostCredentials is the signer a host renews its certificate through (naru ADR 0122).
 	HostCredentials api.HostCredentials
-	// PersonCredentials is the signer a person renews its certificate through (ADR 0124).
+	// PersonCredentials is the signer a person renews its certificate through (naru ADR 0124).
 	PersonCredentials api.PersonCredentials
 	Auth              auth.Authenticator
 	Sealer            snapshot.Sealer
@@ -136,7 +136,7 @@ type Deps struct {
 	// to stop forwarding to its address; without it no table is pushed and a delete does not wait.
 	NewRouteHosts func(inv inventory.Service) routes.Hosts
 	// NewTrustHosts returns the hosts as the leader reads when each host's pool of authorities ends
-	// (ADR 0121). With it the leader warns of a host's pool too; without it, of the members' alone.
+	// (naru ADR 0121). With it the leader warns of a host's pool too; without it, of the members' alone.
 	NewTrustHosts func(inv inventory.Service) trust.Hosts
 	// BootSets, with NewBootSetHosts, turns on the adding of the boot sets the groups' node
 	// versions need to the hosts that lack them. The leader runs it beside the groups engine.
@@ -153,7 +153,7 @@ type Deps struct {
 	// Metrics is the registry the API's request counter is registered on; nil counts none.
 	Metrics prometheus.Registerer
 	// Renewal, when set, runs beside the API until the member stops: the check that renews the
-	// member's certificate and takes its authorities' re-signings (ADR 0123).
+	// member's certificate and takes its authorities' re-signings (naru ADR 0123).
 	Renewal Runner
 }
 
@@ -329,7 +329,7 @@ func (o *Orchd) assemble(m *member.Member) bool {
 	svc := inventory.NewService(invStore, addressSpace{networks: netetcd.New(m.Client()), pools: exposuresetcd.New(m.Client())}, d.Signer, d.Clock, c.Limits)
 	groupStore := groupsetcd.New(m.Client())
 	// The engine and the leader's own inventory writes go through the guard of the leader's term;
-	// the API keeps the plain client, since any member serves an operator's write (ADR 0071).
+	// the API keeps the plain client, since any member serves an operator's write (naru ADR 0071).
 	leaderKV := leader.Guard(m.Client())
 	leaderInv := invetcd.New(leaderKV)
 	var hosts groups.Hosts
@@ -489,7 +489,7 @@ type groupClock struct{ inventory.Clock }
 
 func (groupClock) After(d time.Duration) <-chan time.Time { return time.After(d) }
 
-// dropStoredConfigs is the one-shot migration ADR 0066 asks of a new leader: host records written
+// dropStoredConfigs is the one-shot migration naru ADR 0066 asks of a new leader: host records written
 // before it carry a naru.yaml with the profile's credential in it, and the rewrite drops it. It is
 // idempotent, so a leader that finds nothing to do says nothing; one that fails tries again a few
 // times, and the next leader runs it if all fail.

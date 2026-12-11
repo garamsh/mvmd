@@ -30,7 +30,7 @@ const (
 	RoleHost       Role = "host"
 	RoleOrch       Role = "orch"
 	// RoleCaller is a use of the Machine API, such as garam; its Subject is the caller's name, a DNS
-	// label (ADR 0108 item 4).
+	// label (naru ADR 0108 item 4).
 	RoleCaller Role = "caller"
 )
 
@@ -133,7 +133,7 @@ func CallerName(who Identity) (name string, ok bool) {
 }
 
 // IsPersonRole reports whether role is a person's, which the person renews from its own device and
-// root or an operator revokes by name (ADR 0124): root, operator, reader and automation.
+// root or an operator revokes by name (naru ADR 0124): root, operator, reader and automation.
 func IsPersonRole(role Role) bool {
 	switch role {
 	case RoleRoot, RoleOperator, RoleReader, RoleAutomation:

@@ -1,10 +1,10 @@
 // Package netcfg parses the network-config file of the NoCloud drive, in the
-// version 1 format Proxmox writes (docs/architecture/config.md). It accepts
+// version 1 format Proxmox writes (docs/architecture/naru/config.md). It accepts
 // what init can apply, static IPv4 addresses and resolvers, and refuses every
 // other thing the format can say, so a Node never boots with a network it was
 // not given. An interface may instead be configured by DHCPv4, and a drive with no
 // network-config at all is the same as one that asks for DHCPv4 on the first link with a carrier
-// (docs/architecture/adr/0058-a-host-boots-from-a-join-form-that-names-an-orch-and-an-enrollment-key-and-init-applies-the-configuration-hostd-brings-back.md).
+// (docs/architecture/naru/adr/0058-a-host-boots-from-a-join-form-that-names-an-orch-and-an-enrollment-key-and-init-applies-the-configuration-hostd-brings-back.md).
 package netcfg
 
 import (

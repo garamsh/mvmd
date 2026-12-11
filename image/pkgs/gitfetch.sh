@@ -1,6 +1,6 @@
 #!/bin/sh
 # Fetches one commit of a git repository into <dir> and fails unless HEAD is that commit: the only
-# way a package's Dockerfile gets a source that is a git checkout (docs/architecture/image.md
+# way a package's Dockerfile gets a source that is a git checkout (docs/architecture/naru/image.md
 # §The package graph). The commit, not a tag, is the pin: a tag can be moved.
 #
 # Usage: gitfetch.sh <repo> <commit> <dir>

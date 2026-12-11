@@ -410,7 +410,7 @@ func TestRun_RefusesAnInvalidConfigurationAndStartsNothing(t *testing.T) {
 }
 
 func TestRun_ARefusedSeedFromBeforeADR0114NamesWhatToRemove(t *testing.T) {
-	const hint = "this seed is from before ADR 0114: delete "
+	const hint = "this seed is from before naru ADR 0114: delete "
 	const service = "binary: /usr/bin/mvmd\n"
 	for name, c := range map[string]struct{ old, new, remove string }{
 		"a control plane":         {"controlPlane: false", "controlPlane: true", "spec.controlPlane"},

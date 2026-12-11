@@ -1,5 +1,5 @@
 // Package cpiolist orders and checks the list format of the kernel's usr/gen_init_cpio, which the
-// initramfs of the Host and of the Node are made from (ADR 0020, 0075). The kernel's initramfs
+// initramfs of the Host and of the Node are made from (naru ADR 0020, 0075). The kernel's initramfs
 // unpacker creates no parent directory: an entry whose parent has not been unpacked yet fails with
 // ENOENT and is skipped without a message, so a list must name every directory before what is in it.
 package cpiolist

@@ -1,5 +1,5 @@
-# The environment every step of `make image` and `make release` runs in (docs/architecture/image.md
-# §The builder, ADR 0063). Every input is a digest, a checksum or a version fixed by a dated archive
+# The environment every step of `make image` and `make release` runs in (docs/architecture/naru/image.md
+# §The builder, naru ADR 0063). Every input is a digest, a checksum or a version fixed by a dated archive
 # snapshot, so two machines that build this file get the same compiler, libc and tools.
 #
 # Moved by: the PM, in a pull request that rebuilds the image and compares its SHA256SUMS with a

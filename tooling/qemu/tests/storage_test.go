@@ -16,7 +16,7 @@ import (
 	"github.com/garamsh/naru/tooling/qemu/internal/node"
 )
 
-// The tests of the storage disk (ADR 0027, ADR 0032) give one Node a blank sparse disk besides its
+// The tests of the storage disk (naru ADR 0027, naru ADR 0032) give one Node a blank sparse disk besides its
 // boot and data disks, the data and extra disks both virtio-blk so that the kernel names them
 // /dev/vda and /dev/vdb in the order attached, and spec.storage naming the extra one. The disk is
 // mounted at wire.MvmdStorageMount, and naru-storageprobe reports on it from the Node.

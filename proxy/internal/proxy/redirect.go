@@ -10,7 +10,7 @@ import (
 )
 
 // redirect answers a plain HTTP request with a redirect to https on the name it asked for, the path
-// and query kept, and 308 so a client repeats the method and body (ADR 0112 item 8's port 80). A
+// and query kept, and 308 so a client repeats the method and body (naru ADR 0112 item 8's port 80). A
 // request without a name to redirect to is 400.
 func redirect(w http.ResponseWriter, r *http.Request) {
 	host := hostOf(r.Host)

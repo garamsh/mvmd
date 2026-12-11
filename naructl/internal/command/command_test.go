@@ -281,7 +281,7 @@ func TestGenNode_ABrokenDescriptionIsRefusedAndAFileInitRejectsIsNotMistakenForV
 	}
 }
 
-// gen node issues no pair (ADR 0125 item 8): two runs with the same flags write the same file.
+// gen node issues no pair (naru ADR 0125 item 8): two runs with the same flags write the same file.
 func TestGenNode_UserDataIsPrivateAndTwoRunsWriteTheSameFile(t *testing.T) {
 	dep := newDeployment(t)
 	one, two := dep.node(t, "node-2", hostFlags("192.168.0.20")...), dep.node(t, "node-2", hostFlags("192.168.0.20")...)

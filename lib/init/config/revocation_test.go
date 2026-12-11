@@ -133,7 +133,7 @@ spec:
 
 // A signer host patched with the revocation public key, which rotate-a-host.md step 0.4 tells an
 // operator to apply to a running host, gets the flags with which hostd takes the signer's host
-// authority for its peers (ADR 0136), and reads the list from its own signer.
+// authority for its peers (naru ADR 0136), and reads the list from its own signer.
 func TestParse_ASignerHostGivenTheRevocationKeyByAPatchTakesPeerTrust(t *testing.T) {
 	pub, _ := revocationKeys(t)
 	doc := daemonsDoc(t)

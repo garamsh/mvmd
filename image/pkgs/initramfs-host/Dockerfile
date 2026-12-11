@@ -1,9 +1,9 @@
-# The Host's initramfs (ADR 0020, 0075): initramfs.cpio.gz, which the kernel embeds, laid out by
+# The Host's initramfs (naru ADR 0020, 0075): initramfs.cpio.gz, which the kernel embeds, laid out by
 # initramfs.list. Besides the Host's programs it carries what a Machine boots on and what the Host
 # starts a Node from, under GUEST_IMAGE_DIR (kernels.env, boot-set.env): each guest kernel, the
 # Guest Agent's and the converter's initrds, the Node's kernel and initramfs as the boot set
-# GUEST_BOOT_SET (ADR 0054), and guest.json and boot-sets.json, which name each file with the path it
-# has inside the image and its SHA-256 (mvmd's driver configuration, mvmd ADR 0058). The package
+# GUEST_BOOT_SET (naru ADR 0054), and guest.json and boot-sets.json, which name each file with the path it
+# has inside the image and its SHA-256 (mvmd's driver configuration, ADR 0058). The package
 # holds guest.json and the files it names too, under /guest, for the QEMU tests, and boot-sets.json.
 # naru-init is built here, for the version NARU_VERSION and the linker flags EXTRA_LDFLAGS, as the
 # Node's initramfs does. The archive is made as the Node's is.

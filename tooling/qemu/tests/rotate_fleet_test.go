@@ -100,7 +100,7 @@ func servedCertificate(t *testing.T, addr, dir, name string) (file, cn string) {
 	return file, cert.Subject.CommonName
 }
 
-// Rotating a running host (ADR 0077): the host takes the new pair first, uses it with orch, and only then
+// Rotating a running host (naru ADR 0077): the host takes the new pair first, uses it with orch, and only then
 // does the signer revoke what it held, so orch hears the host throughout; a client presenting the old pair
 // is refused once the revocation list reaches orch.
 func TestFleet_RotatingARunningHostDeliversTheNewPairBeforeTheOldIsRevoked(t *testing.T) {
@@ -158,7 +158,7 @@ func servedSerial(t *testing.T, addr string) string {
 	return conn.ConnectionState().PeerCertificates[0].SerialNumber.Text(16)
 }
 
-// The whole cycle of the pair gen node wrote (ADR 0077): it is registered by its serial, the rotation
+// The whole cycle of the pair gen node wrote (naru ADR 0077): it is registered by its serial, the rotation
 // delivers a new serving pair to the running host and only then revokes the old one, the host keeps
 // serving and is reachable throughout, and after a restart from the configuration that still carries the
 // revoked pair it serves the pair it stored and does not say it refuses.
@@ -180,7 +180,7 @@ func TestFleet_RotatingAHostRevokesAnOfflinePairRegisteredBySerialAndTheHostServ
 
 	// The host serves the test-only authority's pair until the rotation and the signer's after it, so
 	// rotate-host and the provisioner after it trust both, as a deployment that rotates such a host
-	// gives its clients (ADR 0077 item 8).
+	// gives its clients (naru ADR 0077 item 8).
 	both := f.bothHostAuthorities()
 	provisioner := api.Provisioner.At(api.Addr, both, api.Provisioner.ServerName)
 	out := f.must(nrun("signer", "rotate-host", "--admin", f.root.file, "--passphrase-file", f.pass, "--host-id", id,
@@ -209,11 +209,11 @@ func TestFleet_RotatingAHostRevokesAnOfflinePairRegisteredBySerialAndTheHostServ
 	require.NoError(t, r.Err, r.Stderr)
 }
 
-// Recovering a lost host (docs/operate/recover-a-member-or-host.md part 2): the operator forgets the host
+// Recovering a lost host (docs/operations/naru/recover-a-member-or-host.md part 2): the operator forgets the host
 // with `naructl host remove` and revokes its certificates by the host ID with `naructl signer revoke-host`,
 // which needs no serial. Every serial the signer holds for the host reads revoked afterwards, and orch
 // answers 403 to a client that presents the host's pair: it checks the revocation list per request,
-// after the handshake (docs/architecture/orch.md, §The API).
+// after the handshake (docs/architecture/naru/orch.md, §The API).
 func TestFleet_ARemovedLostHostIsRevokedByItsIDAndOrchRefusesItsPair(t *testing.T) {
 	f := newFleet(t, fleetOpts{controls: 1, hosts: 1})
 	f.startOrch()

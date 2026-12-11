@@ -43,7 +43,7 @@ func sealBundle(a *authorities, to identity.RecoveryPublic, info []byte) ([]byte
 	return identity.Seal(key, plain, info)
 }
 
-// RestoreOptions is what Restore takes (ADR 0127): the host ID of the signer's Node, the sealed
+// RestoreOptions is what Restore takes (naru ADR 0127): the host ID of the signer's Node, the sealed
 // bundle, root's signed ActionRestore request that names both, and the paths on the signer's host
 // of the recovery key file and of the file holding its passphrase.
 type RestoreOptions struct {
@@ -59,7 +59,7 @@ type RestoreOptions struct {
 // bundle and this host, for at most identity.MaxRestoreTTL from the request's NotBefore. It
 // restores once per blank directory: the same request and bundle restore another blank signer of
 // that host ID until the request expires, so the operator removes spec.signer.restore once the
-// signer is restored (ADR 0127). The restored revocation list records the request's nonce until
+// signer is restored (naru ADR 0127). The restored revocation list records the request's nonce until
 // its expiry, for the signer's peers through orch's sync; that record is not a replay guard. The
 // restored authorities are the ones the host certificates already issued chain to. A request that
 // fails a check restores nothing.

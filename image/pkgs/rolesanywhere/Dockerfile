@@ -1,4 +1,4 @@
-# aws_signing_helper of AWS IAM Roles Anywhere (ADR 0026, 0075), static, from the pinned commit. The
+# aws_signing_helper of AWS IAM Roles Anywhere (naru ADR 0026, 0075), static, from the pinned commit. The
 # credential helper links cgo (its PKCS#11 support), so the toolchain compiles and links it statically
 # against musl; netgo and osusergo keep it from reading a libc name-service module. GO_TOOLCHAIN of
 # pin.env is the Go release.

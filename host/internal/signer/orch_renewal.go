@@ -11,7 +11,7 @@ import (
 )
 
 // authoriseOrch verifies a request an orch member's certificate signed, against the orch
-// authority and the revocation list (ADR 0123).
+// authority and the revocation list (naru ADR 0123).
 func (s *Signer) authoriseOrch(signed []byte, action string, body any) (identity.Identity, error) {
 	a, err := s.ready()
 	if err != nil {
@@ -28,7 +28,7 @@ func (s *Signer) authoriseOrch(signed []byte, action string, body any) (identity
 }
 
 // RenewOrch issues an orch member a further certificate for the key of the current one that signed
-// the request, in the last identity.OrchRenewWindow of that certificate's life (ADR 0123). The new
+// the request, in the last identity.OrchRenewWindow of that certificate's life (naru ADR 0123). The new
 // certificate has the current one's name, DNS names and IP addresses, whatever the request asks,
 // is valid a year, and is recorded among the member's serials beside the one that signed it, so
 // the retire that follows its use revokes the others. A member whose answer was lost renews again:
@@ -101,7 +101,7 @@ func (s *Signer) RenewOrch(signed []byte) (identity.Issued, error) {
 
 // RetireOwnOrch revokes every serial the signer holds for an orch member but the one of the
 // certificate that signed the request: the member's renewed certificate, which it signs with once
-// it serves with it (ADR 0123). A repeat changes nothing. A certificate the member holds a later,
+// it serves with it (naru ADR 0123). A repeat changes nothing. A certificate the member holds a later,
 // unrevoked one beside is refused, so a holder of an older pair cannot revoke the renewal.
 func (s *Signer) RetireOwnOrch(signed []byte) error {
 	var body struct{}
@@ -147,7 +147,7 @@ func (s *Signer) RetireOwnOrch(signed []byte) error {
 
 // RevokeOrch puts every serial the signer holds for the orch member a request root or an operator
 // signed names on the revocation list, in one signing under the lock every revocation and renewal
-// takes, and returns the serials as the list then stands (ADR 0123). The renewals among them are
+// takes, and returns the serials as the list then stands (naru ADR 0123). The renewals among them are
 // recorded only at the signer that issued them, the member's own, so the operator asks every
 // signer. The member keeps its record, so a serial already revoked, or a retry, changes nothing;
 // a member the signer holds no serial for is 409.

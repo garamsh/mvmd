@@ -15,7 +15,7 @@ import (
 )
 
 // leaderTokens keeps the highest fencing token an orch leader has sent, in a file so that a restart
-// of the host does not forget it (ADR 0071).
+// of the host does not forget it (naru ADR 0071).
 type leaderTokens struct {
 	path string
 

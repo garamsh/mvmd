@@ -85,7 +85,7 @@ type Key struct {
 	ExpiresAt time.Time `json:"expiresAt"`
 	Revoked   bool      `json:"revoked"`
 	// Host and HostKey are the host and its public key the key enrolled, bound by the first
-	// enrollment that presented it: the key enrolls no other (ADR 0121). Spent is set when that host
+	// enrollment that presented it: the key enrolls no other (naru ADR 0121). Spent is set when that host
 	// is admitted, after which the key enrolls nothing.
 	Host    string `json:"host,omitempty"`
 	HostKey []byte `json:"hostKey,omitempty"`
@@ -126,7 +126,7 @@ type Space int
 const (
 	// SpaceMachine is the hosts' Machine prefixes, from the profile's Machine pool.
 	SpaceMachine Space = iota
-	// SpaceMesh is the hosts' mesh addresses, /32s from the profile's mesh pool (ADR 0113 item 1).
+	// SpaceMesh is the hosts' mesh addresses, /32s from the profile's mesh pool (naru ADR 0113 item 1).
 	SpaceMesh
 )
 
@@ -163,7 +163,7 @@ type Host struct {
 	MeshAddress string `json:"meshAddress,omitempty"`
 	// Abandonment is the operator's abandonment of the host, nil while it has none.
 	Abandonment *orchapi.HostAbandonment `json:"abandonment,omitempty"`
-	// Config is what records written before ADR 0066 carried: the naru.yaml with the profile's
+	// Config is what records written before naru ADR 0066 carried: the naru.yaml with the profile's
 	// credential in it. It is read only so that the migration can drop it, and never written.
 	Config []byte `json:"config,omitempty"`
 }

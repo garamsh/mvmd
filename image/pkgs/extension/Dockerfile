@@ -1,4 +1,4 @@
-# The naru-orch system extension (ADR 0055, 0075): a squashfs of /bin/naru-orchd, /bin/naru-signer
+# The naru-orch system extension (naru ADR 0055, 0075): a squashfs of /bin/naru-orchd, /bin/naru-signer
 # and /manifest.json, and naru-orch.json, its description. The same inputs give the same bytes: the
 # programs are those of the naru package, and mksquashfs runs with -reproducible, zstd, one
 # processor, root ownership and times fixed by SOURCE_DATE_EPOCH. NARU_VERSION is the version the

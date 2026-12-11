@@ -32,7 +32,7 @@ var ErrInvalid = errors.New("the signer refused a malformed request")
 var ErrUnknownHost = errors.New("the signer holds no record of the host's certificate")
 
 // ErrUnknownOrch is an orch member's request for a serial the signer holds no record of, answered
-// 409: a member's renewals are recorded only at the signer that issued them (ADR 0123).
+// 409: a member's renewals are recorded only at the signer that issued them (naru ADR 0123).
 var ErrUnknownOrch = errors.New("the signer holds no record of the orch member's certificate")
 
 // signerUnknownHost and signerUnknownOrch are the messages naru-signer answers such requests with.
@@ -177,7 +177,7 @@ func (c *Client) RenewCaller(ctx context.Context, signed []byte) (identity.Issue
 	return decodeIssued(raw)
 }
 
-// RenewHost passes a renewal a host signed with its current certificate (ADR 0122). One before
+// RenewHost passes a renewal a host signed with its current certificate (naru ADR 0122). One before
 // its certificate's last 90 days is identity.ErrHostNotDue; a revoked or expired certificate is
 // inventory.ErrSignerRefused.
 func (c *Client) RenewHost(ctx context.Context, signed []byte) (identity.Issued, error) {
@@ -189,13 +189,13 @@ func (c *Client) RenewHost(ctx context.Context, signed []byte) (identity.Issued,
 }
 
 // RetireHost passes a retire a host signed with its renewed certificate, which revokes the host's
-// other certificates (ADR 0122).
+// other certificates (naru ADR 0122).
 func (c *Client) RetireHost(ctx context.Context, signed []byte) error {
 	_, err := c.do(ctx, http.MethodPost, "/v1/host-retire", signed)
 	return err
 }
 
-// RenewOrch passes a renewal this orch member signed with its current certificate (ADR 0123). One
+// RenewOrch passes a renewal this orch member signed with its current certificate (naru ADR 0123). One
 // before the certificate's last 90 days is identity.ErrOrchNotDue; a revoked or expired
 // certificate is inventory.ErrSignerRefused.
 func (c *Client) RenewOrch(ctx context.Context, signed []byte) (identity.Issued, error) {
@@ -207,7 +207,7 @@ func (c *Client) RenewOrch(ctx context.Context, signed []byte) (identity.Issued,
 }
 
 // RetireOrch passes a retire this orch member signed with its renewed certificate, which revokes
-// the member's other certificates (ADR 0123). A serial the signer holds no record of is
+// the member's other certificates (naru ADR 0123). A serial the signer holds no record of is
 // ErrUnknownOrch.
 func (c *Client) RetireOrch(ctx context.Context, signed []byte) error {
 	_, err := c.do(ctx, http.MethodPost, "/v1/orch-retire", signed)

@@ -42,7 +42,7 @@ func NewManager(store *Store, mounter Mounter, root, version string, log *slog.L
 }
 
 // Mount mounts each extension name of specs read-only under its directory. A name may have several
-// entries, one per digest, each for another naru version (ADR 0055): for each name it mounts the
+// entries, one per digest, each for another naru version (naru ADR 0055): for each name it mounts the
 // entry whose stored image was built for init's version, so an upgrade and a rollback each find
 // their own. It checks that the digest holds and checks the manifest again from the mounted image.
 // It stops at the first name it cannot mount, and the error says why: no entry has an image built
@@ -164,7 +164,7 @@ func (m *Manager) pick(name string, entries []config.Extension) (Image, error) {
 var ErrStage = errors.New("the bundle's extension is not what its manifest says")
 
 // Stage stores the image read from body, whose SHA-256 must be digest, and checks that its manifest
-// names name and the naru version the bundle is for (ADR 0084). An image that fails the check and
+// names name and the naru version the bundle is for (naru ADR 0084). An image that fails the check and
 // was not stored before is removed again. added tells whether the image is new to the store.
 func (m *Manager) Stage(body io.Reader, digest, name, version string) (img Image, added bool, err error) {
 	stored, _ := m.store.List()
@@ -185,7 +185,7 @@ func (m *Manager) Stage(body io.Reader, digest, name, version string) (img Image
 // Prune removes the stored images that are built for another version than init's and that no
 // pinned entry of specs names, and returns their digests. A pinned image is the operator's and
 // stays; so does one that is mounted. It tries every image and returns the failures joined
-// (ADR 0084).
+// (naru ADR 0084).
 func (m *Manager) Prune(specs []config.Extension) ([]string, error) {
 	stored, err := m.store.List()
 	if err != nil {

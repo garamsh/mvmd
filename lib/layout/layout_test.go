@@ -58,7 +58,7 @@ func TestUserData_AJoinedHostHasNoPeers(t *testing.T) {
 	assert.ErrorContains(t, err, "has no peers")
 }
 
-// naru runs no control plane (ADR 0114): the user-data names no spec.controlPlane, which init
+// naru runs no control plane (naru ADR 0114): the user-data names no spec.controlPlane, which init
 // refuses as true, and a Node runs mvmd, naru-hostd when it serves the host API, and the registry,
 // with no file but theirs.
 func TestUserData_NamesNoControlPlaneAndOnlyTheNodesOwnServicesAndFiles(t *testing.T) {

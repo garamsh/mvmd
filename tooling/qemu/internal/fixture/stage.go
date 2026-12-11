@@ -26,10 +26,10 @@ type Inputs struct {
 	// FirecrackerSHA256 is the digest of the Firecracker binary the image carries.
 	FirecrackerSHA256 string
 	// Guest names the guest kernels and initrds the image carries, by their paths inside it and
-	// their digests, as the initramfs-host package (image/pkgs) wrote them (ADR 0010).
+	// their digests, as the initramfs-host package (image/pkgs) wrote them (naru ADR 0010).
 	Guest guest.Manifest
 	// Extension is the system extension that carries naru-orchd and naru-signer, stored the way a
-	// Node stores it (ADR 0055). Its StoreDir is not in Dir: the data disk takes it as
+	// Node stores it (naru ADR 0055). Its StoreDir is not in Dir: the data disk takes it as
 	// /var/lib/naru/extensions.
 	Extension Extension
 }
@@ -47,13 +47,13 @@ type Sources struct {
 // Stage builds the test programs and assembles the inputs tree in out.
 //
 //	bin/naru-registry bin/naru-probe   services the tests configure
-//	bin/naru-bootnext                  (ADR 0020)
+//	bin/naru-bootnext                  (naru ADR 0020)
 //	bin/naru-netecho                   sends, receives and reports routes
-//	bin/naru-mvmdlist                  prints the Machines mvmd holds (ADR 0028)
+//	bin/naru-mvmdlist                  prints the Machines mvmd holds (naru ADR 0028)
 //	bin/naru-mvmroute                  the test host's route to the microVMs' addresses (image.md)
-//	bin/naru-credstub                  the interpreter of a stand-in credential helper (ADR 0026)
-//	bin/naru-storageprobe              reports on a storage disk (ADR 0027)
-//	bin/naru-loginprobe                reports a Node's listeners, shells and terminal readers (ADR 0047)
+//	bin/naru-credstub                  the interpreter of a stand-in credential helper (naru ADR 0026)
+//	bin/naru-storageprobe              reports on a storage disk (naru ADR 0027)
+//	bin/naru-loginprobe                reports a Node's listeners, shells and terminal readers (naru ADR 0047)
 //	bin/naru-nftprobe                  prints the host's nftables counters (image.md)
 //	bin/naru-lanclient                 connects to a leased LAN address and prints the answers (image.md)
 //	bin/naru-meshprobe                 connects between the hosts' mesh addresses (image.md)
@@ -63,8 +63,8 @@ type Sources struct {
 // The extension make image built (extensions/naru-orch.sqfs) is stored beside
 // the tree, in the form of a Node's extension store (ExtensionStore).
 //
-// The guest kernel, the initrds and mkfs.ext4 are not staged: the image carries them (ADR 0010,
-// ADR 0011).
+// The guest kernel, the initrds and mkfs.ext4 are not staged: the image carries them (naru ADR 0010,
+// naru ADR 0011).
 //
 // Directories are 0755 and files 0644 or 0755, since the VMMs run as users
 // of mvmd's UID range and read the guest files through them.

@@ -14,7 +14,7 @@ func (v *validation) api(spec Spec) {
 		v.fail("spec.api.listen", "must be an IP address and a port, such as %s, got %q", DefaultAPIListen, a.ListenAddr())
 	}
 	// A Node whose signer issues it its certificate serves the signer's pair and pool, so it is
-	// given neither a pair nor an authority by hand (ADR 0133).
+	// given neither a pair nor an authority by hand (naru ADR 0133).
 	if spec.ServesSignerPair() {
 		for _, f := range []struct{ field, value string }{
 			{"spec.api.clientCA", a.ClientCA}, {"spec.api.certificate", a.Certificate},

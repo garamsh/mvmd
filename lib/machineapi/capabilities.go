@@ -34,7 +34,7 @@ const (
 )
 
 // Capabilities are what the Machine's host and form allow, which orch computes. A call they
-// exclude is 409 naming the capability (ADR 0108 item 8).
+// exclude is 409 naming the capability (naru ADR 0108 item 8).
 type Capabilities struct {
 	Snapshot []SnapshotKind `json:"snapshot"`
 	Move     []MoveKind     `json:"move"`

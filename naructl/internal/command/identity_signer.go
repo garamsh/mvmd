@@ -74,7 +74,7 @@ func signerCARunner(fs *pflag.FlagSet, offered []string) runner {
 			if err != nil {
 				return fmt.Errorf("the signer's %s authority: %w", n, err)
 			}
-			// The pin is the authority's key's, which a re-signing keeps (ADR 0122).
+			// The pin is the authority's key's, which a re-signing keeps (naru ADR 0122).
 			_, _ = fmt.Fprintf(stdout, "# %s authority, key SHA-256 %s\n%s", n, orchapi.KeyPin(cert), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw}))
 		}
 		return nil
@@ -257,7 +257,7 @@ func signerReissueRoot(fs *pflag.FlagSet) runner {
 	}
 }
 
-// signerRotateHost rotates one host's pair in the order that never strands the host (ADR 0077): the
+// signerRotateHost rotates one host's pair in the order that never strands the host (naru ADR 0077): the
 // signer issues a new certificate for a key made here, the host API installs the pair and answers
 // once the host reports to orch with it, and only then does the signer revoke the host's older
 // serials. A failure before the last step leaves the old pair valid and in use; the new serial stays
@@ -318,7 +318,7 @@ func signerRotateHost(fs *pflag.FlagSet) runner {
 		if err != nil {
 			err = fmt.Errorf("the host did not take the new pair, so its old pair is still valid and in use (the new serial %s is revoked by the next rotation): %w", issued.Serial, err)
 			if refusedPerson(err) {
-				err = fmt.Errorf("%w; the host refused --admin's certificate: a host an earlier gen node wrote trusts no operator authority of the signer, so add it to the host's client authorities first (docs/operate/rotate-a-host.md, \"let it take <admin>\")", err)
+				err = fmt.Errorf("%w; the host refused --admin's certificate: a host an earlier gen node wrote trusts no operator authority of the signer, so add it to the host's client authorities first (docs/operations/naru/rotate-a-host.md, \"let it take <admin>\")", err)
 			}
 			return err
 		}
@@ -538,7 +538,7 @@ func signerLookupHost(fs *pflag.FlagSet) runner {
 }
 
 // signerRevokeHost has every signer named revoke every serial it holds for a host. A control host's
-// own certificate is recorded only at the signer on that Node, which issued it (ADR 0125), so the
+// own certificate is recorded only at the signer on that Node, which issued it (naru ADR 0125), so the
 // command asks each signer in turn, as revoke-orch does.
 func signerRevokeHost(fs *pflag.FlagSet) runner {
 	admin := fs.String("admin", "", "root's or an operator's encrypted person file")
@@ -706,7 +706,7 @@ func revokeAtEach(stdout io.Writer, targets []signerFlags, sign func() ([]byte, 
 }
 
 // signerRevokeOrch has every signer named revoke every serial it holds for an orch member. A
-// member's renewals are recorded only at the signer that issued them, its own (ADR 0123), so
+// member's renewals are recorded only at the signer that issued them, its own (naru ADR 0123), so
 // the command asks each signer in turn.
 func signerRevokeOrch(fs *pflag.FlagSet) runner {
 	admin := fs.String("admin", "", "root's or an operator's encrypted person file")

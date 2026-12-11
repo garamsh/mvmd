@@ -26,7 +26,7 @@ const (
 	maxExposurePorts = 64
 	maxBackends      = 64
 	maxLeaseSeconds  = 120
-	// defaultLeaseSeconds is the lease of a request that names none (ADR 0085 item 5).
+	// defaultLeaseSeconds is the lease of a request that names none (naru ADR 0085 item 5).
 	defaultLeaseSeconds = 15
 	proxyV2             = "v2"
 )
@@ -138,7 +138,7 @@ func parseExposure(address string, req hostapi.ExposureRequest) (network.Exposur
 		key := network.ExposurePort{Protocol: p.Protocol, Port: p.Port}
 		bad := !p.Protocol.Valid() || p.Port < 1 || p.Port > 65535 || p.BackendPort < 1 || p.BackendPort > 65535 || seen[key]
 		// A receiver that expects the PROXY header rejects a connection without it, and UDP has no
-		// connection to write it on: the whole Service is TCP (ADR 0085 item 8).
+		// connection to write it on: the whole Service is TCP (naru ADR 0085 item 8).
 		bad = bad || (e.Proxy && p.Protocol == wire.ProtocolUDP)
 		seen[key] = true
 		if bad {
@@ -160,14 +160,14 @@ func parseExposure(address string, req hostapi.ExposureRequest) (network.Exposur
 		have[x] = true
 		e.Backends = append(e.Backends, x)
 	}
-	// A lease with no leaseSeconds is the default of ADR 0085 item 5.
+	// A lease with no leaseSeconds is the default of naru ADR 0085 item 5.
 	if req.LeaseSeconds < 0 || req.LeaseSeconds > maxLeaseSeconds {
 		fields = append(fields, "leaseSeconds")
 	}
 	return e, fields
 }
 
-// parseToProxy reads a proxy exposure's lease (ADR 0112 item 8): no network, no backends and no
+// parseToProxy reads a proxy exposure's lease (naru ADR 0112 item 8): no network, no backends and no
 // PROXY protocol, and TCP 443, with 80 optional, each to the same port.
 func parseToProxy(a netip.Addr, req hostapi.ExposureRequest, fields []string) (network.Exposure, []string) {
 	e := network.Exposure{Address: a, ToProxy: true}

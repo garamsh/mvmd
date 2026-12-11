@@ -1,4 +1,4 @@
-# The public root bundle (ADR 0026, 0075), as /etc/ssl/certs/ca-certificates.crt. No compiler: the
+# The public root bundle (naru ADR 0026, 0075), as /etc/ssl/certs/ca-certificates.crt. No compiler: the
 # pinned file is the package. A test image appends its throwaway root to it afterwards (Makefile).
 FROM builder AS build
 COPY --from=lib fetch.sh /usr/local/bin/fetch.sh

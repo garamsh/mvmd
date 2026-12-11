@@ -177,7 +177,7 @@ func (s *Store) guarded(ctx context.Context, cmps []clientv3.Cmp, ops ...clientv
 }
 
 // Watch sends on the channel it returns whenever the Machine API writes something the reconciler
-// acts on, so it runs a pass at once after an API write on any member (ADR 0109 item 4): a Machine
+// acts on, so it runs a pass at once after an API write on any member (naru ADR 0109 item 4): a Machine
 // created, given a new generation or marked deleting, and a snapshot created or deleted. The
 // reconciler's own writes (a phase, a binding, a snapshot's host) wake nothing, so a write it makes
 // in a pass does not start another. A send that finds the last one unread is dropped: one pass

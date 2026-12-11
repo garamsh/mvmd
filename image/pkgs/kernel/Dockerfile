@@ -1,4 +1,4 @@
-# The kernels of the image (ADR 0020, 0054, 0075), one Dockerfile for all of them, selected by build
+# The kernels of the image (naru ADR 0020, 0054, 0075), one Dockerfile for all of them, selected by build
 # arguments: the Host's kernel (KERNEL=host, BASE=host), the Node's (node, host) and the guest kernel
 # (guest-naru, tinyconfig). BASE=host starts from the architecture's defconfig and merges the
 # configuration shared by the Host and Node kernels (naru.config) and then the kernel's own
@@ -9,7 +9,7 @@
 #
 # Targets: `bare` is the kernel as it was built (bzImage.bare or vmlinux, and kernel.config) and
 # `bzimage` is the Host's kernel with the Host's initramfs embedded (the `initramfs` context, which
-# holds /initramfs.cpio.gz, ADR 0020): the same tree, built a second time with CONFIG_INITRAMFS_SOURCE.
+# holds /initramfs.cpio.gz, naru ADR 0020): the same tree, built a second time with CONFIG_INITRAMFS_SOURCE.
 # The sources are fetched and unpacked in a stage the kernels share.
 FROM builder AS source
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]

@@ -39,7 +39,7 @@ import (
 // Config is the agent's settings.
 type Config struct {
 	// OrchURL is orch's https URL and CASHA256 the key pin of the authority orch's certificate
-	// chains to (orchapi.KeyPin, ADR 0122), which is the only trust the host has before it holds a certificate.
+	// chains to (orchapi.KeyPin, naru ADR 0122), which is the only trust the host has before it holds a certificate.
 	OrchURL  string
 	CASHA256 string
 	// EnrollKeyFile holds the enrollment key. It is read by path and never logged.
@@ -61,16 +61,16 @@ type Config struct {
 	// Out receives the pairing code; stdout in the daemon.
 	Out io.Writer
 	// Serve, when set, is given the PEM certificate and key of each pair the host renews to, before
-	// the agent reports with it: the host API serves it (ADR 0122).
+	// the agent reports with it: the host API serves it (naru ADR 0122).
 	Serve func(certPEM, keyPEM []byte) error
 	// ClientCAFile is the pool of authorities hostd trusts (--client-ca), and TrustFile where the
-	// agent stores the re-signings of them it reads from orch (ADR 0122); an empty TrustFile reads
+	// agent stores the re-signings of them it reads from orch (naru ADR 0122); an empty TrustFile reads
 	// none.
 	ClientCAFile string
 	TrustFile    string
 	// PeerFile is where the agent keeps the signer's host authority, which the host trusts for its
 	// peers and its own renewed certificates, once RevocationKey verifies the signer's signature
-	// over it (ADR 0136). Either left empty takes none.
+	// over it (naru ADR 0136). Either left empty takes none.
 	PeerFile      string
 	RevocationKey ed25519.PublicKey
 	// CodeEvery, PollEvery and HeartbeatEvery default to 60 s, 5 s and 30 s, and CheckEvery, how
@@ -447,7 +447,7 @@ var (
 )
 
 // Rotate replaces the pair the host reports to orch with, from the PEM of a certificate and a PKCS #8
-// key (ADR 0077). It checks that they are a pair, that the certificate is this host's (its CN is the
+// key (naru ADR 0077). It checks that they are a pair, that the certificate is this host's (its CN is the
 // host ID) and not expired, and has the new pair heartbeat to orch before anything on disk changes:
 // an orch that refuses it leaves the old pair in place and in use. It then writes the key and the
 // certificate beside it, each atomically, and reports with the new pair from the next heartbeat on.

@@ -1,4 +1,4 @@
-# The package graph (docs/architecture/image.md §The package graph, ADR 0075): every package is one
+# The package graph (docs/architecture/naru/image.md §The package graph, naru ADR 0075): every package is one
 # Dockerfile in its own directory, and a dependency is a named context, so BuildKit builds a package
 # after the ones it names and shares their results. build.sh runs this file in the pinned BuildKit of
 # image/builder/builder.env, with the working directory image/pkgs, and sets the two variables.
@@ -17,16 +17,16 @@ variable "OUT" {}
 variable "MVMD_COMMIT" {}
 # The version naru-init reports and the naru-orch extension is built for (VERSION of the Makefile).
 variable "NARU_VERSION" {}
-# The directory holding ca.pem, the throwaway root a test image trusts, or nothing (ADR 0026).
+# The directory holding ca.pem, the throwaway root a test image trusts, or nothing (naru ADR 0026).
 # build.sh sets it.
 variable "TESTROOT" { default = "initramfs-node/no-testroot" }
 # The linker flag that makes the refuse variant's naru-init look for a data disk whose label is
-# absent, so a trial boot of it refuses (ADR 0025).
+# absent, so a trial boot of it refuses (naru ADR 0025).
 variable "REFUSE_LDFLAGS" { default = "-X github.com/garamsh/naru/lib/init/linux.dataDiskLabel=naru67-absent" }
 
 # What make image-upgrade adds to make image: the kernels the upgrade tests put on a running Node,
-# which differ from the image's in naru-init (ADR 0025), and the naru-orch extension built for the
-# next and the refusing version, which the bundles of an upgrade carry (ADR 0084).
+# which differ from the image's in naru-init (naru ADR 0025), and the naru-orch extension built for the
+# next and the refusing version, which the bundles of an upgrade carry (naru ADR 0084).
 group "upgrade" {
   targets = ["bzImage-next", "bzImage-refuse", "bzImage-guest", "initramfs-host-guest", "extension-next", "extension-refuse", "extension-guest"]
 }
@@ -214,7 +214,7 @@ target "guest-initrds" {
 }
 
 # The Guest Agent's initrd with bytes after its trailer, so the guest.json of an image built on it
-# names a digest the image's own does not (ADR 0106).
+# names a digest the image's own does not (naru ADR 0106).
 target "guest-initrds-changed" {
   inherits = ["_package"]
   context  = "guest-initrds-changed"
@@ -224,7 +224,7 @@ target "guest-initrds-changed" {
 
 # The kernels share one Dockerfile and, with it, the unpacked sources; _kernel names what differs.
 # The Node's kernel is the Host's configuration plus its own, as the boot set the Host boots a Node
-# from (ADR 0054). The image takes bzImage, whose embedded initramfs is the Host's, from the group
+# from (naru ADR 0054). The image takes bzImage, whose embedded initramfs is the Host's, from the group
 # that follows initramfs-host.
 target "_kernel" {
   inherits   = ["_package"]
@@ -346,7 +346,7 @@ target "initramfs-host-refuse" {
   output   = ["type=oci,dest=${OUT}/initramfs-host-refuse.tar,rewrite-timestamp=true,compression=uncompressed"]
 }
 
-# The Host's kernel with the Host's initramfs inside it (ADR 0020), the bzImage the image boots. The
+# The Host's kernel with the Host's initramfs inside it (naru ADR 0020), the bzImage the image boots. The
 # arguments are kernel-host's, so the kernel is built once and only the embedding is built again.
 target "_bzimage" {
   inherits = ["_kernel"]

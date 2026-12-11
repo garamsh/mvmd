@@ -14,7 +14,7 @@ import (
 // PersonFile returns a client file for a person the signer issued a certificate to: the person's
 // pair, hostCA as the authority the host's certificate is verified against, and the endpoints, each
 // an IP address with a port or without. A host that joined from the install seed takes the pair's
-// role from its certificate's unit (ADR 0080).
+// role from its certificate's unit (naru ADR 0080).
 func PersonFile(p identity.Person, hostCA string, endpoints []string) (File, error) {
 	if len(endpoints) == 0 {
 		return File{}, errors.New("a client file needs at least one endpoint")

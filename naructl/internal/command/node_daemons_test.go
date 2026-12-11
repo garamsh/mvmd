@@ -63,7 +63,7 @@ func newDaemonInputs(t *testing.T) daemonInputs {
 }
 
 // hostFlags are the flags of a Node at address that serves the host API: naru-hostd serves the
-// certificate the Node's signer issues it, for the address its peer listener names (ADR 0125).
+// certificate the Node's signer issues it, for the address its peer listener names (naru ADR 0125).
 func hostFlags(address string) []string {
 	return []string{"--host-region", "seoul", "--signer", "--extension", orchExtension, "--signer-peer-listen", address + ":7601", "--signer-peer-name", address}
 }
@@ -154,7 +154,7 @@ func TestGenNode_WritesTheDaemonSectionsAndInitAcceptsThem(t *testing.T) {
 	dep := newDeployment(t)
 	in := newDaemonInputs(t)
 	hostAuthority := dep.authority(t, "host").CertPEM
-	// A deployment that rotates through the signer trusts two host authorities (ADR 0077): the file
+	// A deployment that rotates through the signer trusts two host authorities (naru ADR 0077): the file
 	// holds the offline one and a second certificate.
 	bothAuthorities := filepath.Join(t.TempDir(), "host-cas.pem")
 	require.NoError(t, os.WriteFile(bothAuthorities, []byte(strings.TrimSuffix(string(hostAuthority), "\n")+"\n"+in.certPEM), 0o600))

@@ -31,7 +31,7 @@ type identityAnswer struct {
 	Serial string `json:"serial"`
 }
 
-// putIdentity replaces the pair the host reports to orch with and the pair it serves with (ADR 0077). Orch has to accept the new
+// putIdentity replaces the pair the host reports to orch with and the pair it serves with (naru ADR 0077). Orch has to accept the new
 // pair before it replaces anything, so a 200 means the host is already reporting with it, and
 // anything else leaves the old pair in use. A host that is not enrolled with an orch answers 409.
 func (s *Server) putIdentity(w http.ResponseWriter, r *http.Request) {

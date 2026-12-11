@@ -1,5 +1,5 @@
 // Package pkg reads the packages image/pkgs builds: each is an OCI image layout in a tar, one image
-// whose layers hold the files the package installs (ADR 0075). Unpack writes those files into a
+// whose layers hold the files the package installs (naru ADR 0075). Unpack writes those files into a
 // directory, and Digest names the image by its manifest digest, which two builds of one commit share.
 // Only what BuildKit's OCI exporter writes is read: an index naming one manifest, whose layers are
 // uncompressed or gzip-compressed tars.

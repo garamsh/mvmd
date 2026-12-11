@@ -16,7 +16,7 @@ import (
 	"github.com/garamsh/naru/lib/wire"
 )
 
-// Size of the data disk of a Node (docs/architecture/config.md).
+// Size of the data disk of a Node (docs/architecture/naru/config.md).
 const (
 	// The data disk is sparse. It holds the staged inputs, the Machines' root disks and mvmd's state.
 	dataDiskBytes = 8 << 30
@@ -33,7 +33,7 @@ func BuildDataDisk(dir, inputsDir string) (string, error) {
 }
 
 // BuildDataDiskWith is BuildDataDisk with the directory extensions, when it is not empty, at
-// extensions: a Node that already stores system extensions (ADR 0055).
+// extensions: a Node that already stores system extensions (naru ADR 0055).
 func BuildDataDiskWith(dir, inputsDir, extensions string) (string, error) {
 	data := filepath.Join(dir, "data.img")
 	trees := map[string]string{}

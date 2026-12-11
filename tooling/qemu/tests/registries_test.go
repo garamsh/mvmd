@@ -317,7 +317,7 @@ func hostPair(t *testing.T, dir string) (crt, key string) {
 
 // TestNode_AwsSigningHelperAcceptsNaruHostdsPairAsCertificateAndKey checks, with the helper the image
 // carries, that naru-hostd's tls.crt and tls.key serve as --certificate and --private-key, which is
-// how aws-credentials uses them (ADR 0029). It stops before any network call: read-certificate-data
+// how aws-credentials uses them (naru ADR 0029). It stops before any network call: read-certificate-data
 // and sign-string only read the files.
 func TestNode_AwsSigningHelperAcceptsNaruHostdsPairAsCertificateAndKey(t *testing.T) {
 	helper := filepath.Join(os.Getenv("NARU_IMAGE_DIR"), "regtools", "aws_signing_helper")
@@ -350,7 +350,7 @@ func TestNode_AwsSigningHelperAcceptsNaruHostdsPairAsCertificateAndKey(t *testin
 }
 
 // The tests below boot a Node whose spec.aws names ARNs that do not exist, so that the
-// aws-credentials service (ADR 0029) runs, and fails the way a Node with no route to AWS does.
+// aws-credentials service (naru ADR 0029) runs, and fails the way a Node with no route to AWS does.
 const (
 	fakeRegion = "ap-northeast-2"
 	fakeTA     = "arn:aws:rolesanywhere:ap-northeast-2:111111111111:trust-anchor/00000000-0000-0000-0000-000000000000"
@@ -434,7 +434,7 @@ func TestFleet_AWSCredentialsRestartsWhenNaruHostdsCertificateChanges(t *testing
 }
 
 // TestNode_AWSCredentialsRestartsWhenTheSignerIssuesItsOwnNodeAgain is the case of the signer's own
-// host, whose aws-credentials presents the pair the signer issues its Node (ADR 0125) and watches its
+// host, whose aws-credentials presents the pair the signer issues its Node (naru ADR 0125) and watches its
 // certificate. Root adds a name to spec.signer.nodeNames through the Node API: the signer, started
 // again with it, issues its Node a certificate for the new names, and init restarts aws-credentials,
 // which runs the image's stand-in, for the file it watches.

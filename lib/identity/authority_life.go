@@ -8,14 +8,14 @@ import (
 )
 
 const (
-	// AuthorityYears is how long an authority's self-signed certificate is valid (ADR 0121).
+	// AuthorityYears is how long an authority's self-signed certificate is valid (naru ADR 0121).
 	AuthorityYears = 10
 	// AuthorityRenewYears is what remains of an authority's certificate when the signer signs it
 	// again under the same key: every pool that trusts the authority takes the new certificate
-	// within these years, or stops trusting it when the old one expires (ADR 0121).
+	// within these years, or stops trusting it when the old one expires (naru ADR 0121).
 	AuthorityRenewYears = 2
 	// AuthorityWarnYears is what remains of the last certificate a pool holds for an authority when
-	// its holder warns: a pool that missed the refresh is seen a year before it breaks (ADR 0121).
+	// its holder warns: a pool that missed the refresh is seen a year before it breaks (naru ADR 0121).
 	AuthorityWarnYears = 1
 )
 
@@ -77,7 +77,7 @@ func TrustWarns(expiry, now time.Time) bool {
 // minute early, and a day allows for any signer's clock.
 const resigningSkew = 24 * time.Hour
 
-// Resigns reports whether c is a re-signing of an authority in trusted (ADR 0122 item 4): an
+// Resigns reports whether c is a re-signing of an authority in trusted (naru ADR 0122 item 4): an
 // authority's certificate, self-issued and signed by its own key, of the subject and key of one in
 // trusted, living at most AuthorityYears and a day, and ending after every certificate of that
 // subject and key there. A certificate of the authority's name and key that another key signed is

@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	// controllers are enabled at the root and in naru/ so a service can create its own limits (mvmd ADR 0015).
+	// controllers are enabled at the root and in naru/ so a service can create its own limits (ADR 0015).
 	controllers = "+cpu +memory +pids"
 	naruGroup   = "naru"
 

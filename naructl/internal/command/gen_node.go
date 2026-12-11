@@ -145,7 +145,7 @@ func (f *nodeFlags) build() error {
 	}
 	if s := n.Signer; s != nil {
 		// The signer issues its own Node the certificate its APIs serve, for the Node's addresses
-		// (ADR 0125).
+		// (naru ADR 0125).
 		s.NodeNames = []string{n.Address.Addr().String()}
 		for _, a := range n.ServingAddresses {
 			s.NodeNames = append(s.NodeNames, a.String())
@@ -158,7 +158,7 @@ func (f *nodeFlags) build() error {
 }
 
 // host is the host API the Node serves with --host-region: naru-hostd serves the certificate the
-// Node's signer issues it and trusts the signer's pool (ADR 0125), so it needs --signer.
+// Node's signer issues it and trusts the signer's pool (naru ADR 0125), so it needs --signer.
 func (f *nodeFlags) host() error {
 	if f.hostRegion == "" {
 		return nil

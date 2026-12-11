@@ -21,7 +21,7 @@ type SnapshotEntry struct {
 }
 
 // Allocation is what orch has given away on one host, under /naru/orch/host-allocations/<host>: the
-// sum of the resources of the Machines bound there, volumes included (ADR 0110 item 2), and the
+// sum of the resources of the Machines bound there, volumes included (naru ADR 0110 item 2), and the
 // revision it was read at, 0 when the host has none.
 type Allocation struct {
 	hostapi.Resources

@@ -1,4 +1,4 @@
-# docker-credential-ecr-login (ADR 0026, 0075), static, from the pinned commit; the module vendors its
+# docker-credential-ecr-login (naru ADR 0026, 0075), static, from the pinned commit; the module vendors its
 # dependencies. GO_TOOLCHAIN of pin.env is the Go release.
 FROM builder AS build
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]

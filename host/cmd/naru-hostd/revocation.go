@@ -18,7 +18,7 @@ import (
 // crlTTL is how long hostd uses a revocation list before it asks for a fresh one.
 const crlTTL = 30 * time.Second
 
-// revocationConfig is what the flags say of the revocation list (ADR 0062).
+// revocationConfig is what the flags say of the revocation list (naru ADR 0062).
 type revocationConfig struct {
 	keyFile      string
 	maxAge       time.Duration
@@ -147,12 +147,12 @@ func refuseRevokedKey(ctx context.Context, list *identity.RevocationList, interv
 	}
 }
 
-// chooseServing picks the pair the host API serves at start (ADR 0077): the pair a rotation stored,
+// chooseServing picks the pair the host API serves at start (naru ADR 0077): the pair a rotation stored,
 // when there is one and it is not revoked, else the configuration's pair at certFile and keyFile.
 // It returns identity.ErrRevoked when the pair it falls to is revoked, so a host never serves with a
 // revoked pair. A list that cannot be had yet is no verdict, and the periodic check retries.
 // servingStore is where a delivered or renewed serving pair is kept and served from: none on a
-// Node whose signer issues the pair hostd serves (--signer-pair, ADR 0125), so that pair stands
+// Node whose signer issues the pair hostd serves (--signer-pair, naru ADR 0125), so that pair stands
 // over a serving.pem kept from before, and a delivery is refused.
 func servingStore(hostKey string, signerPair bool) string {
 	if signerPair {

@@ -1,6 +1,6 @@
 # Verify a release
 
-What a consumer checks before using the assets of a release of `garamsh/naru`, and what each check proves. [ADR 0076](../architecture/adr/0076-a-tag-publishes-once-and-a-release-is-signed-attested-and-carries-an-sbom-and-the-corresponding-source.md) decides what a release carries; [image.md](../architecture/image.md) says how it is built.
+What a consumer checks before using the assets of a release of `garamsh/naru`, and what each check proves. [naru ADR 0076](../../architecture/naru/adr/0076-a-tag-publishes-once-and-a-release-is-signed-attested-and-carries-an-sbom-and-the-corresponding-source.md) decides what a release carries; [image.md](../../architecture/naru/image.md) says how it is built.
 
 Values in angle brackets are yours: `<tag>` is the release tag (`v0.1.0`), `<asset>` a file of the release. Download the release into one directory first: `gh release download <tag> -R garamsh/naru`. The commands need `cosign` (v3), `gh` and `sha256sum`.
 

@@ -1,4 +1,4 @@
-// Package upgrade is naructl's side of the in-place upgrade (ADR 0025): it finds a bundle's digest
+// Package upgrade is naructl's side of the in-place upgrade (naru ADR 0025): it finds a bundle's digest
 // in a SHA256SUMS file and checks the bundle against it. The Node checks the digest again; this
 // check refuses a bundle that was damaged on the way to the operator before any byte is sent. The
 // bundle itself goes to the Node through client.Client.Upgrade.

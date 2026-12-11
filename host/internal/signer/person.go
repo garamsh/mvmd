@@ -11,13 +11,13 @@ import (
 )
 
 // personRetryWindow bounds how long a renewal is answered again for its key, the time a person has
-// to ask again for a lost answer (ADR 0124 item 3). After it the old certificate's revocation
+// to ask again for a lost answer (naru ADR 0124 item 3). After it the old certificate's revocation
 // refuses the request, so a revocation of the renewal by serial holds.
 const personRetryWindow = 24 * time.Hour
 
 // RenewPerson issues a person, root, an operator, a reader or an automation, a further certificate
 // for a request signed with its current one in the last identity.PersonRenewWindow of its life, for
-// a new key the person made (ADR 0124). The new certificate has the current one's name and role and
+// a new key the person made (naru ADR 0124). The new certificate has the current one's name and role and
 // is valid a year.
 //
 // A certificate renews once, and its renewal revokes it: in one signing of the list the signer takes
@@ -120,7 +120,7 @@ func (s *Signer) RenewPerson(signed []byte) (identity.Issued, error) {
 
 // RevokePerson revokes a person by name, for a request root or an operator signed: every
 // certificate of a person of that name, root's, an operator's, a reader's or an automation's,
-// issued until now by any signer, through the list's entry for the name (ADR 0124). A certificate
+// issued until now by any signer, through the list's entry for the name (naru ADR 0124). A certificate
 // issued after it is valid. Only root revokes root by name, as only root revokes a root serial.
 func (s *Signer) RevokePerson(signed []byte) (identity.PersonRevocation, error) {
 	var req identity.PersonRevokeRequest

@@ -20,7 +20,7 @@ import (
 	"github.com/garamsh/naru/tooling/qemu/internal/pcap"
 )
 
-// The mesh scenario (#385, ADR 0113): orch gives each admitted host an address of the profile's mesh
+// The mesh scenario (#385, naru ADR 0113): orch gives each admitted host an address of the profile's mesh
 // pool, hostd puts it on the tunnel, and a TCP connection from one host's mesh address to the
 // other's crosses the tunnel. naru-meshprobe on every host answers on its mesh address and connects
 // to the others'; the interface's counters and the capture show the connection went through

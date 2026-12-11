@@ -16,7 +16,7 @@ import (
 )
 
 // An operator the signer issued a certificate to reads and provisions a host that joined by enrollment,
-// with that certificate and no client file of the host authority (ADR 0080): the host trusts the
+// with that certificate and no client file of the host authority (naru ADR 0080): the host trusts the
 // operator authority orch's callers are checked against, and takes the role from the certificate.
 func TestFleet_AnOperatorTheSignerIssuedACertificateToCallsAnEnrolledHostsAPIWithItsRole(t *testing.T) {
 	f := newFleet(t, fleetOpts{controls: 1, hosts: 1})
@@ -98,7 +98,7 @@ func TestFleet_AnOperatorTheSignerIssuedACertificateToAddsABootSetToAnEnrolledHo
 }
 
 // An operator the signer issued a certificate to upgrades a host that joined by enrollment through the
-// host's Node API with that certificate and no client file of the Node API's authority (ADR 0100): the
+// host's Node API with that certificate and no client file of the Node API's authority (naru ADR 0100): the
 // Node API trusts the authorities orch's callers chain to and takes the role from the certificate's
 // unit. A reader's upgrade is the control: the same certificate path is accepted by the handshake and
 // refused by role.

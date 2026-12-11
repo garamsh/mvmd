@@ -70,7 +70,7 @@ type one struct {
 }
 
 // keyOf is the enrollment key of the host id, made the first time it is asked for, so a host's
-// repeats present its own key and no two hosts share one (ADR 0121).
+// repeats present its own key and no two hosts share one (naru ADR 0121).
 func (o *one) keyOf(t *testing.T, id string) string {
 	t.Helper()
 	o.keysMu.Lock()

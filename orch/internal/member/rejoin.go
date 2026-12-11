@@ -207,7 +207,7 @@ func listMembers(ctx context.Context, conf *tls.Config, url string) (*clientv3.M
 
 // peerTLS is the TLS configuration etcd's peers and orch's reads of them use. etcd reads CertFile
 // and KeyFile again at every handshake, as a server and as a peer's client, so a renewed pair is
-// presented without a restart, and reads TrustedCAFile once, at start (ADR 0123). That is etcd
+// presented without a restart, and reads TrustedCAFile once, at start (naru ADR 0123). That is etcd
 // 3.6's go.etcd.io/etcd/client/pkg/v3/transport/listener.go: GetCertificate and
 // GetClientCertificate call tlsutil.NewCert, and ServerConfig and ClientConfig build the pools once.
 // Check it again when etcd is bumped.

@@ -55,15 +55,15 @@ func TestRelease_AHostWithAStorageDiskUpgradesInPlaceToTheNextAndMountsItAgain(t
 }
 
 // A control host whose spec.extensions names naru-orch without its digest takes the new release's
-// image with the upgrade, as ADR 0084 decides and #265 asks: the operator posts the bundle and does
-// nothing else. A host installed from a release before ADR 0084 cannot name it that way, so the test
+// image with the upgrade, as naru ADR 0084 decides and #265 asks: the operator posts the bundle and does
+// nothing else. A host installed from a release before naru ADR 0084 cannot name it that way, so the test
 // skips for one, and make test-release-upgrade allows that skip.
 func TestRelease_AControlHostRunningTheExtensionUpgradesWithTheBundleAloneAndMountsTheNewImage(t *testing.T) {
 	var oldImage, newImage string
 	c := plainRelease
 	c.Skip = func(from string) string {
 		if fixture.PredatesCarriedExtensions(from) {
-			return fmt.Sprintf("%s predates %s, the first release whose upgrade carries a host's extensions (ADR 0084); its host cannot name naru-orch without a digest", from, fixture.FirstCarriedExtensions)
+			return fmt.Sprintf("%s predates %s, the first release whose upgrade carries a host's extensions (naru ADR 0084); its host cannot name naru-orch without a digest", from, fixture.FirstCarriedExtensions)
 		}
 		return ""
 	}

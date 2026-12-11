@@ -1,5 +1,5 @@
 // Package machineapifake is an in-memory implementation of the Machine API, machines/v1alpha1: the
-// second implementation the version has while it is below v1 (ADR 0108 item 2). It passes
+// second implementation the version has while it is below v1 (naru ADR 0108 item 2). It passes
 // machineapitest, and a caller's tests can run against it in place of orch.
 //
 // It runs no guest. A Machine reaches the phase its desired state asks for Latency after each
@@ -172,7 +172,7 @@ func (f *Fake) address(id string) machineapi.Address {
 	return machineapi.Address{Name: machineapi.StableName(id, "", f.o.Zone)}
 }
 
-// capabilities are what v1alpha1's implementation offers every Machine (ADR 0108 item 8).
+// capabilities are what v1alpha1's implementation offers every Machine (naru ADR 0108 item 8).
 func capabilities(s machineapi.Spec) machineapi.Capabilities {
 	c := offered()
 	if s.Shape.GPU != nil {

@@ -12,7 +12,7 @@ import (
 )
 
 // hostAbandon declares a fenced host gone for good: orch records it, forwards the operator's own
-// signed revocation of the host to the signer, and marks the host's Machines lost (ADR 0109 item 6).
+// signed revocation of the host to the signer, and marks the host's Machines lost (naru ADR 0109 item 6).
 func hostAbandon(fs *pflag.FlagSet) runner {
 	o := newOrchFlags(fs)
 	fenced := o.fs.String("fenced", "", "how the host was fenced, so it runs nothing: powered off, its disks pulled")

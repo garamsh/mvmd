@@ -28,13 +28,13 @@ type Host struct {
 	ID          string
 	Address     string
 	MeshAddress string
-	// Proxy is the operator's grant of the proxy role (ADR 0119).
+	// Proxy is the operator's grant of the proxy role (naru ADR 0119).
 	Proxy bool
 }
 
 // Tunnel is what a host reports of its tunnel: the key and port peers dial, and the prefixes it
 // holds for its own machines; and whether it runs naru-proxy, whose mesh address alone of the
-// hosts' its peers let reach their microVMs (ADR 0112 item 7).
+// hosts' its peers let reach their microVMs (naru ADR 0112 item 7).
 type Tunnel struct {
 	PublicKey       string
 	ListenPort      int
@@ -77,7 +77,7 @@ type Hosts interface {
 	// PutNetwork declares the network on the host, replacing what it held under the name.
 	PutNetwork(ctx context.Context, hostID, name string, n NetworkState) error
 	// PutPeers replaces the host's whole list of peers, its own mesh address and the mesh pool, the
-	// hosts' addresses of which only a proxy peer's reach its microVMs (ADR 0119).
+	// hosts' addresses of which only a proxy peer's reach its microVMs (naru ADR 0119).
 	PutPeers(ctx context.Context, hostID, meshAddress, meshPool string, peers []Peer) error
 	// Networks returns the names of the networks the host holds.
 	Networks(ctx context.Context, hostID string) ([]string, error)
@@ -288,7 +288,7 @@ func peers(self string, all []observed) []Peer {
 		prefixes := slices.Clone(o.tunnel.MachinePrefixes)
 		sort.Strings(prefixes)
 		out = append(out, Peer{Name: o.host.ID, PublicKey: o.tunnel.PublicKey, Endpoint: endpoint(o.host.Address, o.tunnel.ListenPort), Prefixes: slices.Compact(prefixes), MeshAddress: o.host.MeshAddress,
-			// The operator's grant, not the host's report alone, makes a peer a proxy (ADR 0119).
+			// The operator's grant, not the host's report alone, makes a peer a proxy (naru ADR 0119).
 			Proxy: o.tunnel.Proxy && o.host.Proxy && o.host.MeshAddress != ""})
 	}
 	return out

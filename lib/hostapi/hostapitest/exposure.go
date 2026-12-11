@@ -18,7 +18,7 @@ import (
 
 // ExposureProtocols checks that the implementation c calls takes a lease on a port of every
 // wire.Protocol and answers and lists it in that spelling, and refuses any other spelling with 422
-// naming the port: the protocol orch sends is the one the host takes (ADR 0107). lease is a lease
+// naming the port: the protocol orch sends is the one the host takes (naru ADR 0107). lease is a lease
 // the implementation accepts at address as it is set up; each case sends it with its first port
 // alone, changing only the protocol, and deletes it after.
 func ExposureProtocols(t *testing.T, c *hostapi.Client, address string, lease hostapi.ExposureRequest) {

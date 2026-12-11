@@ -14,7 +14,7 @@ import (
 )
 
 // template is the checked-in release notes template, the one the workflow renders.
-const template = "../../../../docs/operate/release-notes.md.tmpl"
+const template = "../../../../docs/operations/naru/release-notes.md.tmpl"
 
 const sums = `1111  naru-data-v0.1.0-dev.13.qcow2
 2222  naru-host-v0.1.0-dev.13.qcow2

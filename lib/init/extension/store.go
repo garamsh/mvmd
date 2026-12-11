@@ -1,5 +1,5 @@
 // Package extension keeps the system extensions of a Node on its data disk and mounts them at boot
-// (docs/architecture/adr/0055-orch-and-the-signer-are-delivered-as-a-system-extension-a-squashfs-image-init-mounts-read-only.md).
+// (docs/architecture/naru/adr/0055-orch-and-the-signer-are-delivered-as-a-system-extension-a-squashfs-image-init-mounts-read-only.md).
 package extension
 
 import (
@@ -58,7 +58,7 @@ type Manifest struct {
 	Name string `json:"name"`
 	// Version is the naru version the image was built for.
 	Version string `json:"version"`
-	// Services are the names of the services the extension supplies; a payload of files supplies none (ADR 0084).
+	// Services are the names of the services the extension supplies; a payload of files supplies none (naru ADR 0084).
 	Services []string `json:"services"`
 }
 

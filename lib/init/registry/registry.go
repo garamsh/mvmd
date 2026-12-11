@@ -1,5 +1,5 @@
 // Package registry writes the files mvmd and the credential helpers read for the registries of a
-// Node (docs/architecture/adr/0026-a-node-takes-registry-credentials-and-trust-as-configuration-an-ecr-credential-comes-from-iam-roles-anywhere-and-an-agent-pair-without-the-required-organization-is-set-aside.md):
+// Node (docs/architecture/naru/adr/0026-a-node-takes-registry-credentials-and-trust-as-configuration-an-ecr-credential-comes-from-iam-roles-anywhere-and-an-agent-pair-without-the-required-organization-is-set-aside.md):
 // the credentials file, the CA bundle and the home directory of mvmd and the credential helpers
 // it runs.
 package registry
@@ -20,7 +20,7 @@ import (
 const Dir = "/run/naru"
 
 // The files and the directory, relative to the Writer's directory. mvmd's configuration names the
-// first two and its environment's HOME the third; docs/architecture/config.md states the paths.
+// first two and its environment's HOME the third; docs/architecture/naru/config.md states the paths.
 const (
 	credentialsFile = "registry/credentials.json"
 	caFile          = "registry/ca.pem"

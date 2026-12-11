@@ -16,7 +16,7 @@ import (
 	"github.com/garamsh/naru/tooling/qemu/internal/fixture"
 )
 
-// The tests of orch's etcd housekeeping (ADR 0088) run three control Nodes with the leader's departure
+// The tests of orch's etcd housekeeping (naru ADR 0088) run three control Nodes with the leader's departure
 // time, pass interval and etcd retention and quota set short in spec.orch.
 
 const (

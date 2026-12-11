@@ -21,7 +21,7 @@ import (
 func fakeRelease(t *testing.T) string { return fakeReleaseOf(t, "v1") }
 
 // fakeReleaseOf is fakeRelease for the version, with the volume extension a release made after
-// ADR 0083 carries when the version is one that does.
+// naru ADR 0083 carries when the version is one that does.
 func fakeReleaseOf(t *testing.T, version string) string {
 	t.Helper()
 	dir, work, tree := t.TempDir(), t.TempDir(), t.TempDir()

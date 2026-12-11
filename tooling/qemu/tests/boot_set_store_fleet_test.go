@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	// storeDir is where the control Nodes keep the release store orch reads (ADR 0089).
+	// storeDir is where the control Nodes keep the release store orch reads (naru ADR 0089).
 	storeDir = "/run/boot-set-store"
 	// storeVersion is a Node version no host offers a boot set for.
 	storeVersion = "v9.9.9"

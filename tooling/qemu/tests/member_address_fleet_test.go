@@ -18,7 +18,7 @@ import (
 )
 
 // A group template that lists the addresses of its members gives each member the address of its
-// number: the host asks mvmd for it (ADR 0099). A group whose address no host's Machine prefix
+// number: the host asks mvmd for it (naru ADR 0099). A group whose address no host's Machine prefix
 // holds is held with the reason and no microVM is created for it.
 func TestFleet_AGroupWhoseTemplateListsItsMembersAddressesGivesEachMemberItsOwn(t *testing.T) {
 	image, guestDir := os.Getenv("NARU_IMAGE_DIR"), os.Getenv("NARU_GUEST_DIR")

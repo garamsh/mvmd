@@ -14,7 +14,7 @@ import (
 )
 
 // What layout writes, lib/init reads: the writer and the reader are two modules with two YAML
-// libraries (ADR 0070), and this is the one place a field one renames and the other does not shows.
+// libraries (naru ADR 0070), and this is the one place a field one renames and the other does not shows.
 func TestUserData_IsWhatInitsConfigParses(t *testing.T) {
 	hostCfg, _ := hostNode(t)
 	p := profile(t)
@@ -64,7 +64,7 @@ func render(t *testing.T, f config.File, guest string) map[string]any {
 }
 
 // The stored configuration holds no digest of a guest file, so an upgrade that changes the guest
-// manifest changes what mvmd is given with no edit of the configuration (ADR 0106).
+// manifest changes what mvmd is given with no edit of the configuration (naru ADR 0106).
 func TestUserData_MvmdsGuestDigestsAreTheBootedImagesAndNeverStored(t *testing.T) {
 	for name, n := range map[string]layout.Node{
 		"a Node": node(t, func(*layout.Node) {}),

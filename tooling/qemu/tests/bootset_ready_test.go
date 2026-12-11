@@ -25,7 +25,7 @@ import (
 
 // Criterion "host: the boot set added through naructl host boot-set add, and a Node microVM from it
 // that answers the Node API's version". The test host reaches the microVM's address
-// through the harness's route (docs/architecture/image.md): node-1's naru-mvmroute, which dials the
+// through the harness's route (docs/architecture/naru/image.md): node-1's naru-mvmroute, which dials the
 // microVM from inside node-1's network.
 //
 // mvmd gives a microVM its address, so the seed's address is known only after a microVM exists. The

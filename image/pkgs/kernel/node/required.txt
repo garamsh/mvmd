@@ -1,6 +1,6 @@
 ## Each line is an extended regular expression that must match a whole line of the final .config.
-## The conditions are what a VMM that boots a kernel directly needs (mvmd ADR 0058 and 0059), what
-## init needs of a Node (ADR 0006's table, as far as a guest uses it), and what Kubernetes needs.
+## The conditions are what a VMM that boots a kernel directly needs (ADR 0058 and 0059), what
+## init needs of a Node (naru ADR 0006's table, as far as a guest uses it), and what Kubernetes needs.
 CONFIG_PVH=y
 CONFIG_VIRT_DRIVERS=y
 CONFIG_VMGENID=y

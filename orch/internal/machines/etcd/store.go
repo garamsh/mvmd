@@ -47,7 +47,7 @@ const (
 )
 
 // maxEvents and maxEventAge bound each caller's log: its newest 20000 events, none older than 7
-// days (ADR 0108 item 6).
+// days (naru ADR 0108 item 6).
 const (
 	maxEvents   = 20000
 	maxEventAge = 7 * 24 * time.Hour

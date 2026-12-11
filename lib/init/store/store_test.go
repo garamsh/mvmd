@@ -235,7 +235,7 @@ func TestResetFileName_IsTheBaseOfThePathHostdWrites(t *testing.T) {
 	assert.Equal(t, wire.ResetMarker, filepath.Join(store.Dir, store.ResetFileName))
 }
 
-// A host's store as init wrote it before ADR 0114 (testdata, saved by the store of the commit before,
+// A host's store as init wrote it before naru ADR 0114 (testdata, saved by the store of the commit before,
 // d32ddc7b, from the user-data naructl wrote then for a host; its keys are left out) names
 // controlPlane false on the Node and on every service, and an empty spec.pki: every field init wrote
 // whole. An upgraded host reads it, and writes it again without them.

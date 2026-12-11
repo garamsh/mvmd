@@ -9,12 +9,12 @@ import (
 )
 
 // mountData mounts the data disk and then carries out the reset the host asked for before it
-// rebooted, if one is waiting (ADR 0082). The request is read and removed first, so a boot that
+// rebooted, if one is waiting (naru ADR 0082). The request is read and removed first, so a boot that
 // fails part of the way is not asked again.
 //
 //   - store discards the stored configuration, so the base runs as revision 0.
 //   - data removes everything on the disk except wire.DataResetKeeps: the stored configuration, the
-//     system extensions, what the file system keeps and the host's identity (ADR 0129).
+//     system extensions, what the file system keeps and the host's identity (naru ADR 0129).
 //   - all unmounts the disk and blanks it, formats it as a blank disk is, and mounts it again, so
 //     the Node starts as it did on its first boot.
 //

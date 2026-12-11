@@ -21,7 +21,7 @@ import (
 )
 
 // authority is a TEST-ONLY authority of the deployment, made once and written under dep.ca/<sub>
-// as ca.pem and ca.key. naructl makes no authority (ADR 0125 item 8): the fakes that stand for a
+// as ca.pem and ca.key. naructl makes no authority (naru ADR 0125 item 8): the fakes that stand for a
 // Node's API ("api") and a host's ("host") serve and verify their clients with these.
 func (dep deployment) authority(t *testing.T, sub string) *pki.CA {
 	t.Helper()
@@ -39,7 +39,7 @@ func (dep deployment) authority(t *testing.T, sub string) *pki.CA {
 }
 
 // roleOrganizations are the Organizations a client file's certificate carries for its role: the
-// Node API's (ADR 0017) and the host API's (ADR 0028).
+// Node API's (naru ADR 0017) and the host API's (naru ADR 0028).
 var roleOrganizations = map[string]map[string]string{
 	"api":  {"admin": "naru:admin", "reader": "naru:reader"},
 	"host": {"provisioner": "naru:host-provisioner", "reader": "naru:host-reader"},

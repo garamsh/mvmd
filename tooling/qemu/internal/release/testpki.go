@@ -10,7 +10,7 @@ import (
 )
 
 // The keys of the test registry's authority and leaf (registrypki.go) are derived from the
-// release's version, so that two builds of one commit write the same files (ADR 0078). The
+// release's version, so that two builds of one commit write the same files (naru ADR 0078). The
 // derivation is no secret: anyone who knows the version can compute them, and the registry is a
 // test one.
 const (

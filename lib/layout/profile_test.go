@@ -62,7 +62,7 @@ func TestHostProfileNode_BuildsAHostConfigWithNoSignerOrchJoinOrPKISection(t *te
 	}
 	require.NoError(t, yaml.Unmarshal(data, &raw))
 	// init's join form named no host and chose the data disk; the configuration that replaces it
-	// names the host by its ID and the disk by the label the layout formats (ADR 0058).
+	// names the host by its ID and the disk by the label the layout formats (naru ADR 0058).
 	assert.Equal(t, h.ID, raw.Metadata.Name)
 	assert.Equal(t, map[string]any{"label": wire.DataLabel, "mountPoint": wire.DataMount}, raw.Spec["dataDisk"])
 	for _, section := range []string{"signer", "orch", "join", "pki"} {

@@ -22,7 +22,7 @@ var (
 const MaxAliasesPerMachine = 64
 
 // Alias is an alias as orch stores it, under /naru/orch/aliases/<hostname>, so a hostname is held by
-// one caller across the fleet (ADR 0112 item 3, ADR 0120). Certificate and Key are the alias's own
+// one caller across the fleet (naru ADR 0112 item 3, naru ADR 0120). Certificate and Key are the alias's own
 // pair, which only the routes the proxies' hosts receive carry; Shown is what a read shows of the
 // certificate.
 type Alias struct {

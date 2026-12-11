@@ -1,7 +1,7 @@
 // Command naru-lanclient is the client outside the networks of the exposure test (#275): every two
 // seconds it connects to each address:port it is given, reads the line the backend answers, and
 // prints "naru94-lan: <address:port>=<answer>" for each, with "fail" when it got none
-// (docs/architecture/image.md). A target given as http://<address:port> is sent a plain HTTP GET
+// (docs/architecture/naru/image.md). A target given as http://<address:port> is sent a plain HTTP GET
 // first, and its answer is the response's status code. One given as tls://<address:port> is
 // offered a TLS handshake for naru94.m.naru94.example, and its answer is "tls" when the server
 // completed it, the name of the alert it refused it with, spaces made underscores, or "fail".

@@ -4,7 +4,7 @@ import "fmt"
 
 // A Node the test host reaches has a second NIC on QEMU's user-mode network, whose host forwards
 // carry the test host to the Node's APIs. naructl is told its address and MAC (gen node
-// --extra-nic); the layout of the Node itself is naructl's (ADR 0015).
+// --extra-nic); the layout of the Node itself is naructl's (naru ADR 0015).
 const (
 	// HostNICAddress is the address of the second NIC. The network is 10.0.2.0/24 with the host
 	// side at 10.0.2.2, and the guest has no route off it.

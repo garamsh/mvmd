@@ -30,7 +30,7 @@ import (
 )
 
 // The orch scenarios: three control hosts that run the signer and orchd as one cluster, and hosts that
-// enroll and are admitted (docs/architecture/orch.md, signer.md). Each test is named for the criterion
+// enroll and are admitted (docs/architecture/naru/orch.md, signer.md). Each test is named for the criterion
 // it covers.
 
 // get is a request to the orch of control Node i as root, over mutual TLS: the status and the body.
@@ -319,7 +319,7 @@ func TestFleet_RestoresTheControlHostsFromTheSignersBundleAndOrchsSealedSnapshot
 	snap := f.snapshot(1) // GET /v1/snapshots/latest, root only, the sealed bytes
 
 	// Every control host loses its disk. The first one restores its signer at its start from its
-	// user-data (ADR 0127): the bundle, root's request signed offline for it and this host, and the
+	// user-data (naru ADR 0127): the bundle, root's request signed offline for it and this host, and the
 	// recovery key and its passphrase as files owned by the signer, which reads them on its host.
 	authz := filepath.Join(f.dir, "restore.authorisation")
 	f.must(nrun("signer", "restore", "--admin", f.root.file, "--passphrase-file", f.pass, "--bundle", bundle,

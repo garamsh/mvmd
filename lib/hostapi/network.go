@@ -21,7 +21,7 @@ type Network struct {
 
 // Tunnel is what GET /v1/tunnel answers: what another host needs to peer with this one. The
 // private key is made by the host and never leaves it. MeshAddress is the host's own address on the
-// tunnel, empty until orch declares one (ADR 0113 item 1).
+// tunnel, empty until orch declares one (naru ADR 0113 item 1).
 type Tunnel struct {
 	PublicKey       string   `json:"publicKey"`
 	ListenPort      int      `json:"listenPort"`
@@ -32,7 +32,7 @@ type Tunnel struct {
 // Peer is another host the tunnel reaches. Prefixes are the ones that host holds, and MeshAddress
 // is its own address on the tunnel: together the only source addresses the tunnel accepts from it
 // and the only destinations it sends to it. Proxy is whether that host runs naru-proxy, whose
-// mesh address alone of the hosts' reaches this host's microVMs (ADR 0112 item 7).
+// mesh address alone of the hosts' reaches this host's microVMs (naru ADR 0112 item 7).
 type Peer struct {
 	Name        string   `json:"name"`
 	PublicKey   string   `json:"publicKey"`
@@ -48,7 +48,7 @@ type Peer struct {
 type PeersRequest struct {
 	MeshAddress string `json:"meshAddress,omitempty"`
 	// MeshPool is the prefix the hosts' mesh addresses come from: of its sources, the host lets
-	// only a proxy peer's mesh address reach its microVMs, and drops the rest (ADR 0119). Empty
+	// only a proxy peer's mesh address reach its microVMs, and drops the rest (naru ADR 0119). Empty
 	// leaves the peers' own mesh addresses as the sources it drops.
 	MeshPool string `json:"meshPool,omitempty"`
 	Peers    []Peer `json:"peers"`

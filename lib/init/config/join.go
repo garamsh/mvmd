@@ -10,7 +10,7 @@ import (
 )
 
 // What init derives for the join form, the configuration of a host that has not joined an orch yet
-// (docs/architecture/adr/0058-a-host-boots-from-a-join-form-that-names-an-orch-and-an-enrollment-key-and-init-applies-the-configuration-hostd-brings-back.md).
+// (docs/architecture/naru/adr/0058-a-host-boots-from-a-join-form-that-names-an-orch-and-an-enrollment-key-and-init-applies-the-configuration-hostd-brings-back.md).
 const (
 	// HostdKeyFile is the host's private key, which hostd creates when it joins.
 	HostdKeyFile = wire.DataMount + "/hostd/host.key"
@@ -33,7 +33,7 @@ type JoinOrch struct {
 	URL string `yaml:"url"`
 	// CASHA256 is the hex SHA-256 of the public key (SubjectPublicKeyInfo) of the authority orch's
 	// certificate chains to, which a re-signing keeps
-	// (ADR 0122).
+	// (naru ADR 0122).
 	CASHA256 string `yaml:"caSHA256"`
 }
 

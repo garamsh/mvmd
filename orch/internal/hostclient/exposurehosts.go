@@ -133,7 +133,7 @@ func (h *ExposureHosts) List(ctx context.Context) ([]exposures.Host, error) {
 			sort.Strings(members[net])
 		}
 		// A proxy is a candidate only on a host that holds the operator's grant, as only such a host
-		// is sent the table (ADR 0119).
+		// is sent the table (naru ADR 0119).
 		proxy := a.Proxy && info.Proxy != nil && info.Proxy.Healthy
 		return exposures.Host{ID: a.ID, LAN: info.LANInterface, Networks: nets, Members: members, Proxy: proxy}, true
 	}), nil

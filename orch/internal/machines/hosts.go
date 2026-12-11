@@ -34,7 +34,7 @@ type Hosts interface {
 type Host struct {
 	ID     string
 	Region string
-	// Labels are the operator's; Reported the host's own facts (ADR 0110 item 3).
+	// Labels are the operator's; Reported the host's own facts (naru ADR 0110 item 3).
 	Labels   map[string]string
 	Reported map[string]string
 	Draining bool

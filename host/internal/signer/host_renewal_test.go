@@ -44,7 +44,7 @@ func newRenewalEnv(t *testing.T) *renewalEnv {
 	require.NoError(t, err)
 	status, body := e.do(http.MethodPost, "/v1/host", b)
 	require.Equal(t, http.StatusOK, status, string(body))
-	// An operator's rotation gives the host a certificate that names its address, as ADR 0077 does.
+	// An operator's rotation gives the host a certificate that names its address, as naru ADR 0077 does.
 	status, body = e.do(http.MethodPost, "/v1/reissue-host", e.signed(op, identity.ActionReissueHost, identity.ReissueHostRequest{HostID: "host-1", CSR: csr}))
 	require.Equal(t, http.StatusOK, status, string(body))
 	var issued identity.Issued

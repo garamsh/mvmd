@@ -1,6 +1,6 @@
 // Package pki makes throwaway authorities and the serving pairs they sign, which the host profile is
 // tried with, and writes a file with the mode it names. No person makes an authority of the APIs
-// with it: a Node's signer does (ADR 0125). Every key is ECDSA P-256 and PEM encoded.
+// with it: a Node's signer does (naru ADR 0125). Every key is ECDSA P-256 and PEM encoded.
 package pki
 
 import (

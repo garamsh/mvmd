@@ -178,7 +178,7 @@ func (u userData) file(path string) string {
 }
 
 // guestAction is what stands for a value of the booted image's guest.json in the stored mvmd file, which
-// init renders at each write (ADR 0106); a test of the rest of the file reads it as null.
+// init renders at each write (naru ADR 0106); a test of the rest of the file reads it as null.
 var guestAction = regexp.MustCompile(`\{\{json [^}]*\}\}`)
 
 func TestUserData_CarriesTheDeploymentsAddresses(t *testing.T) {

@@ -11,7 +11,7 @@ import (
 )
 
 // FilePool is a pool of authorities read from files: one that must hold a certificate, and stores
-// of re-signings beside it that may be absent (ADR 0122, ADR 0123). The files are read again when
+// of re-signings beside it that may be absent (naru ADR 0122, naru ADR 0123). The files are read again when
 // one changes, so a refreshed authority is trusted from the next handshake on.
 type FilePool struct {
 	files []string

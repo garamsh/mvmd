@@ -10,7 +10,7 @@ import (
 	"github.com/garamsh/naru/lib/machineapi"
 )
 
-// CallerRole is the OrganizationalUnit of a caller certificate (ADR 0108 item 4).
+// CallerRole is the OrganizationalUnit of a caller certificate (naru ADR 0108 item 4).
 const CallerRole = "caller"
 
 // maxBody bounds a request body: a spec's files hold at most 1 MiB, base64 in JSON.

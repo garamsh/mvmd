@@ -1,7 +1,7 @@
 // Package machines keeps what the Machine API writes: each caller's Machines and snapshots under
-// the caller's name, and each caller's own event log of its Machines' status (ADR 0108 items 4 to
-// 6, ADR 0109 item 2). Its reconciler, on the leader, places each Machine on a host by orch's own
-// account of capacity and makes the host run it as the record asks (ADR 0109 items 1, 4 and 7, ADR
+// the caller's name, and each caller's own event log of its Machines' status (naru ADR 0108 items 4 to
+// 6, naru ADR 0109 item 2). Its reconciler, on the leader, places each Machine on a host by orch's own
+// account of capacity and makes the host run it as the record asks (naru ADR 0109 items 1, 4 and 7, ADR
 // 0110).
 package machines
 
@@ -62,13 +62,13 @@ type Record struct {
 	// Refused is the generation whose create the host refused; the reconciler makes no create while
 	// it is the Machine's generation.
 	Refused uint64 `json:"refused,omitempty"`
-	// Move is the move in progress, nil when there is none (ADR 0109 item 5).
+	// Move is the move in progress, nil when there is none (naru ADR 0109 item 5).
 	Move *Move `json:"move,omitempty"`
 	// Epoch is the highest epoch a placement or a move of the Machine took, so the next is above it
 	// although the host that holds it does not answer.
 	Epoch uint64 `json:"epoch,omitempty"`
 	// Abandoned are the epochs of the Machine whose volumes are left on an abandoned host, kept until
-	// an operator deletes them (ADR 0109 item 7).
+	// an operator deletes them (naru ADR 0109 item 7).
 	Abandoned []AbandonedEpoch `json:"abandoned,omitempty"`
 	// PrivateAddress is the address the Machine's host gave its microVM, which its routes name;
 	// invalid until the host reports one.
@@ -79,7 +79,7 @@ type Record struct {
 }
 
 // Unrouted is the first revision of orch's store at which the routing table no longer names a
-// Machine's address, and a time at or after its commit by the leader's clock (ADR 0112 item 6).
+// Machine's address, and a time at or after its commit by the leader's clock (naru ADR 0112 item 6).
 type Unrouted struct {
 	Rev int64     `json:"rev"`
 	At  time.Time `json:"at"`
@@ -99,7 +99,7 @@ type AbandonedEpoch struct {
 	Deleting bool `json:"deleting,omitempty"`
 	// Unrouted is, for a source copy, a revision after the move's commit and its time: a table older
 	// may still route the Machine to the copy's address, so the copy's microVM is deleted only once
-	// no proxy forwards on one (ADR 0112 item 6).
+	// no proxy forwards on one (naru ADR 0112 item 6).
 	Unrouted *Unrouted `json:"unrouted,omitempty"`
 }
 
@@ -120,7 +120,7 @@ func (a AbandonedEpoch) role() string {
 
 // lost reports whether the Machine is lost: its phase is, or its current binding is a placement
 // listed as abandoned. It is read from the record alone, so it holds after the host's abandonment
-// mark is gone, as when the host is removed and admitted again under its ID (ADR 0109 item 6).
+// mark is gone, as when the host is removed and admitted again under its ID (naru ADR 0109 item 6).
 func (r Record) lost() bool {
 	if r.Status.Phase == machineapi.PhaseLost {
 		return true
@@ -137,11 +137,11 @@ type Binding struct {
 }
 
 // MicroVMPrefix begins the name of every microVM the reconciler makes; a microVM without it is
-// outside the reconciler's reach (ADR 0109 item 4).
+// outside the reconciler's reach (naru ADR 0109 item 4).
 const MicroVMPrefix = "m-"
 
 // MicroVM is the name of the Machine id's microVM on its host under the epoch: m-<id>-<epoch>,
-// which names no caller (ADR 0109 item 3).
+// which names no caller (naru ADR 0109 item 3).
 func (b Binding) MicroVM(id string) string { return fmt.Sprintf("%s%s-%d", MicroVMPrefix, id, b.Epoch) }
 
 // Machine is the record as the API answers it, with no secret in it.
@@ -185,7 +185,7 @@ type Deletion struct {
 }
 
 // Tombstone is a removed Machine, under /naru/orch/machine-tombstones/<id>: the reconciler deletes a
-// microVM of an id it names, and of no other id without a record (ADR 0109 item 7), until it is
+// microVM of an id it names, and of no other id without a record (naru ADR 0109 item 7), until it is
 // TombstoneAge old.
 type Tombstone struct {
 	ID      string    `json:"id"`

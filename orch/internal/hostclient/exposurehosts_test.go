@@ -124,7 +124,7 @@ func TestAHostThatDoesNotAnswerHoldsBackNoOtherProbe(t *testing.T) {
 }
 
 // The lease orch puts reaches the host API in the protocol's one spelling, which hostd's
-// conformance test (lib/hostapi/hostapitest) shows it takes (ADR 0107).
+// conformance test (lib/hostapi/hostapitest) shows it takes (naru ADR 0107).
 func TestALeaseReachesTheHostInTheSharedProtocolSpelling(t *testing.T) {
 	var body []byte
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

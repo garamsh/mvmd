@@ -13,7 +13,7 @@ import (
 )
 
 // callerGrant replaces what orch grants a caller: the domains outside the zone it may publish
-// aliases in (ADR 0112 item 3). An empty grant is asked for by name, so that a forgotten
+// aliases in (naru ADR 0112 item 3). An empty grant is asked for by name, so that a forgotten
 // --alias-domain never withdraws one.
 func callerGrant(fs *pflag.FlagSet) runner {
 	o := newOrchFlags(fs)

@@ -23,7 +23,7 @@ const hostdBinary = "/bin/naru-hostd"
 // reasonMax bounds the refusal's reason as naru-hostd and a rolled-back upgrade carry it.
 const reasonMax = 300
 
-// Anchor is what a refused host's maintenance mode trusts (ADR 0082): orch's URL, the SHA-256 of
+// Anchor is what a refused host's maintenance mode trusts (naru ADR 0082): orch's URL, the SHA-256 of
 // the authority orch's certificate chains to, which is the authority the host's and an operator's
 // certificates chain to, and the public key that verifies the revocation list.
 type Anchor struct {
@@ -75,7 +75,7 @@ const (
 )
 
 // seedSigner returns the flags that tell naru-hostd's maintenance mode what the seed says of the
-// signer the host runs, and the files they name (ADR 0129): the signer's flags when the seed has
+// signer the host runs, and the files they name (naru ADR 0129): the signer's flags when the seed has
 // spec.signer under a metadata.name, none when it has no spec.signer, and --signer-unknown when
 // there is no seed, it does not parse, or it has spec.signer and no name for the signer to restore
 // under, which refuses a reset of scope data or all and leaves scope store.
@@ -106,7 +106,7 @@ func seedSigner(userData []byte) ([]string, []config.File) {
 
 // signerArgs returns seedSigner's flags and files, or --signer-unknown when the seed does not name
 // the signer and the mounted data disk holds the signer's directory with anything in it, or cannot
-// tell (ADR 0129 item 7). A data disk that is not mounted keeps the seed's word.
+// tell (naru ADR 0129 item 7). A data disk that is not mounted keeps the seed's word.
 func (h *watchedHost) signerArgs() ([]string, []config.File) {
 	args, files := seedSigner(h.userData)
 	if args != nil || !h.dataMounted {
@@ -211,7 +211,7 @@ func (s *watchedServices) Start(svc config.Service) error {
 	return s.Services.Start(svc)
 }
 
-// maintain starts naru-hostd in maintenance mode after a refused boot (ADR 0082): the one service
+// maintain starts naru-hostd in maintenance mode after a refused boot (naru ADR 0082): the one service
 // that serves a reset to an operator whose certificate chains to the authority orch's certificate
 // chains to, checked against the revocation list. It does nothing, and says why, when the host has
 // no anchor to trust, no revocation key to check the list with, or already runs hostd; it never

@@ -1,5 +1,5 @@
 ## Each line is an extended regular expression that must match a whole line of the final .config.
-## The conditions are ADR 0006's table, and what Firecracker, QEMU and Proxmox need of a Node.
+## The conditions are naru ADR 0006's table, and what Firecracker, QEMU and Proxmox need of a Node.
 CONFIG_KVM=y
 CONFIG_KVM_INTEL=y
 CONFIG_KVM_AMD=y
@@ -38,7 +38,7 @@ CONFIG_LSM="([^"]*,)?landlock(,[^"]*)?"
 CONFIG_VIRTIO_BLK=y
 CONFIG_VIRTIO_NET=y
 CONFIG_VIRTIO_CONSOLE=y
-## init reads the ACPI power button through its event device (docs/architecture/init.md, Signals).
+## init reads the ACPI power button through its event device (docs/architecture/naru/init.md, Signals).
 CONFIG_ACPI_BUTTON=y
 CONFIG_INPUT_EVDEV=y
 CONFIG_ATA=y
@@ -84,7 +84,7 @@ CONFIG_NFT_REJECT_IPV6=y
 CONFIG_BRIDGE=y
 CONFIG_BRIDGE_NETFILTER=y
 CONFIG_VETH=y
-## What naru-hostd's ruleset and its tunnel need (ADR 0050). The ruleset's sets, interval sets,
+## What naru-hostd's ruleset and its tunnel need (naru ADR 0050). The ruleset's sets, interval sets,
 ## counters, input and forward hooks and iifname/oifname are built into nf_tables in Linux 6.18 and
 ## have no symbol to require; its ct state and inet family are CONFIG_NFT_CT and
 ## CONFIG_NF_TABLES_INET above, and CONFIG_NF_TABLES_INET selects the IPv4 and IPv6 tables.

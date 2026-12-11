@@ -20,7 +20,7 @@ import (
 const clusterToken = "etcd-cluster"
 
 // revisionBump is added to the restored store's revision. A host keeps the highest leader token it
-// has seen, and a token is a revision (ADR 0071), so the restored store must continue above every
+// has seen, and a token is a revision (naru ADR 0071), so the restored store must continue above every
 // revision the lost store reached after the snapshot; a billion is more than a cluster writes between
 // two snapshots in any lifetime.
 const revisionBump = 1_000_000_000

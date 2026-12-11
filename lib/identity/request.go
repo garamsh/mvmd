@@ -44,20 +44,20 @@ const (
 	ActionRestore      = "restore"
 	ActionReplicate    = "replicate"
 	// ActionRenewHost is signed by a host's current certificate to renew it under its key, and
-	// ActionRetireOwnHost by the renewed one to revoke the host's others (ADR 0122).
+	// ActionRetireOwnHost by the renewed one to revoke the host's others (naru ADR 0122).
 	ActionRenewHost     = "renew-host"
 	ActionRetireOwnHost = "retire-own-host"
 	// ActionRenewOrch is signed by an orch member's current certificate to renew it under its key,
-	// and ActionRetireOwnOrch by the renewed one to revoke the member's others (ADR 0123).
+	// and ActionRetireOwnOrch by the renewed one to revoke the member's others (naru ADR 0123).
 	ActionRenewOrch     = "renew-orch"
 	ActionRetireOwnOrch = "retire-own-orch"
 	// ActionRenewPerson is signed by a person's current certificate, root's, an operator's, a
-	// reader's or an automation's, to renew it for a new key (ADR 0124), and ActionRevokePerson by
+	// reader's or an automation's, to renew it for a new key (naru ADR 0124), and ActionRevokePerson by
 	// root or an operator to revoke every certificate of a person's name issued until then.
 	ActionRenewPerson  = "renew-person"
 	ActionRevokePerson = "revoke-person"
 	// ActionRevokeOrch is signed by root or an operator to revoke every serial a signer holds for
-	// an orch member (ADR 0123).
+	// an orch member (naru ADR 0123).
 	ActionRevokeOrch = "revoke-orch"
 )
 
@@ -244,7 +244,7 @@ type HostSerials struct {
 
 // PersonRenewWindow is the end of a person's certificate's life in which the person may renew it.
 // A person runs naructl now and then, not daily, so the window is wide, and every command that
-// opens the person's file warns within it (ADR 0124).
+// opens the person's file warns within it (naru ADR 0124).
 const PersonRenewWindow = 90 * 24 * time.Hour
 
 // ErrPersonNotDue is a person's renewal before the last PersonRenewWindow of its certificate's
@@ -283,7 +283,7 @@ type OrchSerials struct {
 }
 
 // RestoreRequest is the body of ActionRestore, which root signs offline for a signer that restores
-// itself at its start (ADR 0127): the lowercase hexadecimal SHA-256 of the sealed bundle, the host
+// itself at its start (naru ADR 0127): the lowercase hexadecimal SHA-256 of the sealed bundle, the host
 // ID of the signer's Node, a nonce the restored revocation list records for the signer's peers, and
 // the time root signed it. Its expiry is at most MaxRestoreTTL after NotBefore.
 type RestoreRequest struct {
@@ -309,7 +309,7 @@ type Issued struct {
 
 // Authorities is what a signer answers to GET /v1/ca: the certificates of its three authorities,
 // DER, and the public half of the revocation key. HostSignature is the revocation key's signature
-// over Host (SignedHostAuthority); a signer from before ADR 0136 sends none.
+// over Host (SignedHostAuthority); a signer from before naru ADR 0136 sends none.
 type Authorities struct {
 	Host          []byte `json:"host"`
 	Operator      []byte `json:"operator"`

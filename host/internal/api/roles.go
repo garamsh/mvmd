@@ -30,7 +30,7 @@ const (
 )
 
 // The Organizations that grant a role, on a client certificate of an authority the host trusts
-// beside the signer's (naructl writes no such certificate, ADR 0125 item 8).
+// beside the signer's (naructl writes no such certificate, naru ADR 0125 item 8).
 const (
 	ProvisionerOrganization = "naru:host-provisioner"
 	ReaderOrganization      = "naru:host-reader"
@@ -40,7 +40,7 @@ const (
 // orch role, as naru-signer issues to orch, is a provisioner: orch creates, stops, starts and
 // deletes microVMs and sets networks and peers on every host it admitted. The roles the signer
 // issues to people and tools, whose certificates chain to the operator authority a seed-joined
-// host trusts, take their role from it (ADR 0080): root and operator are provisioners, reader and
+// host trusts, take their role from it (naru ADR 0080): root and operator are provisioners, reader and
 // automation are readers, and a host's own certificate is no role here.
 func roleOf(cert *x509.Certificate) Role {
 	role := None

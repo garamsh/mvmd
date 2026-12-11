@@ -184,7 +184,7 @@ func TestABootSetFailureOfOneClassWordedDifferentlyIsWrittenOnce(t *testing.T) {
 	require.Len(t, evs, 3, "the second is a repeat of the first; another class and a repeat after ten minutes are written")
 }
 
-// A member record written before ADR 0114 carries the Pod prefix it held. It is read as any other
+// A member record written before naru ADR 0114 carries the Pod prefix it held. It is read as any other
 // record, and a write over it keeps no prefix.
 func TestAMemberRecordThatHeldAPodPrefixIsReadAndRewrittenWithoutIt(t *testing.T) {
 	c := orchtest.Start(t, orchtest.Options{Members: 1})

@@ -18,7 +18,7 @@ const registryCAName = "naru test registry CA"
 
 // registryCerts is the authority of the registry the test inputs carry and its serving leaf for
 // 127.0.0.1, in the form fixture.ServerCerts makes them, derived from version and epoch alone like
-// the test CA (ADR 0078): the keys are HMAC outputs, the certificates are valid from the epoch less
+// the test CA (naru ADR 0078): the keys are HMAC outputs, the certificates are valid from the epoch less
 // an hour for ten years, and the signatures are RFC 6979's, since a nil reader makes ecdsa sign so.
 func registryCerts(version string, epoch int64) (fixture.Certs, error) {
 	if epoch <= 0 {

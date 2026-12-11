@@ -1,5 +1,5 @@
 // Command naru105-logfill is a test-only service that prints enough lines, at a pace a service can
-// keep, to fill a Node's kept console log (docs/architecture/adr/0036), then waits. It prints
+// keep, to fill a Node's kept console log (docs/architecture/naru/adr/0036), then waits. It prints
 // "naru105-logfill: done" last, which a test reads back to know the log was filled.
 package main
 

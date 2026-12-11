@@ -56,7 +56,7 @@ type Service interface {
 	PutAlias(ctx context.Context, caller, hostname string, r machineapi.AliasRequest) (a machineapi.Alias, created bool, err error)
 	Alias(ctx context.Context, caller, hostname string) (machineapi.Alias, error)
 	DeleteAlias(ctx context.Context, caller, hostname string) error
-	// PutCaller and Callers are the operator's grants of alias domains (ADR 0112 item 3).
+	// PutCaller and Callers are the operator's grants of alias domains (naru ADR 0112 item 3).
 	PutCaller(ctx context.Context, c Caller) (Caller, error)
 	Callers(ctx context.Context) ([]Caller, error)
 }

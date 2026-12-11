@@ -1,4 +1,4 @@
-// Command naru-hostd is the host API of a Node (docs/architecture/host.md): it creates, reads and
+// Command naru-hostd is the host API of a Node (docs/architecture/naru/host.md): it creates, reads and
 // destroys microVMs through mvmd's local runtime API, and keeps mvmd's fencing deadline armed. With
 // --join it is the installer's enrollment agent instead and serves nothing.
 package main
@@ -38,8 +38,8 @@ func main() {
 		cert     = flag.String("cert", "/run/naru-hostd/tls.crt", "serving certificate")
 		key      = flag.String("key", "/run/naru-hostd/tls.key", "serving key")
 		clients  = flag.String("client-ca", "/run/naru-hostd/client-ca.crt", "CA of the clients' certificates")
-		ownPair  = flag.Bool("signer-pair", false, "--cert and --key are the pair the Node's signer issued it and renews (ADR 0125): hostd serves them over a stored serving.pem, and an enrollment's renewal does not replace them")
-		trusted  = flag.String("client-ca-store", "/var/lib/naru/hostd/client-ca.pem", "where the re-signings of --client-ca's authorities that orch offers are kept, which the host trusts beside --client-ca (ADR 0122)")
+		ownPair  = flag.Bool("signer-pair", false, "--cert and --key are the pair the Node's signer issued it and renews (naru ADR 0125): hostd serves them over a stored serving.pem, and an enrollment's renewal does not replace them")
+		trusted  = flag.String("client-ca-store", "/var/lib/naru/hostd/client-ca.pem", "where the re-signings of --client-ca's authorities that orch offers are kept, which the host trusts beside --client-ca (naru ADR 0122)")
 		hostFile = flag.String("host-file", "/run/naru-hostd/host.json", "region and labels, written by init from spec.host")
 		initFile = flag.String("init-file", "/run/naru-hostd/init.json", "the version, slot and last upgrade of the naru the host runs, written by init")
 		socket   = flag.String("mvmd-socket", "/run/mvmd.sock", "mvmd's runtime API socket")
@@ -63,13 +63,13 @@ func main() {
 		tokenFile   = flag.String("leader-token-file", "/var/lib/naru/hostd/leader-token", "where the highest leader token orch has sent is kept, so a restart does not forget it")
 		revFile     = flag.String("revocation-file", "/var/lib/naru/hostd/crl.json", "where the last verified list is kept, so a restart within the max age needs no fetch first")
 		revSeed     = flag.String("revocation-seed", "", "a signed list delivered with the host's configuration, taken when it is newer than the kept one")
-		maintenance = flag.Bool("maintenance", false, "serve only the maintenance report and the reset, for a host whose boot init refused (ADR 0082); needs --orch-url, --orch-ca-sha256 and --revocation-public-key")
+		maintenance = flag.Bool("maintenance", false, "serve only the maintenance report and the reset, for a host whose boot init refused (naru ADR 0082); needs --orch-url, --orch-ca-sha256 and --revocation-public-key")
 		maintReason = flag.String("maintenance-reason", "", "why the boot was refused, as init says it, reported by GET /v1/maintenance")
 		resetMarker = flag.String("reset-marker", wire.ResetMarker, "the file a reset leaves for init, which carries it out at the next boot")
-		signerName  = flag.String("signer-node", "", "the metadata.name of the Node when it runs the signer (spec.signer), whose authorities are on the data disk: a reset of scope all is refused, and of scope data unless --signer-restore holds a restore the signer would take (ADR 0129); empty when it runs none")
+		signerName  = flag.String("signer-node", "", "the metadata.name of the Node when it runs the signer (spec.signer), whose authorities are on the data disk: a reset of scope all is refused, and of scope data unless --signer-restore holds a restore the signer would take (naru ADR 0129); empty when it runs none")
 		signerAuthz = flag.String("signer-restore", "", "the file of spec.signer.restore's authorisation, which init writes; empty when the configuration holds none")
 		signerBndl  = flag.String("signer-restore-bundle", "", "the file of spec.signer.restore's bundle, whose SHA-256 the authorisation must name; given with --signer-restore")
-		signerUnk   = flag.String("signer-unknown", "", "in maintenance mode, why init cannot tell whether the host runs the signer: a reset of scope data or all is refused (ADR 0129)")
+		signerUnk   = flag.String("signer-unknown", "", "in maintenance mode, why init cannot tell whether the host runs the signer: a reset of scope data or all is refused (naru ADR 0129)")
 		metricsAddr = flag.String("metrics-addr", "", "address that serves /metrics over plain HTTP; empty serves none")
 
 		management = flag.String("management-prefix", "", "prefix of the management plane; set, it turns the virtual networks on")
@@ -78,10 +78,10 @@ func main() {
 		tunnel     = flag.String("tunnel", "wg-naru", "name of the WireGuard interface, which hostd creates; empty turns the tunnel off")
 		tunnelKey  = flag.String("tunnel-key", "/var/lib/naru/hostd/wg.key", "the tunnel's private key, generated 0600 on first start")
 		netState   = flag.String("networks-state", "/var/lib/naru/hostd/networks.json", "file the networks, members and peers are kept in across restarts, mode 0600")
-		lan        = flag.String("lan-interface", "", "interface the host announces exposed LAN addresses on (ADR 0085); empty exposes none; needs --management-prefix")
+		lan        = flag.String("lan-interface", "", "interface the host announces exposed LAN addresses on (naru ADR 0085); empty exposes none; needs --management-prefix")
 		tunnelPort = flag.Int("tunnel-port", 51820, "UDP port the tunnel listens on")
 
-		proxyHealth = flag.String("proxy-health-addr", "", "the health endpoint of the host's naru-proxy, which makes the host a candidate for a proxy exposure (ADR 0112); empty means the host runs none")
+		proxyHealth = flag.String("proxy-health-addr", "", "the health endpoint of the host's naru-proxy, which makes the host a candidate for a proxy exposure (naru ADR 0112); empty means the host runs none")
 		proxyAge    = flag.Duration("proxy-route-max-age", wire.ProxyRouteMaxAge, "the proxy's --route-max-age, which GET /v1/host reports so orch waits it out before it reuses an address a table named")
 		proxyTLS    = flag.Int("proxy-tls-port", 0, "the port of the proxy's TLS listener, which a proxy exposure's 443 is redirected to; needs --proxy-health-addr")
 	)
@@ -169,7 +169,7 @@ func main() {
 		log.Error("refusing to serve with a revoked key", "err", err.Error())
 		os.Exit(1)
 	}
-	// The signer's host authority, which the host takes for its peers alone (ADR 0136).
+	// The signer's host authority, which the host takes for its peers alone (naru ADR 0136).
 	peers := filepath.Join(filepath.Dir(*trusted), "peer-ca.pem")
 	pool, err := api.NewClientPool(*clients, *trusted, peers)
 	if err != nil {

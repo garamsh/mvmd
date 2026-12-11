@@ -8,7 +8,7 @@ import (
 	"github.com/garamsh/naru/lib/layout"
 )
 
-// retiredProfileGuest is the field a profile stored before ADR 0106 holds: the guest digests, which
+// retiredProfileGuest is the field a profile stored before naru ADR 0106 holds: the guest digests, which
 // init now reads from the booted image.
 const retiredProfileGuest = "guest"
 

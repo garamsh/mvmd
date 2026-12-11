@@ -36,7 +36,7 @@ type GroupPolicy struct {
 // of an OS-form microVM, used as written; empty gives "#cloud-config\n".
 //
 // Addresses fixes the IPv4 address of an OS-form member by its number: member <group>-<n> has
-// Addresses[n-1]. A member whose number is past the list is held (ADR 0099). Each is inside the
+// Addresses[n-1]. A member whose number is past the list is held (naru ADR 0099). Each is inside the
 // Machine prefix of the host that places the member.
 type GroupTemplate struct {
 	Form          string      `json:"form"`

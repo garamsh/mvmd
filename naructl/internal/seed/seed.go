@@ -1,5 +1,5 @@
 // Package seed writes the install seed: the NoCloud drive a host boots the installer with to join
-// orch (docs/architecture/orch.md, ADR 0059). Its user-data is the join form and nothing else: where
+// orch (docs/architecture/naru/orch.md, naru ADR 0059). Its user-data is the join form and nothing else: where
 // orch is, the digest of the authority to trust there, and the enrollment key. No network-config
 // goes with it, so the installer asks for an address by DHCP.
 package seed

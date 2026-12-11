@@ -18,7 +18,7 @@ type RouteAPI interface {
 }
 
 // RouteHosts implements routes.Hosts over the APIs of the admitted hosts orch reaches: an abandoned
-// host is probed, pushed and waited on no more (ADR 0109 item 6).
+// host is probed, pushed and waited on no more (naru ADR 0109 item 6).
 type RouteHosts struct {
 	inv  Inventory
 	dial func(id, addr string) RouteAPI

@@ -9,9 +9,9 @@ import (
 )
 
 // ClientPool is the pool of authorities hostd verifies its callers and its peers through: the
-// --client-ca file and the file of re-signings the agent stored from orch (ADR 0122), which lives
+// --client-ca file and the file of re-signings the agent stored from orch (naru ADR 0122), which lives
 // on the data disk because init writes --client-ca afresh at each boot. Both are read again when
-// either changes, and the signer's host authority the agent took for the peers (ADR 0136), so a refreshed authority is trusted from the next handshake on.
+// either changes, and the signer's host authority the agent took for the peers (naru ADR 0136), so a refreshed authority is trusted from the next handshake on.
 type ClientPool struct{ *identity.FilePool }
 
 // NewClientPool reads base and refreshed, which together must hold a certificate. Refreshed may be
@@ -29,7 +29,7 @@ func NewClientPool(base, refreshed string, peers ...string) (*ClientPool, error)
 // client's certificate against the pool, read again at each handshake when its files changed, and
 // the revocation list when one is given. It presents after its leaf the latest certificate of the
 // pool that signed it, so a person who trusts the host authority by its subject and key verifies
-// the leaf through a re-signing once the certificate the person holds has ended (ADR 0124).
+// the leaf through a re-signing once the certificate the person holds has ended (naru ADR 0124).
 func TLSConfig(serving *Serving, pool *ClientPool, revocations *identity.RevocationList) *tls.Config {
 	get := func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
 		pair, err := serving.GetCertificate(hello)

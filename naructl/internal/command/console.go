@@ -70,7 +70,7 @@ func consoleCmd(fs *pflag.FlagSet) runner {
 }
 
 // authorityDigest is the key pin (orchapi.KeyPin) of the first certificate of the --orch-ca file:
-// what an install seed gives a host to pin orch's authority by (ADR 0122).
+// what an install seed gives a host to pin orch's authority by (naru ADR 0122).
 func authorityDigest(path string) (string, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {

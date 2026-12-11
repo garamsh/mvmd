@@ -244,7 +244,7 @@ func hostProfileGet(fs *pflag.FlagSet) runner {
 }
 
 // hostRemove is host remove: orch forgets the host and takes back its Machine prefix. It does not
-// revoke the host's certificate; naructl operator revoke does that (ADR 0059).
+// revoke the host's certificate; naructl operator revoke does that (naru ADR 0059).
 func hostRemove(fs *pflag.FlagSet) runner {
 	o := newOrchFlags(fs)
 	return func(args []string, stdout, _ io.Writer) error {

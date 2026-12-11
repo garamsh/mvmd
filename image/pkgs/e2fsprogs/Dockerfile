@@ -1,4 +1,4 @@
-# e2fsprogs (ADR 0011, 0075): the static mke2fs, which the initramfs carries as mkfs.ext4.
+# e2fsprogs (naru ADR 0011, 0075): the static mke2fs, which the initramfs carries as mkfs.ext4.
 FROM builder AS build
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 ARG SOURCE_DATE_EPOCH

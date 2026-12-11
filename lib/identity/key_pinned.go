@@ -7,7 +7,7 @@ import (
 )
 
 // KeyPinnedRoots returns the roots a client that trusts the authorities in anchors verifies a
-// server's chain against (ADR 0124): the anchors, and each certificate the server presents that
+// server's chain against (naru ADR 0124): the anchors, and each certificate the server presents that
 // Resigns one of them, a re-signing of an authority under the same key. A chain is verified at a
 // time each of its certificates is in force, so an anchor that has ended is no root. So a client's
 // file of an authority outlives a re-signing with no edit, and a certificate of the authority's

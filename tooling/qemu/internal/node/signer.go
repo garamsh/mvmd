@@ -70,9 +70,9 @@ func newSignerFiles(spec ClusterSpec) (*signerFiles, error) {
 }
 
 // flags are gen node's flags for node-1's signer: it runs from the naru-orch extension the data disk
-// stores (ADR 0055), bootstraps from root's request and the recovery key, and issues its own Node the
+// stores (naru ADR 0055), bootstraps from root's request and the recovery key, and issues its own Node the
 // certificate its Node API and host API serve, for the Node's address, which is its peer listener's
-// name (ADR 0125, 0126).
+// name (naru ADR 0125, 0126).
 func (s *signerFiles) flags(c Config, ext fixture.Extension) []string {
 	return []string{
 		"--extension", fixture.ExtensionName + "=" + ext.SHA256, "--signer",
@@ -82,7 +82,7 @@ func (s *signerFiles) flags(c Config, ext fixture.Extension) []string {
 }
 
 // Bootstrap waits for node-1's signer to log root's certificate, the revocation key and the host
-// authority on the console, as an operator reads them there (docs/operate/first-hosts.md), and makes
+// authority on the console, as an operator reads them there (docs/operations/naru/first-hosts.md), and makes
 // the cluster's people: root's person file, a reader root adds through node-1's Node API, and a
 // person of an authority no Node trusts. It fills Root, API and each signer host's HostAPI. A cluster
 // without a Node API has no signer, and Bootstrap does nothing.

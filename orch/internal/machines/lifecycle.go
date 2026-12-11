@@ -28,7 +28,7 @@ func Offered() machineapi.Capabilities {
 
 // capabilities are what v1alpha1's implementation offers before the Machine is placed: volume
 // snapshots and cold moves always, and the GPUs the shape asks for. Resize comes from the host's
-// Driver once the Machine is bound (ADR 0108 item 8).
+// Driver once the Machine is bound (naru ADR 0108 item 8).
 func capabilities(s machineapi.Spec) machineapi.Capabilities {
 	c := Offered()
 	if g := s.Shape.GPU; g != nil {
@@ -188,7 +188,7 @@ func (s *service) change(ctx context.Context, caller, name string, change func(r
 }
 
 // Delete marks the Machine deleting and removes its aliases in the same write, so no table derived
-// after it routes to the Machine (ADR 0112 item 3).
+// after it routes to the Machine (naru ADR 0112 item 3).
 func (s *service) Delete(ctx context.Context, caller, name string) (machineapi.Machine, error) {
 	for range retries {
 		r, rev, err := s.store.Machine(ctx, caller, name)

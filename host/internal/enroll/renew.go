@@ -38,8 +38,8 @@ func (a *Agent) maintain(ctx context.Context) {
 }
 
 // Check renews the host's certificate when it is due and retires the others, and stores the
-// re-signings of the authorities the host trusts (ADR 0122) and the signer's host authority
-// (ADR 0136). It does both, and returns what failed.
+// re-signings of the authorities the host trusts (naru ADR 0122) and the signer's host authority
+// (naru ADR 0136). It does both, and returns what failed.
 func (a *Agent) Check(ctx context.Context) error {
 	return errors.Join(a.Renew(ctx), a.RefreshTrust(ctx))
 }
@@ -50,7 +50,7 @@ func (a *Agent) retirePath() string {
 }
 
 // Renew renews the certificate the host reports with once it is within identity.HostRenewWindow
-// of its end (ADR 0122). It keeps the retire of the host's other certificates first, then signs
+// of its end (naru ADR 0122). It keeps the retire of the host's other certificates first, then signs
 // a renewal for its own key, checks that the answer is its own certificate under an authority the
 // host trusts, has the host API serve it, reports to orch with it, and signs with it the retire.
 // A retire not done is kept and tried again at the next Renew, and a retire that keeps failing does
@@ -198,7 +198,7 @@ func (a *Agent) retirePending(ctx context.Context, pair *tls.Certificate) error 
 
 // RefreshTrust reads the signer's authorities from orch, over the connection checked by the key
 // pin, and stores in TrustFile each that is a re-signing of an authority the host already trusts:
-// the same subject and key, ending later than every certificate of it the host holds (ADR 0122).
+// the same subject and key, ending later than every certificate of it the host holds (naru ADR 0122).
 // A certificate of any other key, under whatever name, is never stored.
 func (a *Agent) RefreshTrust(ctx context.Context) error {
 	if a.c.TrustFile == "" {
@@ -234,7 +234,7 @@ func (a *Agent) RefreshTrust(ctx context.Context) error {
 }
 
 // takePeerAuthority stores the signer's host authority in PeerFile. It is apart from TrustFile,
-// which the Node API reads too and which never gains a key (ADR 0122, ADR 0126). One the revocation
+// which the Node API reads too and which never gains a key (naru ADR 0122, naru ADR 0126). One the revocation
 // key did not sign is not taken, and what the file holds stays.
 func (a *Agent) takePeerAuthority(offered identity.Authorities) error {
 	if a.c.PeerFile == "" || a.c.RevocationKey == nil || len(offered.HostSignature) == 0 {

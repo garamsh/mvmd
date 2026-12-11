@@ -19,7 +19,7 @@ import (
 )
 
 // A move takes a Machine from its host to another by stop, a host-to-host copy of its volumes and
-// a start (ADR 0109 item 5). Its record, Record.Move, holds each step it reached, and every step
+// a start (naru ADR 0109 item 5). Its record, Record.Move, holds each step it reached, and every step
 // repeats safely, so a new leader continues a move from the record alone. Before the commit the
 // source is still bound and the target has never run, so an abort deletes what the target holds
 // and starts the source again; from the commit the move completes forward.
@@ -57,12 +57,12 @@ type Move struct {
 	TargetAddress netip.Addr `json:"targetAddress,omitzero"`
 	// Routed is the first revision after the commit the clean up read, and when: no table of it or
 	// later routes the Machine to the source, so the source is deleted once every proxy has
-	// loaded one (ADR 0112 item 6).
+	// loaded one (naru ADR 0112 item 6).
 	Routed *Unrouted `json:"routed,omitempty"`
 	// Cancel is an operator's cancellation, carried out before the commit.
 	Cancel bool `json:"cancel,omitempty"`
 	// AbandonVolumes is a move of a lost Machine: nothing is stopped or copied, and the target
-	// makes the volumes new, the old ones staying on the abandoned host (ADR 0109 item 6).
+	// makes the volumes new, the old ones staying on the abandoned host (naru ADR 0109 item 6).
 	AbandonVolumes bool `json:"abandonVolumes,omitempty"`
 	// Abort is the abort decided, with its reason. It is written, guarded on the record as read,
 	// before any of the abort's host calls, and from then on the move only ends: no commit follows
@@ -98,7 +98,7 @@ const (
 	EventDrainHeld = "machine.drain-held"
 )
 
-// The limits of a drain (ADR 0110 item 7): a drain starts a move from a host with none in progress,
+// The limits of a drain (naru ADR 0110 item 7): a drain starts a move from a host with none in progress,
 // and while fewer than drainFleet are in progress in the fleet.
 const drainFleet = 2
 
@@ -247,7 +247,7 @@ func others(cs []candidate, host string) []candidate {
 }
 
 // reserve chooses each requested move's target as for a new Machine, its source excluded, and
-// binds the target's capacity to the move in the same write as its account (ADR 0110 items 2 and
+// binds the target's capacity to the move in the same write as its account (naru ADR 0110 items 2 and
 // 7). A move that fits nowhere waits, with the reason.
 func (r *Reconciler) reserve(ctx context.Context, p *pass, cs []candidate) error {
 	var errs []error
@@ -371,7 +371,7 @@ func (r *Reconciler) move(ctx context.Context, p *pass, e *Entry) error {
 			err = r.set(ctx, e, func(rec *Record) {
 				mv := *rec.Move
 				mv.Step, mv.Reason = MoveCommitted, ""
-				// The route changes in the write that rebinds the Machine (ADR 0112 item 6).
+				// The route changes in the write that rebinds the Machine (naru ADR 0112 item 6).
 				rec.Move, rec.Binding, rec.PrivateAddress = &mv, mv.Target, mv.TargetAddress
 			})
 		case m.Step == MoveCommitted:
@@ -672,7 +672,7 @@ func volumeNames(s machineapi.Spec) []string {
 // abort ends a move before its commit: it deletes what the target holds of it, the copied volumes
 // with the microVM, frees the target's capacity and starts the source again when the Machine is
 // desired running. A target that does not answer keeps its never-started copy, which an older epoch
-// leaves for the Machine's deletion (ADR 0109 item 7).
+// leaves for the Machine's deletion (naru ADR 0109 item 7).
 func (r *Reconciler) abort(ctx context.Context, p *pass, e *Entry, reason string) error {
 	if e.Move.Step.committed() {
 		return fmt.Errorf("the move of %s/%s is past its commit and is not aborted", e.Caller, e.Name)

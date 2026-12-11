@@ -108,7 +108,7 @@ func (o orchFlags) dial(p identity.Person) (*orchapi.Client, error) {
 		return nil, fmt.Errorf("--orch-url: %w", err)
 	}
 	// The authority is trusted by its subject and key, so orch's re-signing of it is a root once the
-	// file's certificate has ended (ADR 0124).
+	// file's certificate has ended (naru ADR 0124).
 	cert := tls.Certificate{Certificate: [][]byte{p.Cert.Raw}, PrivateKey: p.Key, Leaf: p.Cert}
 	conf, err := identity.KeyPinnedTLS(anchors, u.Hostname(), &cert)
 	if err != nil {

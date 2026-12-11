@@ -24,12 +24,12 @@ import (
 	"github.com/garamsh/naru/tooling/qemu/internal/node"
 )
 
-// The proxy exposure scenario (#388, ADR 0112 item 8, ADR 0117): both hosts run naru-proxy with its
+// The proxy exposure scenario (#388, naru ADR 0112 item 8, naru ADR 0117): both hosts run naru-proxy with its
 // TLS listener on proxyTLS, orch leases one proxy exposure's address to each, and the client on the
 // LAN reaches each proxy through the address: on 443, which only the holder's redirect to proxyTLS
 // takes to the proxy (it refuses the handshake for a name it has no route for, which is the
 // answer), and on 80, its redirect to https. When one host stops, both addresses are held by the
-// other within ADR 0085's grace, lease and skew. hostd's API, which listens on every address, is not
+// other within naru ADR 0085's grace, lease and skew. hostd's API, which listens on every address, is not
 // reached through a leased one.
 const (
 	edgeA    = "10.78.0.80"
@@ -136,7 +136,7 @@ func TestFleet_TwoProxyExposuresAreHeldByTwoProxyHostsAndBothByTheOneLeftWhenOne
 	f.startOrch()
 	hostIDs := f.enrollAndAdmit("eu-1")
 	h1, h2 := 2, 3
-	// A proxy host is a candidate only once the operator grants it the role (ADR 0119).
+	// A proxy host is a candidate only once the operator grants it the role (naru ADR 0119).
 	for _, i := range []int{h1, h2} {
 		f.must(f.orch("host", "grant-proxy", hostIDs[i]), "host grant-proxy")
 	}

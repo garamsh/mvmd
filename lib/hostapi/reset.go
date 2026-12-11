@@ -5,13 +5,13 @@ import (
 	"net/http"
 )
 
-// The scopes of a reset (ADR 0082). A scope is what the reset removes from the host's data disk,
+// The scopes of a reset (naru ADR 0082). A scope is what the reset removes from the host's data disk,
 // where the host keeps its stored configuration, its identity and its state.
 const (
 	// ResetStore removes the stored configuration: the host runs its base again, as revision 0.
 	ResetStore = "store"
 	// ResetData removes everything on the data disk except the stored configuration, the system
-	// extensions and the host's identity (ADR 0129).
+	// extensions and the host's identity (naru ADR 0129).
 	ResetData = "data"
 	// ResetAll blanks the data disk: the host formats it again on its next boot, as on its first.
 	ResetAll = "all"
@@ -20,16 +20,16 @@ const (
 // The Codes of the 409s a reset is refused with.
 const (
 	// CodeRevokedPair is a reset of scope all while the pair the host's configuration names, which
-	// serves again once the disk is blanked, is revoked (ADR 0082, ADR 0129): the host would be
+	// serves again once the disk is blanked, is revoked (naru ADR 0082, naru ADR 0129): the host would be
 	// refused its own clients after it rebooted.
 	CodeRevokedPair = "revoked-pair"
 	// CodeSignerRestore is a reset of scope data of a host that runs the signer, whose configuration
-	// holds no spec.signer.restore that names the host and has not expired (ADR 0129): the reset
+	// holds no spec.signer.restore that names the host and has not expired (naru ADR 0129): the reset
 	// clears the signer's directory, and the host comes back only by restoring it.
 	CodeSignerRestore = "signer-restore"
 	// CodeSignerHost is a reset of scope all of a host that runs the signer, which is re-installed
 	// from the release disks instead, or a reset of scope data or all of a host in maintenance mode
-	// whose seed cannot be read, so it cannot tell whether it runs the signer (ADR 0129).
+	// whose seed cannot be read, so it cannot tell whether it runs the signer (naru ADR 0129).
 	CodeSignerHost = "signer-host"
 )
 

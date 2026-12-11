@@ -36,7 +36,7 @@ func catchingUp(c Config) (bool, error) {
 // catchUp runs a member that joined empty with no backend quota until it has applied what the
 // cluster committed before, defragments it and stops it. Such a member replays every write the raft
 // log holds faster than its compactions free them, so under the quota it would raise the no-space
-// alarm for writes the cluster has already compacted away (ADR 0141).
+// alarm for writes the cluster has already compacted away (naru ADR 0141).
 func catchUp(ctx context.Context, c Config, cfg *embed.Config, quota int64) error {
 	unbounded := *cfg
 	unbounded.QuotaBackendBytes = -1

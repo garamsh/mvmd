@@ -1,14 +1,14 @@
 #!/bin/bash
 # Builds every package of image/pkgs/docker-bake.hcl in the pinned BuildKit of image/builder/builder.env
-# and writes each as an OCI tar, <out-dir>/<name>.tar (docs/architecture/image.md §The package graph,
-# ADR 0075). It runs on the host, because BuildKit needs the Docker daemon, which the builder
+# and writes each as an OCI tar, <out-dir>/<name>.tar (docs/architecture/naru/image.md §The package graph,
+# naru ADR 0075). It runs on the host, because BuildKit needs the Docker daemon, which the builder
 # container cannot reach. It fails unless the stage-0 builder the packages start from has the config
 # digest of builder.env, the same one image/builder/run.sh checks. NARU_PKGS_NO_CACHE=1 builds
 # every stage anew, which make image-repro sets so that its two builds share nothing.
 #
 # Usage: build.sh <out-dir> [<group>...]
 # The groups are those of the bake file: default (what make image needs) and upgrade (the two
-# variants the upgrade tests put on a running Node, ADR 0025). Without a group, default.
+# variants the upgrade tests put on a running Node, naru ADR 0025). Without a group, default.
 set -euo pipefail
 
 if [ "$#" -lt 1 ]; then
@@ -47,7 +47,7 @@ fi
 
 rm -f "$out"/*.tar "$out/metadata.json"
 export OUT=$out
-# The throwaway root a test image trusts (NARU_TEST_ROOT, the PEM file make test-qemu makes, ADR 0026),
+# The throwaway root a test image trusts (NARU_TEST_ROOT, the PEM file make test-qemu makes, naru ADR 0026),
 # in a directory of its own for the initramfs packages to copy: the context holds nothing else, and
 # nothing at all for a release.
 rm -rf "$out/testroot"

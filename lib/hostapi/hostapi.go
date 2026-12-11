@@ -1,5 +1,5 @@
 // Package hostapi holds the request and response types of the host API that naru-hostd serves
-// (docs/architecture/host.md), and a client for it. The server and its callers share these types,
+// (docs/architecture/naru/host.md), and a client for it. The server and its callers share these types,
 // so a field one side adds is one the other reads.
 package hostapi
 
@@ -44,7 +44,7 @@ type ErrorBody struct {
 const CodeAddressTaken = "address-taken"
 
 // CodeStaleLeader is the Code of the 409 the host answers to a call whose leader token is lower
-// than the highest the host has seen (ADR 0071).
+// than the highest the host has seen (naru ADR 0071).
 const CodeStaleLeader = "stale-leader-token"
 
 // Resources are the amounts GET /v1/host reports as capacity and as free. Memory and Disk are bytes.
@@ -95,7 +95,7 @@ type NaruInfo struct {
 }
 
 // LabelVirtualization is the label a host reports of how it runs microVMs: VirtualizationMetal, or
-// VirtualizationNested when its CPU reports the hypervisor flag (ADR 0110 item 3).
+// VirtualizationNested when its CPU reports the hypervisor flag (naru ADR 0110 item 3).
 const LabelVirtualization = "naru.garam.sh/virtualization"
 
 // The values of LabelVirtualization.
@@ -107,7 +107,7 @@ const (
 // ReportedLabels are the labels a host reports itself, which an operator cannot set.
 var ReportedLabels = []string{LabelVirtualization}
 
-// Host is the body of GET /v1/host. HostID is the ID a reset confirms (ADR 0082); a host started
+// Host is the body of GET /v1/host. HostID is the ID a reset confirms (naru ADR 0082); a host started
 // without a reset leaves it empty.
 type Host struct {
 	HostID string `json:"hostId,omitempty"`
@@ -122,13 +122,13 @@ type Host struct {
 	// Naru is absent when init has not written its status for the host.
 	Naru *NaruInfo `json:"naru,omitempty"`
 	// LANInterface is the interface the host announces exposed addresses on; empty when it
-	// announces none (ADR 0085 item 5).
+	// announces none (naru ADR 0085 item 5).
 	LANInterface string `json:"lanInterface,omitempty"`
 	// Proxy is absent on a host that runs no naru-proxy.
 	Proxy *ProxyStatus `json:"proxy,omitempty"`
 	// TrustExpiresAt is when the pool hostd trusts its callers through stops trusting an authority
 	// it holds: of each authority's certificates in it, the latest end, and of those the earliest
-	// (identity.TrustExpiry). Orch warns within a year of it (ADR 0121). Absent when hostd cannot
+	// (identity.TrustExpiry). Orch warns within a year of it (naru ADR 0121). Absent when hostd cannot
 	// read the pool.
 	TrustExpiresAt *time.Time `json:"trustExpiresAt,omitempty"`
 	// TrustExpiresAuthority is the subject of the authority TrustExpiresAt is the end of.
@@ -136,10 +136,10 @@ type Host struct {
 }
 
 // ProxyStatus is the host's naru-proxy as hostd last asked its health endpoint: Healthy when it
-// answered, which makes the host a candidate for a proxy exposure (ADR 0112 item 8).
+// answered, which makes the host a candidate for a proxy exposure (naru ADR 0112 item 8).
 // RouteMaxAgeSeconds is the proxy's --route-max-age, rounded up to a second: how long it forwards
 // on a table after hostd took it, which orch waits out before it deletes a microVM whose address a
-// table named for a proxy that has not acknowledged a later one (ADR 0112 item 6).
+// table named for a proxy that has not acknowledged a later one (naru ADR 0112 item 6).
 type ProxyStatus struct {
 	Healthy            bool  `json:"healthy"`
 	RouteMaxAgeSeconds int64 `json:"routeMaxAgeSeconds,omitempty"`

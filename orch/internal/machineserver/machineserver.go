@@ -129,7 +129,7 @@ func Unavailable(why string) http.Handler {
 
 // TLSConfig is the listener's configuration: TLS 1.3, and a client certificate, when one is sent,
 // that verifies against clients. It presents pair as its files stand, and reads clients again at
-// a handshake when one of their files has changed (ADR 0123). certified refuses a request without
+// a handshake when one of their files has changed (naru ADR 0123). certified refuses a request without
 // one to every operation but register.
 func TLSConfig(pair *identity.FilePair, clients *identity.FilePool) *tls.Config {
 	conf := func() *tls.Config {

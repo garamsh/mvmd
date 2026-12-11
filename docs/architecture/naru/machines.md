@@ -12,7 +12,7 @@ The API's types, client, conformance test and in-memory implementation are built
 
 ### The API
 
-- **Requirement numbers.** A tag such as `[MA-1]` numbers what the text before it, back to the previous tag, requires of an implementation. A number is never reused or renumbered, and a new requirement takes the next free one. [conformance.md](../../lib/machineapi/conformance.md) maps each to its check.
+- **Requirement numbers.** A tag such as `[MA-1]` numbers what the text before it, back to the previous tag, requires of an implementation. A number is never reused or renumbered, and a new requirement takes the next free one. [conformance.md](../../../lib/machineapi/conformance.md) maps each to its check.
 - **A versioned public interface, `machines/v1alpha1`.**
   - **The specification** is this section, with the types, the Go client and the OpenAPI 3 description `openapi.yaml` in `lib/machineapi`.
   - **The conformance test** is `lib/machineapi/machineapitest`, run through the client alone.

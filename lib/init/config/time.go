@@ -13,7 +13,7 @@ const DefaultTimePort = "123"
 var hostRE = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$`)
 
 // Time is how the Node keeps its clock: init sets it from these servers over SNTP
-// (docs/architecture/adr/0021-init-keeps-time-from-spec-time-servers-over-sntp.md).
+// (docs/architecture/naru/adr/0021-init-keeps-time-from-spec-time-servers-over-sntp.md).
 type Time struct {
 	// Servers are SNTP servers in the order they are asked: a host name or an IP address, with
 	// a port after a colon when it is not DefaultTimePort. An IPv6 address with a port is

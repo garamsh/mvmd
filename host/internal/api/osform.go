@@ -13,7 +13,7 @@ import (
 )
 
 // The OS form: a microVM with no image and no root disk, booted from a boot set the node offers,
-// whose first boot is configured by a NoCloud seed (docs/architecture/host.md §OS form).
+// whose first boot is configured by a NoCloud seed (docs/architecture/naru/host.md §OS form).
 const (
 	// seedLabel is the volume label init looks for.
 	seedLabel = "cidata"

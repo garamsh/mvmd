@@ -32,7 +32,7 @@ type applier interface {
 var forbiddenAfterJoin = []string{"signer", "orch", "join"}
 
 // handOff waits for the join service to exit with status 0 and applies the configuration it wrote
-// to path as the whole configuration in reboot mode (ADR 0058), then calls reboot. Whatever it
+// to path as the whole configuration in reboot mode (naru ADR 0058), then calls reboot. Whatever it
 // cannot apply is logged and set aside as path+".refused", and the join service is not started
 // again before the next boot. It returns when the handoff is done or ctx ends.
 func handOff(ctx context.Context, services exits, engine applier, path string, reboot func(), log *slog.Logger) {

@@ -1,4 +1,4 @@
-// Command naru-cpiolist orders and checks a gen_init_cpio list (ADR 0075):
+// Command naru-cpiolist orders and checks a gen_init_cpio list (naru ADR 0075):
 //
 //	naru-cpiolist order <list>   writes the list with every directory before its entries to standard output
 //	naru-cpiolist check <list>   fails when an entry's parent directory does not come before it

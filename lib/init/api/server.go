@@ -1,6 +1,6 @@
 // Package api serves the Node API: HTTPS with JSON over mutual TLS 1.3, with a role taken from
 // the client certificate's Organization
-// (docs/architecture/adr/0017-the-node-api-is-served-by-init-over-mutual-tls-from-its-own-authority-and-naructl-is-its-client.md).
+// (docs/architecture/naru/adr/0017-the-node-api-is-served-by-init-over-mutual-tls-from-its-own-authority-and-naructl-is-its-client.md).
 package api
 
 import (
@@ -71,7 +71,7 @@ type Deps struct {
 	// within the max age needs no fetch first. Empty keeps none.
 	RevocationFile string
 	// SignerNodeDir is where the Node's signer writes the pair and the pool the API serves when
-	// spec.api.signerPair is set (ADR 0125); empty is config.SignerNodeDir.
+	// spec.api.signerPair is set (naru ADR 0125); empty is config.SignerNodeDir.
 	SignerNodeDir string
 	Log           *slog.Logger
 }
@@ -264,7 +264,7 @@ func (s *Server) serving(a config.API, revocations *identity.RevocationList) (*s
 // errNoSignerPair refuses a handshake before the Node's signer has written the pair and the pool.
 var errNoSignerPair = errors.New("the Node's signer has not written its pair and pool yet")
 
-// signerFiles is the pair and the pool the Node's signer writes in dir (ADR 0125), read again
+// signerFiles is the pair and the pool the Node's signer writes in dir (naru ADR 0125), read again
 // whenever one changes.
 type signerFiles struct {
 	dir string
@@ -303,7 +303,7 @@ func (f *signerFiles) config(base *tls.Config) (*tls.Config, error) {
 }
 
 // storeFile is the file of re-signings hostd keeps of its clients' authorities on a host enrolled
-// with orch (ADR 0126), read again whenever it changes. Until hostd has stored one there is none,
+// with orch (naru ADR 0126), read again whenever it changes. Until hostd has stored one there is none,
 // and the client CA alone is trusted.
 type storeFile struct {
 	path string

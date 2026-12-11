@@ -1,5 +1,5 @@
 // Package loginprobe is the service naru's QEMU tests run to see that a Node has no login path
-// (ADR 0047): which TCP ports it listens on, which program that gives a login is in its file
+// (naru ADR 0047): which TCP ports it listens on, which program that gives a login is in its file
 // system, and whether any process reads a terminal.
 package loginprobe
 

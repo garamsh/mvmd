@@ -1,7 +1,7 @@
 // Package dhcp4 is a DHCPv4 client (RFC 2131): it acquires a lease, renews it at T1, rebinds at T2
 // and reports its expiry. The packet I/O is a seam, Transport, so that the state machine runs
 // against an in-process server; the sockets are an adapter in lib/init/linux
-// (docs/architecture/adr/0058-a-host-boots-from-a-join-form-that-names-an-orch-and-an-enrollment-key-and-init-applies-the-configuration-hostd-brings-back.md).
+// (docs/architecture/naru/adr/0058-a-host-boots-from-a-join-form-that-names-an-orch-and-an-enrollment-key-and-init-applies-the-configuration-hostd-brings-back.md).
 package dhcp4
 
 import (

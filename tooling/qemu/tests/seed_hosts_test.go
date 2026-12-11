@@ -20,7 +20,7 @@ import (
 )
 
 // A fleet's hosts boot from the installation seed, as a machine installed from the release does
-// (docs/operate/first-hosts.md, ADR 0058, 0059): each from a seed of its own, with an enrollment key
+// (docs/operations/naru/first-hosts.md, naru ADR 0058, 0059): each from a seed of its own, with an enrollment key
 // that enrolls one host, a blank data disk and a DHCP lease, and orch builds its configuration from
 // the host profile. A fleet with harnessHosts boots its hosts from user-data the harness writes
 // instead, for the scenarios whose hosts carry the harness's probes (fleetOpts.harnessHosts).
@@ -141,7 +141,7 @@ func (f *fleet) joinFromSeed(i int, key string) string {
 func (f *fleet) seedTotal() int { return f.opts.controls + f.opts.hosts }
 
 // joined waits, once root admitted host Node i as id, for the host to apply the configuration orch built,
-// boot again with it as a join ends (ADR 0058), and report to orch.
+// boot again with it as a join ends (naru ADR 0058), and report to orch.
 func (f *fleet) joined(i int, id string) {
 	nd := f.seed.nodes[i]
 	require.NoError(f.t, nd.WaitFor(f.t.Context(), bootTimeout, joinApplied), nd.Name+" applied its configuration")

@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// The timing of the announcement (ADR 0085 item 6): a gratuitous ARP when the address is acquired
+// The timing of the announcement (naru ADR 0085 item 6): a gratuitous ARP when the address is acquired
 // and every AnnounceEvery for AnnounceFor after.
 const (
 	AnnounceEvery = 5 * time.Second

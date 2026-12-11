@@ -19,30 +19,30 @@ const (
 	DataLabel = "NARUDATA"
 	DataMount = "/var/lib/naru"
 	// ResetMarker is the file naru-hostd writes to ask init for a reset at its next boot, in init's
-	// store directory on the data disk (ADR 0082). Both read this one path.
+	// store directory on the data disk (naru ADR 0082). Both read this one path.
 	ResetMarker = DataMount + "/config/reset.json"
 	// HostdDir is naru-hostd's directory on the data disk, which holds the host's key beside the
 	// certificate orch issued for it.
 	HostdDir = DataMount + "/hostd"
 	// MvmdStateDir is mvmd's state directory, on the data disk, whose file system has fs-verity for
-	// the Image Store (ADR 0003).
+	// the Image Store (naru ADR 0003).
 	MvmdStateDir = DataMount + "/mvmd"
 	// MvmdStorageMount is where the first storage disk is mounted. It holds what mvmd keeps on one
-	// XFS with reflinks: the disks, the snapshots and the Machines' run directories (ADR 0073).
+	// XFS with reflinks: the disks, the snapshots and the Machines' run directories (naru ADR 0073).
 	MvmdStorageMount = DataMount + "/mvmd-storage"
-	// MkfsPath is the mkfs.ext4 the image carries (ADR 0011), which init runs and mvmd's disk.mkfs names.
+	// MkfsPath is the mkfs.ext4 the image carries (naru ADR 0011), which init runs and mvmd's disk.mkfs names.
 	MkfsPath = "/bin/mkfs.ext4"
 	// GuestManifest is guest.json, which the image carries beside the guest kernels and initrds it
-	// names (ADR 0010). A file of spec.files with `template: guest` is rendered from it at each write,
+	// names (naru ADR 0010). A file of spec.files with `template: guest` is rendered from it at each write,
 	// so the digests a configuration names are the booted image's own.
 	GuestManifest = "/usr/lib/naru/guest/guest.json"
 	// ESPGUID is the fixed partition GUID of the EFI system partition of the image's disk, which
-	// image/host/disk/disk.env also holds as ESP_GUID (ADR 0020). The partition is found by it, not
+	// image/host/disk/disk.env also holds as ESP_GUID (naru ADR 0020). The partition is found by it, not
 	// by a device name.
 	ESPGUID = "cb4162e7-9d1e-48df-b937-f5792071b950"
 )
 
-// DataResetKeeps are the paths on the data disk that a reset of scope data keeps (ADR 0129); init
+// DataResetKeeps are the paths on the data disk that a reset of scope data keeps (naru ADR 0129); init
 // removes everything else. They are init's store, which holds the stored configuration; the system
 // extensions, images named by their digests that the stored configuration names; the file system's
 // lost+found; and the host's identity in HostdDir: its key, the certificate orch issued for it, the
@@ -60,15 +60,15 @@ var DataResetKeeps = []string{
 
 // The TCP ports of the APIs.
 const (
-	// HostAPIPort is the port naru-hostd serves the host API on (ADR 0028).
+	// HostAPIPort is the port naru-hostd serves the host API on (naru ADR 0028).
 	HostAPIPort = "7443"
-	// NodeAPIPort is the port init serves the Node API on by default (ADR 0017).
+	// NodeAPIPort is the port init serves the Node API on by default (naru ADR 0017).
 	NodeAPIPort = "50000"
-	// MachineAPIPort is the port every orch member serves the Machine API on (ADR 0108 item 3).
+	// MachineAPIPort is the port every orch member serves the Machine API on (naru ADR 0108 item 3).
 	MachineAPIPort = "7600"
 )
 
-// What naru-hostd and naru-proxy share on a proxy host (ADR 0112 items 4 and 5).
+// What naru-hostd and naru-proxy share on a proxy host (naru ADR 0112 items 4 and 5).
 const (
 	// ProxyUID is the user and group naru-proxy runs as. The routes file is in its group.
 	ProxyUID uint32 = 6003
@@ -106,7 +106,7 @@ const (
 )
 
 // Protocol is the transport of an exposed port, in upper case (TCP, UDP). Orch's
-// API, the host API and naru-hostd take it in this one spelling and no other (ADR 0107).
+// API, the host API and naru-hostd take it in this one spelling and no other (naru ADR 0107).
 type Protocol string
 
 // The protocols an exposure carries.
@@ -122,7 +122,7 @@ func Protocols() []Protocol { return []Protocol{ProtocolTCP, ProtocolUDP} }
 func (p Protocol) Valid() bool { return slices.Contains(Protocols(), p) }
 
 // LeaderTokenHeader names the header in which orch's leader sends its fencing token with every
-// mutating call to a host (ADR 0071). The value is the decimal token; a call without it is an
+// mutating call to a host (naru ADR 0071). The value is the decimal token; a call without it is an
 // operator's.
 const LeaderTokenHeader = "X-Naru-Leader-Token"
 

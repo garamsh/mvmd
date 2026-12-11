@@ -54,7 +54,7 @@ func TestCheckTemplate_RefusesAnotherNameAndContentThatDoesNotParse(t *testing.T
 	require.ErrorContains(t, File{Content: "{{", Template: TemplateGuest}.checkTemplate(), "not a template")
 }
 
-// literalPins is a file as one stored before ADR 0106 holds it: the guest paths and the digests of the
+// literalPins is a file as one stored before naru ADR 0106 holds it: the guest paths and the digests of the
 // image it was made for, in each of the two forms a digest is pinned.
 func literalPins(kernel, initrd string) string {
 	return `{"kernels":{"naru":{"path":"/usr/lib/naru/guest/k","sha256":"` + kernel + `"}},` +

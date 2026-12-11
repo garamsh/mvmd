@@ -14,7 +14,7 @@ import (
 	"github.com/garamsh/naru/lib/wire"
 )
 
-// Where naru-hostd's files are (docs/architecture/host.md).
+// Where naru-hostd's files are (docs/architecture/naru/host.md).
 const (
 	// HostDir is the directory init writes naru-hostd's serving pair and client CA to.
 	HostDir = "/run/naru-hostd"
@@ -24,7 +24,7 @@ const (
 )
 
 // Host is what makes a Node serve the host API: the region and labels /v1/host reports, and the
-// pair naru-hostd serves. That pair is the one the Node's signer issues it (ADR 0125), or the
+// pair naru-hostd serves. That pair is the one the Node's signer issues it (naru ADR 0125), or the
 // certificate a joined host was issued for a key it made (Certificate and KeyFile).
 type Host struct {
 	Region string
@@ -42,7 +42,7 @@ type Host struct {
 	ClientCA string
 	// RevocationPublicKey is the PKIX PEM of the key that signs the revocation list, and
 	// RevocationList the signed list orch held when it admitted the host: a joined host checks its
-	// clients' certificates against the list and starts with this one (ADR 0062). Both empty on a
+	// clients' certificates against the list and starts with this one (naru ADR 0062). Both empty on a
 	// host that is not joined; a Node that runs orch takes the key from its Orch.
 	RevocationPublicKey string
 	RevocationList      string

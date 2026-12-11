@@ -22,10 +22,10 @@ const housekeepEvery = time.Minute
 // quotaEvent is the event type of a member whose live data is over half its quota.
 const quotaEvent = "etcd.quota"
 
-// housekeep runs the leader's etcd housekeeping (ADR 0088) every `every` until ctx ends. A
+// housekeep runs the leader's etcd housekeeping (naru ADR 0088) every `every` until ctx ends. A
 // member that does not lead does nothing while another does, so one member at a time is defragmented
 // or removed. While none leads, as while a no-space alarm refuses the election its lease, each member
-// frees its own database and disarms its alarm (ADR 0139).
+// frees its own database and disarms its alarm (naru ADR 0139).
 func housekeep(ctx context.Context, log *slog.Logger, o *orchd.Orchd, quota int64, departAfter, every time.Duration) {
 	var kv clientv3.KV
 	h := &member.Housekeeper{Quota: quota, Departure: departAfter, Now: time.Now, Log: log}

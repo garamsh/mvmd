@@ -17,7 +17,7 @@ import (
 
 // signerFlags are the flags of a command that calls the signer: --socket reaches it on this
 // host, and --config, or --host-ca as the command's person, with --endpoint reaches it through a
-// Node's API, whose admin role forwards /v1/signer to it (ADR 0126).
+// Node's API, whose admin role forwards /v1/signer to it (naru ADR 0126).
 type signerFlags struct {
 	socket, config, endpoint, serverName, hostCA *string
 	// person and pass are the command's person file and its passphrase file, and personFlag the

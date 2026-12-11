@@ -19,7 +19,7 @@ import (
 )
 
 // A caller registers once with a token root asked for and a key it made, and renews its own
-// certificate (ADR 0116).
+// certificate (naru ADR 0116).
 const (
 	// callerTokenPrefix marks a caller registration token, so that a scanner finds one that leaked.
 	callerTokenPrefix = identity.CallerTokenPrefix
@@ -206,7 +206,7 @@ func (a *authorities) callerRevocation(name string) identity.CallerRevocation {
 }
 
 // issueCaller issues and records a caller certificate: OU caller, the CN name, client
-// authentication only, valid days under the operator authority (ADR 0108 item 4), recorded under
+// authentication only, valid days under the operator authority (naru ADR 0108 item 4), recorded under
 // name as the renewal of parent, empty for none.
 func (s *Signer) issueCaller(a *authorities, now time.Time, days int, name string, csr *x509.CertificateRequest, parent string) (identity.Issued, error) {
 	issued, err := issueLeafUntil(a.operator, now, now.AddDate(0, 0, days), name, identity.RoleCaller, csr.PublicKey, []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}, nil)
@@ -240,7 +240,7 @@ func (s *Signer) synced(now time.Time) error {
 }
 
 // spend signs nonce into the revocation list until expiresAt, so that what carries it is taken once
-// here and, once orch's sync carries the list, on every other signer (ADR 0052). A nonce already on
+// here and, once orch's sync carries the list, on every other signer (naru ADR 0052). A nonce already on
 // the list is ErrBadToken.
 func (s *Signer) spend(nonce string, expiresAt, now time.Time) error {
 	s.mu.Lock()
@@ -265,7 +265,7 @@ func (s *Signer) spend(nonce string, expiresAt, now time.Time) error {
 	return nil
 }
 
-// signCallerToken signs claims through the operator authority's crypto.Signer (ADR 0121 item 2).
+// signCallerToken signs claims through the operator authority's crypto.Signer (naru ADR 0121 item 2).
 // ECDSA's Sign gives the ASN.1 signature that verifyCallerToken checks.
 func signCallerToken(key crypto.Signer, claims callerClaims) (string, error) {
 	payload, err := json.Marshal(claims)

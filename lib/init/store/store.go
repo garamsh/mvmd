@@ -1,6 +1,6 @@
 // Package store keeps a Node's effective configuration, its revision and the
 // digest of the base it came from, in one file on the data disk
-// (docs/architecture/adr/0018-a-nodes-configuration-is-a-base-and-numbered-revisions-stored-on-the-data-disk-and-changed-by-merge-patch.md).
+// (docs/architecture/naru/adr/0018-a-nodes-configuration-is-a-base-and-numbered-revisions-stored-on-the-data-disk-and-changed-by-merge-patch.md).
 package store
 
 import (
@@ -30,15 +30,15 @@ const FileName = "store.yaml"
 // directory.
 const NetworkFileName = "network-config"
 
-// ResetFileName is the file naru-hostd writes to ask the next boot for a reset (ADR 0082), in the
+// ResetFileName is the file naru-hostd writes to ask the next boot for a reset (naru ADR 0082), in the
 // same directory: the base name of wire.ResetMarker.
 const ResetFileName = "reset.json"
 
 // AnchorFileName is the maintenance anchor, in the same directory: what init keeps of the trust
-// a refused host's maintenance mode is served under (ADR 0082).
+// a refused host's maintenance mode is served under (naru ADR 0082).
 const AnchorFileName = "maintenance.json"
 
-// The scopes of a reset (ADR 0082). They are the strings of lib/hostapi's reset call.
+// The scopes of a reset (naru ADR 0082). They are the strings of lib/hostapi's reset call.
 const (
 	ScopeStore = "store"
 	ScopeData  = "data"

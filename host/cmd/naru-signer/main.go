@@ -1,4 +1,4 @@
-// Command naru-signer is the signer of naru's identities (docs/architecture/signer.md): the one
+// Command naru-signer is the signer of naru's identities (docs/architecture/naru/signer.md): the one
 // process that holds the authority keys. Its subcommands are init, serve, join-key, join and restore.
 package main
 
@@ -134,7 +134,7 @@ func runInit(log *slog.Logger, args []string) error {
 	}
 	// Init runs the first boot as a service whose output is on the console, which is where the
 	// operator reads what spec.orch needs, and the host authority that the Node's APIs are reached
-	// through (ADR 0126): none holds a secret.
+	// through (naru ADR 0126): none holds a secret.
 	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: rootCert})
 	hostPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: auth.Host})
 	fmt.Printf("root certificate:\n%s\nrevocation public key:\n%s\nhost authority:\n%s", certPEM, revPEM, hostPEM)
@@ -196,7 +196,7 @@ func runServe(log *slog.Logger, args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 	// A blank signer serves its socket alone, which answers every call that it holds no
-	// authorities: init, join and restore fill the directory before serve starts (ADR 0127), and the
+	// authorities: init, join and restore fill the directory before serve starts (naru ADR 0127), and the
 	// peer listener signs its serving certificate with an authority a blank signer does not have.
 	blank := !s.Initialised()
 	if blank {
@@ -316,7 +316,7 @@ func runJoin(log *slog.Logger, args []string) error {
 }
 
 // runRestore fills a blank directory from a sealed bundle at the signer's start, as init runs it
-// from spec.signer.restore (ADR 0127). A refusal restores nothing, and the error says why.
+// from spec.signer.restore (naru ADR 0127). A refusal restores nothing, and the error says why.
 func runRestore(log *slog.Logger, args []string) error {
 	fs := flag.NewFlagSet("restore", flag.ExitOnError)
 	dir := fs.String("dir", defaultDir, "the signer's directory, mode 0700")

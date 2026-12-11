@@ -6,4 +6,4 @@ The Prometheus registry of a naru daemon and the listener that serves it, over `
 - `metrics.Serve(ctx, addr, reg)` serves it at `/metrics` on plain HTTP until `ctx` ends.
 - A daemon calls `Serve` on its `--metrics-addr` and serves nothing when the flag is empty. A daemon defines its own metrics with `client_golang` types and registers them on the registry.
 
-Linked by the daemons of naru (`docs/architecture/structure.md`).
+Linked by the daemons of naru (`docs/architecture/naru/structure.md`).

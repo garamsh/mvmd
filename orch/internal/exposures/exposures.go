@@ -1,4 +1,4 @@
-// Package exposures is what orch does for the operator's exposures (ADR 0102): it keeps the
+// Package exposures is what orch does for the operator's exposures (naru ADR 0102): it keeps the
 // address pools, assigns an address to each exposure out of a pool, and, as a reconciler, puts a
 // lease on each address on one host.
 package exposures
@@ -39,7 +39,7 @@ const (
 	EventProxyExposureDeleted = "proxy-exposure.deleted"
 )
 
-// Limits bound what one network may hold (ADR 0085 item 7).
+// Limits bound what one network may hold (naru ADR 0085 item 7).
 const (
 	MaxExposuresPerNetwork = 64
 	MaxPortsPerExposure    = 16

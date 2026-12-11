@@ -26,7 +26,7 @@ type target struct {
 
 // ServeHTTP routes an http service's request by its own Host, which must be a name the
 // connection's certificate covers and that has an http route, else 421, so a client that reused
-// one connection for another name retries on a new one (ADR 0112 item 4).
+// one connection for another name retries on a new one (naru ADR 0112 item 4).
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	leaf, ok := r.Context().Value(leafKey{}).(*x509.Certificate)
 	if !ok {

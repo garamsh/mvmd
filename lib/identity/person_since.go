@@ -10,7 +10,7 @@ import (
 )
 
 // PersonSincePrefix starts the URI SAN that carries when a person certificate's lineage began
-// (ADR 0124): root's issue sets it to the certificate's NotBefore, and a renewal copies it from the
+// (naru ADR 0124): root's issue sets it to the certificate's NotBefore, and a renewal copies it from the
 // certificate it renews. The rest is the time in RFC 3339, UTC.
 const PersonSincePrefix = "urn:naru:person-since:"
 
@@ -20,7 +20,7 @@ func PersonSinceURI(since time.Time) *url.URL {
 }
 
 // PersonSince returns when cert's lineage began: the time of its one PersonSincePrefix URI SAN, or
-// its NotBefore when it carries none, as a certificate issued before ADR 0124 does. Two such SANs,
+// its NotBefore when it carries none, as a certificate issued before naru ADR 0124 does. Two such SANs,
 // or one that does not parse, is ErrFormat.
 func PersonSince(cert *x509.Certificate) (time.Time, error) {
 	var found []string
@@ -42,7 +42,7 @@ func PersonSince(cert *x509.Certificate) (time.Time, error) {
 	return time.Time{}, fmt.Errorf("%w: %d person-since names", ErrFormat, len(found))
 }
 
-// personRenewalNonce starts the nonce a person's renewal takes in the list (ADR 0124):
+// personRenewalNonce starts the nonce a person's renewal takes in the list (naru ADR 0124):
 // renew-person:<the renewed serial>:<the new key's KeyThumbprint>.
 const personRenewalNonce = "renew-person:"
 
@@ -57,7 +57,7 @@ func PersonRenewalNonce(serial, thumbprint string) string {
 
 // PersonRenewalConflicts returns, by serial, the thumbprints of each person certificate the list
 // holds live renewals of for more than one key: two signers renewed it within the sync interval,
-// which a copy of its file in another hand explains (ADR 0124). A nil list holds none.
+// which a copy of its file in another hand explains (naru ADR 0124). A nil list holds none.
 func (c *CRL) PersonRenewalConflicts(now time.Time) map[string][]string {
 	if c == nil {
 		return nil

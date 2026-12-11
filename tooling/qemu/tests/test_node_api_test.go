@@ -17,7 +17,7 @@ import (
 // testNodeAPI is the TEST-ONLY Node API of a Node that runs no signer: the upgrade tests' Node and
 // the Node a microVM boots in the boot-set tests, whose data disks carry no naru-orch extension for a
 // signer to run from. The harness signs its pair and its admin's client file under a TEST-ONLY
-// authority in Go (node.TestAuthority); naructl makes no authority (ADR 0125 item 8).
+// authority in Go (node.TestAuthority); naructl makes no authority (naru ADR 0125 item 8).
 type testNodeAPI struct{ authority *node.TestAuthority }
 
 func newTestNodeAPI(t *testing.T) testNodeAPI {
@@ -28,7 +28,7 @@ func newTestNodeAPI(t *testing.T) testNodeAPI {
 }
 
 // spec is the spec.api of the Node name, which serves a pair for ips and takes the authority's
-// client certificates: the form init serves as before ADR 0125 (item 5).
+// client certificates: the form init serves as before naru ADR 0125 (item 5).
 func (a testNodeAPI) spec(t *testing.T, name string, ips ...net.IP) *config.API {
 	t.Helper()
 	cert, key, err := a.authority.Serving(name, ips...)

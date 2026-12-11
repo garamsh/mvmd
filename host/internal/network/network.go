@@ -57,13 +57,13 @@ type Config struct {
 	Networks []Network
 	Members  []Member
 	// Machines are the addresses of the host's microVMs that are no network's member, a Machine's
-	// as orch creates it (ADR 0112 item 7): each passes the forged-source rule from its own address
+	// as orch creates it (naru ADR 0112 item 7): each passes the forged-source rule from its own address
 	// and leaves by the egress, under its own policy, and reaches no network and no management.
 	Machines []netip.Addr
 	Peers    []Peer
-	// Mesh is the host's own address on the tunnel (ADR 0113 item 1); the zero value means none.
+	// Mesh is the host's own address on the tunnel (naru ADR 0113 item 1); the zero value means none.
 	Mesh netip.Addr
-	// MeshPool is the prefix the hosts' mesh addresses come from (ADR 0119): of its sources, only a
+	// MeshPool is the prefix the hosts' mesh addresses come from (naru ADR 0119): of its sources, only a
 	// proxy peer's reaches a microVM. The zero value drops the peers' own mesh addresses instead.
 	MeshPool netip.Prefix
 	// Management is the prefix of the management plane: nothing from a network reaches it, and it

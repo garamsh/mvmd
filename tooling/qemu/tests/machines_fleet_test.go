@@ -48,7 +48,7 @@ const (
 	machineFile   = "/data/note"
 	machinesMesh  = "10.99.0.8/29"
 	// aliasDomain is the domain the operator grants the caller, outside the zone, where naru takes no
-	// alias (ADR 0120).
+	// alias (naru ADR 0120).
 	aliasDomain = "naru389.example"
 	aliasHost   = "ws.naru389.example"
 	// entryAnswer is what the test image's probe answers on 8080 at /.
@@ -422,7 +422,7 @@ func countOf(phases []machineapi.Phase, phase machineapi.Phase) int {
 // than a move of the Machine between two hosts that answer takes in the scenario above.
 const fenceHold = 2 * time.Minute
 
-// The fence (#378 criterion 6, ADR 0109 items 5 and 6): naru fences no Machine of its own. A host cut
+// The fence (#378 criterion 6, naru ADR 0109 items 5 and 6): naru fences no Machine of its own. A host cut
 // off from orch but alive keeps running its Machine, which orch shows unknown and does not rebind, even
 // when the operator asks for a move; the Machine stops with its host when the operator fences it
 // (powers it off), and only after the operator's abandonment does a move with new, empty volumes run it

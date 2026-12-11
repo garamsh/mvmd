@@ -137,7 +137,7 @@ func TestNetwork_ACreateThatCannotAttachIsRefusedAndRemoved(t *testing.T) {
 	assert.Equal(t, []network.Member{{Network: "far", Address: netip.MustParseAddr("10.1.0.5")}}, e.nets.Members())
 }
 
-// The host routes no prefix to a microVM (ADR 0114): a request that names one is refused as any
+// The host routes no prefix to a microVM (naru ADR 0114): a request that names one is refused as any
 // field the request does not have is, before mvmd is called.
 func TestMicroVM_ARequestThatNamesAPodPrefixIsRefusedBeforeMvmdIsCalled(t *testing.T) {
 	e := start(t)

@@ -20,10 +20,10 @@ import (
 )
 
 // TestAuthority is a TEST-ONLY authority the harness makes in Go. No product path makes one: naructl
-// makes no authority, and a Node's pairs come from its signer or from its admission (ADR 0125 item 8).
+// makes no authority, and a Node's pairs come from its signer or from its admission (naru ADR 0125 item 8).
 // It signs what a Node that runs no signer serves in the tests that need one:
 //   - the host API pair of a fleet host whose user-data the harness writes (ClusterSpec.Hosts other
-//     than node-1; docs/architecture/image.md, "A test-only authority");
+//     than node-1; docs/architecture/naru/image.md, "A test-only authority");
 //   - the Node API pair of the upgrade tests' Node and of the Node a microVM boots in the boot-set
 //     test, whose data disk carries no naru-orch extension for a signer to run from, and the client
 //     files the tests reach them with.
@@ -111,7 +111,7 @@ func testHostFlags(c Config, ext fixture.Extension) []string {
 // host that runs no signer and serves a pair of a: it removes spec.signer, the naru-orch extension
 // entry and spec.api, which serves the signer's pair, and gives naru-hostd the pair a signs for name
 // and ips, and a as the authority of its clients, as files and flags. It copies the arguments
-// lib/layout gave naru-hostd before ADR 0125 item 8, and is removed with garamsh/naru#468.
+// lib/layout gave naru-hostd before naru ADR 0125 item 8, and is removed with garamsh/naru#468.
 func placeTestHostPair(file string, a *TestAuthority, name string, ips []net.IP) error {
 	certPEM, keyPEM, err := a.Serving(name, ips...)
 	if err != nil {

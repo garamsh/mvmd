@@ -132,7 +132,7 @@ func (s *Signer) IssueOperator(signed []byte) (identity.Issued, error) {
 }
 
 // IssueCaller issues the certificate of a use of the Machine API, for a request root signed: root's
-// direct issuance, for tests and recovery, beside a caller's own registration (ADR 0116). The CN is
+// direct issuance, for tests and recovery, beside a caller's own registration (naru ADR 0116). The CN is
 // the request's name, never the certificate request's, and the certificate is valid at most
 // identity.MaxCallerDays.
 func (s *Signer) IssueCaller(signed []byte) (identity.Issued, error) {
@@ -219,7 +219,7 @@ func (s *Signer) recordHost(hostID, serial string) error {
 }
 
 // recordOrch notes the serial of an orch member's certificate under its name, and as issued to
-// role orch, before the certificate is handed out, so the member's retire revokes it (ADR 0123).
+// role orch, before the certificate is handed out, so the member's retire revokes it (naru ADR 0123).
 func (s *Signer) recordOrch(name, serial string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

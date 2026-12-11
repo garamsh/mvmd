@@ -10,7 +10,7 @@ import (
 )
 
 // HostFile is the file init writes from spec.host, for naru-hostd to read on each request
-// (docs/architecture/adr/0028-naru-hostd-serves-the-host-api-and-keeps-mvmds-fencing-deadline.md).
+// (docs/architecture/naru/adr/0028-naru-hostd-serves-the-host-api-and-keeps-mvmds-fencing-deadline.md).
 // It is a file of spec.files that Parse derives, so a change to spec.host reaches a running Node
 // by the apply that writes any file, with no reboot and no restart.
 const HostFile = "/run/naru-hostd/host.json"
@@ -72,7 +72,7 @@ func (v *validation) host(h *Host, files []File) {
 			v.fail("spec.host.labels", "has the invalid value %q for %q: at most 63 letters, digits, '-', '_' and '.', beginning and ending with a letter or digit", val, k)
 		}
 		if slices.Contains(hostapi.ReportedLabels, k) {
-			v.fail("spec.host.labels", "has %q, which the host reports itself (ADR 0110 item 3)", k)
+			v.fail("spec.host.labels", "has %q, which the host reports itself (naru ADR 0110 item 3)", k)
 		}
 	}
 }

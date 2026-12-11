@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	// DefaultInterval is the pause between passes, --machine-interval's default (ADR 0109 item 4).
+	// DefaultInterval is the pause between passes, --machine-interval's default (naru ADR 0109 item 4).
 	DefaultInterval = 5 * time.Second
 	// DefaultHostTimeout bounds the work of one pass on one host.
 	DefaultHostTimeout = 10 * time.Minute
@@ -51,10 +51,10 @@ const (
 	// host with its disks for the move that settles it.
 	EventOlderEpoch = "machine.older-epoch"
 	// EventUnknownMicroVM is a microVM named as a Machine's whose id has neither a record nor a
-	// tombstone: it is left as it is, disks and all (ADR 0109 item 7). One per microVM per leader.
+	// tombstone: it is left as it is, disks and all (naru ADR 0109 item 7). One per microVM per leader.
 	EventUnknownMicroVM = "machine.unknown-microvm"
 	// EventAbandonedVolumesFound is the microVM of an abandoned epoch found on a host that answers
-	// again, its volumes kept until an operator deletes them (ADR 0109 item 7). One per microVM per
+	// again, its volumes kept until an operator deletes them (naru ADR 0109 item 7). One per microVM per
 	// leader.
 	EventAbandonedVolumesFound = "machine.abandoned-volumes-found"
 	// EventUnknownDiskSnapshot is a disk snapshot named as a snapshot's whose id has neither a
@@ -85,7 +85,7 @@ type ReconcilerConfig struct {
 	// deletes a microVM without waiting, for a fleet that runs no proxy.
 	Routes Routes
 	// MeshPool reads the mesh pool, the hosts' own addresses, which alone reach a Machine's services
-	// (ADR 0112 item 7); nil, or the zero prefix, creates a Machine that admits nothing.
+	// (naru ADR 0112 item 7); nil, or the zero prefix, creates a Machine that admits nothing.
 	MeshPool func(ctx context.Context) (netip.Prefix, error)
 }
 
@@ -96,7 +96,7 @@ type Routes interface {
 	Delivered(ctx context.Context, rev int64, at time.Time) (bool, error)
 }
 
-// Reconciler is the leader's Machine reconciler (ADR 0109 item 4, ADR 0110): it places each
+// Reconciler is the leader's Machine reconciler (naru ADR 0109 item 4, naru ADR 0110): it places each
 // Machine on a host and makes the host run it as its record asks.
 type Reconciler struct {
 	cfg ReconcilerConfig
@@ -186,7 +186,7 @@ type pass struct {
 	late bool
 }
 
-// Reconcile runs one pass. It plans from what it read at its start alone (ADR 0109 item 4). What
+// Reconcile runs one pass. It plans from what it read at its start alone (naru ADR 0109 item 4). What
 // needs no host is done first; then each host that answers gets its own work, with its own
 // deadline, and the pass waits for it at most an interval: a host whose work outlasts that keeps it,
 // and gets none from the passes that follow until it ends.
@@ -436,7 +436,7 @@ func (r *Reconciler) place(ctx context.Context, p *pass, cs []candidate) error {
 
 // bind binds e to host, adding what it needs to the host's allocation in the same transaction. The
 // epoch is above any a host reports for the id, so a placement never takes the name of a microVM
-// an earlier one left, as one an etcd restore forgot (ADR 0109 item 3).
+// an earlier one left, as one an etcd restore forgot (naru ADR 0109 item 3).
 func (r *Reconciler) bind(ctx context.Context, p *pass, e *Entry, host string) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()

@@ -45,7 +45,7 @@ func DialPort(f File, node, port, serverName string) (*Client, error) {
 // port when it names none. A serverName is the name the server's certificate is verified against in
 // place of the address; empty verifies the address. The authority is trusted by its subject and
 // key, so a re-signing of it the server presents is a root once the file's certificate has ended
-// (ADR 0124).
+// (naru ADR 0124).
 func mtls(f File, node, port, serverName string) (*http.Client, string, error) {
 	if node == "" {
 		node = f.Endpoints[0]

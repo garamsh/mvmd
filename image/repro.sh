@@ -1,6 +1,6 @@
 #!/bin/bash
 # Compares the SHA256SUMS of two builds of one commit and fails unless every reproducible asset has
-# the same digest in both (docs/architecture/image.md §The builder). One kind of asset differs
+# the same digest in both (docs/architecture/naru/image.md §The builder). One kind of asset differs
 # between any two builds by design and is left out, and the output names it:
 #   naru-data-*.qcow2       the data disk holds a TLS authority generated anew for every build.
 # The test user-data is reproducible: its CA and tokens derive from the version.

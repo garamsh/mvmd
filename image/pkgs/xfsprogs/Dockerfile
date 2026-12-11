@@ -1,4 +1,4 @@
-# xfsprogs (ADR 0027, 0075): the static mkfs.xfs, over libuuid and libblkid (util-linux), liburcu and
+# xfsprogs (naru ADR 0027, 0075): the static mkfs.xfs, over libuuid and libblkid (util-linux), liburcu and
 # libinih. Compiled by the toolchain.
 FROM builder AS build
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]

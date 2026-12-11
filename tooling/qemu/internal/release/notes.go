@@ -6,7 +6,7 @@ import (
 	"text/template"
 )
 
-// Notes is what the release notes template (docs/operate/release-notes.md.tmpl) may name.
+// Notes is what the release notes template (docs/operations/naru/release-notes.md.tmpl) may name.
 type Notes struct {
 	Tag, Commit string
 	// ESPBytes and UpgradeKernelBytes are the figures make release wrote beside the assets.

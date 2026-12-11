@@ -52,7 +52,7 @@ func marshal(v any) string {
 }
 
 // proxySegment stands for the network in the keys, the claim and the count of a proxy exposure,
-// which has none (ADR 0112 item 8). No network's name, a DNS label, begins with a hyphen.
+// which has none (naru ADR 0112 item 8). No network's name, a DNS label, begins with a hyphen.
 const proxySegment = "-proxy"
 
 // segment is the network's part of an exposure's keys.

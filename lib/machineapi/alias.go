@@ -41,7 +41,7 @@ var ErrAliasForm = errors.New("not a hostname naru takes as an alias")
 
 // CheckAliasHostname refuses with ErrAliasForm a hostname that is not a lowercase DNS name or is in
 // zone. In the zone naru answers only Machines' stable names: the zone is shared, and a policy for
-// other names in it is the zone's, not naru's (ADR 0120).
+// other names in it is the zone's, not naru's (naru ADR 0120).
 func CheckAliasHostname(hostname, zone string) error {
 	if len(hostname) > 253 {
 		return fmt.Errorf("%w: %q is longer than 253 characters", ErrAliasForm, hostname)

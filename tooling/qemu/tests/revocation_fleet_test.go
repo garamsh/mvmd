@@ -43,7 +43,7 @@ func hostCertSerial(t *testing.T, addr string) string {
 	return conn.ConnectionState().PeerCertificates[0].SerialNumber.Text(16)
 }
 
-// The signed revocation list is checked on every naru TLS peer (ADR 0062): naru-hostd refuses the client
+// The signed revocation list is checked on every naru TLS peer (naru ADR 0062): naru-hostd refuses the client
 // certificate of an orch that was revoked, and orch stops calling a host whose certificate was revoked.
 func TestFleet_ARevokedOrchCertificateIsRefusedByAHostAndARevokedHostIsNotCalledByOrch(t *testing.T) {
 	f := newFleet(t, fleetOpts{controls: 1, hosts: 1})

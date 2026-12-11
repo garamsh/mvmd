@@ -1,6 +1,6 @@
 // Package consolepem reads the PEM blocks a service printed on a Node's serial console: the signer
 // logs the first root certificate and the revocation public key there, which is where the operator
-// takes them from (docs/architecture/signer.md). Each console line may begin with a log prefix, which
+// takes them from (docs/architecture/naru/signer.md). Each console line may begin with a log prefix, which
 // the reader drops.
 package consolepem
 

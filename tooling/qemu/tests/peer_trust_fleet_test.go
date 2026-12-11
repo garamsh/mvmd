@@ -37,7 +37,7 @@ func hostAPITakes(addr, certFile, keyFile string) error {
 }
 
 // Hosts are clients of each other's host API when a Machine's volumes are copied, presenting the pair
-// the signer's host authority issued (ADR 0136). Neither the signer host, whose client authorities its
+// the signer's host authority issued (naru ADR 0136). Neither the signer host, whose client authorities its
 // signer writes, nor a host whose user-data names only an older host authority is given that authority
 // by hand, and each takes the other's pair.
 func TestFleet_ASignerHostAndAHostWithoutTheSignersHostAuthorityTakeEachOthersPairs(t *testing.T) {

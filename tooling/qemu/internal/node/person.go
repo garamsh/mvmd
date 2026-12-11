@@ -18,7 +18,7 @@ import (
 	"github.com/garamsh/naru/tooling/qemu/internal/naructl"
 )
 
-// Person is who the test host reaches a Node's API or a host's API as (ADR 0125 item 7): the person
+// Person is who the test host reaches a Node's API or a host's API as (naru ADR 0125 item 7): the person
 // file naructl operator person wrote and the file holding its passphrase, the authority the server's
 // certificate chains to, the endpoint, and the name the server's certificate is checked against when
 // it is not the endpoint's address (a joined host's h-<id>).

@@ -1,5 +1,5 @@
 // Command naru-proxy terminates TLS for Machines' stable names and aliases on a proxy host and
-// forwards each to its Machine over the host mesh (docs/architecture/proxy.md).
+// forwards each to its Machine over the host mesh (docs/architecture/naru/proxy.md).
 package main
 
 import (

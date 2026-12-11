@@ -18,7 +18,7 @@ import (
 
 // bundleOf writes the upgrade bundle of the kernel at kernelPath as the release would, with the ESP
 // of the image the Node boots recorded in its manifest, and its SHA256SUMS, and returns their paths.
-// exts are the extension images the bundle carries (ADR 0084).
+// exts are the extension images the bundle carries (naru ADR 0084).
 func bundleOf(t *testing.T, kernelPath, version string, exts ...release.BundleExtension) (bundle, sums string) {
 	t.Helper()
 	esp, err := release.ESPBytes(filepath.Join(os.Getenv("NARU_IMAGE_DIR"), "naru.img"))

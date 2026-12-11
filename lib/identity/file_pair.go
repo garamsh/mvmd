@@ -6,7 +6,7 @@ import (
 )
 
 // FilePair is a certificate and its key read from files, and read again when either changes, so a
-// renewed certificate is presented from the next handshake on (ADR 0123).
+// renewed certificate is presented from the next handshake on (naru ADR 0123).
 type FilePair struct {
 	cert, key string
 

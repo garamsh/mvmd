@@ -1,6 +1,6 @@
-// Package naructl runs the naructl binary, which owns the layout of a Node (ADR 0015): the tests
+// Package naructl runs the naructl binary, which owns the layout of a Node (naru ADR 0015): the tests
 // have it write each Node's user-data, and the naructl of an earlier release also the Node API's
-// authority and client files, which the checkout's no longer writes (ADR 0125 item 8). It runs a
+// authority and client files, which the checkout's no longer writes (naru ADR 0125 item 8). It runs a
 // binary and imports nothing of naructl, so that the binary of a release is driven as the
 // checkout's is.
 package naructl
@@ -28,7 +28,7 @@ type Tool struct {
 	// earlier; see ForRelease), whose gen node writes a Node of a gaon cluster from the cluster's
 	// authority and the API server's address. GenNode has it make that authority and write a worker
 	// whose pairs are files and whose gaon services are left out: the user-data this checkout's
-	// init boots (ADR 0114).
+	// init boots (naru ADR 0114).
 	Gaon bool
 	// Authorities is set for the naructl of a release made before naructl lost the commands of the
 	// APIs' authorities (v0.1.0-dev.14 and earlier; see ForRelease): its gen node needs an
@@ -99,7 +99,7 @@ func (t Tool) output(args ...string) ([]byte, error) {
 }
 
 // GenAPICA has the naructl of an Authorities Tool write the Node API's authority, api/ca.pem and
-// api/ca.key, under dir. A Node's user-data written from dir afterwards carries spec.api (ADR 0017).
+// api/ca.key, under dir. A Node's user-data written from dir afterwards carries spec.api (naru ADR 0017).
 func (t Tool) GenAPICA(dir string) error { return t.run("gen", "api-ca", "--ca-dir", dir) }
 
 // GenAPIClient has the naructl of an Authorities Tool write the Node API client file out, with the

@@ -1,5 +1,5 @@
 // Command naru-loginprobe is the service naru's QEMU tests run to see that a Node has no login path
-// (ADR 0047): every few seconds it reports the TCP ports the Node listens on, the shells and login
+// (naru ADR 0047): every few seconds it reports the TCP ports the Node listens on, the shells and login
 // programs in its file system and the processes that read a terminal, until it is stopped. It
 // reports again because the Node's other services open their ports after it starts.
 package main

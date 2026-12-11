@@ -1,8 +1,8 @@
 // Package machineapi holds the request and response types of naru's Machine API, machines/v1alpha1,
-// and a Go client for it. The specification is docs/architecture/machines.md §The API, with these
+// and a Go client for it. The specification is docs/architecture/naru/machines.md §The API, with these
 // types and their OpenAPI description, openapi.yaml; the conformance test is the package
 // machineapitest, mapped to the numbered requirements in conformance.md, and the in-memory
-// implementation is machineapifake (ADR 0108 item 2).
+// implementation is machineapifake (naru ADR 0108 item 2).
 //
 // # Compatibility
 //
@@ -14,7 +14,7 @@
 //     state after a failure, is a new version.
 //   - Each addition is a new spec release, SpecRelease, which a server answers at GET .../info
 //     with its capabilities. A caller uses an element a later release added only against a server
-//     of that release or a later one (ADR 0134).
+//     of that release or a later one (naru ADR 0134).
 //   - An element is deprecated in a spec release, which marks it with a "Deprecated:" comment and
 //     "deprecated: true" in openapi.yaml, naming the release and the replacement. It works as
 //     before for as long as the version is served, and is retired only by a new version.

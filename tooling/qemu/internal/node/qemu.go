@@ -47,10 +47,10 @@ type Spec struct {
 	Mcast string
 	// Seed, when not empty, is the installation seed (naructl host install-seed) that the Node boots
 	// with as its NoCloud drive, attached as it is: a Node that joins an orch has no user-data of its
-	// own and no network-config (ADR 0058, 0059). NaruYAML and NetworkConfig are then not used.
+	// own and no network-config (naru ADR 0058, 0059). NaruYAML and NetworkConfig are then not used.
 	Seed string
 	// BlankData gives the Node a blank data disk, with no file system and no inputs, that init
-	// makes the Node's own when it joins (ADR 0058). The Config's Inputs are then not used.
+	// makes the Node's own when it joins (naru ADR 0058). The Config's Inputs are then not used.
 	BlankData bool
 	// NaruYAML replaces the user-data the Config renders, when not empty.
 	NaruYAML []byte

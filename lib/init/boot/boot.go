@@ -58,13 +58,13 @@ type Host interface {
 	SealRoot() error
 	// ClearDataDisk removes everything on the mounted data disk except wire.DataResetKeeps: the
 	// stored configuration, the system extensions, what the file system keeps and the host's
-	// identity. It is the reset of scope data (ADR 0082, ADR 0129).
+	// identity. It is the reset of scope data (naru ADR 0082, naru ADR 0129).
 	ClearDataDisk() error
 	// HoldsSigner reports whether the mounted data disk holds the signer's directory with anything
-	// in it, which maintenance mode takes as a host that may run the signer (ADR 0129).
+	// in it, which maintenance mode takes as a host that may run the signer (naru ADR 0129).
 	HoldsSigner() (bool, error)
 	// WipeDataDisk unmounts the data disk and blanks it, so that the format of a blank disk finds it
-	// blank: the reset of scope all (ADR 0082).
+	// blank: the reset of scope all (naru ADR 0082).
 	WipeDataDisk(config.DataDisk) error
 }
 
@@ -80,7 +80,7 @@ type Configs interface {
 	LoadNetwork() ([]byte, error)
 	// SaveNetwork stores the network-config of the seed the Node booted from.
 	SaveNetwork([]byte) error
-	// Discard removes the stored configuration, which is the reset of scope store (ADR 0082).
+	// Discard removes the stored configuration, which is the reset of scope store (naru ADR 0082).
 	Discard() error
 	// TakeReset reads the reset naru-hostd asked for and removes the request. It returns false when
 	// there was none.
@@ -216,14 +216,14 @@ func bootSeeded(host Host, configs Configs, userData, networkConfig []byte, log 
 	return effective, applied, nil
 }
 
-// retiredSeedHint returns what the operator removes from a refused seed that carries fields ADR 0114
+// retiredSeedHint returns what the operator removes from a refused seed that carries fields naru ADR 0114
 // retired, and nothing for a seed that carries none.
 func retiredSeedHint(userData []byte) string {
 	fields := config.RetiredFields(userData)
 	if len(fields) == 0 {
 		return ""
 	}
-	return fmt.Sprintf("\nthis seed is from before ADR 0114: delete %s from the seed's user-data (a changed seed discards the applied configuration), or remove the whole seed drive to boot the stored configuration, if one was applied; naructl gen node writes a seed without them", strings.Join(fields, ", "))
+	return fmt.Sprintf("\nthis seed is from before naru ADR 0114: delete %s from the seed's user-data (a changed seed discards the applied configuration), or remove the whole seed drive to boot the stored configuration, if one was applied; naructl gen node writes a seed without them", strings.Join(fields, ", "))
 }
 
 // bootStored runs a Node with no seed: it mounts the data disk by its default label and mount

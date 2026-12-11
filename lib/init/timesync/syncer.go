@@ -1,5 +1,5 @@
 // Package timesync keeps the Node's clock in step with the SNTP servers of spec.time
-// (docs/architecture/adr/0021-init-keeps-time-from-spec-time-servers-over-sntp.md).
+// (docs/architecture/naru/adr/0021-init-keeps-time-from-spec-time-servers-over-sntp.md).
 package timesync
 
 import (

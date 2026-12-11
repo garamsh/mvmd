@@ -1,6 +1,6 @@
 package layout
 
-// apiSpec is spec.api as docs/architecture/config.md names it. listen is left out: init serves on
+// apiSpec is spec.api as docs/architecture/naru/config.md names it. listen is left out: init serves on
 // its default.
 type apiSpec struct {
 	ClientCA    string `yaml:"clientCA,omitempty"`
@@ -13,7 +13,7 @@ type apiSpec struct {
 }
 
 // specAPI is the Node's spec.api. A Node whose signer issues it its pair serves that pair and trusts
-// the signer's pool (ADR 0125), so spec.api names neither. A joined host serves the certificate its
+// the signer's pool (naru ADR 0125), so spec.api names neither. A joined host serves the certificate its
 // host API has, whose key is the one the host made, which stays in its file. Any other Node serves
 // no Node API: specAPI is nil.
 func (n Node) specAPI() *apiSpec {

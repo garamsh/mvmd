@@ -4,7 +4,7 @@
 # JSON names each guest file with the path it has inside the image and its SHA-256: guest.json is
 # the kernels as the `kernels` map and default_kernel of mvmd's driver configuration
 # (garamsh/mvmd#364) and the two initrds, boot-sets.json the boot set mvmd's configuration names
-# (mvmd ADR 0058): the Node's kernel and initrd.
+# (ADR 0058): the Node's kernel and initrd.
 set -euo pipefail
 
 # shellcheck source=kernels.env

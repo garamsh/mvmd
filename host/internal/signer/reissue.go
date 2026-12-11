@@ -77,7 +77,7 @@ func (s *Signer) ReissueRoot(signed []byte) (identity.Issued, error) {
 	crl.Nonces[req.Nonce] = expiresAt
 	crl.Serials = slices.Sorted(slices.Values(slices.Concat(crl.Serials, slices.DeleteFunc(slices.Clone(old), cur.crl.Revokes))))
 	// Root is revoked by name too, so a root certificate another signer issued, a renewal among
-	// them (ADR 0124), is refused as well. The entry is a second before the NotBefore of the root
+	// them (naru ADR 0124), is refused as well. The entry is a second before the NotBefore of the root
 	// issued below, which the list does not revoke.
 	crl.People = withName(crl.People, "root", now.Add(-notBeforeBackoff-time.Second))
 	next := *cur

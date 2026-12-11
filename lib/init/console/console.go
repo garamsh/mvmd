@@ -20,12 +20,12 @@ const (
 	// begin marker of each re-print says how many.
 	KeptBytes = 1 << 20
 	// ReprintBytes bounds the bytes of lines in one re-print: the newest lines that fit. The
-	// serial console costs the guest time for every byte written to it (ADR 0036), so a
+	// serial console costs the guest time for every byte written to it (naru ADR 0036), so a
 	// re-print of everything kept would stall the Node for as long as it takes to write it.
 	ReprintBytes = 16 << 10
 	// BlockPiece is the most bytes of a re-print written to the device at once, and BlockGap is
 	// the pause after each piece but the last. A Node does not run while the device takes a
-	// write, so a block written whole stalls it for as long as the block is large (ADR 0036);
+	// write, so a block written whole stalls it for as long as the block is large (naru ADR 0036);
 	// in pieces each stall is a piece long and the Node runs between them.
 	BlockPiece = 2 << 10
 	BlockGap   = 50 * time.Millisecond

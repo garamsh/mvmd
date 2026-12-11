@@ -39,10 +39,10 @@ type Release struct {
 	Naructl string
 }
 
-// BootDiskName is the name of the boot disk asset of a release (ADR 0056).
+// BootDiskName is the name of the boot disk asset of a release (naru ADR 0056).
 func BootDiskName(version string) string { return "naru-host-" + version + ".qcow2" }
 
-// legacyBootDiskName is the boot disk's name in releases made before ADR 0056, which ReadRelease
+// legacyBootDiskName is the boot disk's name in releases made before naru ADR 0056, which ReadRelease
 // still reads.
 func legacyBootDiskName(version string) string { return "naru-" + version + ".qcow2" }
 
@@ -63,7 +63,7 @@ func bootDiskPath(dir, version string) (string, error) {
 }
 
 // ReadRelease reads the assets `make release` writes into dir (naru-host-<v>.qcow2, or naru-<v>.qcow2
-// in a release made before ADR 0056, naru-data-<v>.qcow2,
+// in a release made before naru ADR 0056, naru-data-<v>.qcow2,
 // naru-guest-<v>.json, naru-inputs-<v>.json and naru-orch-ext-<v>.sqfs with its .json) and prepares what a Node boots from them in work:
 // naru.img, the boot disk as a raw file, and inputs/, the tree of the data disk. It needs
 // qemu-img and /sbin/debugfs, which the Nodes need as well.
@@ -126,9 +126,9 @@ func ReadRelease(dir, work string) (Release, error) {
 }
 
 // FirstCarriedExtensions is the first published release whose upgrade bundle carries a host's
-// extensions and whose init accepts a spec.extensions entry with no digest (ADR 0084). A host
+// extensions and whose init accepts a spec.extensions entry with no digest (naru ADR 0084). A host
 // installed from an earlier release cannot name an extension the one-step way, so its upgrade still
-// takes the hand steps ADR 0055 listed, which no release test drives.
+// takes the hand steps naru ADR 0055 listed, which no release test drives.
 const FirstCarriedExtensions = "v0.1.0-dev.14"
 
 // lastDevWithoutCarriedExtensions is the number of the last v0.1.0-dev.N release before it.

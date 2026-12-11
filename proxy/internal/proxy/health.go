@@ -8,7 +8,7 @@ import (
 
 // Health is the answer of GET /healthz: the revision of the table the proxy forwards on (0 before
 // the first), when hostd took it, and whether it is older than the max age. hostd counts a proxy
-// that answers as a candidate for a proxy exposure (ADR 0112 item 8).
+// that answers as a candidate for a proxy exposure (naru ADR 0112 item 8).
 type Health struct {
 	Revision   int64     `json:"revision"`
 	ReceivedAt time.Time `json:"receivedAt,omitzero"`

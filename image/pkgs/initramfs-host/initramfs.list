@@ -1,7 +1,7 @@
 # The initramfs, in the list format of the kernel's usr/gen_init_cpio: one entry per line, in the
 # order they are archived. assemble.sh replaces @OUT@ with the directory holding the built programs.
 # Every entry is owned by 0:0; the archive's mtimes are fixed by gen_init_cpio's -t.
-# The Node image's own list is image/pkgs/initramfs-node/initramfs.list (ADR 0054).
+# The Node image's own list is image/pkgs/initramfs-node/initramfs.list (naru ADR 0054).
 dir /bin 0755 0 0
 dir /dev 0755 0 0
 # The kernel's built-in initramfs, whose list has this node, is used only when none is embedded.

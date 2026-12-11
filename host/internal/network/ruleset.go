@@ -143,7 +143,7 @@ func Ruleset(c Config) string {
 		}
 	}
 	// Of the hosts' own addresses on the mesh, only a proxy's reaches a microVM, and only through
-	// its tap (ADR 0119); the rest of the mesh pool, or of the peers' addresses when orch declared no
+	// its tap (naru ADR 0119); the rest of the mesh pool, or of the peers' addresses when orch declared no
 	// pool, is dropped and counted. A network's members never have a mesh address, so the rules
 	// below are not reached by them.
 	if guard {
@@ -254,7 +254,7 @@ func exposureRules(c Config, line func(string, ...any)) {
 		}
 	}
 	// A proxy exposure's address is the host's own, so its ports go to the host's naru-proxy by a
-	// redirect, delivered locally and forwarded nowhere (ADR 0112 item 8).
+	// redirect, delivered locally and forwarded nowhere (naru ADR 0112 item 8).
 	for _, e := range toProxy {
 		for _, p := range e.Ports {
 			line("\t\tiifname \"%s\" ip daddr %s ip daddr @leased tcp dport %d redirect to :%d comment \"proxy exposure\"",

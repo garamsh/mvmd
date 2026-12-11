@@ -211,7 +211,7 @@ func TestABackendMustBeALiveMemberOfTheCallersNetwork(t *testing.T) {
 	require.ErrorIs(t, err, exposures.ErrUnprocessable, "no member")
 }
 
-// Orch takes every protocol in the spelling the host API takes it in, and no other (ADR 0107).
+// Orch takes every protocol in the spelling the host API takes it in, and no other (naru ADR 0107).
 func TestAnExposureTakesEveryProtocolInTheSharedSpellingAndNoOther(t *testing.T) {
 	s, _ := fixture(t)
 	with := func(p wire.Protocol) orchapi.ExposureSpec {
@@ -441,7 +441,7 @@ func TestABackendOfTheOperatorsExposureIsALiveMemberOfThatNetwork(t *testing.T) 
 	require.NoError(t, err, "control: a live member of the network")
 }
 
-// An exposure an exposer stored before ADR 0114 stays the exposer's: the operator reads and releases
+// An exposure an exposer stored before naru ADR 0114 stays the exposer's: the operator reads and releases
 // it, and does not write over it.
 func TestAnExposureAnExposerStoredIsReadAndReleasedButNotWrittenOverByTheOperator(t *testing.T) {
 	s, st := fixture(t)

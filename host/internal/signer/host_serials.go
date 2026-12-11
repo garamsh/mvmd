@@ -68,7 +68,7 @@ func (s *Signer) RevokeHost(signed []byte) (identity.HostSerials, error) {
 }
 
 // nodeSerial is the serial of the signer's own Node's certificate when hostID is the Node's, which
-// node.json keeps apart from hosts.json (ADR 0125). s.mu is held.
+// node.json keeps apart from hosts.json (naru ADR 0125). s.mu is held.
 func (s *Signer) nodeSerial(hostID string) []string {
 	if s.node == nil || hostID != s.node.ID || s.nodeRec.Serial == "" {
 		return nil

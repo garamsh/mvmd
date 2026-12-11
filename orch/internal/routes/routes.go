@@ -1,4 +1,4 @@
-// Package routes keeps every proxy host's routing table (ADR 0112 items 5 and 6): the leader derives
+// Package routes keeps every proxy host's routing table (naru ADR 0112 items 5 and 6): the leader derives
 // the table from the Machines and aliases at one revision of orch's store, puts it whole to every
 // host that reports a proxy, and keeps the revision each one's proxy has loaded, which a Machine's
 // delete waits on before its address can be given to another.

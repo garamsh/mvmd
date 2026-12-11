@@ -542,7 +542,7 @@ func TestSignerRotateHost_RefusedByAHostThatTrustsNoOperatorAuthorityNamesTheSte
 	order, f, err := rotateOnce(t, func(h *fakeHost) { h.trust(oldHostCA.Leaf, orchCA.Leaf) })
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "old pair is still valid and in use")
-	assert.Contains(t, err.Error(), `docs/operate/rotate-a-host.md, "let it take <admin>"`, "the refusal names the runbook's step")
+	assert.Contains(t, err.Error(), `docs/operations/naru/rotate-a-host.md, "let it take <admin>"`, "the refusal names the runbook's step")
 	assert.Equal(t, []string{"signer /v1/reissue-host"}, order, "the host took no PUT")
 	assert.NotContains(t, f.got, "/v1/retire-host")
 

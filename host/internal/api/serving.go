@@ -12,7 +12,7 @@ import (
 
 // Serving is the pair the host API presents to its clients. It starts as the pair of the
 // configuration and is replaced live by Replace, which also stores the new pair so a restart serves it
-// (ADR 0077).
+// (naru ADR 0077).
 type Serving struct {
 	stored string
 	mu     sync.RWMutex

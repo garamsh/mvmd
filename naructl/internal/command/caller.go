@@ -20,7 +20,7 @@ import (
 )
 
 // callerCredential makes the pair a use of the Machine API calls orch with, issued by root directly:
-// for tests and recovery, since a caller registers with a token and its own key (ADR 0116). The key
+// for tests and recovery, since a caller registers with a token and its own key (naru ADR 0116). The key
 // is made here and goes to no one but --key-out; the signer sees only its certificate request.
 func callerCredential(fs *pflag.FlagSet) runner {
 	name := fs.String("name", "", "the caller's name, a lowercase DNS label; the certificate's CN")
@@ -91,7 +91,7 @@ func callerCredential(fs *pflag.FlagSet) runner {
 	}
 }
 
-// callerToken writes a registration token for a caller, which root asks the signer for (ADR 0116).
+// callerToken writes a registration token for a caller, which root asks the signer for (naru ADR 0116).
 // The token is a secret until it is spent or expires: it goes only to --out, 0600.
 func callerToken(fs *pflag.FlagSet) runner {
 	name := fs.String("name", "", "the caller the token registers, a lowercase DNS label")
@@ -138,7 +138,7 @@ func callerToken(fs *pflag.FlagSet) runner {
 }
 
 // callerRevoke revokes a caller by its name, as root or an operator: every certificate of the
-// caller issued until now, by any signer once the revocation list reaches it (ADR 0116).
+// caller issued until now, by any signer once the revocation list reaches it (naru ADR 0116).
 func callerRevoke(fs *pflag.FlagSet) runner {
 	name := fs.String("name", "", "the caller to revoke, a lowercase DNS label")
 	admin := fs.String("admin", "", "root's or an operator's encrypted person file")

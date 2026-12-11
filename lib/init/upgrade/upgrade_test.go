@@ -800,7 +800,7 @@ func TestUpgrader_InstallRefusesABundleWhoseVersionHasNoImageForAnExtensionEntry
 
 	require.ErrorIs(t, err, upgrade.ErrExtensions)
 	assert.ErrorContains(t, err, "orch")
-	assert.ErrorContains(t, err, "ADR 0084")
+	assert.ErrorContains(t, err, "naru ADR 0084")
 	n.untouched()
 }
 

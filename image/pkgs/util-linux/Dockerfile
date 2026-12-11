@@ -1,4 +1,4 @@
-# util-linux (ADR 0075): libuuid, libblkid and libmount as static libraries for the packages that
+# util-linux (naru ADR 0075): libuuid, libblkid and libmount as static libraries for the packages that
 # link them (xfsprogs). Compiled by the toolchain.
 FROM builder AS build
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]

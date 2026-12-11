@@ -30,7 +30,7 @@ import (
 	"github.com/garamsh/naru/lib/orchapi"
 )
 
-// maintenanceOptions is what a hostd in maintenance mode reads from its flags (ADR 0082).
+// maintenanceOptions is what a hostd in maintenance mode reads from its flags (naru ADR 0082).
 type maintenanceOptions struct {
 	listen      string
 	orchURL     string
@@ -43,7 +43,7 @@ type maintenanceOptions struct {
 	revocation  revocationConfig
 	// clientCA and clientCAStore are the host API's --client-ca and --client-ca-store, whose
 	// certificate that signed the serving pair maintenance presents after it, as the host API does
-	// (ADR 0124 item 6).
+	// (naru ADR 0124 item 6).
 	clientCA, clientCAStore string
 	// signer is what the reset knows of the signer the host runs, from the seed init read (ADR
 	// 0129); nil on a host that runs none.
@@ -108,7 +108,7 @@ func rebootInit() error { return syscall.Kill(1, syscall.SIGINT) }
 
 // fetchAuthority returns the pool of orch's chain that the pin names, taken over a TLS handshake
 // that orchapi.PinCA verifies: every certificate of the pinned authority's subject and key, which an
-// operator's client certificate must chain to (ADR 0082, the key pin of ADR 0122).
+// operator's client certificate must chain to (naru ADR 0082, the key pin of naru ADR 0122).
 func fetchAuthority(ctx context.Context, orchURL, fingerprint string) (*x509.CertPool, error) {
 	u, err := url.Parse(orchURL)
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" {
@@ -143,7 +143,7 @@ func storedServingPath(hostKey string) string {
 }
 
 // servingPair is the pair maintenance serves under, picked by the rule the host API uses at start
-// (ADR 0077): the pair a rotation stored beside the host's key, when it is not revoked, else the
+// (naru ADR 0077): the pair a rotation stored beside the host's key, when it is not revoked, else the
 // host's enrolled pair beside its key, which chains to the authority the operators' client files
 // trust; identity.ErrRevoked when that pair is revoked. A host that never enrolled has none, so it
 // serves a self-signed pair that no operator can verify: such a host is not reachable.
@@ -175,7 +175,7 @@ func servingPair(ctx context.Context, list *identity.RevocationList, hostKey str
 
 // withAuthority is get with the leaf followed by the latest certificate of the authority that
 // signed it in clientCA and its store, which the host API presents too. Files that cannot be read
-// leave the leaf alone, as it was before ADR 0124.
+// leave the leaf alone, as it was before naru ADR 0124.
 func withAuthority(get func(*tls.ClientHelloInfo) (*tls.Certificate, error), clientCA, store string, log *slog.Logger) func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 	if clientCA == "" {
 		return get

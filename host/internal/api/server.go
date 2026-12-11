@@ -1,6 +1,6 @@
-// Package api is the host API of naru-hostd (docs/architecture/host.md): HTTPS and JSON over
+// Package api is the host API of naru-hostd (docs/architecture/naru/host.md): HTTPS and JSON over
 // mutual TLS, TLS 1.3 only, with the role of a client taken from its certificate's Organization as
-// the Node API does (ADR 0017), and mvmd behind it.
+// the Node API does (naru ADR 0017), and mvmd behind it.
 package api
 
 import (
@@ -30,9 +30,9 @@ import (
 type Deps struct {
 	Runtime mvmd.Runtime
 	// ClientCAFile is the pool of authorities hostd trusts its callers through (--client-ca), whose
-	// expiry GET /v1/host reports (ADR 0121); empty reports none.
+	// expiry GET /v1/host reports (naru ADR 0121); empty reports none.
 	ClientCAFile string
-	// RefreshedCAFile is the agent's store of the re-signings of those authorities (ADR 0122),
+	// RefreshedCAFile is the agent's store of the re-signings of those authorities (naru ADR 0122),
 	// whose ends GET /v1/host reports with theirs; empty or absent adds none.
 	RefreshedCAFile string
 	// HostFile is the file init writes from spec.host: the region and labels /v1/host reports. It is
@@ -48,13 +48,13 @@ type Deps struct {
 	// Networks holds the host's virtual networks and the tunnel's peers. Nil means the host was
 	// started without them: the calls that need them are 501, and a microVM is created on none.
 	Networks Networks
-	// Exposures holds the host's leases on LAN addresses (ADR 0085). Nil means the host was started
+	// Exposures holds the host's leases on LAN addresses (naru ADR 0085). Nil means the host was started
 	// without a LAN interface: the calls that need it are 501.
 	Exposures Exposures
 	// LANInterface is the interface the host announces exposed addresses on, as /v1/host reports it.
 	LANInterface string
 	// ProxyHealthy asks the host's naru-proxy whether it answers its health check, which /v1/host
-	// reports for a proxy exposure's candidacy (ADR 0112 item 8). Nil means the host runs no proxy.
+	// reports for a proxy exposure's candidacy (naru ADR 0112 item 8). Nil means the host runs no proxy.
 	ProxyHealthy func(ctx context.Context) bool
 	// Routes is where the host hands orch's routing table to its naru-proxy. Nil means the host
 	// runs no proxy: PUT /v1/routes is 501.
@@ -68,7 +68,7 @@ type Deps struct {
 	// Revocations is the list the listener checks clients against; its age and last fetch error are
 	// exposed as metrics. Nil means no revocation is checked.
 	Revocations *identity.RevocationList
-	// LeaderTokenFile keeps the highest leader token orch has sent (ADR 0071). Empty keeps it in
+	// LeaderTokenFile keeps the highest leader token orch has sent (naru ADR 0071). Empty keeps it in
 	// memory only.
 	LeaderTokenFile string
 	// Identity is the pair the host reports to orch with. Nil means the host has no orch to enroll
@@ -77,7 +77,7 @@ type Deps struct {
 	// Serving is the pair the API presents; PUT /v1/identity replaces it with the same pair. Nil leaves it alone.
 	Serving *Serving
 	// HostID is what a reset must confirm; ResetMarker is the file a reset leaves for init and
-	// Reboot restarts the host so that init carries it out (ADR 0082). Any unset means the host
+	// Reboot restarts the host so that init carries it out (naru ADR 0082). Any unset means the host
 	// was started without a reset: the call is 501.
 	HostID      string
 	ResetMarker string
@@ -86,7 +86,7 @@ type Deps struct {
 	// serves once a reset of scope all has blanked the data disk is revoked: the pair of the
 	// configuration, as the stored pair is on the disk it blanks. Nil means no check is made.
 	CheckPair func(context.Context) error
-	// Signer is what a reset knows of the signer the host runs (ADR 0129). Nil is a host that runs
+	// Signer is what a reset knows of the signer the host runs (naru ADR 0129). Nil is a host that runs
 	// none.
 	Signer *SignerNode
 	// Importer fetches a disk from another host's export. Nil means the host cannot: POST

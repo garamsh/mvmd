@@ -11,7 +11,7 @@ import (
 )
 
 // authoriseHost verifies a request a host's certificate signed, against the host authority and the
-// revocation list (ADR 0122): the host authority, not the operator's, issues a host's certificate.
+// revocation list (naru ADR 0122): the host authority, not the operator's, issues a host's certificate.
 func (s *Signer) authoriseHost(signed []byte, action string, body any) (identity.Identity, error) {
 	a, err := s.ready()
 	if err != nil {
@@ -28,7 +28,7 @@ func (s *Signer) authoriseHost(signed []byte, action string, body any) (identity
 }
 
 // RenewHost issues a host a further certificate for the key of the current one that signed the
-// request, in the last identity.HostRenewWindow of that certificate's life (ADR 0122). The new
+// request, in the last identity.HostRenewWindow of that certificate's life (naru ADR 0122). The new
 // certificate has the current one's host ID and IP addresses, whatever the request asks, is valid a
 // year, and is recorded among the host's serials, so the retire that follows its use revokes the
 // others. A host whose answer was lost renews again: the renewal it lost is revoked, so a
@@ -102,7 +102,7 @@ var renewHook func()
 
 // RetireOwnHost revokes every serial the signer holds for a host but the one of the certificate
 // that signed the request: the host's renewed certificate, which it signs with once it serves and
-// reports with it (ADR 0122). It is RetireHost with the host's word for the serial it keeps.
+// reports with it (naru ADR 0122). It is RetireHost with the host's word for the serial it keeps.
 func (s *Signer) RetireOwnHost(signed []byte) error {
 	var body struct{}
 	who, err := s.authoriseHost(signed, identity.ActionRetireOwnHost, &body)

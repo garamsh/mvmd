@@ -5,7 +5,7 @@
 //
 //	naru94-mesh: self=<mesh address> <address>=<the answer's address, or fail>... rx=<bytes> tx=<bytes>
 //
-// where rx and tx are the interface's counters (docs/architecture/harness.md). A target given as
+// where rx and tx are the interface's counters (docs/architecture/naru/harness.md). A target given as
 // tcp://<address:port> is only connected to from the mesh address, and its answer is "open" when
 // the connection is made, which reaches a microVM's port, and "fail" when it is not.
 package main

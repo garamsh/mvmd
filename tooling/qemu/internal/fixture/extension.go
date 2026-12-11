@@ -9,7 +9,7 @@ import (
 	"regexp"
 )
 
-// The system extension that carries naru-orchd and naru-signer (ADR 0055). make image builds it as
+// The system extension that carries naru-orchd and naru-signer (naru ADR 0055). make image builds it as
 // ExtensionImageName and ExtensionInfoName in the image directory's ExtensionDir; the release
 // carries both under ReleaseExtensionName.
 const (
@@ -53,7 +53,7 @@ func ReadExtensionInfo(path string) (ExtensionInfo, error) {
 }
 
 // Extension is the staged system extension: what a Node's data disk carries so that a Node whose
-// spec.extensions names it finds it stored (ADR 0055).
+// spec.extensions names it finds it stored (naru ADR 0055).
 type Extension struct {
 	ExtensionInfo
 	// Image is the squashfs file on the host.

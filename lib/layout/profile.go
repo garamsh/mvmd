@@ -23,21 +23,21 @@ const (
 	HostKeyFile = wire.DataMount + "/hostd/host.key"
 	// JoinedEnrollKey is what spec.host.orch.enrollKey says in a joined host's configuration. init
 	// requires the field, but orch never held the key the host joined with, only its hash, and a host
-	// that holds its certificate presents the certificate, not a key (ADR 0059).
+	// that holds its certificate presents the certificate, not a key (naru ADR 0059).
 	JoinedEnrollKey = "joined"
 	// MachinePrefixBits is the length of the prefix orch gives each host for its Machines.
 	MachinePrefixBits = 24
 )
 
 // Redacted is what stands in a profile for a secret value (a registry's password) wherever the
-// profile is shown, and what a profile that is set may not carry in its place (ADR 0059).
+// profile is shown, and what a profile that is set may not carry in its place (naru ADR 0059).
 const Redacted = "<set>"
 
 // ErrRedacted is a profile whose secret is the redaction: it was read back and written again.
 var ErrRedacted = errors.New("the host profile holds " + Redacted + " where a secret belongs: a profile read back from orch is redacted, so write the password again")
 
 // HostProfile is what every joined host shares: the fleet-wide inputs of a host Node, which orch
-// keeps and builds each host's configuration from when an operator admits it (ADR 0059). It carries
+// keeps and builds each host's configuration from when an operator admits it (naru ADR 0059). It carries
 // nothing that is one host's own: no certificate, token, authority key or address. A YAML document
 // of this type is what naructl gen host-profile writes and orch stores.
 type HostProfile struct {
@@ -53,7 +53,7 @@ type HostProfile struct {
 	APIClientCA       string        `yaml:"apiClientCA,omitempty"`
 	MachinePool       netip.Prefix  `yaml:"machinePool"`
 	// MeshPool is the IPv4 prefix orch gives each admitted host its mesh address from, a /32 on its
-	// tunnel (ADR 0113 item 1). Nil gives no host a mesh address.
+	// tunnel (naru ADR 0113 item 1). Nil gives no host a mesh address.
 	MeshPool *netip.Prefix `yaml:"meshPool,omitempty"`
 }
 
@@ -76,7 +76,7 @@ type JoinedHost struct {
 	Certificate   string
 	OrchCA        string
 	// RevocationPublicKey is the PKIX PEM of the key that signs the revocation list, and CRL the
-	// signed list orch held when the host was admitted (ADR 0062).
+	// signed list orch held when the host was admitted (naru ADR 0062).
 	RevocationPublicKey string
 	CRL                 string
 }
@@ -93,7 +93,7 @@ func ParseHostProfile(b []byte) (HostProfile, error) {
 
 // ParseStoredHostProfile reads a profile orch already stores, which an earlier release may have
 // accepted with apiClientCA: the field is dropped, ignored says so, and the rest is checked, so that
-// an upgrade does not stop what reads the profile (ADR 0133).
+// an upgrade does not stop what reads the profile (naru ADR 0133).
 func ParseStoredHostProfile(b []byte) (p HostProfile, ignored bool, err error) {
 	if p, err = decodeHostProfile(b); err != nil {
 		return p, false, err

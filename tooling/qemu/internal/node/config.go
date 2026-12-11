@@ -44,7 +44,7 @@ type Config struct {
 	// Node API's port on the same NIC.
 	APIHostPort int
 	// HostAPIHostPort, when not 0 and with HostNIC, adds a forward of the host's loopback port to
-	// naru-hostd's port on the same NIC (ADR 0028).
+	// naru-hostd's port on the same NIC (naru ADR 0028).
 	HostAPIHostPort int
 	// RouteHostPort, when not 0 and with HostNIC, adds a forward of the host's loopback port to
 	// naru-mvmroute's port on the same NIC, the test host's route to the microVMs' addresses.
@@ -138,7 +138,7 @@ func (c Config) net() Network {
 // IP is the Node's address on the shared network, which its network-config gives it.
 func (c Config) IP() string { return c.net().IP }
 
-// RegistryFilesDir is where init writes the registry files (ADR 0026).
+// RegistryFilesDir is where init writes the registry files (naru ADR 0026).
 const RegistryFilesDir = "/run/naru"
 
 // Gateway is the default gateway and the resolver the QEMU Nodes' network-config names. No machine
@@ -320,7 +320,7 @@ func (c Config) MvmdJSON() ([]byte, error) {
 	}
 	// supervision.dir is left out unless a storage disk is mounted at wire.MvmdStorageMount, so it
 	// is "machines" under state_dir on the data disk; with the disk, the run directories are on it,
-	// where init links disks/ and snapshots/ (ADR 0073).
+	// where init links disks/ and snapshots/ (naru ADR 0073).
 	supervision := map[string]any{"binary": "/bin/mvmd-supervisor", "cgroup": supervisorCgroup}
 	for _, s := range c.Storage {
 		if s.MountPoint == wire.MvmdStorageMount {

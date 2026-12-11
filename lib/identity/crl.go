@@ -21,12 +21,12 @@ var (
 )
 
 // CRL lists the serials, in lowercase hexadecimal, that are no longer trusted, the nonces of the
-// once-only requests the signers took and of the restores they made (a record, ADR 0127), each with
+// once-only requests the signers took and of the restores they made (a record, naru ADR 0127), each with
 // the expiry of its request, and the callers revoked
-// by name (ADR 0116), each with the NotBefore a certificate the signer issued at the revocation
+// by name (naru ADR 0116), each with the NotBefore a certificate the signer issued at the revocation
 // carries: every caller certificate of that name whose NotBefore is at or before it is no longer
 // trusted, whichever signer issued it, and one issued later is. People are revoked by name the same
-// way, apart from the callers (ADR 0124): a person's certificate is root's, an operator's, a
+// way, apart from the callers (naru ADR 0124): a person's certificate is root's, an operator's, a
 // reader's or an automation's. Seq grows with every list the signer signs.
 type CRL struct {
 	Seq      uint64               `json:"seq"`
@@ -119,7 +119,7 @@ type signedCRL struct {
 }
 
 // SignCRL returns the list as signed JSON, signed by the revocation key through crypto.Signer
-// (ADR 0121 item 2). The key must be Ed25519, the only key VerifyCRL takes.
+// (naru ADR 0121 item 2). The key must be Ed25519, the only key VerifyCRL takes.
 func SignCRL(key crypto.Signer, crl CRL) ([]byte, error) {
 	if _, ok := key.Public().(ed25519.PublicKey); !ok {
 		return nil, fmt.Errorf("the revocation key is %T, not Ed25519", key.Public())

@@ -247,7 +247,7 @@ func addWhenHealthy(ctx context.Context, cl *clientv3.Client, peerURL string) (*
 }
 
 // clientTLS is the TLS configuration of orch's own client of its member. It presents the pair as
-// its files stand, so a renewed certificate is presented from the next handshake on (ADR 0123).
+// its files stand, so a renewed certificate is presented from the next handshake on (naru ADR 0123).
 func clientTLS(c Config) (*tls.Config, error) {
 	pair, err := identity.NewFilePair(c.Cert, c.Key)
 	if err != nil {

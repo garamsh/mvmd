@@ -11,7 +11,7 @@ import (
 )
 
 // RegisterRequest is the body of POST register: a one-time registration token root gave the
-// caller, and the certificate request, DER, of a key the caller made where it runs (ADR 0116).
+// caller, and the certificate request, DER, of a key the caller made where it runs (naru ADR 0116).
 type RegisterRequest struct {
 	Token string `json:"token"`
 	CSR   []byte `json:"csr"`

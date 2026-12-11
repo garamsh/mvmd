@@ -130,7 +130,7 @@ func writeFile(t *testing.T, dir, name string, b []byte) {
 	}
 }
 
-// The built-in trust root is the file docs/architecture/orch.md names by digest; a change to one
+// The built-in trust root is the file docs/architecture/naru/orch.md names by digest; a change to one
 // without the other fails here.
 func TestEmbeddedTrustRootIsTheOneTheArchitectureDocumentNames(t *testing.T) {
 	const documented = "844a1c6de3986c9f02070266b25e0d1a2fa99ceccc89f6b9ad90aae47b62a16e"

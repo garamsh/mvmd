@@ -18,7 +18,7 @@ import (
 	"github.com/garamsh/naru/tooling/qemu/internal/release"
 )
 
-// The test of the Node boot set (ADR 0046) boots one Node that runs naru-hostd, takes a release's
+// The test of the Node boot set (naru ADR 0046) boots one Node that runs naru-hostd, takes a release's
 // boot set from the files make image wrote, adds it to the host through `naructl host boot-set add`
 // with no reboot, creates a Node microVM from it with the user-data osFormSeed writes, and removes
 // both. The harness route reaches the microVM's Node API in bootset_ready_test.go.

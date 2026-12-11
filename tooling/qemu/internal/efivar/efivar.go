@@ -1,7 +1,7 @@
-// Package efivar encodes the UEFI variables the A/B boot of naru uses (ADR 0020): a Boot####
+// Package efivar encodes the UEFI variables the A/B boot of naru uses (naru ADR 0020): a Boot####
 // entry that names a file of the EFI system partition, and BootNext, and reads and writes them
 // through efivarfs. It is what the QEMU test of BootNext runs in the guest; the bytes it writes are
-// the ones ADR 0020 specifies for the tool that does this in production.
+// the ones naru ADR 0020 specifies for the tool that does this in production.
 package efivar
 
 import (

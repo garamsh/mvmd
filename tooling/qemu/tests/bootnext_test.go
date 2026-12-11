@@ -17,7 +17,7 @@ import (
 	"github.com/garamsh/naru/tooling/qemu/internal/node"
 )
 
-// The test of A/B boot (ADR 0020) runs on the boot disk the build made, with its ESP writable: the
+// The test of A/B boot (naru ADR 0020) runs on the boot disk the build made, with its ESP writable: the
 // running system creates the trial boot entry, which the disk cannot hold because firmware keeps
 // entries in NVRAM, sets BootNext, and the Node is power-cycled twice. The Node's NVRAM file
 // persists across the cycles, as a real machine's does.
@@ -75,7 +75,7 @@ func TestNode_BootNextBootsTheTrialSlotOnceAndTheNextRebootTheDefault(t *testing
 	logEFI(t, "boot 2 (after BootNext)", n.Console())
 
 	// Boot 3: BootNext is gone, so the default slot boots again. Init finds the trial slot on a
-	// default boot and removes it (ADR 0025), and the service runs at the same time as that removal,
+	// default boot and removes it (naru ADR 0025), and the service runs at the same time as that removal,
 	// so the test reads init's own lines: the boot is the default slot and the trial was rolled back.
 	require.NoError(t, n.Reboot())
 	require.NoError(t, n.WaitFor(ctx, bootTimeout, "the boot slot", "slot=default"))

@@ -1,4 +1,4 @@
-# naru's own programs (ADR 0075), static, built by the builder's Go from the repository (the `src`
+# naru's own programs (naru ADR 0075), static, built by the builder's Go from the repository (the `src`
 # context, which /.dockerignore narrows to the Go workspace): the host's naru-hostd and naru-proxy, the stand-in
 # service the tests configure, the programs of the naru-orch extension (naru-signer, naru-orchd).
 # naru-init is not here: it carries the image's version, so the initramfs packages build it. The

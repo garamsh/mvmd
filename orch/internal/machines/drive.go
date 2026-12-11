@@ -44,7 +44,7 @@ func (r *Reconciler) drive(ctx context.Context, p *pass, e *Entry) error {
 // finish removes a deleted Machine: its microVM and disks first, when it was placed, then its
 // record, freeing its name and its host's allocation, with its deleted event and tombstone. A
 // microVM whose address a route named is deleted only once no proxy forwards to the address, so
-// mvmd gives it to no other Machine while one does (ADR 0112 item 6); the revision and time the
+// mvmd gives it to no other Machine while one does (naru ADR 0112 item 6); the revision and time the
 // table stopped naming it are kept in the record, so a new leader waits on the same.
 func (r *Reconciler) finish(ctx context.Context, p *pass, e *Entry) error {
 	// A lost Machine's host is not called, whatever it answers: what it holds there is the
@@ -252,7 +252,7 @@ func stopped(vm hostapi.MicroVM) machineapi.Phase {
 }
 
 // request is the host API's body for the Machine's microVM: created unfenced, with restartOnBoot
-// (ADR 0109 item 1), its volumes as disks at their paths, from the snapshot's disk snapshots for a
+// (naru ADR 0109 item 1), its volumes as disks at their paths, from the snapshot's disk snapshots for a
 // restore.
 func (r *Reconciler) request(p *pass, e *Entry) (hostapi.CreateRequest, error) {
 	s := e.Spec
@@ -269,7 +269,7 @@ func (r *Reconciler) request(p *pass, e *Entry) (hostapi.CreateRequest, error) {
 		req.NetworkPolicy.Egress = append(req.NetworkPolicy.Egress, out)
 	}
 	// The services admit the mesh pool to their own ports and nothing else, so even a proxy reaches
-	// no other port (ADR 0112 item 7).
+	// no other port (naru ADR 0112 item 7).
 	if p.mesh.IsValid() {
 		for _, svc := range s.Services {
 			port := uint32(svc.Port)

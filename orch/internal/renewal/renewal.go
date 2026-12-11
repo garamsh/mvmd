@@ -1,5 +1,5 @@
 // Package renewal keeps an orch member's certificate and its trust in the signer's authorities
-// current while it runs (ADR 0123).
+// current while it runs (naru ADR 0123).
 //
 // init writes the member's first pair (--cert) from the stored configuration at every boot, so a
 // certificate renewed while orch runs is kept apart from it, on the data disk (--renewed-cert),

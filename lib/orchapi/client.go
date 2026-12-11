@@ -56,8 +56,8 @@ func TrustCA(pool *x509.CertPool, cert *tls.Certificate) *tls.Config {
 // caSHA256 (hex) pins, and the leaf verifies against that authority and names host, a DNS name or an
 // IP address, which is the host of orch's URL. The pin is the SHA-256 of the authority's
 // SubjectPublicKeyInfo (KeyPin), so it holds across the signer's re-signing of the authority under
-// its key (ADR 0122); every certificate of the chain with a pinned authority's subject and key is a
-// root. A pin that is the SHA-256 of a certificate's DER, the form before ADR 0122, is refused with
+// its key (naru ADR 0122); every certificate of the chain with a pinned authority's subject and key is a
+// root. A pin that is the SHA-256 of a certificate's DER, the form before naru ADR 0122, is refused with
 // the fix. The host is checked by name
 // because every certificate the authority issues carries the server EKU, so the chain alone would
 // also accept a host's own certificate. It checks no revocation, because its callers hold no
@@ -86,7 +86,7 @@ func PinCA(caSHA256, host string, cert *tls.Certificate) (*tls.Config, error) {
 }
 
 // KeyPin is the hex SHA-256 of cert's SubjectPublicKeyInfo: the pin of its authority, which holds
-// for every certificate of the authority's key (ADR 0122).
+// for every certificate of the authority's key (naru ADR 0122).
 func KeyPin(cert *x509.Certificate) string {
 	sum := sha256.Sum256(cert.RawSubjectPublicKeyInfo)
 	return hex.EncodeToString(sum[:])
@@ -349,7 +349,7 @@ func (c *Client) Heartbeat(ctx context.Context) error {
 }
 
 // RenewHost passes orch a renewal the calling host signed with the certificate it connects with,
-// and returns the certificate the signer issued under the host's key (ADR 0122). A renewal before
+// and returns the certificate the signer issued under the host's key (naru ADR 0122). A renewal before
 // the certificate's last 90 days is an *Error of status 409.
 func (c *Client) RenewHost(ctx context.Context, signed []byte) (identity.Issued, error) {
 	var out identity.Issued
@@ -357,7 +357,7 @@ func (c *Client) RenewHost(ctx context.Context, signed []byte) (identity.Issued,
 }
 
 // RenewPerson passes orch a renewal the calling person signed with the certificate it connects
-// with, for a new key, and returns the certificate the signer issued for that key (ADR 0124). A
+// with, for a new key, and returns the certificate the signer issued for that key (naru ADR 0124). A
 // renewal before the certificate's last 90 days is an *Error of status 409.
 func (c *Client) RenewPerson(ctx context.Context, signed []byte) (identity.Issued, error) {
 	var out identity.Issued
@@ -365,13 +365,13 @@ func (c *Client) RenewPerson(ctx context.Context, signed []byte) (identity.Issue
 }
 
 // RetireHost passes orch a retire the calling host signed with the certificate it connects with,
-// which revokes the host's other certificates (ADR 0122).
+// which revokes the host's other certificates (naru ADR 0122).
 func (c *Client) RetireHost(ctx context.Context, signed []byte) error {
 	return c.do(ctx, http.MethodPost, "/v1/hosts/retire", nil, json.RawMessage(signed), nil)
 }
 
 // Authorities returns the signer's authorities as orch answers them to a host. They are only as
-// trustworthy as the connection: a host reads them only over one PinCA checked (ADR 0122).
+// trustworthy as the connection: a host reads them only over one PinCA checked (naru ADR 0122).
 func (c *Client) Authorities(ctx context.Context) (identity.Authorities, error) {
 	var out identity.Authorities
 	return out, c.do(ctx, http.MethodGet, "/v1/ca", nil, nil, &out)

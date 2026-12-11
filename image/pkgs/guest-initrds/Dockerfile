@@ -1,4 +1,4 @@
-# The Guest Agent's initrd and the converter's initrd (ADR 0010, 0075), built with mvmd's own Makefile
+# The Guest Agent's initrd and the converter's initrd (naru ADR 0010, 0075), built with mvmd's own Makefile
 # in the pinned mvmd checkout, and each checked against the SHA-256 of pin.env: the same sources give
 # the same bytes, which is what makes them parts of the image and not inputs a test supplies. The Rust
 # toolchain is the one mvmd's rust-toolchain.toml names, which rustup installs (the builder carries

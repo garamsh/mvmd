@@ -215,7 +215,7 @@ func Check(node string, l Log, want []Expect) []Failure {
 	return out
 }
 
-// NodeAPI is what the console of a Node shows of init's Node API (ADR 0017): with listening, that it
+// NodeAPI is what the console of a Node shows of init's Node API (naru ADR 0017): with listening, that it
 // serves, and never that it is off; without, that it is off, as it is for user-data with no spec.api
 // (every release's test user-data, and the user-data of v0.3.0), and never that it serves.
 func NodeAPI(listening bool) []Expect {

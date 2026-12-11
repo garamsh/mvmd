@@ -1,4 +1,4 @@
-// Command naru-pkg reads the packages image/pkgs builds, one OCI image layout tar each (ADR 0075):
+// Command naru-pkg reads the packages image/pkgs builds, one OCI image layout tar each (naru ADR 0075):
 //
 //	naru-pkg unpack <out-dir> <package>.tar...   unpacks each into <out-dir>/<package>
 //	naru-pkg digest <package>.tar...             prints "<package> <manifest digest>", one per line

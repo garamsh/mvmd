@@ -1,6 +1,6 @@
 # Machine API Conformance
 
-Which `machineapitest` scenario checks each numbered requirement of `machines/v1alpha1`, spec release 2, and what no scenario checks. The requirements are `docs/architecture/machines.md` §The API; a number here is its `[MA-<n>]` tag there.
+Which `machineapitest` scenario checks each numbered requirement of `machines/v1alpha1`, spec release 2, and what no scenario checks. The requirements are `docs/architecture/naru/machines.md` §The API; a number here is its `[MA-<n>]` tag there.
 
 A scenario is the exported function of that name in `lib/machineapi/machineapitest`, which `Run` runs. The "Not checked" column was read from the scenarios' assertions; an implementation answers for it by its own tests.
 
@@ -25,7 +25,7 @@ A scenario is the exported function of that name in `lib/machineapi/machineapite
 | MA-17 | Exec | `RunningOnly` (exit 0, stdout, the timeout's bound) | `signal`, `timedOut`, exit 127, output above 16 MiB, `env`, `user`, `workingDir` |
 | MA-18 | One guest file, whole, at most 16 MiB, running only; a read follows links, a write follows none and creates missing directories | `RunningOnly`, `Secrets`, `FileWrites` | A path under `/proc`, `/sys`, `/dev` or `/run/mvmd`, a path not absolute, a FIFO, socket or device, the made directories' mode and owner, that they stay after a failed write |
 | MA-19 | Events after a cursor | `Events`, `CursorExpired` | The 20000-event and 7-day bounds |
-| MA-20 | Aliases, as ADR 0112 | `Aliases`, `Isolation` | The status 204 of a delete, routing |
+| MA-20 | Aliases, as naru ADR 0112 | `Aliases`, `Isolation` | The status 204 of a delete, routing |
 | MA-21 | `register` and its rate limit | `Credentials` | 429 `rate-limited` |
 | MA-22 | `renew` and its refusals | `Credentials` | A revoked or expired certificate, a revoked caller |
 | MA-23 | Exec and files on a Machine that does not run, or a host that does not answer | `RunningOnly` | A Machine that stops during the call, 503 `unavailable` |

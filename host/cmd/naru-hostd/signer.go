@@ -13,7 +13,7 @@ import (
 	"github.com/garamsh/naru/lib/identity"
 )
 
-// signerFlags are the flags init writes to tell hostd of the signer the host runs (ADR 0129).
+// signerFlags are the flags init writes to tell hostd of the signer the host runs (naru ADR 0129).
 // nodeSet is whether --signer-node was given, empty or not.
 type signerFlags struct {
 	node, restore, bundle, unknown string

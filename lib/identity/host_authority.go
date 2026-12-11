@@ -10,7 +10,7 @@ import (
 )
 
 // hostAuthorityContext keeps a signature over the host authority apart from every other use of the
-// revocation key, whose lists are signed as JSON (ADR 0136).
+// revocation key, whose lists are signed as JSON (naru ADR 0136).
 const hostAuthorityContext = "naru-host-authority\n"
 
 // SignHostAuthority signs the host authority's certificate, DER, with the revocation key, which

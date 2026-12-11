@@ -19,7 +19,7 @@ import (
 	"github.com/garamsh/naru/tooling/qemu/internal/node"
 )
 
-// The tests of a Node's state (ADR 0047): `naructl get config` prints one YAML document with the
+// The tests of a Node's state (naru ADR 0047): `naructl get config` prints one YAML document with the
 // status of the Node beside its configuration, an apply naming the status is refused, and the Node
 // has no login path.
 
@@ -115,10 +115,10 @@ func lastPass(console string) int {
 // loginLine is one line of naru-loginprobe on the console.
 var loginLine = regexp.MustCompile(`loginprobe kind=(\S+)(.*)`)
 
-// adrPorts are the TCP ports of ADR 0047's list that a Node with the Node API listens on, each named
+// adrPorts are the TCP ports of naru ADR 0047's list that a Node with the Node API listens on, each named
 // by its configuration: init's Node API (spec.api.listen, by default) and the registry. mvmd opens no
-// TCP port. The other ports of that list were the cluster control plane's, which ADR 0114 removed.
-// node-1 runs the signer too, whose peer listener (spec.signer.peerListen, ADR 0040) the harness puts
+// TCP port. The other ports of that list were the cluster control plane's, which naru ADR 0114 removed.
+// node-1 runs the signer too, whose peer listener (spec.signer.peerListen, naru ADR 0040) the harness puts
 // on node.SignerPeerPort.
 var adrPorts = []string{"50000", "5000", node.SignerPeerPort}
 
@@ -152,6 +152,6 @@ func TestNode_ANodeHasNoLoginPathNoShellNoGettyNoLoginNoSSHDNoReaderOfTheConsole
 	}
 	require.Contains(t, ports, "50000", "the probe saw the Node API's listener, so it sees listeners")
 	for _, p := range ports {
-		assert.Contains(t, adrPorts, p, "port %s is not in ADR 0047's list: %v", p, lines["listener"])
+		assert.Contains(t, adrPorts, p, "port %s is not in naru ADR 0047's list: %v", p, lines["listener"])
 	}
 }

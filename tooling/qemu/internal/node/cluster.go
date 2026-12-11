@@ -32,7 +32,7 @@ type ClusterSpec struct {
 	Inputs fixture.Inputs
 	// ProbeOn is the number of the Node that runs the probe, or 0 for none.
 	ProbeOn int
-	// GenNode gives the Nodes the user-data and the certificates Naructl writes (ADR 0015) in place
+	// GenNode gives the Nodes the user-data and the certificates Naructl writes (naru ADR 0015) in place
 	// of the stand-ins' (Config.NaruYAML): mvmd and the registry on each, and what the fields below
 	// add.
 	GenNode bool
@@ -40,7 +40,7 @@ type ClusterSpec struct {
 	Naructl naructl.Tool
 	// NodeAPI, with GenNode, has node-1 run the signer from the naru-orch extension, bootstrapped from
 	// a root request and a recovery key the cluster makes (signer.go): the signer issues its own Node
-	// the certificate node-1's Node API serves (ADR 0125), and node-1's API is reachable from the host
+	// the certificate node-1's Node API serves (naru ADR 0125), and node-1's API is reachable from the host
 	// through a forward. Cluster.Bootstrap reads root from the signer's console and makes the people
 	// the test host reaches the APIs as.
 	NodeAPI bool
@@ -50,7 +50,7 @@ type ClusterSpec struct {
 	// Host, with NodeAPI, has node-1's user-data carry spec.host (region HostRegion, labels HostLabels)
 	// and run naru-hostd, which serves the certificate node-1's signer issued, and node-1's host API
 	// reachable from the host through a forward. node-1 also runs naru-mvmdlist, which prints the
-	// Machines its mvmd holds (ADR 0028).
+	// Machines its mvmd holds (naru ADR 0028).
 	Host bool
 	// Hosts, with Host, are the numbers of the Nodes that run naru-hostd, each with a host API of its
 	// own, a route and a second NIC with forwards. Empty is Node 1 alone. A host other than node-1 runs
@@ -132,7 +132,7 @@ const HostRegion = "eu-1"
 var HostLabels = []string{"disk=ssd"}
 
 // HostAPI is how the test host reaches a host's API: the address of the forward and the people it
-// is reached as (ADR 0028), set by Bootstrap.
+// is reached as (naru ADR 0028), set by Bootstrap.
 type HostAPI struct {
 	// Node is the name of the Node that runs it, and Index its number.
 	Node  string
@@ -148,7 +148,7 @@ type HostAPI struct {
 }
 
 // NodeAPI is how the test host reaches node-1's Node API: the address of the forward and the people
-// it is reached as (ADR 0017, 0125), set by Bootstrap.
+// it is reached as (naru ADR 0017, 0125), set by Bootstrap.
 type NodeAPI struct {
 	// Addr is "127.0.0.1:port", the host side of the forward to node-1's Node API.
 	Addr string

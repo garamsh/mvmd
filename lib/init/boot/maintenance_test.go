@@ -144,7 +144,7 @@ func TestRun_ASeedRefusedBeforeTheNetworkIsBroughtUpOnTheNetworkConfigItNames(t 
 	assert.Equal(t, "eth0", r.appliedAll[0].Interfaces[0].Name, "the seed's own network-config, which the refused boot did not apply")
 }
 
-// signerFlags are the flags of hostd's maintenance mode that tell it of the signer (ADR 0129).
+// signerFlags are the flags of hostd's maintenance mode that tell it of the signer (naru ADR 0129).
 func signerFlags(svc config.Service) []string {
 	var out []string
 	for _, a := range svc.Args {

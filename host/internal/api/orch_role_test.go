@@ -76,7 +76,7 @@ func TestRoles_OrchsUnitDoesNotRaiseAReader(t *testing.T) {
 }
 
 // The signer issues roles to people and tools under the operator authority, which a seed-joined host
-// trusts: the host API takes their role from the certificate's unit (ADR 0080).
+// trusts: the host API takes their role from the certificate's unit (naru ADR 0080).
 func TestRoles_ThePeopleAndToolsRolesTheSignerIssuesAreTheHostsRoles(t *testing.T) {
 	e := start(t)
 	tests := []struct {

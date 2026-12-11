@@ -7,7 +7,7 @@ import (
 )
 
 // ErrExtensions is a bundle whose version the Node's trial boot would refuse for want of a system
-// extension image built for it (ADR 0055).
+// extension image built for it (naru ADR 0055).
 var ErrExtensions = fmt.Errorf("the bundle's version has no extension image")
 
 // Entry is an entry of spec.extensions, and Image a stored extension image with the naru version
@@ -19,7 +19,7 @@ type (
 
 // candidates returns the distinct stored images of name, built for version, that init's boot would
 // choose among: those a pinned entry names and, for an entry with no SHA256, every one of that
-// name (ADR 0055, 0084). The boot mounts the one and refuses the boot of none or of several.
+// name (naru ADR 0055, 0084). The boot mounts the one and refuses the boot of none or of several.
 func candidates(entries []Entry, stored []Image, name, version string) []Image {
 	var out []Image
 	for _, e := range entries {
@@ -47,14 +47,14 @@ func entryNames(entries []Entry) []string {
 }
 
 // MissingExtensions returns the names of the extensions entries lists for which no stored image
-// built for version is named: a Node booting version refuses the boot for each (ADR 0055).
+// built for version is named: a Node booting version refuses the boot for each (naru ADR 0055).
 func MissingExtensions(entries []Entry, stored []Image, version string) []string {
 	return namesWith(entries, stored, version, func(n int) bool { return n == 0 })
 }
 
 // AmbiguousExtensions returns the names of the extensions entries lists for which more than one
 // stored image built for version is named: a Node booting version refuses the boot for each, since
-// it mounts only one (ADR 0055).
+// it mounts only one (naru ADR 0055).
 func AmbiguousExtensions(entries []Entry, stored []Image, version string) []string {
 	return namesWith(entries, stored, version, func(n int) bool { return n > 1 })
 }
@@ -86,11 +86,11 @@ func (u *Upgrader) checkExtensions(version string) error {
 	}
 	if len(ambiguous) > 0 {
 		return fmt.Errorf("%w: the Node would refuse its boot on %s, since more than one stored image of %s is built for it and named in spec.extensions, and it mounts one. "+
-			"Remove the images or entries that are not wanted (ADR 0084)",
+			"Remove the images or entries that are not wanted (naru ADR 0084)",
 			ErrExtensions, version, strings.Join(ambiguous, ", "))
 	}
 	return fmt.Errorf("%w: the Node would refuse its boot on %s, since no stored image of %s is built for it and named in spec.extensions. "+
 		"A pinned entry needs its image delivered with `naructl extension add` and its entry added beside the old one with `naructl apply --mode staged`; "+
-		"an entry with no sha256 is satisfied by the image a bundle of the release carries (ADR 0084)",
+		"an entry with no sha256 is satisfied by the image a bundle of the release carries (naru ADR 0084)",
 		ErrExtensions, version, strings.Join(missing, ", "))
 }

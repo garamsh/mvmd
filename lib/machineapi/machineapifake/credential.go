@@ -14,7 +14,7 @@ import (
 )
 
 // The caller certificate's life and the window before its end in which it renews, as naru's
-// signer has them (ADR 0116).
+// signer has them (naru ADR 0116).
 const (
 	callerLife  = 90 * 24 * time.Hour
 	renewWindow = 30 * 24 * time.Hour

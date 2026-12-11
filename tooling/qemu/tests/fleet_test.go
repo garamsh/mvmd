@@ -25,7 +25,7 @@ import (
 	"github.com/garamsh/naru/tooling/qemu/internal/seed"
 )
 
-// The fleet is the control hosts and the hosts of the multi-host scenarios (docs/architecture/image.md,
+// The fleet is the control hosts and the hosts of the multi-host scenarios (docs/architecture/naru/image.md,
 // "Fleets"): control Nodes 1..controls run the signer and orchd, the Nodes after them run naru-hostd,
 // and every Node is on the QEMU multicast network at 10.78.0.<n>. The scenarios drive the product the
 // way an operator does: the keys are throwaway ones the test makes with naructl, the root certificate
@@ -67,7 +67,7 @@ type fleetOpts struct {
 	capture bool
 	// upgradable has every Node boot a disk of its own that it may write, so that an upgrade can stage
 	// its trial slot, and the control Nodes name the naru-orch extension without its digest, so that
-	// init takes the image built for the version it runs (ADR 0084).
+	// init takes the image built for the version it runs (naru ADR 0084).
 	upgradable bool
 	// pinned keeps the digest of the naru-orch entry of an upgradable fleet's control Nodes, which no
 	// revision is stored for: the base the Node runs as revision 0 names the image it was built with.
@@ -202,9 +202,9 @@ func newFleet(t *testing.T, o fleetOpts) *fleet {
 			"--key-out", f.keys[i], "--csr-out", f.csrs[i]), "orch's request")
 	}
 
-	// The first control Node's signer runs from the naru-orch extension the data disk stores (ADR 0055),
+	// The first control Node's signer runs from the naru-orch extension the data disk stores (naru ADR 0055),
 	// and an upgradable fleet names it without its digest, so that init takes the image built for the
-	// version it runs (ADR 0084).
+	// version it runs (naru ADR 0084).
 	extension := ""
 	if o.upgradable && !o.pinned {
 		extension = fixture.ExtensionName
@@ -296,7 +296,7 @@ func (f *fleet) readOrchCA() {
 	f.orchCAFile = f.file("orch-ca.pem", f.orchCA)
 	sum := sha256.Sum256(orch.RawSubjectPublicKeyInfo)
 	f.caSHA = hex.EncodeToString(sum[:])
-	// `naructl orch ca` prints the same certificate and the key pin a seed carries (ADR 0122).
+	// `naructl orch ca` prints the same certificate and the key pin a seed carries (naru ADR 0122).
 	only := f.must(nrun(append([]string{"orch", "ca"}, f.c.API.Admin.Args()...)...), "orch ca")
 	require.Equal(f.t, "# orch authority, key SHA-256 "+f.caSHA+"\n"+f.orchCA, only)
 }
@@ -326,7 +326,7 @@ func (f *fleet) genFlags(c node.Config) []string {
 		return flags
 	}
 	// The first control Node's signer is the cluster's (node.ClusterSpec.NodeAPI). The others are
-	// replicas, which run from the naru-orch extension the data disk stores (ADR 0055) and make their
+	// replicas, which run from the naru-orch extension the data disk stores (naru ADR 0055) and make their
 	// join key at their first start.
 	if c.Index == 1 {
 		return flags
@@ -563,13 +563,13 @@ var (
 // hostClientCA is the file of naru-hostd's trust of its clients: the host authority's certificate, then
 // the authorities orch trusts its callers by (spec.orch.ca), which is what orch gives a host that joined
 // from a seed as its client trust: orch's own, and the operator authority the signer's people are
-// issued under (ADR 0080). The signer's root is made after the Nodes' first boot, so enroll sets it.
+// issued under (naru ADR 0080). The signer's root is made after the Nodes' first boot, so enroll sets it.
 const hostClientCA = "/run/naru-hostd/client-ca.crt"
 
 // enroll has host Node i enroll with the enrollment key: its spec.host.orch carries orch's address, the
 // authority's SHA-256 and the key, naru-hostd trusts the orch authority for orch's own certificate, and
 // spec.host.revocationPublicKey is the signer's, which gen node's --host-revocation-public-key writes when
-// the key exists at generation (ADR 0062).
+// the key exists at generation (naru ADR 0062).
 // It returns the pairing code the host's console shows.
 func (f *fleet) enroll(i int, key string) string {
 	if f.seed != nil {
@@ -593,7 +593,7 @@ func (f *fleet) enroll(i int, key string) string {
 }
 
 // enrollmentKey has root make an enrollment key and returns its secret: one host enrolls with it
-// (ADR 0121).
+// (naru ADR 0121).
 func (f *fleet) enrollmentKey() string {
 	out := f.must(f.orch("enroll-key", "create"), "enroll-key create")
 	m := secretLine.FindStringSubmatch(out)

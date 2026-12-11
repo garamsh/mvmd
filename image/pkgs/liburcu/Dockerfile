@@ -1,4 +1,4 @@
-# userspace-rcu (ADR 0075): a static library for the packages that link it, installed under /usr. Compiled by
+# userspace-rcu (naru ADR 0075): a static library for the packages that link it, installed under /usr. Compiled by
 # the toolchain.
 FROM builder AS build
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]

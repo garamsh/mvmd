@@ -28,7 +28,7 @@ func TestRemovedSpellings_AreRefusedAsUnknownFlags(t *testing.T) {
 	assert.Empty(t, host.requests)
 }
 
-// No person makes an authority of the APIs (ADR 0125 item 8): the commands that wrote the Node API's
+// No person makes an authority of the APIs (naru ADR 0125 item 8): the commands that wrote the Node API's
 // and the host API's authorities and their client files are gone, and gen node reads no authorities'
 // directory.
 func TestRun_TheAuthorityAndClientFileCommandsAreGone(t *testing.T) {
@@ -52,7 +52,7 @@ func TestRun_TheAuthorityAndClientFileCommandsAreGone(t *testing.T) {
 	assert.Empty(t, entries, "nothing was written")
 }
 
-// naru runs no cluster on its Nodes (ADR 0114): the commands of the cluster's authority, tokens and
+// naru runs no cluster on its Nodes (naru ADR 0114): the commands of the cluster's authority, tokens and
 // topology are gone, and gen node takes none of their flags.
 func TestRun_TheClusterCommandsAndFlagsAreGone(t *testing.T) {
 	dep := newDeployment(t)

@@ -1,6 +1,6 @@
 // Package dhcpserver is the DHCPv4 server of the QEMU tests' fleet, run in the test process. The
 // fleet's network is the multicast segment QEMU joins its Nodes' NICs to, and it has no DHCP server of
-// its own; a host that boots from an installation seed asks for its address with DHCP (ADR 0058), so
+// its own; a host that boots from an installation seed asks for its address with DHCP (naru ADR 0058), so
 // the test gives each such host's MAC a reservation, as an operator reserves an address on the DHCP
 // server of the real network. A MAC without a reservation is not answered.
 //

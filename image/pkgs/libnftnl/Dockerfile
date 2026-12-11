@@ -1,4 +1,4 @@
-# libnftnl (ADR 0075): a static library for nftables, over libmnl, installed under /usr. Compiled by
+# libnftnl (naru ADR 0075): a static library for nftables, over libmnl, installed under /usr. Compiled by
 # the toolchain.
 FROM builder AS build
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]

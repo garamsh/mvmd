@@ -10,7 +10,7 @@ import (
 const AuthorityCheckInterval = 24 * time.Hour
 
 // RenewAuthorities signs again, under the same key, each authority whose certificate has less than
-// identity.AuthorityRenewYears left, and keeps the new certificates in the directory (ADR 0121).
+// identity.AuthorityRenewYears left, and keeps the new certificates in the directory (naru ADR 0121).
 // GET /v1/ca, the bundle and a replica carry them from then on. It returns the names of the
 // authorities it signed again; a blank signer has none.
 func (s *Signer) RenewAuthorities() ([]string, error) {

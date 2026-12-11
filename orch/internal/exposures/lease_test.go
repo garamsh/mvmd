@@ -740,7 +740,7 @@ func TestAStoredExposureTheOperatorDoesNotOwnIsNotLeasedAndIsRecordedOnce(t *tes
 		_, err := s.ApplyExposure(ctx, "op", "a", id, spec("a", "10.1.0.5"))
 		require.NoError(t, err)
 	}
-	// What an exposure an exposer stored before ADR 0114 reads as, and one stored before ADR 0102: its
+	// What an exposure an exposer stored before naru ADR 0114 reads as, and one stored before naru ADR 0102: its
 	// nodePort was dropped by the rename, so its backend port is 0, and it has no owner.
 	change := func(id string, edit func(*exposures.Record)) {
 		cur, err := st.GetExposure(ctx, "a", id)
@@ -779,7 +779,7 @@ func TestAStoredExposureTheOperatorDoesNotOwnIsNotLeasedAndIsRecordedOnce(t *tes
 		assert.Contains(t, logs.String(), "exposure="+id, "%s: logged at error level with its id", id)
 	}
 	assert.Contains(t, logs.String(), "level=ERROR")
-	assert.Contains(t, logs.String(), "stored before ADR 0114 or ADR 0102")
+	assert.Contains(t, logs.String(), "stored before naru ADR 0114 or naru ADR 0102")
 	assert.ElementsMatch(t, []string{"exposers", "ownerless"}, events.subjects(), "one event each, over two passes")
 	assert.True(t, put[byID["kept"].Address], "control: the operator's exposure is leased")
 	assert.NotContains(t, logs.String(), "exposure=kept")

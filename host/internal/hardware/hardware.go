@@ -34,7 +34,7 @@ func Live() Source {
 
 // Virtualization is how the host runs microVMs, the value of hostapi.LabelVirtualization:
 // nested when a processor's flags include hypervisor, which a CPU running under a hypervisor
-// reports, and metal otherwise (ADR 0110 item 3).
+// reports, and metal otherwise (naru ADR 0110 item 3).
 func (s Source) Virtualization() (string, error) {
 	f, err := os.Open(s.Cpuinfo)
 	if err != nil {

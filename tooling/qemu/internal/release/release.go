@@ -7,7 +7,7 @@
 // digest and the test image's reference), a test-only NoCloud
 // user-data per Node for Proxmox that pulls from the data disk's test registry, and the
 // SHA256SUMS of them, the SPDX SBOM and the tar of the corresponding source of the GPL-family
-// components (ADR 0076). `make release` runs it.
+// components (naru ADR 0076). `make release` runs it.
 package release
 
 import (
@@ -153,7 +153,7 @@ type Options struct {
 	// PrevManifest is the path of the manifest.json of the previous release's upgrade bundle, or
 	// empty when there is none to check against. Build refuses a kernel that would not fit the
 	// trial slot of a Node installed from that release, unless RequiresRecreation is set, which
-	// says the release's notes tell those Nodes to be recreated (ADR 0037).
+	// says the release's notes tell those Nodes to be recreated (naru ADR 0037).
 	PrevManifest       string
 	RequiresRecreation bool
 	// Figures is the path of a file Build writes the figures of the release's notes to (the ESP
@@ -244,7 +244,7 @@ func Build(o Options) ([]Asset, error) {
 		return nil, fmt.Errorf("stage the inputs: %w", err)
 	}
 	// Stage made the registry's authority from fresh randomness; the user-data names its
-	// certificate, so the disk carries the derived one instead (ADR 0078).
+	// certificate, so the disk carries the derived one instead (naru ADR 0078).
 	if err := writeRegistryCerts(filepath.Join(inputs.Dir, "registry"), o.Version, o.Epoch); err != nil {
 		return nil, err
 	}
@@ -264,7 +264,7 @@ func Build(o Options) ([]Asset, error) {
 	names = append(names, boot)
 
 	// The upgrade bundle is the kernel, initramfs inside, that the boot disk's default slot holds:
-	// what an A/B upgrade writes to the trial slot (ADR 0020).
+	// what an A/B upgrade writes to the trial slot (naru ADR 0020).
 	bundle := BundleName(o.Version)
 	if err := WriteBundle(filepath.Join(o.Out, bundle), o.Version, kernel, esp,
 		BundleExtension{Name: fixture.ExtensionName, Path: filepath.Join(o.ImageDir, fixture.ExtensionDir, fixture.ExtensionImageName)}); err != nil {
@@ -273,7 +273,7 @@ func Build(o Options) ([]Asset, error) {
 	names = append(names, bundle)
 
 	// The Node boot set: the kernel and initramfs of the guest form that runs a naru Node as a
-	// microVM, with a manifest a host is given by name (ADR 0046).
+	// microVM, with a manifest a host is given by name (naru ADR 0046).
 	bsKernel, bsInitramfs, bsManifest := BootSetAssets(o.Version)
 	if err := WriteBootSet(o.Out, o.Version, filepath.Join(o.GuestDir, "boot-sets", NodeBootSet, "vmlinux"), filepath.Join(o.ImageDir, "node-initrd.cpio.gz")); err != nil {
 		return nil, fmt.Errorf("the Node boot set (make image): %w", err)
@@ -287,7 +287,7 @@ func Build(o Options) ([]Asset, error) {
 	names = append(names, data)
 
 	// The guest kernels and initrds are inside the boot disk's initramfs; this lists their names
-	// and hashes where a deployer can read them without unpacking it (ADR 0010).
+	// and hashes where a deployer can read them without unpacking it (naru ADR 0010).
 	manifest := "naru-guest-" + o.Version + ".json"
 	if err := copyFile(filepath.Join(o.GuestDir, "guest.json"), filepath.Join(o.Out, manifest)); err != nil {
 		return nil, fmt.Errorf("the guest manifest (make image): %w", err)
@@ -309,7 +309,7 @@ func Build(o Options) ([]Asset, error) {
 	names = append(names, inputsAsset)
 
 	// The system extension that carries naru-orchd and naru-signer: an operator delivers the image
-	// to a Node and writes its SHA-256, which the JSON states, into spec.extensions (ADR 0055).
+	// to a Node and writes its SHA-256, which the JSON states, into spec.extensions (naru ADR 0055).
 	for suffix, from := range map[string]string{".sqfs": fixture.ExtensionImageName, ".json": fixture.ExtensionInfoName} {
 		asset := fixture.ReleaseExtensionName(o.Version, suffix)
 		if err := copyFile(filepath.Join(o.ImageDir, fixture.ExtensionDir, from), filepath.Join(o.Out, asset)); err != nil {

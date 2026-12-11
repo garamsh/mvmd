@@ -38,7 +38,7 @@ func hostOf(h *layout.Host, region string, labels list) (*layout.Host, error) {
 
 // caller is who a command acts as: a client file (--config) or a person the signer issued a
 // certificate to (--identity), which a host that joined from the install seed accepts on its host API
-// and on its Node API (ADR 0080, ADR 0100).
+// and on its Node API (naru ADR 0080, naru ADR 0100).
 type caller struct {
 	fs                                                     *pflag.FlagSet
 	config, endpoint, serverName, identity, passfn, hostCA *string

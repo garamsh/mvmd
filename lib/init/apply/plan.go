@@ -33,7 +33,7 @@ func (e *Engine) refuse(next config.NodeConfig, mode Mode) error {
 		never = append(never, "kind")
 	}
 	// A host that runs its join form has no name and the data disk init chose; the configuration
-	// that replaces it names both (ADR 0058).
+	// that replaces it names both (naru ADR 0058).
 	if running.Spec.Join == nil {
 		if next.Metadata != running.Metadata {
 			never = append(never, "metadata.name")

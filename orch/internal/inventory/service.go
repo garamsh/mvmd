@@ -32,7 +32,7 @@ type Service interface {
 	// recording its outcome on the record. A repeat of an abandonment changes only the revocation's
 	// outcome, so it retries a revocation that failed.
 	Abandon(ctx context.Context, by, hostID string, req orchapi.AbandonRequest) (orchapi.Host, error)
-	// GrantProxy and RevokeProxy set whether the host holds the proxy role (ADR 0119).
+	// GrantProxy and RevokeProxy set whether the host holds the proxy role (naru ADR 0119).
 	GrantProxy(ctx context.Context, by, hostID string) (orchapi.Host, error)
 	RevokeProxy(ctx context.Context, by, hostID string) (orchapi.Host, error)
 	// Heartbeat records that the admitted host hostID is alive.
@@ -59,7 +59,7 @@ type Clock interface {
 // Config sets the service's limits. A zero value is replaced by its default.
 type Config struct {
 	// SourceRate and SourceBurst bound enrollment requests per second per source address, and the
-	// Machine API's registrations in a bucket of their own (ADR 0116 item 7), KeyRate
+	// Machine API's registrations in a bucket of their own (naru ADR 0116 item 7), KeyRate
 	// and KeyBurst per enrollment key.
 	SourceRate  float64
 	SourceBurst int
@@ -76,7 +76,7 @@ type Config struct {
 	OrchCA string
 	// RevocationPublicKey is the PKIX PEM of the key that signs the revocation list. With it a
 	// joined host's configuration carries the key and the list orch's signer holds at admission
-	// (ADR 0062); empty leaves a joined host with no revocation check.
+	// (naru ADR 0062); empty leaves a joined host with no revocation check.
 	RevocationPublicKey string
 }
 

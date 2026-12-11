@@ -43,7 +43,7 @@ const (
 )
 
 // authority is a certificate authority: its key and its self-signed certificate. Every signature
-// the authority makes goes through key (ADR 0121 item 2): an ECDSA P-256 fileKey now, and a KMS or
+// the authority makes goes through key (naru ADR 0121 item 2): an ECDSA P-256 fileKey now, and a KMS or
 // HSM key behind the same interface later.
 type authority struct {
 	cert *x509.Certificate
@@ -86,10 +86,10 @@ type authorities struct {
 	// hosts lists the certificate serials of every host by host ID, which a rotation revokes.
 	hosts map[string][]string
 	// orchs lists the certificate serials of every orch member by name, which its retire revokes
-	// (ADR 0123). A certificate issued before the registry is recorded when it first renews.
+	// (naru ADR 0123). A certificate issued before the registry is recorded when it first renews.
 	orchs map[string][]string
 	// callers lists the certificates this signer issued to each caller by name, each with the
-	// serial of the one it renewed (ADR 0116).
+	// serial of the one it renewed (naru ADR 0116).
 	callers map[string][]callerRecord
 }
 

@@ -6,7 +6,7 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
-// RetiredFields returns the path of each field in a naru.yaml that ADR 0114 retired and Parse
+// RetiredFields returns the path of each field in a naru.yaml that naru ADR 0114 retired and Parse
 // refuses, in the order spec holds them: controlPlane when true, spec.node,
 // spec.network.bridgeNetfilter and a service's keptPair. It returns none for a document that is
 // not YAML of that shape.

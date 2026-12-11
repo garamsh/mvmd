@@ -611,7 +611,7 @@ func TestRestore_ABundleAndTheRecoveryKeyBringBackTheAuthoritiesTheOldCertificat
 
 	// The record is no replay guard: the request names a bundle taken before it, whose list cannot hold
 	// its nonce, so the same request and bundle restore another blank signer of that host until the
-	// request expires (ADR 0127). The bound is the request's life and the removal of
+	// request expires (naru ADR 0127). The bound is the request's life and the removal of
 	// spec.signer.restore once the signer is restored.
 	replayed := openAt(t, privateDir(t, t.TempDir()))
 	require.NoError(t, replayed.Restore(body), "the same pair restores a second blank directory")

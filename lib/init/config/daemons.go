@@ -22,7 +22,7 @@ import (
 )
 
 // What init gives the daemons it runs from spec.orch, spec.signer, spec.host.network and
-// spec.metrics (docs/architecture/adr/0050-the-image-carries-orch-and-the-signer-and-init-runs-them-as-separate-users-from-spec-orch-spec-signer-and-spec-metrics.md).
+// spec.metrics (docs/architecture/naru/adr/0050-the-image-carries-orch-and-the-signer-and-init-runs-them-as-separate-users-from-spec-orch-spec-signer-and-spec-metrics.md).
 const (
 	// HostdService, OrchService and SignerService are the names of the services; the last two are
 	// derived from their sections, so no spec.services entry may keep them.
@@ -50,13 +50,13 @@ const (
 	// SignerSocket is the unix socket naru-signer serves, the one orch dials and the Node API forwards /v1/signer to.
 	SignerSocket = SignerRunDir + "/signer.sock"
 	// SignerRestoreAuthorisationFile is spec.signer.restore's authorisation, which naru-signer
-	// restore reads and hostd's reset checks names the host and has not expired (ADR 0129).
+	// restore reads and hostd's reset checks names the host and has not expired (naru ADR 0129).
 	SignerRestoreAuthorisationFile = SignerRunDir + "/restore.authorisation"
 	// SignerRestoreBundleFile is spec.signer.restore's bundle, as base64 text, which naru-signer
-	// restore opens and whose SHA-256 hostd's reset checks the authorisation names (ADR 0129).
+	// restore opens and whose SHA-256 hostd's reset checks the authorisation names (naru ADR 0129).
 	SignerRestoreBundleFile = SignerRunDir + "/restore.bundle"
 	// SignerNodeDir holds the host certificate the signer issues its own Node when spec.signer.nodeNames
-	// is set, its key (0600) and the pool the Node's APIs trust (ADR 0125). The signer's user owns
+	// is set, its key (0600) and the pool the Node's APIs trust (naru ADR 0125). The signer's user owns
 	// them; init and hostd, which run as root, read them.
 	SignerNodeDir = SignerDir + "/node"
 	// SignerNodeCertFile, SignerNodeKeyFile and SignerNodeClientCAFile are the files of SignerNodeDir.
@@ -76,8 +76,8 @@ const (
 	// HostdEnrollKeyFile is where init writes spec.host.orch.enrollKey, 0600 and root's, which is hostd's.
 	HostdEnrollKeyFile = "/run/naru-hostd/enroll.key"
 	// HostdClientCAStore is where hostd keeps the re-signings orch offers of its clients'
-	// authorities (ADR 0122), on the data disk, and what the Node API trusts beside spec.api.clientCA
-	// on a host enrolled with orch (ADR 0126).
+	// authorities (naru ADR 0122), on the data disk, and what the Node API trusts beside spec.api.clientCA
+	// on a host enrolled with orch (naru ADR 0126).
 	HostdClientCAStore = "/var/lib/naru/hostd/client-ca.pem"
 
 	// ProxyCertFile is the zone's certificate from spec.proxy.certificate, and ProxyKeyFile its
@@ -139,14 +139,14 @@ type Orch struct {
 	// PUT an etcd snapshot to /v1/restore instead of starting a new cluster.
 	Restore bool `yaml:"restore,omitempty"`
 	// DepartAfter is how long the leader sees a member unreachable before it removes it (a Go
-	// duration); orch's own 30m when empty (ADR 0088).
+	// duration); orch's own 30m when empty (naru ADR 0088).
 	DepartAfter string `yaml:"departAfter,omitempty"`
 	// HousekeepingInterval is the pause between the leader's etcd housekeeping passes (a Go
 	// duration); orch's own 1m when empty.
 	HousekeepingInterval string `yaml:"housekeepingInterval,omitempty"`
 	// EtcdQuotaBytes is the etcd backend quota in bytes, in place of the share of the data disk orch
 	// derives; EtcdCompactionRetention is how much history etcd keeps (a Go duration), 10m when
-	// empty. Both exist for tests (ADR 0088).
+	// empty. Both exist for tests (naru ADR 0088).
 	EtcdQuotaBytes          int64  `yaml:"etcdQuotaBytes,omitempty"`
 	EtcdCompactionRetention string `yaml:"etcdCompactionRetention,omitempty"`
 	// BootSetStore is the https URL or directory path of the release assets the Node boot sets
@@ -173,7 +173,7 @@ type SignerSection struct {
 	// are required with PeerListen.
 	PeerNames []string `yaml:"peerNames,omitempty"`
 	// NodeNames are the DNS names and IP addresses of the host certificate the signer issues its own
-	// Node, beside the host ID and 127.0.0.1 (ADR 0125). With them hostd serves that certificate, and
+	// Node, beside the host ID and 127.0.0.1 (naru ADR 0125). With them hostd serves that certificate, and
 	// so does the Node API when spec.api names none. Empty issues none.
 	NodeNames []string `yaml:"nodeNames,omitempty"`
 	// Bootstrap initialises a signer whose directory holds no authorities, at its first start.
@@ -181,7 +181,7 @@ type SignerSection struct {
 	// Replica makes the signer a replica of another. It excludes Bootstrap.
 	Replica *SignerReplica `yaml:"replica,omitempty"`
 	// Restore fills a signer whose directory holds no authorities from a sealed bundle, at its
-	// start (ADR 0127). It excludes Bootstrap and Replica.
+	// start (naru ADR 0127). It excludes Bootstrap and Replica.
 	Restore *SignerRestore `yaml:"restore,omitempty"`
 }
 
@@ -232,7 +232,7 @@ type HostOrch struct {
 	// URL is the https URL of orch's API.
 	URL string `yaml:"url"`
 	// CASHA256 is the hex SHA-256 of the public key of the authority orch's certificate chains to,
-	// as spec.join.orch.caSHA256 (ADR 0122).
+	// as spec.join.orch.caSHA256 (naru ADR 0122).
 	CASHA256 string `yaml:"caSHA256"`
 	// EnrollKey is the enrollment key. init writes it 0600 to HostdEnrollKeyFile, and GET /v1/config redacts it.
 	EnrollKey string `yaml:"enrollKey"`
@@ -258,7 +258,7 @@ func (p Proxy) listen() []string {
 }
 
 // tlsPort is the port of the first listen address on 0.0.0.0, which a proxy exposure's port 443
-// is redirected to on the host (ADR 0112 item 8): the redirect sends a flow to the address of the
+// is redirected to on the host (naru ADR 0112 item 8): the redirect sends a flow to the address of the
 // interface it came in on, which only a wildcard listener is sure to have. It is 0 when there is
 // none, which Parse refuses.
 func (p Proxy) tlsPort() uint16 {
@@ -282,7 +282,7 @@ type HostNetwork struct {
 	ManagementPrefix netip.Prefix `yaml:"managementPrefix"`
 	// EgressInterface is the interface the networks' egress leaves by. Networks have none when empty.
 	EgressInterface string `yaml:"egressInterface,omitempty"`
-	// LANInterface is the interface the host announces exposed LAN addresses on (ADR 0085). The
+	// LANInterface is the interface the host announces exposed LAN addresses on (naru ADR 0085). The
 	// host holds none when empty.
 	LANInterface string `yaml:"lanInterface,omitempty"`
 	// TunnelPort is the UDP port of the WireGuard tunnel. It is 51820 when 0.
@@ -313,7 +313,7 @@ func (o Orch) listen() string {
 
 // MachineAPIClash says why orch's Machine API and the signer's peer listener cannot both listen,
 // empty when they can. Validation does not apply it: a stored configuration is parsed at every boot
-// (ADR 0137), so only what makes a new one calls this.
+// (naru ADR 0137), so only what makes a new one calls this.
 func MachineAPIClash(orchMachineAPIListen, machineZone, peerListen string) string {
 	if machineZone == "" {
 		return ""
@@ -605,7 +605,7 @@ func (v *validation) signer(s *SignerSection) {
 }
 
 // signerNode checks what the signer's certificate for its own Node names beside the host ID,
-// metadata.name, which is a DNS label (ADR 0125): each of spec.signer.nodeNames an address or a
+// metadata.name, which is a DNS label (naru ADR 0125): each of spec.signer.nodeNames an address or a
 // DNS name with no wildcard that the configuration already gives the Node, so a typo or another
 // host's name is refused here and not issued.
 func (v *validation) signerNode(cfg NodeConfig) {
@@ -713,21 +713,21 @@ func (v *validation) hostNetwork(spec Spec) {
 // spec.metrics. A stored configuration holds them in the service's args, so Parse removes them
 // and writes the ones the sections give: the flags follow the sections.
 // signerNodeArgs and signerNodeFiles are what init gives naru-hostd on a Node whose signer issues
-// it its certificate (ADR 0125): the flags in place of any the service entry sets, and the files
+// it its certificate (naru ADR 0125): the flags in place of any the service entry sets, and the files
 // whose change restarts it. hostdSignerArgs are what init gives it on a Node that runs the signer,
-// which a reset of its data disk checks (ADR 0129).
+// which a reset of its data disk checks (naru ADR 0129).
 var (
 	signerNodeArgs  = []string{"--cert=" + SignerNodeCertFile, "--key=" + SignerNodeKeyFile, "--client-ca=" + SignerNodeClientCAFile, "--signer-pair"}
 	signerNodeFiles = []string{SignerNodeCertFile, SignerNodeKeyFile, SignerNodeClientCAFile}
 )
 
 // ServesSignerPair reports whether the Node's signer issues the Node its own host certificate,
-// which hostd and the Node API serve (ADR 0125, ADR 0133).
+// which hostd and the Node API serve (naru ADR 0125, naru ADR 0133).
 func (s Spec) ServesSignerPair() bool { return s.Signer != nil && len(s.Signer.NodeNames) > 0 }
 
 // hostdSignerArgs returns the flags that tell naru-hostd the Node runs the signer under node, its
 // metadata.name, which a restore authorisation names, and where spec.signer.restore's
-// authorisation and bundle are, when the configuration holds one (ADR 0129).
+// authorisation and bundle are, when the configuration holds one (naru ADR 0129).
 func hostdSignerArgs(s *SignerSection, node string) []string {
 	if s == nil {
 		return nil

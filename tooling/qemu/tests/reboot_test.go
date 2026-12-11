@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The tests of the reboot (ADR 0022) run the naructl of the checkout against one Node. QEMU runs
+// The tests of the reboot (naru ADR 0022) run the naructl of the checkout against one Node. QEMU runs
 // with -no-reboot, so a guest that reboots ends its QEMU process: that is what each test waits on,
 // and the Node is then started again on its disks, as a hypervisor does.
 
