@@ -12,8 +12,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/garamsh/naru/tooling/probe/internal/probe"
-	"github.com/garamsh/naru/tooling/probe/internal/proc"
+	"github.com/garamsh/mvmd/tooling/probe/internal/probe"
+	"github.com/garamsh/mvmd/tooling/probe/internal/proc"
 )
 
 func main() {

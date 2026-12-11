@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"syscall"
 
-	"github.com/garamsh/naru/lib/init/config"
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/lib/init/config"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
 // ClearDataDisk removes everything on the mounted data disk except wire.DataResetKeeps, which is

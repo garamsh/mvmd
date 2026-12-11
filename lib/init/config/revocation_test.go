@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v4"
 
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/lib/init/config"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/init/config"
 )
 
 // revocationKeys returns the PEM of a new revocation public key and a list its private half signed.
@@ -36,8 +36,8 @@ metadata:
   name: h-0123456789abcdef
 spec:
   services:
-    - name: naru-hostd
-      binary: /bin/naru-hostd
+    - name: mvm-hostd
+      binary: /bin/mvm-hostd
   dataDisk:
     label: NARUDATA
     mountPoint: /var/lib/naru
@@ -56,16 +56,16 @@ func TestParse_HostRevocationGivesHostdItsKeyListAndSource(t *testing.T) {
 	cfg, err := config.Parse([]byte(joinedHostDoc(t, "    revocationMaxAge: 5m\n")))
 	require.NoError(t, err)
 
-	hostd := service(t, cfg, "naru-hostd")
-	assert.Contains(t, hostd.Args, "--revocation-public-key=/run/naru-hostd/revocation.pub")
+	hostd := service(t, cfg, "mvm-hostd")
+	assert.Contains(t, hostd.Args, "--revocation-public-key=/run/mvm-hostd/revocation.pub")
 	assert.Contains(t, hostd.Args, "--revocation-max-age=5m0s")
-	assert.Contains(t, hostd.Args, "--revocation-seed=/run/naru-hostd/crl-seed.json")
+	assert.Contains(t, hostd.Args, "--revocation-seed=/run/mvm-hostd/crl-seed.json")
 	assert.Contains(t, hostd.Args, "--orch-url=https://192.168.0.40:7500", "without a signer the list comes from orch")
 	for _, a := range hostd.Args {
 		assert.NotContains(t, a, "--revocation-signer-socket", "no signer on this Node")
 	}
 	assert.Contains(t, file(t, cfg, config.HostdRevocationKeyFile).Content, "PUBLIC KEY")
-	assert.Equal(t, []string{"naru-hostd"}, file(t, cfg, config.HostdRevocationKeyFile).Restart)
+	assert.Equal(t, []string{"mvm-hostd"}, file(t, cfg, config.HostdRevocationKeyFile).Restart)
 	assert.Contains(t, file(t, cfg, config.HostdRevocationSeedFile).Content, "signature")
 }
 
@@ -76,7 +76,7 @@ func TestParse_ADerivedRevocationConfigurationParsesToItself(t *testing.T) {
 	require.NoError(t, err)
 	again, err := config.Parse(out)
 	require.NoError(t, err)
-	assert.Equal(t, service(t, cfg, "naru-hostd").Args, service(t, again, "naru-hostd").Args, "the flags and files it derived are replaced, not added to")
+	assert.Equal(t, service(t, cfg, "mvm-hostd").Args, service(t, again, "mvm-hostd").Args, "the flags and files it derived are replaced, not added to")
 	assert.Equal(t, cfg.Spec.Files, again.Spec.Files)
 }
 
@@ -86,7 +86,7 @@ func TestParse_ASignerNodeReadsTheListFromItsSocket(t *testing.T) {
 	doc = strings.Replace(doc, "      enrollKey: enroll-secret\n", "      enrollKey: enroll-secret\n    revocationPublicKey: |\n"+strings.ReplaceAll(indent(pub), "        ", "      "), 1)
 	cfg, err := config.Parse([]byte(doc))
 	require.NoError(t, err)
-	assert.Contains(t, service(t, cfg, "naru-hostd").Args, "--revocation-signer-socket=/run/naru-signer/signer.sock")
+	assert.Contains(t, service(t, cfg, "mvm-hostd").Args, "--revocation-signer-socket=/run/mvm-signer/signer.sock")
 }
 
 func TestParse_RevocationRefuses(t *testing.T) {
@@ -99,8 +99,8 @@ metadata:
   name: node-1
 spec:
   services:
-    - name: naru-hostd
-      binary: /bin/naru-hostd
+    - name: mvm-hostd
+      binary: /bin/mvm-hostd
   dataDisk:
     label: NARUDATA
     mountPoint: /var/lib/naru
@@ -139,11 +139,11 @@ func TestParse_ASignerHostGivenTheRevocationKeyByAPatchTakesPeerTrust(t *testing
 	doc := daemonsDoc(t)
 	plain, err := config.Parse([]byte(doc))
 	require.NoError(t, err)
-	assert.NotContains(t, service(t, plain, "naru-hostd").Args, "--revocation-public-key="+config.HostdRevocationKeyFile, "the control: no key, no peer trust")
+	assert.NotContains(t, service(t, plain, "mvm-hostd").Args, "--revocation-public-key="+config.HostdRevocationKeyFile, "the control: no key, no peer trust")
 
 	patched, err := config.Parse([]byte(strings.Replace(doc, "      enrollKey: enroll-secret\n", "      enrollKey: enroll-secret\n    revocationPublicKey: |\n"+strings.ReplaceAll(indent(pub), "        ", "      "), 1)))
 	require.NoError(t, err)
-	args := service(t, patched, "naru-hostd").Args
+	args := service(t, patched, "mvm-hostd").Args
 	assert.Contains(t, args, "--revocation-public-key="+config.HostdRevocationKeyFile)
 	assert.Contains(t, args, "--revocation-signer-socket="+config.SignerSocket)
 	assert.Contains(t, args, "--orch-url=https://192.168.0.40:7500", "the agent that takes the authority runs")

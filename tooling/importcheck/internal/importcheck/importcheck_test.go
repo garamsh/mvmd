@@ -1,13 +1,14 @@
 package importcheck_test
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/tooling/importcheck/internal/importcheck"
+	"github.com/garamsh/mvmd/tooling/importcheck/internal/importcheck"
 )
 
 func check(t *testing.T, fixture string) importcheck.Result {
@@ -31,11 +32,11 @@ func TestCheck_UnitImportingAnotherUnitsInternalPackageFails(t *testing.T) {
 	res := check(t, "crossunit")
 	require.Len(t, res.Violations, 1)
 	v := res.Violations[0]
-	assert.Equal(t, "naructl/naructl.go", v.File)
+	assert.Equal(t, "mvmctl/mvmctl.go", v.File)
 	assert.Equal(t, "fixture.test/crossunit/host/internal/api", v.Import)
-	assert.Equal(t, "naructl", v.FromUnit)
+	assert.Equal(t, "mvmctl", v.FromUnit)
 	assert.Equal(t, "host", v.ToUnit)
-	assert.Contains(t, v.String(), "unit naructl/ imports fixture.test/crossunit/host/internal/api")
+	assert.Contains(t, v.String(), "unit mvmctl/ imports fixture.test/crossunit/host/internal/api")
 }
 
 func TestCheck_LibImportingAUnitFails(t *testing.T) {
@@ -110,4 +111,48 @@ func TestCheck_TreeThatGoWorkListsInFullHasNoUnlistedOrMissing(t *testing.T) {
 func TestCheck_RootWithNoGoWorkFails(t *testing.T) {
 	_, err := importcheck.Check(filepath.Join("testdata", "nowork"))
 	assert.Error(t, err)
+}
+
+// The layers tree holds every import of an API that the direction runtime ← mvm-hostd ← mvm-orchd
+// allows, and mvmctl/, which the direction does not bound, importing four of them.
+func TestCheck_ImportsAlongTheProgramsDirectionPass(t *testing.T) {
+	res := check(t, "layers")
+	assert.Empty(t, res.LayerViolations)
+	assert.Empty(t, res.Violations)
+	assert.Equal(t, 10, res.Modules)
+}
+
+// Each case is the layers tree with one file more, which makes one import against the direction.
+func TestCheck_ImportOfAnAPIAgainstTheProgramsDirectionFails(t *testing.T) {
+	for _, tc := range []struct {
+		name, dir, pkg, api, layer string
+	}{
+		{"the runtime imports a client's API", "daemon", "daemon", "lib/hostapi", "daemon"},
+		{"orchd skips hostd for the runtime API", "orch", "orch", "lib/runtimeapi", "orch"},
+		{"the proxy imports the host API", "proxy", "proxy", "lib/hostapi", "proxy"},
+		{"hostd imports the Machine API orchd serves", "host", "host", "lib/machineapi", "host"},
+		{"the runtime API imports another API", "lib/runtimeapi", "runtimeapi", "lib/hostapi", "lib/runtimeapi"},
+		{"the host API imports orch's", "lib/hostapi", "hostapi", "lib/orchapi", "lib/hostapi"},
+		{"the route API imports the host API", "lib/routeapi", "routeapi", "lib/hostapi", "lib/routeapi"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			require.NoError(t, os.CopyFS(root, os.DirFS(filepath.Join("testdata", "layers"))))
+			file := filepath.Join(tc.dir, "extra.go")
+			imp := "fixture.test/layers/" + tc.api + "/sub"
+			src := "package " + tc.pkg + "\n\nimport _ \"" + imp + "\"\n"
+			require.NoError(t, os.WriteFile(filepath.Join(root, file), []byte(src), 0o644))
+
+			res, err := importcheck.Check(root)
+			require.NoError(t, err)
+			assert.Empty(t, res.Violations, "an import of lib/ crosses no unit")
+			require.Len(t, res.LayerViolations, 1)
+			v := res.LayerViolations[0]
+			assert.Equal(t, filepath.ToSlash(file), v.File)
+			assert.Equal(t, imp, v.Import)
+			assert.Equal(t, tc.layer, v.Layer)
+			assert.Equal(t, tc.api, v.API)
+			assert.Contains(t, v.String(), tc.layer+" imports "+imp)
+		})
+	}
 }

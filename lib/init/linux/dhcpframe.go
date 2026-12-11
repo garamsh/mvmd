@@ -6,7 +6,7 @@ import (
 	"net"
 	"net/netip"
 
-	"github.com/garamsh/naru/lib/init/dhcp4"
+	"github.com/garamsh/mvmd/lib/init/dhcp4"
 )
 
 // The headers of a DHCP packet sent before the host has an address, which only a packet socket can

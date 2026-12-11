@@ -9,11 +9,11 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/orchapi"
-	"github.com/garamsh/naru/lib/wire"
-	"github.com/garamsh/naru/orch/internal/exposures"
-	"github.com/garamsh/naru/orch/internal/exposures/exposurestest"
-	"github.com/garamsh/naru/orch/internal/inventory"
+	"github.com/garamsh/mvmd/lib/orchapi"
+	"github.com/garamsh/mvmd/lib/wire"
+	"github.com/garamsh/mvmd/orch/internal/exposures"
+	"github.com/garamsh/mvmd/orch/internal/exposures/exposurestest"
+	"github.com/garamsh/mvmd/orch/internal/inventory"
 )
 
 func fixture(t *testing.T) (*exposures.Service, *exposurestest.Store) {

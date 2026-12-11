@@ -10,7 +10,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/init/dhcp4"
+	"github.com/garamsh/mvmd/lib/init/dhcp4"
 )
 
 var (

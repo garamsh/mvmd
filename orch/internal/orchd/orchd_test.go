@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/orch/internal/orchtest"
+	"github.com/garamsh/mvmd/orch/internal/orchtest"
 )
 
 // failover is the bound the test holds the takeover to: the 3 s lease plus the election.

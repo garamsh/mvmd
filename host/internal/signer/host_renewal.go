@@ -7,7 +7,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/garamsh/naru/lib/identity"
+	"github.com/garamsh/mvmd/lib/identity"
 )
 
 // authoriseHost verifies a request a host's certificate signed, against the host authority and the

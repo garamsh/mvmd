@@ -14,19 +14,19 @@ import (
 	"strings"
 	"time"
 
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/tooling/qemu/internal/naructl"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/mvmctl"
 )
 
 // Person is who the test host reaches a Node's API or a host's API as (naru ADR 0125 item 7): the person
-// file naructl operator person wrote and the file holding its passphrase, the authority the server's
+// file mvmctl operator person wrote and the file holding its passphrase, the authority the server's
 // certificate chains to, the endpoint, and the name the server's certificate is checked against when
 // it is not the endpoint's address (a joined host's h-<id>).
 type Person struct {
 	File, Passphrase, HostCA, Endpoint, ServerName string
 }
 
-// Args are the naructl flags that reach the server as the person.
+// Args are the mvmctl flags that reach the server as the person.
 func (p Person) Args() []string {
 	args := []string{"--identity", p.File, "--passphrase-file", p.Passphrase, "--host-ca", p.HostCA, "--endpoint", p.Endpoint}
 	if p.ServerName != "" {
@@ -55,9 +55,9 @@ func (p Person) Open() (identity.Person, error) {
 	return identity.DecryptPerson(strings.TrimRight(string(pass), "\r\n"), data)
 }
 
-// people makes person files with naructl in dir, all under one passphrase file.
+// people makes person files with mvmctl in dir, all under one passphrase file.
 type people struct {
-	tool naructl.Tool
+	tool mvmctl.Tool
 	dir  string
 	pass string
 }
@@ -69,7 +69,7 @@ func (p people) run(what string, args ...string) error {
 	return nil
 }
 
-// request has naructl make the key and the certificate request of name, and returns their files.
+// request has mvmctl make the key and the certificate request of name, and returns their files.
 func (p people) request(name string) (key, csr string, err error) {
 	key, csr = filepath.Join(p.dir, name+".key"), filepath.Join(p.dir, name+".csr")
 	return key, csr, p.run(name+"'s request", "operator", "request", "--name", name, "--key-out", key, "--csr-out", csr)
@@ -82,7 +82,7 @@ func (p people) person(name, key, certFile string) (string, error) {
 }
 
 // add has root add name with the role through the signer that via reaches, and returns its person file.
-// A retry after a refused add sends the request the first call made, since naructl writes no key
+// A retry after a refused add sends the request the first call made, since mvmctl writes no key
 // over one that is there (#466).
 func (p people) add(root Person, name, role string) (string, error) {
 	key, csr := filepath.Join(p.dir, name+".key"), filepath.Join(p.dir, name+".csr")

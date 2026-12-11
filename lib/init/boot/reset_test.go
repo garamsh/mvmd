@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/init/store"
+	"github.com/garamsh/mvmd/lib/init/store"
 )
 
 func TestRun_AResetOfScopeStoreDiscardsTheStoreAndTheBaseRunsAsRevisionZero(t *testing.T) {

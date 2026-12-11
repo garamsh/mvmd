@@ -13,7 +13,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
 var dnsLabel = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
@@ -36,7 +36,7 @@ const (
 	// MvmdHome is mvmd's HOME, which init makes with mode 0700 under RegistryFilesDir: the
 	// docker-credential-ecr-login it runs writes its log to $HOME/.ecr/log/ecr-login.log.
 	MvmdHome = RegistryFilesDir + "/registry/home"
-	// EcrLoginLog is that log, which init keeps as lines of mvmd so `naructl logs mvmd` shows it.
+	// EcrLoginLog is that log, which init keeps as lines of mvmd so `mvmctl logs mvmd` shows it.
 	EcrLoginLog = MvmdHome + "/.ecr/log/ecr-login.log"
 	// AWSCredentialsPort is the loopback TCP port the aws-credentials service serves the instance
 	// metadata endpoint on, and AWSCredentialsEndpoint what mvmd's AWS_EC2_METADATA_SERVICE_ENDPOINT
@@ -102,7 +102,7 @@ type Node struct {
 	// field: the booted image's guest.json names them (naru ADR 0106).
 	FirecrackerSHA256 string
 
-	// Host, when set, makes the Node serve the host API: naru-hostd runs, with the pair Host names,
+	// Host, when set, makes the Node serve the host API: mvm-hostd runs, with the pair Host names,
 	// and spec.host carries its region and labels.
 	Host *Host
 	// HostNetwork, Signer, Orch, Proxy and MetricsListen are spec.host.network, spec.signer,
@@ -127,7 +127,7 @@ type Node struct {
 	// the host RegistryAddr, when the Node is given its CA; a Joined Node runs none.
 	Registries []Registry
 	// AWS is the IAM Roles Anywhere profile the credential helpers use, spec.aws. The certificate
-	// and key are naru-hostd's, so a Node with AWS serves the host API.
+	// and key are mvm-hostd's, so a Node with AWS serves the host API.
 	AWS *AWS
 	// Storage are the extra disks the Node offers as XFS, found by file system or partition label.
 	// The first is mounted at wire.MvmdStorageMount, where mvmd's disks, snapshots and run
@@ -271,7 +271,7 @@ func (n Node) Check() error {
 	case !n.MachinePrefix.IsValid() || !n.MachinePrefix.Addr().Is4():
 		return errors.New("the Machine prefix is not an IPv4 prefix")
 	case n.AWS != nil && n.Host == nil:
-		return errors.New("spec.aws takes naru-hostd's certificate and key: a Node with an IAM Roles Anywhere profile serves the host API")
+		return errors.New("spec.aws takes mvm-hostd's certificate and key: a Node with an IAM Roles Anywhere profile serves the host API")
 	}
 	if err := n.checkJoined(); err != nil {
 		return err
@@ -361,7 +361,7 @@ func (n Node) checkPeers() error {
 
 // UserData is the Node's naru.yaml, its NoCloud user-data. It carries mvmd's configuration as a
 // file for init to write under /run; its services, in the order init starts them, are mvmd,
-// naru-hostd when the Node serves the host API, the registry mvmd pulls from on its own Node (a
+// mvm-hostd when the Node serves the host API, the registry mvmd pulls from on its own Node (a
 // Joined Node runs none: its registries are its profile's), and aws-credentials with spec.aws.
 func (n Node) UserData() ([]byte, error) {
 	if err := n.Check(); err != nil {
@@ -414,7 +414,7 @@ func (n Node) UserData() ([]byte, error) {
 	return yaml.Marshal(c)
 }
 
-// services are the Node's, in the order init starts them: mvmd; naru-hostd, which dials it, when
+// services are the Node's, in the order init starts them: mvmd; mvm-hostd, which dials it, when
 // the Node serves the host API; the registry, on a Node that has an inputs tree; aws-credentials,
 // whose session mvmd's credential helper reads.
 func (n Node) services() []service {
@@ -440,7 +440,7 @@ func (n Node) services() []service {
 }
 
 // awsCredentials is the service that serves the Node's IAM Roles Anywhere session on the
-// loopback, as the instance metadata endpoint the AWS SDK reads (naru ADR 0029). naru-hostd's pair is
+// loopback, as the instance metadata endpoint the AWS SDK reads (naru ADR 0029). mvm-hostd's pair is
 // its certificate and key; a new certificate restarts it.
 func (n Node) awsCredentials(a AWS) service {
 	cert, key := n.hostPair()

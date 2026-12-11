@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/garamsh/naru/lib/init/service"
+	"github.com/garamsh/mvmd/lib/init/service"
 )
 
 func TestBackoff_Next(t *testing.T) {

@@ -15,7 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/machineapi/signedrequest"
+	"github.com/garamsh/mvmd/lib/machineapi/signedrequest"
 )
 
 // The envelope here is written from docs/architecture/naru/machines.md MA-40, not with Sign, so a change

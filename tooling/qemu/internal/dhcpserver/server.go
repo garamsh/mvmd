@@ -18,7 +18,7 @@ import (
 	"net/netip"
 	"time"
 
-	"github.com/garamsh/naru/lib/init/dhcp4"
+	"github.com/garamsh/mvmd/lib/init/dhcp4"
 )
 
 // Reservation is the address the server gives the host whose NIC has the MAC.

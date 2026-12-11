@@ -5,7 +5,7 @@ import (
 	"net/netip"
 	"time"
 
-	"github.com/garamsh/naru/lib/orchapi"
+	"github.com/garamsh/mvmd/lib/orchapi"
 )
 
 // Store keeps the inventory. Every method returns ErrNotFound for a record that is not there.

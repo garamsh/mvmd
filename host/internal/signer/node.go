@@ -17,7 +17,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/garamsh/naru/lib/identity"
+	"github.com/garamsh/mvmd/lib/identity"
 )
 
 // NodeOptions is the signer's own Node, which the signer issues a host certificate that the Node

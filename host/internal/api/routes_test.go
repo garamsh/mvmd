@@ -14,7 +14,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/routeapi"
 )
 
 type routesEnv struct {
@@ -37,24 +38,24 @@ func startRoutes(t *testing.T) routesEnv {
 	return routesEnv{e, rt, &now}
 }
 
-func table(rev int64, sentAt time.Time, routes ...hostapi.Route) hostapi.RoutesRequest {
-	return hostapi.RoutesRequest{Revision: rev, SentAt: sentAt, Routes: routes}
+func table(rev int64, sentAt time.Time, routes ...routeapi.Route) routeapi.Table {
+	return routeapi.Table{Revision: rev, SentAt: sentAt, Routes: routes}
 }
 
-func route(name string) hostapi.Route {
-	return hostapi.Route{Hostname: name, Machine: "0123456789abcdef", Address: netip.MustParseAddr("10.0.0.7"), Port: 8080, Protocol: hostapi.RouteHTTP, Running: true}
+func route(name string) routeapi.Route {
+	return routeapi.Route{Hostname: name, Machine: "0123456789abcdef", Address: netip.MustParseAddr("10.0.0.7"), Port: 8080, Protocol: routeapi.RouteHTTP, Running: true}
 }
 
-func (e routesEnv) written(t *testing.T) hostapi.RoutesFile {
+func (e routesEnv) written(t *testing.T) routeapi.File {
 	t.Helper()
 	b, err := os.ReadFile(e.routes.File)
 	require.NoError(t, err)
-	var f hostapi.RoutesFile
+	var f routeapi.File
 	require.NoError(t, json.Unmarshal(b, &f))
 	return f
 }
 
-func (e routesEnv) put(t *testing.T, req hostapi.RoutesRequest) (int, hostapi.ErrorBody, hostapi.RoutesAnswer) {
+func (e routesEnv) put(t *testing.T, req routeapi.Table) (int, hostapi.ErrorBody, hostapi.RoutesAnswer) {
 	t.Helper()
 	code, b := e.do(t, e.as(t, ProvisionerOrganization), "PUT", "/v1/routes", req)
 	var refusal hostapi.ErrorBody
@@ -76,7 +77,7 @@ func TestRoutes_TheHostWritesTheTableForItsProxyAndAnswersTheRevisionTheProxyLoa
 	assert.Equal(t, int64(0), answer.Loaded, "the proxy has loaded no table yet")
 	f := e.written(t)
 	assert.Equal(t, int64(7), f.Revision)
-	assert.Equal(t, []hostapi.Route{route("a.m.example")}, f.Routes)
+	assert.Equal(t, []routeapi.Route{route("a.m.example")}, f.Routes)
 	assert.True(t, f.ReceivedAt.Equal(*e.now), "the host's own time of taking it, which the proxy counts the table's age from")
 	assert.Equal(t, netip.MustParseAddr("10.99.0.2"), f.MeshAddress, "the address the proxy dials Machines from")
 	st, err := os.Stat(e.routes.File)
@@ -96,7 +97,7 @@ func TestRoutes_ALowerRevisionIsRefusedAndTheSameTaken(t *testing.T) {
 	code, refusal, _ := e.put(t, table(6, *e.now, route("b.m.example")))
 	assert.Equal(t, 409, code)
 	assert.Equal(t, hostapi.CodeStaleTable, refusal.Code)
-	assert.Equal(t, []hostapi.Route{route("a.m.example")}, e.written(t).Routes, "the table taken stays")
+	assert.Equal(t, []routeapi.Route{route("a.m.example")}, e.written(t).Routes, "the table taken stays")
 
 	code, _, _ = e.put(t, table(7, *e.now, route("b.m.example")))
 	assert.Equal(t, 200, code, "the same revision is taken, so each push keeps the table young")

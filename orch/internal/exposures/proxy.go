@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/garamsh/naru/lib/orchapi"
-	"github.com/garamsh/naru/lib/wire"
-	"github.com/garamsh/naru/orch/internal/inventory"
+	"github.com/garamsh/mvmd/lib/orchapi"
+	"github.com/garamsh/mvmd/lib/wire"
+	"github.com/garamsh/mvmd/orch/internal/inventory"
 )
 
 // MaxProxyExposures bounds the proxy exposures, which no network's limit counts (naru ADR 0112 item 8).
@@ -22,7 +22,7 @@ const (
 )
 
 // A proxy exposure is stored as a Record of no network, whose ports go to the holding host's own
-// naru-proxy at the same numbers and which has no backends. It shares the pools' claims, and so
+// mvm-proxy at the same numbers and which has no backends. It shares the pools' claims, and so
 // their address space, with the networks' exposures.
 
 func proxyView(r Record) orchapi.ProxyExposure {

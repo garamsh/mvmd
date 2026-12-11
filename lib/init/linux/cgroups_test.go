@@ -14,10 +14,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/init/config"
-	"github.com/garamsh/naru/lib/init/console"
-	"github.com/garamsh/naru/lib/init/linux"
-	"github.com/garamsh/naru/lib/init/service"
+	"github.com/garamsh/mvmd/lib/init/config"
+	"github.com/garamsh/mvmd/lib/init/console"
+	"github.com/garamsh/mvmd/lib/init/linux"
+	"github.com/garamsh/mvmd/lib/init/service"
 )
 
 // CgroupRootEnv names the cgroup v2 directory the real-cgroup tests run in.

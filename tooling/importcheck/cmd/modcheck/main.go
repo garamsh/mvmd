@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/garamsh/naru/tooling/importcheck/internal/modcheck"
+	"github.com/garamsh/mvmd/tooling/importcheck/internal/modcheck"
 )
 
 func main() {

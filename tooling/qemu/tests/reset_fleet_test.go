@@ -20,12 +20,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/hostapi"
-	"github.com/garamsh/naru/lib/wire"
-	"github.com/garamsh/naru/tooling/qemu/internal/fixture"
-	"github.com/garamsh/naru/tooling/qemu/internal/node"
-	"github.com/garamsh/naru/tooling/qemu/internal/route"
-	"github.com/garamsh/naru/tooling/qemu/internal/seed"
+	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/wire"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/fixture"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/node"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/route"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/seed"
 )
 
 // The tests of the reset and of maintenance mode (naru ADR 0082). A reset is carried out at the next boot, and
@@ -268,7 +268,7 @@ func joinedHostWith(t *testing.T, profile ...string) (f *fleet, nd *node.Node, i
 	// orch may hear from the host in its first boot, before the reboot the join ends in, so the second
 	// boot is awaited by its own console: it runs the stored configuration, and then hostd serves.
 	awaitRestarting(t, nd, "orch hears from the host in its second boot", func() bool {
-		if !strings.Contains(nd.Console(), "running the stored configuration") || !strings.Contains(nd.Console(), "naru-hostd serving") {
+		if !strings.Contains(nd.Console(), "running the stored configuration") || !strings.Contains(nd.Console(), "mvm-hostd serving") {
 			return false
 		}
 		for _, h := range f.hostList(1) {

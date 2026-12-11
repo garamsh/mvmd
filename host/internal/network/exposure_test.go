@@ -17,8 +17,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/host/internal/network"
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/host/internal/network"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
 var t0 = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)

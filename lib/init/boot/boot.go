@@ -12,11 +12,11 @@ import (
 	"net/netip"
 	"strings"
 
-	"github.com/garamsh/naru/lib/init/config"
-	"github.com/garamsh/naru/lib/init/netcfg"
-	"github.com/garamsh/naru/lib/init/store"
-	"github.com/garamsh/naru/lib/init/timesync"
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/lib/init/config"
+	"github.com/garamsh/mvmd/lib/init/netcfg"
+	"github.com/garamsh/mvmd/lib/init/store"
+	"github.com/garamsh/mvmd/lib/init/timesync"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
 // ErrNoSeed is what Host.ReadSeed wraps when no NoCloud drive is attached, which is not a
@@ -82,7 +82,7 @@ type Configs interface {
 	SaveNetwork([]byte) error
 	// Discard removes the stored configuration, which is the reset of scope store (naru ADR 0082).
 	Discard() error
-	// TakeReset reads the reset naru-hostd asked for and removes the request. It returns false when
+	// TakeReset reads the reset mvm-hostd asked for and removes the request. It returns false when
 	// there was none.
 	TakeReset() (scope string, found bool, err error)
 	// LoadAnchor returns the maintenance anchor stored beside the configuration, and
@@ -223,7 +223,7 @@ func retiredSeedHint(userData []byte) string {
 	if len(fields) == 0 {
 		return ""
 	}
-	return fmt.Sprintf("\nthis seed is from before naru ADR 0114: delete %s from the seed's user-data (a changed seed discards the applied configuration), or remove the whole seed drive to boot the stored configuration, if one was applied; naructl gen node writes a seed without them", strings.Join(fields, ", "))
+	return fmt.Sprintf("\nthis seed is from before naru ADR 0114: delete %s from the seed's user-data (a changed seed discards the applied configuration), or remove the whole seed drive to boot the stored configuration, if one was applied; mvmctl gen node writes a seed without them", strings.Join(fields, ", "))
 }
 
 // bootStored runs a Node with no seed: it mounts the data disk by its default label and mount

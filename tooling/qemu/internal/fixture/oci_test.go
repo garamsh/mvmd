@@ -19,7 +19,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/registry"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/registry"
 )
 
 func TestLayer_HoldsTheEntryExecutable(t *testing.T) {

@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/garamsh/naru/lib/init/timesync"
+	"github.com/garamsh/mvmd/lib/init/timesync"
 )
 
 // UseTime has GET /v1/time report the clock through status. Until it is called the endpoint

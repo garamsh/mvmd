@@ -16,14 +16,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/hostapi"
-	"github.com/garamsh/naru/lib/wire"
-	"github.com/garamsh/naru/tooling/qemu/internal/hostcli"
-	"github.com/garamsh/naru/tooling/qemu/internal/node"
-	"github.com/garamsh/naru/tooling/qemu/internal/release"
+	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/wire"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/hostcli"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/node"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/release"
 )
 
-// Criterion "host: the boot set added through naructl host boot-set add, and a Node microVM from it
+// Criterion "host: the boot set added through mvmctl host boot-set add, and a Node microVM from it
 // that answers the Node API's version". The test host reaches the microVM's address
 // through the harness's route (docs/architecture/naru/image.md): node-1's naru-mvmroute, which dials the
 // microVM from inside node-1's network.
@@ -37,7 +37,7 @@ func TestNode_HostBootSetMicroVMAnswersTheNodeAPIVersionThroughTheHarnessRoute(t
 	eventually(t, "the host API answers a reader", func() bool { return hctl(c.Host.Reader, []string{"host"}).Err == nil })
 	nd := c.Nodes[0]
 	prov := c.Host.Provisioner
-	require.NoError(t, nd.WaitFor(t.Context(), bootTimeout, "started", "service=naru-hostd"))
+	require.NoError(t, nd.WaitFor(t.Context(), bootTimeout, "started", "service=mvm-hostd"))
 	image, guestDir := os.Getenv("NARU_IMAGE_DIR"), os.Getenv("NARU_GUEST_DIR")
 
 	assets := t.TempDir()

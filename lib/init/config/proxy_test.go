@@ -8,10 +8,10 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v4"
 
-	"github.com/garamsh/naru/lib/init/config"
+	"github.com/garamsh/mvmd/lib/init/config"
 )
 
-// proxyDoc is a host that runs hostd and naru-proxy.
+// proxyDoc is a host that runs hostd and mvm-proxy.
 func proxyDoc(t *testing.T) string {
 	cert, _, _ := throwaway(t)
 	return `apiVersion: naru.garam.sh/v1alpha1
@@ -20,8 +20,8 @@ metadata:
   name: host-1
 spec:
   services:
-    - name: naru-hostd
-      binary: /bin/naru-hostd
+    - name: mvm-hostd
+      binary: /bin/mvm-hostd
       args: ["--listen=0.0.0.0:7443"]
   dataDisk:
     label: NARUDATA
@@ -31,7 +31,7 @@ spec:
     routeMaxAge: 30m
     certificate: |
 ` + indent(cert) + `  files:
-    - path: /run/naru-proxy/zone.key
+    - path: /run/mvm-proxy/zone.key
       mode: "0600"
       content: not-a-real-key
       owner: {uid: 6003, gid: 6003}
@@ -42,27 +42,27 @@ func TestParse_ProxyRunsNaruProxyAsItsUserAbleToBindPort443(t *testing.T) {
 	cfg, err := config.Parse([]byte(proxyDoc(t)))
 	require.NoError(t, err)
 
-	p := service(t, cfg, "naru-proxy")
-	assert.Equal(t, "/bin/naru-proxy", p.Binary)
+	p := service(t, cfg, "mvm-proxy")
+	assert.Equal(t, "/bin/mvm-proxy", p.Binary)
 	assert.Equal(t, []string{
-		"--listen=0.0.0.0:443,192.168.0.40:8443", "--cert=/run/naru-proxy/zone.crt", "--key=/run/naru-proxy/zone.key",
-		"--routes-file=/var/lib/naru/proxy-routes/routes.json", "--revision-file=/run/naru-proxy/revision",
+		"--listen=0.0.0.0:443,192.168.0.40:8443", "--cert=/run/mvm-proxy/zone.crt", "--key=/run/mvm-proxy/zone.key",
+		"--routes-file=/var/lib/naru/proxy-routes/routes.json", "--revision-file=/run/mvm-proxy/revision",
 		"--health-addr=127.0.0.1:7480", "--redirect-listen=0.0.0.0:80", "--route-max-age=30m",
 	}, p.Args)
-	h := service(t, cfg, "naru-hostd")
+	h := service(t, cfg, "mvm-hostd")
 	assert.Subset(t, h.Args, []string{"--proxy-health-addr=127.0.0.1:7480", "--proxy-tls-port=443", "--proxy-route-max-age=30m"},
 		"hostd asks the proxy's health, redirects a proxy exposure's 443 to the first wildcard listener's port, and reports the proxy's max age")
 	assert.Equal(t, &config.User{UID: 6003, GID: 6003}, p.User)
 	assert.True(t, p.BindLowPorts)
 	assert.Equal(t, uint64(2*4096+1024), p.OpenFiles, "two descriptors for each connection the proxy holds, and room for the rest")
 	assert.Equal(t, []config.Dir{
-		{Path: "/run/naru-proxy", Mode: "0755", UID: 6003, GID: 6003},
+		{Path: "/run/mvm-proxy", Mode: "0755", UID: 6003, GID: 6003},
 		{Path: "/var/lib/naru/proxy-routes", Mode: "0750", UID: 0, GID: 6003},
 	}, p.Dirs, "the proxy writes its revision in its own directory and reads the routes hostd writes in its group")
 	assert.Equal(t, []string{config.ProxyKeyFile}, p.RestartOnChange)
 	crt := file(t, cfg, config.ProxyCertFile)
 	assert.Contains(t, crt.Content, "BEGIN CERTIFICATE")
-	assert.Equal(t, []string{"naru-proxy"}, crt.Restart)
+	assert.Equal(t, []string{"mvm-proxy"}, crt.Restart)
 
 	dumped, err := yaml.Dump(cfg)
 	require.NoError(t, err)
@@ -78,9 +78,9 @@ func TestParse_ProxyListensOn443WhenNoAddressIsGiven(t *testing.T) {
 	doc = strings.Replace(doc, "    routeMaxAge: 30m\n", "", 1)
 	cfg, err := config.Parse([]byte(doc))
 	require.NoError(t, err)
-	args := service(t, cfg, "naru-proxy").Args
+	args := service(t, cfg, "mvm-proxy").Args
 	assert.Contains(t, args, "--listen=0.0.0.0:443")
-	for _, a := range append(args, service(t, cfg, "naru-hostd").Args...) {
+	for _, a := range append(args, service(t, cfg, "mvm-hostd").Args...) {
 		assert.NotContains(t, a, "route-max-age", "the proxy's own default, which hostd's is too")
 	}
 }
@@ -89,7 +89,7 @@ func TestParse_ProxyRedirectsAProxyExposuresTLSToTheFirstWildcardListener(t *tes
 	doc := strings.Replace(proxyDoc(t), `["0.0.0.0:443", "192.168.0.40:8443"]`, `["192.168.0.40:8443", "0.0.0.0:9443", "0.0.0.0:10443"]`, 1)
 	cfg, err := config.Parse([]byte(doc))
 	require.NoError(t, err)
-	assert.Contains(t, service(t, cfg, "naru-hostd").Args, "--proxy-tls-port=9443",
+	assert.Contains(t, service(t, cfg, "mvm-hostd").Args, "--proxy-tls-port=9443",
 		"not the first entry, whose address the redirect does not reach, but the first on 0.0.0.0")
 }
 
@@ -103,8 +103,8 @@ func TestParse_ProxyRefuses(t *testing.T) {
 		{"route max age not a duration", "routeMaxAge: 30m", "routeMaxAge: soon", "spec.proxy.routeMaxAge"},
 		{"route max age not positive", "routeMaxAge: 30m", "routeMaxAge: 0s", "spec.proxy.routeMaxAge"},
 		{"route max age above a day", "routeMaxAge: 30m", "routeMaxAge: 24h1s", "spec.proxy.routeMaxAge"},
-		{"no hostd", "    - name: naru-hostd\n      binary: /bin/naru-hostd", "    - name: other\n      binary: /bin/other", "spec.proxy"},
-		{"key file missing", "- path: /run/naru-proxy/zone.key", "- path: /run/naru-proxy/other.key", "spec.proxy"},
+		{"no hostd", "    - name: mvm-hostd\n      binary: /bin/mvm-hostd", "    - name: other\n      binary: /bin/other", "spec.proxy"},
+		{"key file missing", "- path: /run/mvm-proxy/zone.key", "- path: /run/mvm-proxy/other.key", "spec.proxy"},
 		{"key file readable by others", `mode: "0600"`, `mode: "0644"`, "spec.files[0].mode"},
 		{"key file not the proxy's", "owner: {uid: 6003, gid: 6003}", "owner: {uid: 6002, gid: 6002}", "spec.files[0].owner"},
 	}
@@ -172,12 +172,12 @@ func TestParse_TheProxyServiceAndCertificateGoWithTheSection(t *testing.T) {
 	doc["spec"].(map[string]any)["files"] = files
 	rest, err := yaml.Dump(doc)
 	require.NoError(t, err)
-	require.Contains(t, string(rest), "naru-proxy", "the stored document still holds what the section derived")
+	require.Contains(t, string(rest), "mvm-proxy", "the stored document still holds what the section derived")
 
 	cfg, err := config.Parse(rest)
 	require.NoError(t, err)
 	assert.Len(t, cfg.Spec.Services, 1)
-	assert.Equal(t, "naru-hostd", cfg.Spec.Services[0].Name)
+	assert.Equal(t, "mvm-hostd", cfg.Spec.Services[0].Name)
 	for _, a := range cfg.Spec.Services[0].Args {
 		assert.NotContains(t, a, "--proxy-", "hostd's proxy flags go with the section")
 	}

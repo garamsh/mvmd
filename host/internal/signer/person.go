@@ -7,7 +7,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/garamsh/naru/lib/identity"
+	"github.com/garamsh/mvmd/lib/identity"
 )
 
 // personRetryWindow bounds how long a renewal is answered again for its key, the time a person has

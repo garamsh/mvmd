@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
 // ExposurePort is one port of an exposure: the port on the address and the BackendPort of the
@@ -23,7 +23,7 @@ type ExposurePort struct {
 // refuses a UDP port.
 //
 // With ToProxy the lease is a proxy exposure's (naru ADR 0112 item 8): the host redirects the ports to
-// its own naru-proxy instead, 443 to its TLS listener and 80 to its redirect listener. Network,
+// its own mvm-proxy instead, 443 to its TLS listener and 80 to its redirect listener. Network,
 // Backends and ProxyProtocol are then empty, and each port is TCP 443 or 80 with BackendPort equal
 // to it. A host that runs no proxy refuses it with 409.
 type ExposureRequest struct {

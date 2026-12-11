@@ -20,7 +20,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/orchapi"
+	"github.com/garamsh/mvmd/lib/orchapi"
 )
 
 func TestProofOfAKey(t *testing.T) {
@@ -175,7 +175,7 @@ func TestAKeyPinHoldsAcrossTheAuthoritysReSigningAndACertificatePinIsRefused(t *
 	err := dial(t, first, fingerprint(ca.cert))
 	require.ErrorContains(t, err, "spec.host.orch.caSHA256", "the certificate's hash is refused, naming the field")
 	require.ErrorContains(t, err, "key SHA-256", "and the fix")
-	require.ErrorContains(t, err, "naructl apply --mode reboot", "and the fix for a running host")
+	require.ErrorContains(t, err, "mvmctl apply --mode reboot", "and the fix for a running host")
 	require.ErrorContains(t, dial(t, serve(t, ca, ca.cert), orchapi.KeyPin(newAuthority(t).cert)), "no authority with the pinned key", "another key's pin")
 }
 

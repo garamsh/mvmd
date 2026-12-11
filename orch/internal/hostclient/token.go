@@ -7,9 +7,9 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/garamsh/naru/lib/hostapi"
-	"github.com/garamsh/naru/lib/wire"
-	"github.com/garamsh/naru/orch/internal/leader"
+	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/wire"
+	"github.com/garamsh/mvmd/orch/internal/leader"
 )
 
 // withToken returns a client that sends the leader token of the request's context with every call

@@ -11,7 +11,7 @@ import (
 )
 
 // A group whose required label no host carries is held, and the operator reads the reason from
-// naructl group get, group list and events without the console.
+// mvmctl group get, group list and events without the console.
 func TestFleet_AGroupNoHostCanTakeShowsItsHoldReasonInGroupGetListAndEvents(t *testing.T) {
 	f := newFleet(t, fleetOpts{controls: 1, hosts: 1})
 	f.startOrch()

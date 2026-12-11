@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/garamsh/naru/tooling/disk/internal/disk"
+	"github.com/garamsh/mvmd/tooling/disk/internal/disk"
 )
 
 func main() {

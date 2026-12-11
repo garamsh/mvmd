@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/orch/internal/orchtest"
+	"github.com/garamsh/mvmd/orch/internal/orchtest"
 )
 
 // storeProfile writes the profile key as an earlier release did, past the checks PUT makes.
@@ -37,6 +37,6 @@ func TestAProfileStoredWithTheRetiredGuestFieldIsReadWithoutIt(t *testing.T) {
 	o.storeProfile(t, append(meshProfileYAML(t, "10.200.0.0/16", "10.99.0.0/24"), "gone: true\n"...))
 	_, err = o.reader.Profile(t.Context())
 	assert.Equal(t, http.StatusConflict, status(err))
-	assert.ErrorContains(t, err, "naructl host profile set")
+	assert.ErrorContains(t, err, "mvmctl host profile set")
 	require.NoError(t, o.op.SetProfile(t.Context(), meshProfileYAML(t, "10.200.0.0/16", "10.99.0.0/24")), "the fix works")
 }

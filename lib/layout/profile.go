@@ -11,14 +11,14 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/garamsh/naru/lib/layout/pki"
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/lib/layout/pki"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
 // Where a host that joined orch keeps what it made, and what its configuration says in place of
 // the enrollment key it no longer has.
 const (
-	// HostKeyFile is the key naru-hostd made on the data disk at its first start. The certificate orch
+	// HostKeyFile is the key mvm-hostd made on the data disk at its first start. The certificate orch
 	// issued for it is a file of spec.files; the key is never copied.
 	HostKeyFile = wire.DataMount + "/hostd/host.key"
 	// JoinedEnrollKey is what spec.host.orch.enrollKey says in a joined host's configuration. init
@@ -39,7 +39,7 @@ var ErrRedacted = errors.New("the host profile holds " + Redacted + " where a se
 // HostProfile is what every joined host shares: the fleet-wide inputs of a host Node, which orch
 // keeps and builds each host's configuration from when an operator admits it (naru ADR 0059). It carries
 // nothing that is one host's own: no certificate, token, authority key or address. A YAML document
-// of this type is what naructl gen host-profile writes and orch stores.
+// of this type is what mvmctl gen host-profile writes and orch stores.
 type HostProfile struct {
 	FirecrackerSHA256 string        `yaml:"firecrackerSHA256"`
 	TimeServers       []string      `yaml:"timeServers,omitempty"`
@@ -224,7 +224,7 @@ func probeHost(pool netip.Prefix) (JoinedHost, error) {
 }
 
 // Node is the Node of host h under the profile: the host API served from the certificate orch issued
-// for the key the host made, naru-hostd's clients trusted through the authority orch's certificate
+// for the key the host made, mvm-hostd's clients trusted through the authority orch's certificate
 // chains to, and spec.host.orch so its agent keeps reporting. Its UserData is the host's naru.yaml.
 func (p HostProfile) Node(h JoinedHost) (Node, error) {
 	if !h.Address.IsValid() || !h.Address.Is4() {

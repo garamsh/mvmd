@@ -22,9 +22,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/host/internal/mvmd"
-	"github.com/garamsh/naru/lib/hostapi"
-	"github.com/garamsh/naru/lib/identity"
+	"github.com/garamsh/mvmd/host/internal/mvmd"
+	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/identity"
 )
 
 // fleet is two hosts as orch admits them: one authority issues every host's pair, which serves the

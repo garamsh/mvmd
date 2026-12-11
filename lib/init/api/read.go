@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/garamsh/naru/lib/init/config"
-	"github.com/garamsh/naru/lib/init/upgrade"
+	"github.com/garamsh/mvmd/lib/init/config"
+	"github.com/garamsh/mvmd/lib/init/upgrade"
 )
 
 type versionBody struct {

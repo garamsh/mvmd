@@ -7,7 +7,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/garamsh/naru/lib/identity"
+	"github.com/garamsh/mvmd/lib/identity"
 )
 
 // authoriseOrch verifies a request an orch member's certificate signed, against the orch

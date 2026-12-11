@@ -4,8 +4,8 @@ import (
 	"context"
 	"net/netip"
 
-	"github.com/garamsh/naru/lib/orchapi"
-	"github.com/garamsh/naru/orch/internal/inventory"
+	"github.com/garamsh/mvmd/lib/orchapi"
+	"github.com/garamsh/mvmd/orch/internal/inventory"
 )
 
 // addressSpace is inventory.AddressSpace over the networks and the address pools orch keeps.

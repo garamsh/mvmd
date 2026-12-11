@@ -7,7 +7,7 @@ import (
 	"path"
 	"strings"
 
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
 // guestDir is the directory of the booted image that holds the guest manifest and the files it names.

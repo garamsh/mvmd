@@ -10,10 +10,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/init/apply"
-	"github.com/garamsh/naru/lib/init/config"
-	"github.com/garamsh/naru/lib/init/pkitest"
-	"github.com/garamsh/naru/lib/init/store"
+	"github.com/garamsh/mvmd/lib/init/apply"
+	"github.com/garamsh/mvmd/lib/init/config"
+	"github.com/garamsh/mvmd/lib/init/pkitest"
+	"github.com/garamsh/mvmd/lib/init/store"
 )
 
 // rig is an engine over fakes that write every call to one journal, so a test

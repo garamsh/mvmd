@@ -15,8 +15,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/garamsh/naru/lib/atomicfile"
-	"github.com/garamsh/naru/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/atomicfile"
+	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/routeapi"
 )
 
 // maxRoutesBody bounds a table: every route of the fleet, each alias's pair among them.
@@ -25,7 +26,7 @@ const maxRoutesBody = 64 << 20
 // maxRevisionFile bounds the proxy's revision file, a decimal int64 and a newline.
 const maxRevisionFile = 32
 
-// Routes is where the host hands orch's routing table to its naru-proxy (naru ADR 0112 item 5): the
+// Routes is where the host hands orch's routing table to its mvm-proxy (naru ADR 0112 item 5): the
 // routes file hostd writes, in the proxy's group, and the revision file the proxy writes back.
 type Routes struct {
 	// File is the routes file, written mode 0640; GID is its group, and a negative GID leaves the
@@ -48,7 +49,7 @@ type Routes struct {
 func (rt *Routes) lastTaken() int64 {
 	if !rt.loaded {
 		rt.loaded = true
-		var f hostapi.RoutesFile
+		var f routeapi.File
 		if b, err := os.ReadFile(rt.File); err == nil && json.Unmarshal(b, &f) == nil {
 			rt.taken = f.Revision
 		}
@@ -89,7 +90,7 @@ func (s *Server) putRoutes(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotImplemented, hostapi.ErrorBody{Error: "this host runs no proxy"})
 		return
 	}
-	var req hostapi.RoutesRequest
+	var req routeapi.Table
 	dec := json.NewDecoder(io.LimitReader(r.Body, maxRoutesBody))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&req); err != nil || dec.More() {
@@ -121,9 +122,9 @@ func (s *Server) putRoutes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Routes == nil {
-		req.Routes = []hostapi.Route{}
+		req.Routes = []routeapi.Route{}
 	}
-	b, err := json.Marshal(hostapi.RoutesFile{RoutesRequest: req, ReceivedAt: now.UTC(), MeshAddress: mesh})
+	b, err := json.Marshal(routeapi.File{Table: req, ReceivedAt: now.UTC(), MeshAddress: mesh})
 	if err == nil {
 		var opts []atomicfile.Option
 		if rt.GID >= 0 {
@@ -148,7 +149,7 @@ func (s *Server) putRoutes(w http.ResponseWriter, r *http.Request) {
 }
 
 // checkTable names each route a proxy would drop, by Route.Check, and each name given twice.
-func checkTable(req hostapi.RoutesRequest) []string {
+func checkTable(req routeapi.Table) []string {
 	var fields []string
 	seen := make(map[string]bool, len(req.Routes))
 	for i, rte := range req.Routes {

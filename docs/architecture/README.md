@@ -29,13 +29,13 @@ Responsibility documents:
 - [driver.md](./driver.md) — the VMM Driver contract
 - [image.md](./image.md) — image pull and conversion, MachineImage, node image cache, integrity
 - [guest.md](./guest.md) — the Guest Agent, guest boot order, guest kernel scope
-- [naru/README.md](./naru/README.md) — the index of naru's documents and decisions: the hosts, orch, the signer, the proxy, naructl and the Node image, whose units joined this repository (ADR 0077)
+- [naru/README.md](./naru/README.md) — the index of naru's documents and decisions: the hosts, orch, the signer, the proxy, mvmctl and the Node image, whose units joined this repository (ADR 0077)
 
 The steps an operator runs to install, upgrade and recover mvmd, and naru's operator steps, are in [../operations/README.md](../operations/README.md); they follow these documents and decide nothing in them.
 
 Decisions:
 
-- [ADR 0001](./adr/0001-mvmd-is-a-containerd-like-microvm-runtime-that-does-not-know-gaon.md) — mvmd is a containerd-like microVM runtime that does not know gaon (gaon was its client then; mvmd names none, and naru's `naru-hostd` is its client now)
+- [ADR 0001](./adr/0001-mvmd-is-a-containerd-like-microvm-runtime-that-does-not-know-gaon.md) — mvmd is a containerd-like microVM runtime that does not know gaon (gaon was its client then; mvmd names none, and naru's `mvm-hostd` is its client now)
 - [ADR 0002](./adr/0002-mvmd-is-structured-as-a-hexagonal-application.md) — mvmd is structured as a hexagonal application
 - [ADR 0003](./adr/0003-a-per-machine-supervisor-enforces-the-fencing-expiry.md) — a per-Machine supervisor enforces the fencing expiry
 - [ADR 0004](./adr/0004-the-runtime-api-is-grpc-on-a-unix-socket-with-committed-generated-code.md) — the runtime API is gRPC on a Unix socket, with committed generated code
@@ -112,5 +112,6 @@ Decisions:
 - [ADR 0076](./adr/0076-any-user-in-the-guest-may-bind-a-port-below-1024.md) — any user in the guest may bind a port below 1024
 - [ADR 0077](./adr/0077-naru-joins-this-repository-with-its-history-its-units-keep-their-paths-and-its-decisions-keep-their-numbers-under-docs-architecture-naru.md) — naru joins this repository with its history: its units keep their paths, and its decisions keep their numbers under `docs/architecture/naru/`
 - [ADR 0078](./adr/0078-a-pull-reads-a-docker-v2-schema-2-manifest-or-manifest-list-as-its-oci-equivalent-and-refuses-schema-1.md) — a pull reads a Docker v2 schema 2 manifest or manifest list as its OCI equivalent, and refuses schema 1 (it adds to steps 3 and 5 of ADR 0007's Pull image)
+- [ADR 0079](./adr/0079-narus-programs-and-modules-take-this-repositorys-names-the-route-api-is-a-module-of-its-own-and-lint-imports-holds-the-direction-runtime-hostd-orchd.md) — naru's programs and modules take this repository's names (`mvm-hostd`, `mvm-signer`, `mvm-orchd`, `mvm-proxy`, `mvmctl`), the route API is the module `lib/routeapi`, and `make lint-imports` holds the direction runtime ← hostd ← orchd
 
 The template for a new ADR is [adr/0000-template.md](./adr/0000-template.md).

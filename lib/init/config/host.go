@@ -6,33 +6,33 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/garamsh/naru/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/hostapi"
 )
 
-// HostFile is the file init writes from spec.host, for naru-hostd to read on each request
-// (docs/architecture/naru/adr/0028-naru-hostd-serves-the-host-api-and-keeps-mvmds-fencing-deadline.md).
+// HostFile is the file init writes from spec.host, for mvm-hostd to read on each request
+// (docs/architecture/naru/adr/0028-mvm-hostd-serves-the-host-api-and-keeps-mvmds-fencing-deadline.md).
 // It is a file of spec.files that Parse derives, so a change to spec.host reaches a running Node
 // by the apply that writes any file, with no reboot and no restart.
-const HostFile = "/run/naru-hostd/host.json"
+const HostFile = "/run/mvm-hostd/host.json"
 
-// InitStatusFile is the file init writes for naru-hostd to read on each request: the version init
+// InitStatusFile is the file init writes for mvm-hostd to read on each request: the version init
 // runs, the slot it booted from and how the last upgrade ended, which GET /v1/host reports. init
 // rewrites it each time an upgrade ends.
-const InitStatusFile = "/run/naru-hostd/init.json"
+const InitStatusFile = "/run/mvm-hostd/init.json"
 
-// Host is where the Node is and how it is told apart: the region and labels naru-hostd reports.
+// Host is where the Node is and how it is told apart: the region and labels mvm-hostd reports.
 type Host struct {
 	// Region is a DNS label.
 	Region string `yaml:"region"`
 	// Labels are label pairs: a key of a name and an optional DNS-subdomain prefix, and a value.
 	Labels map[string]string `yaml:"labels,omitempty"`
-	// Network is what naru-hostd keeps the virtual networks from, and the egress and tunnel it
+	// Network is what mvm-hostd keeps the virtual networks from, and the egress and tunnel it
 	// uses. It is nil when the host runs none.
 	Network *HostNetwork `yaml:"network,omitempty"`
-	// Orch is how naru-hostd enrolls with orch. It is nil when the host does not enroll.
+	// Orch is how mvm-hostd enrolls with orch. It is nil when the host does not enroll.
 	Orch *HostOrch `yaml:"orch,omitempty"`
 	// RevocationPublicKey is the PKIX PEM of the key that signs the revocation list. With it
-	// naru-hostd refuses a client certificate on the list, orch's among them, and every client while
+	// mvm-hostd refuses a client certificate on the list, orch's among them, and every client while
 	// no list newer than RevocationMaxAge can be had. Without it no revocation is checked. The list
 	// is read from the signer on this Node when spec.signer is set, and otherwise fetched from orch,
 	// at Orch.
@@ -41,7 +41,7 @@ type Host struct {
 	// DefaultRevocationMaxAge when empty.
 	RevocationMaxAge string `yaml:"revocationMaxAge,omitempty"`
 	// RevocationList is the signed list orch held when it admitted the host, so that a host which
-	// restarts before orch answers has one. init writes it for naru-hostd, which takes it when it is
+	// restarts before orch answers has one. init writes it for mvm-hostd, which takes it when it is
 	// newer than the list it kept.
 	RevocationList string `yaml:"revocationList,omitempty"`
 }

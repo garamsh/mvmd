@@ -17,9 +17,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/garamsh/naru/lib/atomicfile"
-	"github.com/garamsh/naru/lib/init/service"
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/lib/atomicfile"
+	"github.com/garamsh/mvmd/lib/init/service"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
 // The two slots a boot can be in.

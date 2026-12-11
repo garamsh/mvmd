@@ -13,12 +13,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/host/internal/network"
-	"github.com/garamsh/naru/lib/hostapi"
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/host/internal/network"
+	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
-// startProxyHost starts a server whose host has a LAN interface and, with proxy, a naru-proxy
+// startProxyHost starts a server whose host has a LAN interface and, with proxy, a mvm-proxy
 // whose health is healthy.
 func startProxyHost(t *testing.T, proxy bool, healthy *atomic.Bool) exposureServer {
 	t.Helper()

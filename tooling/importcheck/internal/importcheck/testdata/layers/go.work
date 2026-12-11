@@ -1,0 +1,14 @@
+go 1.26.0
+
+use (
+	./daemon
+	./host
+	./lib/hostapi
+	./lib/machineapi
+	./lib/orchapi
+	./lib/routeapi
+	./lib/runtimeapi
+	./mvmctl
+	./orch
+	./proxy
+)

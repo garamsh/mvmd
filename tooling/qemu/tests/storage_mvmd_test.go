@@ -16,10 +16,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/hostapi"
-	"github.com/garamsh/naru/lib/wire"
-	"github.com/garamsh/naru/tooling/qemu/internal/hostcli"
-	"github.com/garamsh/naru/tooling/qemu/internal/node"
+	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/wire"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/hostcli"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/node"
 )
 
 var treeField = regexp.MustCompile(`storagetree (?:service=\S+ )?disks=(\d+) snapshots=(\d+) machines=(\d+)`)
@@ -83,7 +83,7 @@ func TestNode_AStorageDiskHoldsMvmdsDisksSnapshotsAndRunDirectoriesWhileAMicroVM
 func TestNode_AFileInMvmdsStateSnapshotsDirectoryIsMovedIntoTheStorageMountAndTheDirectoryLinked(t *testing.T) {
 	dir := t.TempDir()
 	spec := node.ClusterSpec{N: 1, Configure: withStorageDisk}
-	spec.Disk, spec.Dir, spec.Inputs, spec.Naructl = filepath.Join(os.Getenv("NARU_IMAGE_DIR"), "naru.img"), dir, inputs, tool
+	spec.Disk, spec.Dir, spec.Inputs, spec.Mvmctl = filepath.Join(os.Getenv("NARU_IMAGE_DIR"), "naru.img"), dir, inputs, tool
 	c, err := node.StartCluster(spec)
 	require.NoError(t, err)
 	t.Cleanup(func() {

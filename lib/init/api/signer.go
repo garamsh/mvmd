@@ -15,7 +15,7 @@ import (
 const (
 	// signerPrefix is the route that forwards to the signer: /v1/signer/<path> reaches the signer's /v1/<path>.
 	signerPrefix = "/v1/signer"
-	// signerHost is the Host the forwarded request carries, the name naru-signer answers to.
+	// signerHost is the Host the forwarded request carries, the name mvm-signer answers to.
 	signerHost = "naru-signer"
 	// signerMaxBody is the largest request body the signer reads; a larger one is refused here.
 	signerMaxBody = 1 << 20

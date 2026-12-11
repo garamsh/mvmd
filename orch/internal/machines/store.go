@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/garamsh/naru/lib/hostapi"
-	"github.com/garamsh/naru/lib/machineapi"
+	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/machineapi"
 )
 
 // Entry is a stored Machine and the revision of its last write.

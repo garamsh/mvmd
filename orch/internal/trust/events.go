@@ -3,7 +3,7 @@ package trust
 import (
 	"context"
 
-	"github.com/garamsh/naru/lib/orchapi"
+	"github.com/garamsh/mvmd/lib/orchapi"
 )
 
 // Events is where a Watcher appends its events.

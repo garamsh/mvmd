@@ -4,20 +4,20 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
 // DefaultRevocationMaxAge is how old a revocation list that cannot be refreshed may be before a
 // service refuses every caller. It is lib/identity's DefaultMaxAge, which orch's flag defaults to.
 const DefaultRevocationMaxAge = identity.DefaultMaxAge
 
-// The files init writes for naru-hostd's revocation list.
+// The files init writes for mvm-hostd's revocation list.
 const (
 	// HostdRevocationKeyFile holds spec.host.revocationPublicKey.
-	HostdRevocationKeyFile = "/run/naru-hostd/revocation.pub"
+	HostdRevocationKeyFile = "/run/mvm-hostd/revocation.pub"
 	// HostdRevocationSeedFile holds spec.host.revocationList.
-	HostdRevocationSeedFile = "/run/naru-hostd/crl-seed.json"
+	HostdRevocationSeedFile = "/run/mvm-hostd/crl-seed.json"
 	// APIRevocationFile is where the Node API keeps the last list it verified, on the data disk.
 	APIRevocationFile = wire.DataMount + "/api/crl.json"
 )

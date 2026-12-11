@@ -13,8 +13,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/fixture"
-	"github.com/garamsh/naru/tooling/qemu/internal/node"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/fixture"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/node"
 )
 
 func main() {

@@ -13,8 +13,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/host/internal/signer"
-	"github.com/garamsh/naru/lib/identity"
+	"github.com/garamsh/mvmd/host/internal/signer"
+	"github.com/garamsh/mvmd/lib/identity"
 )
 
 // clock is the time a signer under test reads; a test moves it by advance.

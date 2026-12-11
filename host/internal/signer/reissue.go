@@ -11,7 +11,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/garamsh/naru/lib/identity"
+	"github.com/garamsh/mvmd/lib/identity"
 )
 
 const (

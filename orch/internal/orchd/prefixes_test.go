@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/orch/internal/inventory"
-	"github.com/garamsh/naru/orch/internal/orchtest"
+	"github.com/garamsh/mvmd/orch/internal/inventory"
+	"github.com/garamsh/mvmd/orch/internal/orchtest"
 )
 
 // reportedPrefixes is what the hosts say they hold: the Machine prefixes by host, and no entry for a
@@ -40,7 +40,7 @@ func TestAJoinedHostIsNeverGivenAPrefixAHostEnrolledWithItsOwnConfigurationHolds
 	o := startOne(t, orchtest.Options{NewPrefixHosts: func(inventory.Service) inventory.PrefixHosts { return reported }})
 	require.NoError(t, o.op.SetProfile(t.Context(), profileYAML(t, "10.200.0.0/16")))
 
-	// A control host chose its Machine prefix itself (naructl gen node --machine-prefix), and orch
+	// A control host chose its Machine prefix itself (mvmctl gen node --machine-prefix), and orch
 	// recorded nothing when it admitted it.
 	control := newHost(t, "node-1")
 	_, err := o.anon.Enroll(t.Context(), control.request(o.keyOf(t, control.id)), control.key, o.c.Clock.Now())

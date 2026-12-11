@@ -1,18 +1,18 @@
-module github.com/garamsh/naru/orch
+module github.com/garamsh/mvmd/orch
 
 go 1.26.0
 
-replace github.com/garamsh/naru/lib/metrics => ../lib/metrics
+replace github.com/garamsh/mvmd/lib/metrics => ../lib/metrics
 
-replace github.com/garamsh/naru/lib/hostapi => ../lib/hostapi
+replace github.com/garamsh/mvmd/lib/hostapi => ../lib/hostapi
 
-replace github.com/garamsh/naru/lib/orchapi => ../lib/orchapi
+replace github.com/garamsh/mvmd/lib/orchapi => ../lib/orchapi
 
 require (
-	github.com/garamsh/naru/lib/atomicfile v0.0.0-00010101000000-000000000000
-	github.com/garamsh/naru/lib/hostapi v0.0.0-00010101000000-000000000000
-	github.com/garamsh/naru/lib/metrics v0.0.0-00010101000000-000000000000
-	github.com/garamsh/naru/lib/orchapi v0.0.0-00010101000000-000000000000
+	github.com/garamsh/mvmd/lib/atomicfile v0.0.0-00010101000000-000000000000
+	github.com/garamsh/mvmd/lib/hostapi v0.0.0-00010101000000-000000000000
+	github.com/garamsh/mvmd/lib/metrics v0.0.0-00010101000000-000000000000
+	github.com/garamsh/mvmd/lib/orchapi v0.0.0-00010101000000-000000000000
 	go.etcd.io/etcd/client/pkg/v3 v3.6.16
 	go.etcd.io/etcd/client/v3 v3.6.16
 	go.etcd.io/etcd/etcdutl/v3 v3.6.16
@@ -20,7 +20,8 @@ require (
 )
 
 require (
-	github.com/garamsh/naru/lib/machineapi v0.0.0-00010101000000-000000000000
+	github.com/garamsh/mvmd/lib/machineapi v0.0.0-00010101000000-000000000000
+	github.com/garamsh/mvmd/lib/routeapi v0.0.0-00010101000000-000000000000
 	go.yaml.in/yaml/v3 v3.0.5
 )
 
@@ -99,9 +100,9 @@ require (
 	github.com/coreos/go-semver v0.3.1 // indirect
 	github.com/coreos/go-systemd/v22 v22.7.0 // indirect
 	github.com/dustin/go-humanize v1.0.1 // indirect
-	github.com/garamsh/naru/lib/identity v0.0.0-00010101000000-000000000000
-	github.com/garamsh/naru/lib/layout v0.0.0-00010101000000-000000000000
-	github.com/garamsh/naru/lib/wire v0.0.0-00010101000000-000000000000
+	github.com/garamsh/mvmd/lib/identity v0.0.0-00010101000000-000000000000
+	github.com/garamsh/mvmd/lib/layout v0.0.0-00010101000000-000000000000
+	github.com/garamsh/mvmd/lib/wire v0.0.0-00010101000000-000000000000
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/gogo/protobuf v1.3.2 // indirect
@@ -155,14 +156,16 @@ require (
 	sigs.k8s.io/yaml v1.6.0 // indirect
 )
 
-replace github.com/garamsh/naru/lib/identity => ../lib/identity
+replace github.com/garamsh/mvmd/lib/identity => ../lib/identity
 
-replace github.com/garamsh/naru/lib/layout => ../lib/layout
+replace github.com/garamsh/mvmd/lib/layout => ../lib/layout
 
-replace github.com/garamsh/naru/lib/atomicfile => ../lib/atomicfile
+replace github.com/garamsh/mvmd/lib/atomicfile => ../lib/atomicfile
 
-replace github.com/garamsh/naru/lib/wire => ../lib/wire
+replace github.com/garamsh/mvmd/lib/wire => ../lib/wire
 
-replace github.com/garamsh/naru/lib/init => ../lib/init
+replace github.com/garamsh/mvmd/lib/init => ../lib/init
 
-replace github.com/garamsh/naru/lib/machineapi => ../lib/machineapi
+replace github.com/garamsh/mvmd/lib/machineapi => ../lib/machineapi
+
+replace github.com/garamsh/mvmd/lib/routeapi => ../lib/routeapi

@@ -6,7 +6,7 @@ package network_test
 //
 //	unshare --map-root-user --net \
 //	  go test -v -tags netns -run . \
-//	  github.com/garamsh/naru/host/internal/network
+//	  github.com/garamsh/mvmd/host/internal/network
 
 import (
 	"fmt"
@@ -21,7 +21,7 @@ import (
 	"github.com/vishvananda/netlink"
 	"golang.org/x/sys/unix"
 
-	"github.com/garamsh/naru/host/internal/network"
+	"github.com/garamsh/mvmd/host/internal/network"
 )
 
 // TestMain brings up the loopback interface, which is down in the fresh network

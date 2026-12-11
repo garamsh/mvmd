@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/garamsh/naru/lib/identity"
+	"github.com/garamsh/mvmd/lib/identity"
 )
 
 func TestIsNodeNameTakesAnAddressOrADNSNameWithNoWildcard(t *testing.T) {

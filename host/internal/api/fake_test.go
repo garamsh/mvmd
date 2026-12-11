@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/garamsh/naru/host/internal/mvmd"
+	"github.com/garamsh/mvmd/host/internal/mvmd"
 )
 
 // fakeRuntime is an in-memory mvmd.

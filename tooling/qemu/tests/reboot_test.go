@@ -6,12 +6,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/node"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/node"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// The tests of the reboot (naru ADR 0022) run the naructl of the checkout against one Node. QEMU runs
+// The tests of the reboot (naru ADR 0022) run the mvmctl of the checkout against one Node. QEMU runs
 // with -no-reboot, so a guest that reboots ends its QEMU process: that is what each test waits on,
 // and the Node is then started again on its disks, as a hypervisor does.
 
@@ -28,7 +28,7 @@ func awaitRebootAndRestart(t *testing.T, nd *node.Node, admin reach) {
 	eventually(t, "the Node serves its API after the reboot", func() bool { return ctl(admin, "version").Err == nil })
 }
 
-func TestNode_NaructlRebootAnswersThenTheNodeStopsItsServicesAndBootsAgainAtTheSameRevision(t *testing.T) {
+func TestNode_MvmctlRebootAnswersThenTheNodeStopsItsServicesAndBootsAgainAtTheSameRevision(t *testing.T) {
 	c := nodeAPI(t)
 	admin := c.API.Admin
 	require.NoError(t, ctl(admin, "apply", "-f", patchFile(t, idle("1m"))).Err)

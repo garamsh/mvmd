@@ -15,13 +15,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/hostapi"
-	"github.com/garamsh/naru/lib/orchapi"
-	"github.com/garamsh/naru/lib/wire"
-	"github.com/garamsh/naru/tooling/qemu/internal/fixture"
-	"github.com/garamsh/naru/tooling/qemu/internal/hostcli"
-	"github.com/garamsh/naru/tooling/qemu/internal/node"
-	"github.com/garamsh/naru/tooling/qemu/internal/seed"
+	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/orchapi"
+	"github.com/garamsh/mvmd/lib/wire"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/fixture"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/hostcli"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/node"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/seed"
 )
 
 // The exposure scenario (#275): a client on the LAN reaches a microVM of a network through a leased
@@ -201,7 +201,7 @@ const (
 	lbService = "web"
 )
 
-// applyExposure declares the operator's exposure id with naructl.
+// applyExposure declares the operator's exposure id with mvmctl.
 func (f *fleet) applyExposure(id string, spec orchapi.ExposureSpec) result {
 	f.t.Helper()
 	b, err := json.Marshal(struct {
@@ -212,7 +212,7 @@ func (f *fleet) applyExposure(id string, spec orchapi.ExposureSpec) result {
 	return f.orch("exposure", "apply", "-f", f.file("exposure-"+id+".json", string(b)))
 }
 
-// exposureOf reads one exposure of network with naructl; ok is false when orch does not show it.
+// exposureOf reads one exposure of network with mvmctl; ok is false when orch does not show it.
 func (f *fleet) exposureOf(network, id string) (e orchapi.Exposure, ok bool) {
 	got := f.orch("exposure", "get", network, id)
 	if got.Err != nil {

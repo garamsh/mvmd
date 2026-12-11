@@ -5,14 +5,14 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/garamsh/naru/lib/atomicfile"
-	"github.com/garamsh/naru/lib/hostapi"
-	"github.com/garamsh/naru/lib/init/upgrade"
+	"github.com/garamsh/mvmd/lib/atomicfile"
+	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/init/upgrade"
 )
 
 // writeInitStatus writes path, the body of hostapi.NaruInfo, which is the one definition of the
 // file's shape, with the version, the slot and the last upgrade of u, atomically, so
-// naru-hostd never reads half of it.
+// mvm-hostd never reads half of it.
 func writeInitStatus(path, version string, u *upgrade.Upgrader) error {
 	st := hostapi.NaruInfo{Version: version, Slot: u.Slot()}
 	if last, ok := u.Last(); ok {

@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/guest"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/guest"
 )
 
 // ReleaseInputsName is the name of the release asset that says what the data disk's tree holds: the
@@ -34,9 +34,9 @@ type Release struct {
 	BootDisk string
 	// Inputs is the tree extracted from the data disk, in the form Stage returns.
 	Inputs Inputs
-	// Naructl is the release's naructl-<v>-linux-amd64 asset, copied into the work directory as an
+	// Mvmctl is the release's naructl-<v>-linux-amd64 asset, copied into the work directory as an
 	// executable: it writes the Nodes' user-data.
-	Naructl string
+	Mvmctl string
 }
 
 // BootDiskName is the name of the boot disk asset of a release (naru ADR 0056).
@@ -119,7 +119,7 @@ func ReadRelease(dir, work string) (Release, error) {
 		Dir: filepath.Join(work, "inputs"), FirecrackerSHA256: ri.FirecrackerSHA256, Guest: m,
 		Image: Image{Repository: ri.ImageRepository, Digest: ri.ImageDigest}, Extension: ext,
 	}
-	if r.Naructl, err = StageNaructl(dir, work); err != nil {
+	if r.Mvmctl, err = StageMvmctl(dir, work); err != nil {
 		return Release{}, err
 	}
 	return r, nil
@@ -151,10 +151,10 @@ func releaseVersion(dir string) (guestFile, version string, err error) {
 	return guests[0], strings.TrimSuffix(strings.TrimPrefix(filepath.Base(guests[0]), "naru-guest-"), ".json"), nil
 }
 
-// StageNaructl copies the release's naructl asset into work as an executable and returns its path.
-// It reads nothing else of the release, so naructl can be asked what the release's layout is before
+// StageMvmctl copies the release's mvmctl asset into work as an executable and returns its path.
+// It reads nothing else of the release, so mvmctl can be asked what the release's layout is before
 // the disks are converted.
-func StageNaructl(dir, work string) (string, error) {
+func StageMvmctl(dir, work string) (string, error) {
 	_, version, err := releaseVersion(dir)
 	if err != nil {
 		return "", err
@@ -162,9 +162,9 @@ func StageNaructl(dir, work string) (string, error) {
 	if err := os.MkdirAll(work, 0o755); err != nil {
 		return "", err
 	}
-	bin := filepath.Join(work, "naructl")
+	bin := filepath.Join(work, "mvmctl")
 	if err := copyExecutable(filepath.Join(dir, "naructl-"+version+"-linux-amd64"), bin); err != nil {
-		return "", fmt.Errorf("the release's naructl asset: %w", err)
+		return "", fmt.Errorf("the release's mvmctl asset: %w", err)
 	}
 	return bin, nil
 }

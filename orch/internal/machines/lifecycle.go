@@ -9,8 +9,8 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/garamsh/naru/lib/machineapi"
-	"github.com/garamsh/naru/lib/orchapi"
+	"github.com/garamsh/mvmd/lib/machineapi"
+	"github.com/garamsh/mvmd/lib/orchapi"
 )
 
 // newID is a Machine's id: 16 random lowercase hexadecimal digits.

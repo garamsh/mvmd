@@ -5,16 +5,17 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/garamsh/naru/lib/hostapi"
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/lib/orchapi"
-	"github.com/garamsh/naru/orch/internal/routes"
+	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/orchapi"
+	"github.com/garamsh/mvmd/lib/routeapi"
+	"github.com/garamsh/mvmd/orch/internal/routes"
 )
 
 // RouteAPI is one host's API as the routing push uses it.
 type RouteAPI interface {
 	Host(ctx context.Context) (hostapi.Host, error)
-	PutRoutes(ctx context.Context, r hostapi.RoutesRequest) (hostapi.RoutesAnswer, error)
+	PutRoutes(ctx context.Context, r routeapi.Table) (hostapi.RoutesAnswer, error)
 }
 
 // RouteHosts implements routes.Hosts over the APIs of the admitted hosts orch reaches: an abandoned
@@ -85,7 +86,7 @@ func (h *RouteHosts) Admitted(ctx context.Context) ([]string, error) {
 
 // Push puts the table to the host, within ctx's deadline, and returns the revision its proxy has
 // loaded.
-func (h *RouteHosts) Push(ctx context.Context, hostID string, t hostapi.RoutesRequest) (int64, error) {
+func (h *RouteHosts) Push(ctx context.Context, hostID string, t routeapi.Table) (int64, error) {
 	admitted, err := reached(ctx, h.inv)
 	if err != nil {
 		return 0, err

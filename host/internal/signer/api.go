@@ -13,7 +13,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/garamsh/naru/lib/identity"
+	"github.com/garamsh/mvmd/lib/identity"
 )
 
 const (
@@ -35,10 +35,10 @@ func (s *Signer) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/orch", handleSigned(s, s.IssueOrch))
 	mux.HandleFunc("POST /v1/operator", handleSigned(s, s.IssueOperator))
 	mux.HandleFunc("POST /v1/caller-token", handleSigned(s, s.IssueCallerToken))
-	// POST /v1/caller was root's direct issuance before naru ADR 0116. A naructl that still calls it is
+	// POST /v1/caller was root's direct issuance before naru ADR 0116. A mvmctl that still calls it is
 	// older than this signer, and is told so rather than read as a registration with a bad token.
 	mux.HandleFunc("POST /v1/caller", s.handle(func(*http.Request) (any, error) {
-		return nil, fmt.Errorf("%w: root's issuance of a caller certificate is POST /v1/caller-issue, and registration POST /v1/caller-register: use a naructl of this signer's release", ErrMovedRoute)
+		return nil, fmt.Errorf("%w: root's issuance of a caller certificate is POST /v1/caller-issue, and registration POST /v1/caller-register: use a mvmctl of this signer's release", ErrMovedRoute)
 	}))
 	mux.HandleFunc("POST /v1/caller-register", s.handle(func(r *http.Request) (any, error) {
 		var req identity.CallerRegistration

@@ -25,9 +25,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/orch/internal/renewal"
-	"github.com/garamsh/naru/orch/internal/signer"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/orch/internal/renewal"
+	"github.com/garamsh/mvmd/orch/internal/signer"
 )
 
 var quiet = slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -114,7 +114,7 @@ func (a *authority) issueFor(t *testing.T, cn string, pub *ecdsa.PublicKey, notB
 	return parse(t, der)
 }
 
-// fakeSigner verifies a renewal and a retire as naru-signer does, against the authority, and
+// fakeSigner verifies a renewal and a retire as mvm-signer does, against the authority, and
 // issues the renewal for the key the request is of.
 type fakeSigner struct {
 	t     *testing.T

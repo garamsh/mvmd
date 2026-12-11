@@ -18,10 +18,10 @@ import (
 
 	"go.etcd.io/etcd/api/v3/v3rpc/rpctypes"
 
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/lib/machineapi"
-	"github.com/garamsh/naru/orch/internal/auth"
-	"github.com/garamsh/naru/orch/internal/machines"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/machineapi"
+	"github.com/garamsh/mvmd/orch/internal/auth"
+	"github.com/garamsh/mvmd/orch/internal/machines"
 )
 
 // maxBody bounds a request body: a spec's files hold at most 1 MiB, base64 in JSON.

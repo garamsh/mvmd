@@ -10,18 +10,18 @@ import (
 	"regexp"
 	"slices"
 
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
 // spec.host.network, spec.signer, spec.orch, spec.proxy and spec.metrics, which make init run the
-// virtual networks' part of naru-hostd, naru-signer, naru-orchd and naru-proxy
+// virtual networks' part of mvm-hostd, mvm-signer, mvm-orchd and mvm-proxy
 // (docs/architecture/naru/adr/0050-the-image-carries-orch-and-the-signer-and-init-runs-them-as-separate-users-from-spec-orch-spec-signer-and-spec-metrics.md).
-// naructl does not import init's config package, so these mirror its fields.
+// mvmctl does not import init's config package, so these mirror its fields.
 const (
 	// OrchKeyFile is orch's private key, the one file of orch's directory that spec.files carries,
 	// and OrchUID the user and group orch runs as and so owns it.
-	OrchKeyFile        = "/run/naru-orchd/orch.key"
+	OrchKeyFile        = "/run/mvm-orchd/orch.key"
 	OrchUID     uint32 = 6002
 	// ProxyKeyFile is the zone certificate's private key, the one file of the proxy's directory
 	// that spec.files carries, for the proxy's user alone.
@@ -33,7 +33,7 @@ const (
 	SignerNodeKeyFile  = "/var/lib/naru/signer/node/tls.key"
 )
 
-// HostNetwork is spec.host.network: what naru-hostd's virtual networks are kept from.
+// HostNetwork is spec.host.network: what mvm-hostd's virtual networks are kept from.
 type HostNetwork struct {
 	ManagementPrefix netip.Prefix `yaml:"managementPrefix"`
 	// EgressInterface is empty to give the networks no egress, and TunnelPort 0 for 51820.
@@ -41,7 +41,7 @@ type HostNetwork struct {
 	TunnelPort      int    `yaml:"tunnelPort,omitempty"`
 }
 
-// HostOrch is spec.host.orch: what naru-hostd enrolls with orch from. EnrollKey is written to a
+// HostOrch is spec.host.orch: what mvm-hostd enrolls with orch from. EnrollKey is written to a
 // file for hostd alone and never printed.
 type HostOrch struct {
 	URL, CASHA256, EnrollKey string
@@ -111,7 +111,7 @@ type Orch struct {
 	Join string
 }
 
-// Proxy is spec.proxy: naru-proxy on this Node, terminating TLS with the zone's certificate (ADR
+// Proxy is spec.proxy: mvm-proxy on this Node, terminating TLS with the zone's certificate (ADR
 // 0112 item 4). Listen is init's ["0.0.0.0:443"] when empty and RouteMaxAge the proxy's 1h; Key is
 // written to its file and never printed.
 type Proxy struct {
@@ -120,7 +120,7 @@ type Proxy struct {
 	RouteMaxAge      string
 }
 
-// OrchExtension is the extension that carries naru-orchd and naru-signer.
+// OrchExtension is the extension that carries mvm-orchd and mvm-signer.
 const OrchExtension = "naru-orch"
 
 // Extension is one entry of spec.extensions. An entry with no SHA256 is resolved by init to the one
@@ -314,7 +314,7 @@ func (n Node) checkDaemons() error {
 	}
 	if p := n.Proxy; p != nil {
 		if n.Host == nil {
-			return errors.New("the proxy reads the routes naru-hostd writes: give the host authority and a region")
+			return errors.New("the proxy reads the routes mvm-hostd writes: give the host authority and a region")
 		}
 		if p.Certificate == "" || p.Key == "" {
 			return errors.New("the proxy needs the zone's certificate and its key")

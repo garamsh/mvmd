@@ -9,7 +9,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
 // Errors the exposures answer; the API maps them to statuses.
@@ -28,11 +28,11 @@ var (
 	// ErrInvalid is an exposure that is malformed: a port or a BackendPort outside
 	// 1 to 65535, a repeated port, no backend, or a UDP port with the PROXY protocol.
 	ErrInvalid = errors.New("the exposure is invalid")
-	// ErrNoProxy is a proxy exposure on a host that runs no naru-proxy.
-	ErrNoProxy = errors.New("the host runs no naru-proxy")
+	// ErrNoProxy is a proxy exposure on a host that runs no mvm-proxy.
+	ErrNoProxy = errors.New("the host runs no mvm-proxy")
 )
 
-// ProxyPorts are the host's naru-proxy's listeners a proxy exposure reaches: TLS the one its 443
+// ProxyPorts are the host's mvm-proxy's listeners a proxy exposure reaches: TLS the one its 443
 // is redirected to, and Redirect the one its 80 is, which answers with a redirect to https.
 type ProxyPorts struct {
 	TLS, Redirect uint16
@@ -61,7 +61,7 @@ type ExposurePort struct {
 // backends, the Nodes of Network, until Deadline (naru ADR 0085 items 5 and 6). With Proxy the TCP ports
 // go through hostd's proxy, which writes a PROXY protocol v2 header, and are not forwarded by DNAT.
 // With ToProxy it is a proxy exposure's (naru ADR 0112 item 8): no network and no backends, and its
-// ports, TCP 443 and 80, are redirected to the host's own naru-proxy.
+// ports, TCP 443 and 80, are redirected to the host's own mvm-proxy.
 type Exposure struct {
 	Address  netip.Addr     `json:"address"`
 	Network  string         `json:"network"`

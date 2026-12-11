@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/garamsh/naru/lib/machineapi"
-	"github.com/garamsh/naru/lib/orchapi"
+	"github.com/garamsh/mvmd/lib/machineapi"
+	"github.com/garamsh/mvmd/lib/orchapi"
 )
 
 // Clock is the time events are dated by.

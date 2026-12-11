@@ -13,30 +13,30 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/init/config"
-	"github.com/garamsh/naru/tooling/qemu/internal/fixture"
-	"github.com/garamsh/naru/tooling/qemu/internal/naructl"
+	"github.com/garamsh/mvmd/lib/init/config"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/fixture"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/mvmctl"
 )
 
-// checkoutNaructl builds naructl from the checkout into a directory of the test's.
-func checkoutNaructl(t *testing.T) naructl.Tool {
+// checkoutMvmctl builds mvmctl from the checkout into a directory of the test's.
+func checkoutMvmctl(t *testing.T) mvmctl.Tool {
 	t.Helper()
 	root, err := filepath.Abs(filepath.Join("..", "..", "..", ".."))
 	require.NoError(t, err)
-	bin := filepath.Join(t.TempDir(), "naructl")
-	require.NoError(t, naructl.Build(root, bin))
-	return naructl.Tool{Bin: bin}
+	bin := filepath.Join(t.TempDir(), "mvmctl")
+	require.NoError(t, mvmctl.Build(root, bin))
+	return mvmctl.Tool{Bin: bin}
 }
 
 // A fleet host other than node-1 serves a pair of the harness's TEST-ONLY authority, and init takes
-// the user-data placeTestHostPair makes of gen node's: no signer, no Node API, and naru-hostd given
+// the user-data placeTestHostPair makes of gen node's: no signer, no Node API, and mvm-hostd given
 // the pair and the authority of its clients.
 func TestPlaceTestHostPair_InitTakesAHostThatServesTheTestAuthoritysPair(t *testing.T) {
-	tool := checkoutNaructl(t)
+	tool := checkoutMvmctl(t)
 	c := Config{Name: "node-2", Index: 2, Total: 2}
 	ext := fixture.Extension{ExtensionInfo: fixture.ExtensionInfo{SHA256: strings.Repeat("e", 64)}}
 	file := filepath.Join(t.TempDir(), "naru.yaml")
-	require.NoError(t, tool.GenNode(naructl.Node{
+	require.NoError(t, tool.GenNode(mvmctl.Node{
 		Name: c.Name, Address: c.net().IP + "/24", MachinePrefix: c.net().MachinePrefix.String(),
 		Firecracker: strings.Repeat("7", 64), Out: file, HostRegion: HostRegion,
 		Extra: append(testHostFlags(c, ext), "--host-management-prefix", "10.0.2.0/24"),
@@ -56,7 +56,7 @@ func TestPlaceTestHostPair_InitTakesAHostThatServesTheTestAuthoritysPair(t *test
 	require.NotNil(t, cfg.Spec.Host)
 	assert.Equal(t, HostRegion, cfg.Spec.Host.Region)
 	assert.NotNil(t, cfg.Spec.Host.Network, "what gen node wrote of spec.host stays")
-	i := slices.IndexFunc(cfg.Spec.Services, func(s config.Service) bool { return s.Name == "naru-hostd" })
+	i := slices.IndexFunc(cfg.Spec.Services, func(s config.Service) bool { return s.Name == "mvm-hostd" })
 	require.GreaterOrEqual(t, i, 0)
 	args := strings.Join(cfg.Spec.Services[i].Args, " ")
 	assert.Contains(t, args, "--cert "+testHostCert+" --key "+testHostKey+" --client-ca "+testHostClientCA)
@@ -80,7 +80,7 @@ func TestPlaceTestHostPair_InitTakesAHostThatServesTheTestAuthoritysPair(t *test
 
 func TestPlaceTestHostPair_RefusesAHostWithAnAWSProfile(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "naru.yaml")
-	require.NoError(t, os.WriteFile(file, []byte("spec:\n  aws:\n    region: r\n  services:\n    - name: naru-hostd\n"), 0o600))
+	require.NoError(t, os.WriteFile(file, []byte("spec:\n  aws:\n    region: r\n  services:\n    - name: mvm-hostd\n"), 0o600))
 	a, err := NewTestAuthority("host authority")
 	require.NoError(t, err)
 

@@ -8,10 +8,10 @@ import (
 	"net/netip"
 	"sync"
 
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/lib/layout"
-	"github.com/garamsh/naru/lib/orchapi"
-	"github.com/garamsh/naru/orch/internal/prefixes"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/layout"
+	"github.com/garamsh/mvmd/lib/orchapi"
+	"github.com/garamsh/mvmd/orch/internal/prefixes"
 )
 
 // maxProfile bounds the profile a caller sends.

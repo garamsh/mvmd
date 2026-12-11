@@ -7,9 +7,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/garamsh/naru/lib/init/config"
-	"github.com/garamsh/naru/lib/init/dhcp4"
-	"github.com/garamsh/naru/lib/init/netcfg"
+	"github.com/garamsh/mvmd/lib/init/config"
+	"github.com/garamsh/mvmd/lib/init/dhcp4"
+	"github.com/garamsh/mvmd/lib/init/netcfg"
 )
 
 // leaseWait bounds the first DHCPv4 exchange: a Node that gets no lease in it does not boot.

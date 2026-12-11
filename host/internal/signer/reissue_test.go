@@ -14,8 +14,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/host/internal/signer"
-	"github.com/garamsh/naru/lib/identity"
+	"github.com/garamsh/mvmd/host/internal/signer"
+	"github.com/garamsh/mvmd/lib/identity"
 )
 
 // reissueRequest is a request to reissue root for key, signed by key's holder as the recovery key.

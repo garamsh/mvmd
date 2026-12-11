@@ -8,10 +8,10 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/orchapi"
-	"github.com/garamsh/naru/orch/internal/groups"
-	"github.com/garamsh/naru/orch/internal/inventory"
-	"github.com/garamsh/naru/orch/internal/networks"
+	"github.com/garamsh/mvmd/lib/orchapi"
+	"github.com/garamsh/mvmd/orch/internal/groups"
+	"github.com/garamsh/mvmd/orch/internal/inventory"
+	"github.com/garamsh/mvmd/orch/internal/networks"
 )
 
 type store struct{ nets map[string]orchapi.Network }

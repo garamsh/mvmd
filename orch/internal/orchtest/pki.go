@@ -20,7 +20,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/garamsh/naru/lib/identity"
+	"github.com/garamsh/mvmd/lib/identity"
 )
 
 // CA is a throwaway authority.

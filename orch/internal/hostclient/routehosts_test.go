@@ -12,16 +12,17 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/hostapi"
-	"github.com/garamsh/naru/lib/orchapi"
-	"github.com/garamsh/naru/orch/internal/hostclient"
-	"github.com/garamsh/naru/orch/internal/routes"
-	"github.com/garamsh/naru/orch/internal/trust"
+	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/orchapi"
+	"github.com/garamsh/mvmd/lib/routeapi"
+	"github.com/garamsh/mvmd/orch/internal/hostclient"
+	"github.com/garamsh/mvmd/orch/internal/routes"
+	"github.com/garamsh/mvmd/orch/internal/trust"
 )
 
 // hostServer answers GET /v1/host with the proxy given, or with none when it is empty, and PUT
 // /v1/routes with loaded, keeping the table it was put; it returns its address and a client of it.
-func hostServer(t *testing.T, proxy string, loaded int64, got *hostapi.RoutesRequest) (string, hostclient.RouteAPI) {
+func hostServer(t *testing.T, proxy string, loaded int64, got *routeapi.Table) (string, hostclient.RouteAPI) {
 	t.Helper()
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
@@ -40,10 +41,10 @@ func hostServer(t *testing.T, proxy string, loaded int64, got *hostapi.RoutesReq
 }
 
 func TestRouteHosts_PushesToTheHostsThatReportAProxyAndAnswersWhatTheyLoaded(t *testing.T) {
-	var gotP1, gotM1 hostapi.RoutesRequest
+	var gotP1, gotM1 routeapi.Table
 	p1, c1 := hostServer(t, `,"proxy":{"healthy":false,"routeMaxAgeSeconds":5400}`, 41, &gotP1)
 	m1, c2 := hostServer(t, "", 0, &gotM1)
-	var gotU1 hostapi.RoutesRequest
+	var gotU1 routeapi.Table
 	u1, c3 := hostServer(t, `,"proxy":{"healthy":true,"routeMaxAgeSeconds":3600}`, 0, &gotU1)
 	clients := map[string]hostclient.RouteAPI{p1: c1, m1: c2, u1: c3}
 	inv := &invFake{hosts: []orchapi.Host{{ID: "p1", Address: p1, Proxy: true}, {ID: "m1", Address: m1, Proxy: true}, {ID: "u1", Address: u1}}}
@@ -58,17 +59,17 @@ func TestRouteHosts_PushesToTheHostsThatReportAProxyAndAnswersWhatTheyLoaded(t *
 	assert.Equal(t, []string{"p1", "m1", "u1"}, admitted)
 
 	sent := time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)
-	loaded, err := h.Push(t.Context(), "p1", hostapi.RoutesRequest{Revision: 42, SentAt: sent})
+	loaded, err := h.Push(t.Context(), "p1", routeapi.Table{Revision: 42, SentAt: sent})
 	require.NoError(t, err)
 	assert.Equal(t, int64(41), loaded)
 	assert.Equal(t, int64(42), gotP1.Revision)
 	assert.True(t, gotP1.SentAt.Equal(sent))
-	_, err = h.Push(t.Context(), "gone", hostapi.RoutesRequest{})
+	_, err = h.Push(t.Context(), "gone", routeapi.Table{})
 	assert.Error(t, err, "a host that is not admitted")
 }
 
 func TestRouteHosts_TrustIsWhenEachAnsweringHostsPoolEnds(t *testing.T) {
-	var got hostapi.RoutesRequest
+	var got routeapi.Table
 	a, ca := hostServer(t, `,"trustExpiresAt":"2036-11-28T00:00:00Z","trustExpiresAuthority":"naru-host-ca"`, 0, &got)
 	b, cb := hostServer(t, "", 0, &got)
 	clients := map[string]hostclient.RouteAPI{a: ca, b: cb}

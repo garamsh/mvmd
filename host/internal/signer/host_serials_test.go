@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/identity"
+	"github.com/garamsh/mvmd/lib/identity"
 )
 
 func (e *env) lookupHost(by person, hostID string) (int, []byte) {
@@ -56,7 +56,7 @@ func TestLookupHost_RefusesAHostTheSignerHoldsNoSerialForAndNamesRegisterHost(t 
 	require.Equal(t, http.StatusOK, status, "control: a host the signer holds a serial for is answered")
 	status, body = e.lookupHost(op, "host-9")
 	assert.Equal(t, http.StatusConflict, status, string(body))
-	assert.Contains(t, string(body), "naructl signer register-host")
+	assert.Contains(t, string(body), "mvmctl signer register-host")
 	status, _ = e.lookupHost(op, "host 1")
 	assert.Equal(t, http.StatusBadRequest, status)
 	status, _ = e.lookupHost(e.issue(identity.RoleReader, "bob"), "host-1")
@@ -98,7 +98,7 @@ func TestRevokeHost_RefusesWhatItCannotRevokeAndRevokesNothing(t *testing.T) {
 
 	status, body := e.revokeHost(op, "host-9")
 	assert.Equal(t, http.StatusConflict, status, string(body))
-	assert.Contains(t, string(body), "naructl signer register-host")
+	assert.Contains(t, string(body), "mvmctl signer register-host")
 	status, _ = e.revokeHost(op, "host 1")
 	assert.Equal(t, http.StatusBadRequest, status)
 	status, _ = e.revokeHost(e.issue(identity.RoleReader, "bob"), "host-1")

@@ -11,11 +11,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/init/boot"
-	"github.com/garamsh/naru/lib/init/config"
-	"github.com/garamsh/naru/lib/init/netcfg"
-	"github.com/garamsh/naru/lib/init/store"
-	"github.com/garamsh/naru/lib/init/timesync"
+	"github.com/garamsh/mvmd/lib/init/boot"
+	"github.com/garamsh/mvmd/lib/init/config"
+	"github.com/garamsh/mvmd/lib/init/netcfg"
+	"github.com/garamsh/mvmd/lib/init/store"
+	"github.com/garamsh/mvmd/lib/init/timesync"
 )
 
 const validNetwork = `version: 1
@@ -600,7 +600,7 @@ spec:
 	require.NoError(t, run(r))
 	assert.True(t, r.formatted.FirstBlank)
 	assert.Equal(t, "NARUDATA", r.formatted.Label)
-	assert.Equal(t, []string{"naru-hostd"}, r.started)
+	assert.Equal(t, []string{"mvm-hostd"}, r.started)
 
 	// The control: a configuration that asks for formatBlank itself does not take the first disk.
 	r = &recorder{raw: replace(t, validConfig, "    label: NARUDATA\n", "    label: NARUDATA\n    formatBlank: true\n")}

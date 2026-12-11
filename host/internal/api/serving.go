@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"sync"
 
-	"github.com/garamsh/naru/lib/atomicfile"
+	"github.com/garamsh/mvmd/lib/atomicfile"
 )
 
 // Serving is the pair the host API presents to its clients. It starts as the pair of the

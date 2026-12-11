@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v4"
 
-	"github.com/garamsh/naru/lib/init/config"
-	"github.com/garamsh/naru/lib/init/pkitest"
+	"github.com/garamsh/mvmd/lib/init/config"
+	"github.com/garamsh/mvmd/lib/init/pkitest"
 )
 
 // signerNodeDoc is daemonsDoc with the signer issuing its own Node a certificate for the address
@@ -23,10 +23,10 @@ func TestParse_ASignerThatIssuesItsNodeACertificateHasHostdAndTheNodeAPIServeIt(
 	cfg, err := config.Parse([]byte(signerNodeDoc(t)))
 	require.NoError(t, err)
 
-	assert.Subset(t, service(t, cfg, "naru-signer").Args, []string{
+	assert.Subset(t, service(t, cfg, "mvm-signer").Args, []string{
 		"--node-id=host-1", "--node-name=192.168.0.40", "--node-dir=/var/lib/naru/signer/node",
 	}, "the host ID is the Node's name")
-	hostd := service(t, cfg, "naru-hostd")
+	hostd := service(t, cfg, "mvm-hostd")
 	assert.Subset(t, hostd.Args, []string{
 		"--cert=/var/lib/naru/signer/node/tls.crt", "--key=/var/lib/naru/signer/node/tls.key", "--client-ca=/var/lib/naru/signer/node/client-ca.crt", "--signer-pair",
 	}, "init gives hostd the signer's pair and pool, served over a stored one")
@@ -47,9 +47,9 @@ func TestParse_ASignerThatIssuesItsNodeACertificateHasHostdAndTheNodeAPIServeIt(
 
 	plain, err := config.Parse([]byte(daemonsDoc(t)))
 	require.NoError(t, err)
-	assert.NotContains(t, service(t, plain, "naru-hostd").Args, "--cert=/var/lib/naru/signer/node/tls.crt", "control: no nodeNames, no signer's pair")
-	assert.NotContains(t, service(t, plain, "naru-hostd").Args, "--signer-pair")
-	assert.NotContains(t, strings.Join(service(t, plain, "naru-signer").Args, " "), "--node-id")
+	assert.NotContains(t, service(t, plain, "mvm-hostd").Args, "--cert=/var/lib/naru/signer/node/tls.crt", "control: no nodeNames, no signer's pair")
+	assert.NotContains(t, service(t, plain, "mvm-hostd").Args, "--signer-pair")
+	assert.NotContains(t, strings.Join(service(t, plain, "mvm-signer").Args, " "), "--node-id")
 }
 
 func TestParse_RefusesAPairOrAnAuthorityGivenByHandOnANodeWhoseSignerIssuesItsPair(t *testing.T) {
@@ -135,20 +135,20 @@ func TestParse_ANodeAPIOnAHostEnrolledWithOrchTrustsTheStoreOfReSigningsHostdKee
 	cfg, err := config.Parse([]byte(doc))
 	require.NoError(t, err)
 	assert.Equal(t, config.HostdClientCAStore, cfg.Spec.API.ClientCAStore, "spec.host.orch: the agent keeps the store")
-	assert.Contains(t, service(t, cfg, "naru-hostd").Args, "--client-ca-store="+config.HostdClientCAStore, "hostd keeps it where the Node API reads it")
+	assert.Contains(t, service(t, cfg, "mvm-hostd").Args, "--client-ca-store="+config.HostdClientCAStore, "hostd keeps it where the Node API reads it")
 
 	dumped, err := yaml.Dump(cfg)
 	require.NoError(t, err)
 	again, err := config.Parse(dumped)
 	require.NoError(t, err)
 	assert.Equal(t, config.HostdClientCAStore, again.Spec.API.ClientCAStore, "a stored configuration derives it again")
-	assert.Equal(t, 1, strings.Count(strings.Join(service(t, again, "naru-hostd").Args, " "), "--client-ca-store="), "and gives hostd the flag once")
+	assert.Equal(t, 1, strings.Count(strings.Join(service(t, again, "mvm-hostd").Args, " "), "--client-ca-store="), "and gives hostd the flag once")
 
 	unenrolled := removeBlock(t, doc, "    orch:\n      url:", "  signer:\n")
 	plain, err := config.Parse([]byte(unenrolled))
 	require.NoError(t, err)
 	assert.Empty(t, plain.Spec.API.ClientCAStore, "control: a host that does not enroll keeps no store")
-	assert.NotContains(t, strings.Join(service(t, plain, "naru-hostd").Args, " "), "--client-ca-store")
+	assert.NotContains(t, strings.Join(service(t, plain, "mvm-hostd").Args, " "), "--client-ca-store")
 
 	signerNode, err := config.Parse([]byte(signerNodeDoc(t))) // spec.host.orch too
 	require.NoError(t, err)

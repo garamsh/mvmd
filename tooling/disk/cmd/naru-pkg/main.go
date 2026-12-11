@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/garamsh/naru/tooling/disk/internal/pkg"
+	"github.com/garamsh/mvmd/tooling/disk/internal/pkg"
 )
 
 func main() {

@@ -16,7 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v4"
 
-	"github.com/garamsh/naru/lib/init/config"
+	"github.com/garamsh/mvmd/lib/init/config"
 )
 
 // throwaway returns the PEM of a self-signed certificate, of a PKIX public key and of a
@@ -53,8 +53,8 @@ metadata:
   name: host-1
 spec:
   services:
-    - name: naru-hostd
-      binary: /bin/naru-hostd
+    - name: mvm-hostd
+      binary: /bin/mvm-hostd
       args: ["--listen=0.0.0.0:7443"]
   dataDisk:
     label: NARUDATA
@@ -94,7 +94,7 @@ spec:
   metrics:
     listen: 192.168.0.40
   files:
-    - path: /run/naru-orchd/orch.key
+    - path: /run/mvm-orchd/orch.key
       mode: "0600"
       content: not-a-real-key
       owner: {uid: 6002, gid: 6002}
@@ -127,60 +127,60 @@ func TestParse_SectionsBecomeServicesAndFlags(t *testing.T) {
 	cfg, err := config.Parse([]byte(daemonsDoc(t)))
 	require.NoError(t, err)
 
-	hostd := service(t, cfg, "naru-hostd")
+	hostd := service(t, cfg, "mvm-hostd")
 	assert.Equal(t, []string{
 		"--listen=0.0.0.0:7443", "--signer-node=host-1", "--management-prefix=192.168.0.0/24",
 		"--tunnel-port=51821", "--egress-interface=eth0", "--lan-interface=eth1",
-		"--orch-url=https://192.168.0.40:7500", "--orch-ca-sha256=abababababababababababababababababababababababababababababababab", "--enroll-key-file=/run/naru-hostd/enroll.key",
+		"--orch-url=https://192.168.0.40:7500", "--orch-ca-sha256=abababababababababababababababababababababababababababababababab", "--enroll-key-file=/run/mvm-hostd/enroll.key",
 		"--client-ca-store=/var/lib/naru/hostd/client-ca.pem", "--metrics-addr=192.168.0.40:9101",
 	}, hostd.Args)
-	enroll := file(t, cfg, "/run/naru-hostd/enroll.key")
+	enroll := file(t, cfg, "/run/mvm-hostd/enroll.key")
 	assert.Equal(t, "enroll-secret", enroll.Content)
 	assert.Equal(t, "0600", enroll.Mode, "the enrollment key is hostd's alone")
 	assert.Nil(t, enroll.Owner, "hostd runs as root")
-	assert.Equal(t, []string{"naru-hostd"}, enroll.Restart)
+	assert.Equal(t, []string{"mvm-hostd"}, enroll.Restart)
 
-	signer := service(t, cfg, "naru-signer")
-	assert.Equal(t, "/usr/lib/naru/extensions/naru-orch/bin/naru-signer", signer.Binary)
+	signer := service(t, cfg, "mvm-signer")
+	assert.Equal(t, "/usr/lib/naru/extensions/naru-orch/bin/mvm-signer", signer.Binary)
 	assert.Equal(t, &config.User{UID: 6001, GID: 6001}, signer.User)
 	assert.Equal(t, []config.Dir{
 		{Path: "/var/lib/naru/signer", Mode: "0700", UID: 6001, GID: 6001},
-		{Path: "/run/naru-signer", Mode: "0750", UID: 6001, GID: 6001},
+		{Path: "/run/mvm-signer", Mode: "0750", UID: 6001, GID: 6001},
 	}, signer.Dirs, "the directory of the keys is 0700 and the signer's")
 	assert.Equal(t, []string{
-		"serve", "--dir=/var/lib/naru/signer", "--socket=/run/naru-signer/signer.sock", "--socket-mode=0660",
+		"serve", "--dir=/var/lib/naru/signer", "--socket=/run/mvm-signer/signer.sock", "--socket-mode=0660",
 		"--peer-listen=192.168.0.40:7600", "--peer-name=192.168.0.40", "--metrics-addr=192.168.0.40:9103",
 	}, signer.Args)
 	require.Len(t, signer.Setup, 1)
 	assert.Equal(t, []string{"/var/lib/naru/signer/recovery-public.json"}, signer.Setup[0].Unless)
 	assert.Equal(t, "init", signer.Setup[0].Args[0])
 
-	orch := service(t, cfg, "naru-orchd")
-	assert.Equal(t, "/usr/lib/naru/extensions/naru-orch/bin/naru-orchd", orch.Binary, "orch runs from the extension")
+	orch := service(t, cfg, "mvm-orchd")
+	assert.Equal(t, "/usr/lib/naru/extensions/naru-orch/bin/mvm-orchd", orch.Binary, "orch runs from the extension")
 	assert.Equal(t, &config.User{UID: 6002, GID: 6002, Groups: []uint32{6001}}, orch.User, "orch's group is its own; the signer's group is the only one it joins")
 	assert.NotContains(t, orch.User.Groups, uint32(0))
 	assert.Equal(t, []config.Dir{{Path: "/var/lib/naru/orch", Mode: "0700", UID: 6002, GID: 6002}}, orch.Dirs)
 	for _, want := range []string{
 		"--name=host-1", "--initial-cluster=host-1=https://192.168.0.40:2380,host-2=https://192.168.0.41:2380",
 		"--initial-cluster-state=new", "--listen=0.0.0.0:7500",
-		"--key=/run/naru-orchd/orch.key", "--signer-socket=/run/naru-signer/signer.sock",
-		"--recovery-public-key=/run/naru-orchd/recovery.pub", "--metrics-addr=192.168.0.40:9102",
-		"--host-client-cert=/run/naru-orchd/orch.crt", "--host-client-key=/run/naru-orchd/orch.key", "--host-ca=/run/naru-orchd/host-ca.crt",
+		"--key=/run/mvm-orchd/orch.key", "--signer-socket=/run/mvm-signer/signer.sock",
+		"--recovery-public-key=/run/mvm-orchd/recovery.pub", "--metrics-addr=192.168.0.40:9102",
+		"--host-client-cert=/run/mvm-orchd/orch.crt", "--host-client-key=/run/mvm-orchd/orch.key", "--host-ca=/run/mvm-orchd/host-ca.crt",
 	} {
 		assert.Contains(t, orch.Args, want)
 	}
-	assert.Equal(t, []string{"naru-orchd"}, file(t, cfg, config.OrchHostCAFile).Restart, "a changed host authority restarts orch")
-	assert.Equal(t, []string{"/run/naru-orchd/orch.key"}, orch.RestartOnChange)
+	assert.Equal(t, []string{"mvm-orchd"}, file(t, cfg, config.OrchHostCAFile).Restart, "a changed host authority restarts orch")
+	assert.Equal(t, []string{"/run/mvm-orchd/orch.key"}, orch.RestartOnChange)
 
-	assert.Equal(t, []string{"naru-hostd", "naru-signer", "naru-orchd"}, []string{cfg.Spec.Services[0].Name, cfg.Spec.Services[1].Name, cfg.Spec.Services[2].Name})
+	assert.Equal(t, []string{"mvm-hostd", "mvm-signer", "mvm-orchd"}, []string{cfg.Spec.Services[0].Name, cfg.Spec.Services[1].Name, cfg.Spec.Services[2].Name})
 	assert.Equal(t, "192.168.0.40:9100", cfg.Spec.MetricsAddr())
 	assert.Equal(t, &config.Owner{UID: 6002, GID: 6002}, file(t, cfg, config.OrchKeyFile).Owner)
-	assert.Equal(t, []string{"naru-orchd"}, file(t, cfg, "/run/naru-orchd/orch.crt").Restart)
-	file(t, cfg, "/run/naru-orchd/ca.crt")
-	file(t, cfg, "/run/naru-orchd/revocation.pub")
-	file(t, cfg, "/run/naru-orchd/recovery.pub")
-	file(t, cfg, "/run/naru-signer/recovery.pub")
-	assert.Contains(t, file(t, cfg, "/run/naru-signer/root.csr").Content, "CERTIFICATE REQUEST")
+	assert.Equal(t, []string{"mvm-orchd"}, file(t, cfg, "/run/mvm-orchd/orch.crt").Restart)
+	file(t, cfg, "/run/mvm-orchd/ca.crt")
+	file(t, cfg, "/run/mvm-orchd/revocation.pub")
+	file(t, cfg, "/run/mvm-orchd/recovery.pub")
+	file(t, cfg, "/run/mvm-signer/recovery.pub")
+	assert.Contains(t, file(t, cfg, "/run/mvm-signer/root.csr").Content, "CERTIFICATE REQUEST")
 }
 
 func TestParse_DerivedConfigurationParsesToItself(t *testing.T) {
@@ -219,13 +219,13 @@ func TestParse_DerivedPartsFollowTheirSections(t *testing.T) {
 	cfg, err := config.Parse(rest)
 	require.NoError(t, err)
 
-	assert.Equal(t, []string{"naru-hostd"}, []string{cfg.Spec.Services[0].Name})
+	assert.Equal(t, []string{"mvm-hostd"}, []string{cfg.Spec.Services[0].Name})
 	assert.Len(t, cfg.Spec.Services, 1)
 	assert.Equal(t, []string{"--listen=0.0.0.0:7443"}, cfg.Spec.Services[0].Args, "the flags init wrote go with their sections")
 	for _, f := range cfg.Spec.Files {
-		assert.NotContains(t, f.Path, "/run/naru-hostd/enroll.key")
-		assert.NotContains(t, f.Path, "/run/naru-signer/")
-		assert.NotContains(t, f.Path, "/run/naru-orchd/orch.crt")
+		assert.NotContains(t, f.Path, "/run/mvm-hostd/enroll.key")
+		assert.NotContains(t, f.Path, "/run/mvm-signer/")
+		assert.NotContains(t, f.Path, "/run/mvm-orchd/orch.crt")
 		assert.NotContains(t, f.Path, config.OrchHostCAFile)
 	}
 }
@@ -246,8 +246,8 @@ func TestParse_OrchWithoutBootstrapOrOptionalFields(t *testing.T) {
 
 	cfg, err := config.Parse([]byte(removeBlock(t, daemonsDoc(t), "    bootstrap:\n", "  orch:\n    peerURL")))
 	require.NoError(t, err)
-	assert.Empty(t, service(t, cfg, "naru-signer").Setup, "a signer with no bootstrap has no setup")
-	assert.NotContains(t, filePaths(cfg), "/run/naru-signer/root.csr")
+	assert.Empty(t, service(t, cfg, "mvm-signer").Setup, "a signer with no bootstrap has no setup")
+	assert.NotContains(t, filePaths(cfg), "/run/mvm-signer/root.csr")
 }
 
 func TestParse_OrchWithoutAHostAuthorityPresentsItsOwnPairAndTrustsItsAuthority(t *testing.T) {
@@ -257,9 +257,9 @@ func TestParse_OrchWithoutAHostAuthorityPresentsItsOwnPairAndTrustsItsAuthority(
 	require.True(t, i >= 0 && j > i)
 	cfg, err := config.Parse([]byte(doc[:i] + doc[j:]))
 	require.NoError(t, err)
-	args := service(t, cfg, "naru-orchd").Args
-	assert.Contains(t, args, "--host-client-cert=/run/naru-orchd/orch.crt")
-	assert.Contains(t, args, "--host-client-key=/run/naru-orchd/orch.key")
+	args := service(t, cfg, "mvm-orchd").Args
+	assert.Contains(t, args, "--host-client-cert=/run/mvm-orchd/orch.crt")
+	assert.Contains(t, args, "--host-client-key=/run/mvm-orchd/orch.key")
 	for _, a := range args {
 		assert.NotContains(t, a, "--host-ca", "orchd's --host-ca defaults to --ca")
 	}
@@ -310,13 +310,13 @@ func TestParse_DaemonSectionsRefuse(t *testing.T) {
 		{"metrics listen not an address", "listen: 192.168.0.40\n  files", "listen: example.com\n  files", "spec.metrics.listen"},
 		{"orch key file owned by root", "owner: {uid: 6002, gid: 6002}", "owner: {uid: 0, gid: 0}", "spec.files[0].owner"},
 		{"orch key file readable by others", `mode: "0600"`, `mode: "0644"`, "spec.files[0].mode"},
-		{"orch key file missing", "    - path: /run/naru-orchd/orch.key", "    - path: /run/naru-orchd/other.key", "spec.orch"},
+		{"orch key file missing", "    - path: /run/mvm-orchd/orch.key", "    - path: /run/mvm-orchd/other.key", "spec.orch"},
 		{"hostd flag given bare", `args: ["--listen=0.0.0.0:7443"]`, `args: ["--listen=0.0.0.0:7443", "--management-prefix"]`, "spec.services[0].args"},
-		{"service user is root", "binary: /bin/naru-hostd", "binary: /bin/naru-hostd\n      user: {uid: 0, gid: 0}", "spec.services[0].user"},
-		{"service dir relative", "binary: /bin/naru-hostd", "binary: /bin/naru-hostd\n      dirs: [{path: rel}]", "spec.services[0].dirs[0].path"},
-		{"service dir mode", "binary: /bin/naru-hostd", "binary: /bin/naru-hostd\n      dirs: [{path: /var/lib/x, mode: '0999'}]", "spec.services[0].dirs[0].mode"},
-		{"service setup without args", "binary: /bin/naru-hostd", "binary: /bin/naru-hostd\n      setup: [{unless: [/run/x]}]", "spec.services[0].setup[0].args"},
-		{"service setup unless relative", "binary: /bin/naru-hostd", "binary: /bin/naru-hostd\n      setup: [{args: [x], unless: [rel]}]", "spec.services[0].setup[0].unless[0]"},
+		{"service user is root", "binary: /bin/mvm-hostd", "binary: /bin/mvm-hostd\n      user: {uid: 0, gid: 0}", "spec.services[0].user"},
+		{"service dir relative", "binary: /bin/mvm-hostd", "binary: /bin/mvm-hostd\n      dirs: [{path: rel}]", "spec.services[0].dirs[0].path"},
+		{"service dir mode", "binary: /bin/mvm-hostd", "binary: /bin/mvm-hostd\n      dirs: [{path: /var/lib/x, mode: '0999'}]", "spec.services[0].dirs[0].mode"},
+		{"service setup without args", "binary: /bin/mvm-hostd", "binary: /bin/mvm-hostd\n      setup: [{unless: [/run/x]}]", "spec.services[0].setup[0].args"},
+		{"service setup unless relative", "binary: /bin/mvm-hostd", "binary: /bin/mvm-hostd\n      setup: [{args: [x], unless: [rel]}]", "spec.services[0].setup[0].unless[0]"},
 		{"hostd orch url not https", "url: https://192.168.0.40:7500", "url: http://192.168.0.40:7500", "spec.host.orch.url"},
 		{"hostd orch digest short", "caSHA256: abababababababababababababababababababababababababababababababab", "caSHA256: abcd", "spec.host.orch.caSHA256"},
 		{"hostd orch digest not hex", "caSHA256: abababababababababababababababababababababababababababababababab", "caSHA256: zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", "spec.host.orch.caSHA256"},
@@ -343,7 +343,7 @@ func TestParse_OrchNeedsTheSignerAndHostNetworkNeedsHostd(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, fields(t, err), "spec.orch")
 
-	noHostd := strings.Replace(doc, "    - name: naru-hostd\n      binary: /bin/naru-hostd\n      args: [\"--listen=0.0.0.0:7443\"]\n", "    - name: other\n      binary: /bin/other\n", 1)
+	noHostd := strings.Replace(doc, "    - name: mvm-hostd\n      binary: /bin/mvm-hostd\n      args: [\"--listen=0.0.0.0:7443\"]\n", "    - name: other\n      binary: /bin/other\n", 1)
 	_, err = config.Parse([]byte(noHostd))
 	require.Error(t, err)
 	assert.Contains(t, fields(t, err), "spec.host.network")
@@ -394,25 +394,25 @@ func TestParse_ASignerReplicaMakesItsJoinKeyAtFirstStartAndJoinsOnlyOnceAuthoris
 
 	first, err := config.Parse([]byte(replicaDoc(t, false)))
 	require.NoError(t, err)
-	svc := service(t, first, "naru-signer")
+	svc := service(t, first, "mvm-signer")
 	require.Len(t, svc.Setup, 1, "before root authorises the key there is nothing to join with")
-	assert.Equal(t, []string{"join-key", "--dir=/var/lib/naru/signer", "--out=/run/naru-signer/join.pub"}, svc.Setup[0].Args)
+	assert.Equal(t, []string{"join-key", "--dir=/var/lib/naru/signer", "--out=/run/mvm-signer/join.pub"}, svc.Setup[0].Args)
 	assert.Equal(t, []string{"/var/lib/naru/signer/join.key", authorities}, svc.Setup[0].Unless, "neither again nor once the directory holds authorities")
-	assert.NotContains(t, filePaths(first), "/run/naru-signer/replica.authorisation")
+	assert.NotContains(t, filePaths(first), "/run/mvm-signer/replica.authorisation")
 
 	second, err := config.Parse([]byte(replicaDoc(t, true)))
 	require.NoError(t, err)
-	svc = service(t, second, "naru-signer")
+	svc = service(t, second, "mvm-signer")
 	require.Len(t, svc.Setup, 2)
 	assert.Equal(t, "join-key", svc.Setup[0].Args[0], "the key is made before the join reads it")
 	assert.Equal(t, []string{
 		"join", "--dir=/var/lib/naru/signer", "--host-id=host-1", "--peer=https://192.168.0.41:7600",
-		"--peer-ca=/run/naru-signer/peer-ca.crt", "--authorisation=/run/naru-signer/replica.authorisation",
+		"--peer-ca=/run/mvm-signer/peer-ca.crt", "--authorisation=/run/mvm-signer/replica.authorisation",
 	}, svc.Setup[1].Args, "the host ID is the Node's name")
 	assert.Equal(t, []string{authorities}, svc.Setup[1].Unless, "join does not run again once the directory holds authorities")
-	assert.JSONEq(t, `{"signed":"request"}`, file(t, second, "/run/naru-signer/replica.authorisation").Content)
-	assert.Contains(t, file(t, second, "/run/naru-signer/peer-ca.crt").Content, "BEGIN CERTIFICATE")
-	assert.NotContains(t, filePaths(second), "/run/naru-signer/root.csr")
+	assert.JSONEq(t, `{"signed":"request"}`, file(t, second, "/run/mvm-signer/replica.authorisation").Content)
+	assert.Contains(t, file(t, second, "/run/mvm-signer/peer-ca.crt").Content, "BEGIN CERTIFICATE")
+	assert.NotContains(t, filePaths(second), "/run/mvm-signer/root.csr")
 }
 
 // restoreDoc is daemonsDoc with a signer that restores itself from a bundle, which holds no bootstrap.
@@ -430,15 +430,15 @@ func restoreDoc(t *testing.T) string {
 func TestParse_ASignerRestoreRestoresTheBlankDirectoryBeforeServeForThisNodesName(t *testing.T) {
 	cfg, err := config.Parse([]byte(restoreDoc(t)))
 	require.NoError(t, err)
-	svc := service(t, cfg, "naru-signer")
+	svc := service(t, cfg, "mvm-signer")
 	require.Len(t, svc.Setup, 1)
 	assert.Equal(t, []string{
-		"restore", "--dir=/var/lib/naru/signer", "--host-id=host-1", "--bundle=/run/naru-signer/restore.bundle",
-		"--authorisation=/run/naru-signer/restore.authorisation", "--recovery-key=/run/harness/recovery.key", "--passphrase-file=/run/harness/recovery.pass",
+		"restore", "--dir=/var/lib/naru/signer", "--host-id=host-1", "--bundle=/run/mvm-signer/restore.bundle",
+		"--authorisation=/run/mvm-signer/restore.authorisation", "--recovery-key=/run/harness/recovery.key", "--passphrase-file=/run/harness/recovery.pass",
 	}, svc.Setup[0].Args, "the host ID root's request must name is the Node's name")
 	assert.Equal(t, []string{"/var/lib/naru/signer/recovery-public.json"}, svc.Setup[0].Unless, "it does not run once the directory holds authorities")
-	assert.Equal(t, "c2VhbGVkLWJ1bmRsZQ==", file(t, cfg, "/run/naru-signer/restore.bundle").Content)
-	assert.JSONEq(t, `{"signed":"restore"}`, file(t, cfg, "/run/naru-signer/restore.authorisation").Content)
+	assert.Equal(t, "c2VhbGVkLWJ1bmRsZQ==", file(t, cfg, "/run/mvm-signer/restore.bundle").Content)
+	assert.JSONEq(t, `{"signed":"restore"}`, file(t, cfg, "/run/mvm-signer/restore.authorisation").Content)
 	assert.Equal(t, "serve", svc.Args[0])
 }
 
@@ -451,21 +451,21 @@ func TestParse_HostdIsToldItRunsTheSignerAndWhereItsRestoreIs(t *testing.T) {
 		require.NoError(t, err)
 		again, err := config.Parse(dumped)
 		require.NoError(t, err)
-		args := service(t, again, "naru-hostd").Args
-		assert.Equal(t, service(t, cfg, "naru-hostd").Args, args, "a stored configuration parses to the same flags")
+		args := service(t, again, "mvm-hostd").Args
+		assert.Equal(t, service(t, cfg, "mvm-hostd").Args, args, "a stored configuration parses to the same flags")
 		return args
 	}
 
 	restore := hostdArgs(restoreDoc(t))
 	assert.Contains(t, restore, "--signer-node=host-1", "the metadata.name a restore authorisation names")
-	assert.Contains(t, restore, "--signer-restore="+config.SignerRestoreAuthorisationFile, "the file naru-signer restore reads")
+	assert.Contains(t, restore, "--signer-restore="+config.SignerRestoreAuthorisationFile, "the file mvm-signer restore reads")
 	assert.Contains(t, restore, "--signer-restore-bundle="+config.SignerRestoreBundleFile, "the bundle whose SHA-256 the authorisation must name")
 
 	plain := hostdArgs(daemonsDoc(t))
 	assert.Contains(t, plain, "--signer-node=host-1", "a signer host without a restore")
 	assert.NotContains(t, strings.Join(plain, " "), "--signer-restore")
 
-	none := hostdArgs(strings.Replace(valid, "  services:\n", "  services:\n    - name: naru-hostd\n      binary: /bin/naru-hostd\n      args: [\"--signer-node=true\", \"--signer-restore=/x\", \"--signer-restore-bundle=/y\"]\n", 1))
+	none := hostdArgs(strings.Replace(valid, "  services:\n", "  services:\n    - name: mvm-hostd\n      binary: /bin/mvm-hostd\n      args: [\"--signer-node=true\", \"--signer-restore=/x\", \"--signer-restore-bundle=/y\"]\n", 1))
 	assert.NotContains(t, strings.Join(none, " "), "--signer-", "a host without spec.signer: the flags a service entry sets are init's")
 }
 
@@ -527,13 +527,13 @@ func TestParse_ADerivedReplicaConfigurationParsesToItself(t *testing.T) {
 func TestParse_OrchRestoreGivesOrchdItsRestoreFlagAndNothingElseDoes(t *testing.T) {
 	plain, err := config.Parse([]byte(daemonsDoc(t)))
 	require.NoError(t, err)
-	assert.NotContains(t, service(t, plain, "naru-orchd").Args, "--restore", "restore is off unless asked for")
+	assert.NotContains(t, service(t, plain, "mvm-orchd").Args, "--restore", "restore is off unless asked for")
 
 	doc := strings.Replace(daemonsDoc(t), "  orch:\n    peerURL", "  orch:\n    restore: true\n    peerURL", 1)
 	cfg, err := config.Parse([]byte(doc))
 	require.NoError(t, err)
-	assert.Contains(t, service(t, cfg, "naru-orchd").Args, "--restore")
-	assert.NotContains(t, service(t, cfg, "naru-signer").Args, "--restore")
+	assert.Contains(t, service(t, cfg, "mvm-orchd").Args, "--restore")
+	assert.NotContains(t, service(t, cfg, "mvm-signer").Args, "--restore")
 
 	_, err = config.Parse([]byte(strings.Replace(doc, "restore: true", "restore: maybe", 1)))
 	require.Error(t, err, "restore is a boolean")
@@ -542,33 +542,33 @@ func TestParse_OrchRestoreGivesOrchdItsRestoreFlagAndNothingElseDoes(t *testing.
 func TestParse_OrchMachineZoneGivesOrchdTheMachineAPIOnPort7600(t *testing.T) {
 	plain, err := config.Parse([]byte(daemonsDoc(t)))
 	require.NoError(t, err)
-	assert.NotContains(t, strings.Join(service(t, plain, "naru-orchd").Args, " "), "--machine-", "no zone serves no Machine API")
+	assert.NotContains(t, strings.Join(service(t, plain, "mvm-orchd").Args, " "), "--machine-", "no zone serves no Machine API")
 
 	doc := strings.Replace(daemonsDoc(t), "  orch:\n    peerURL", "  orch:\n    machineZone: m.example.test\n    peerURL", 1)
 	cfg, err := config.Parse([]byte(doc))
 	require.NoError(t, err)
-	args := service(t, cfg, "naru-orchd").Args
+	args := service(t, cfg, "mvm-orchd").Args
 	assert.Contains(t, args, "--machine-zone=m.example.test")
 	assert.Contains(t, args, "--machine-api-addr=0.0.0.0:7600", "the default address")
 
 	doc = strings.Replace(doc, "machineZone: m.example.test", "machineZone: m.example.test\n    machineApiListen: 192.168.0.40:7600", 1)
 	cfg, err = config.Parse([]byte(doc))
 	require.NoError(t, err)
-	assert.Contains(t, service(t, cfg, "naru-orchd").Args, "--machine-api-addr=192.168.0.40:7600")
+	assert.Contains(t, service(t, cfg, "mvm-orchd").Args, "--machine-api-addr=192.168.0.40:7600")
 }
 
 func TestParse_OrchDepartAfterAndHousekeepingIntervalGiveOrchdItsFlagsAndAreDurations(t *testing.T) {
 	plain, err := config.Parse([]byte(daemonsDoc(t)))
 	require.NoError(t, err)
 	for _, f := range []string{"--depart-after=", "--housekeeping-interval="} {
-		assert.NotContains(t, strings.Join(service(t, plain, "naru-orchd").Args, " "), f, "orch's own defaults apply unless asked for")
+		assert.NotContains(t, strings.Join(service(t, plain, "mvm-orchd").Args, " "), f, "orch's own defaults apply unless asked for")
 	}
 
 	doc := strings.Replace(daemonsDoc(t), "  orch:\n    peerURL", "  orch:\n    departAfter: 20s\n    housekeepingInterval: 5s\n    peerURL", 1)
 	cfg, err := config.Parse([]byte(doc))
 	require.NoError(t, err)
-	assert.Contains(t, service(t, cfg, "naru-orchd").Args, "--depart-after=20s")
-	assert.Contains(t, service(t, cfg, "naru-orchd").Args, "--housekeeping-interval=5s")
+	assert.Contains(t, service(t, cfg, "mvm-orchd").Args, "--depart-after=20s")
+	assert.Contains(t, service(t, cfg, "mvm-orchd").Args, "--housekeeping-interval=5s")
 
 	for _, bad := range []string{"departAfter: soon", "departAfter: -5s", "housekeepingInterval: 0s"} {
 		_, err = config.Parse([]byte(strings.Replace(doc, "departAfter: 20s", bad, 1)))
@@ -582,13 +582,13 @@ func TestParse_OrchDepartAfterAndHousekeepingIntervalGiveOrchdItsFlagsAndAreDura
 func TestParse_OrchEtcdQuotaAndCompactionRetentionGiveOrchdItsFlags(t *testing.T) {
 	plain, err := config.Parse([]byte(daemonsDoc(t)))
 	require.NoError(t, err)
-	assert.NotContains(t, strings.Join(service(t, plain, "naru-orchd").Args, " "), "--etcd-", "orch derives both unless asked")
+	assert.NotContains(t, strings.Join(service(t, plain, "mvm-orchd").Args, " "), "--etcd-", "orch derives both unless asked")
 
 	doc := strings.Replace(daemonsDoc(t), "  orch:\n    peerURL", "  orch:\n    etcdQuotaBytes: 33554432\n    etcdCompactionRetention: 1m\n    peerURL", 1)
 	cfg, err := config.Parse([]byte(doc))
 	require.NoError(t, err)
-	assert.Contains(t, service(t, cfg, "naru-orchd").Args, "--etcd-quota-bytes=33554432")
-	assert.Contains(t, service(t, cfg, "naru-orchd").Args, "--etcd-compaction-retention=1m")
+	assert.Contains(t, service(t, cfg, "mvm-orchd").Args, "--etcd-quota-bytes=33554432")
+	assert.Contains(t, service(t, cfg, "mvm-orchd").Args, "--etcd-compaction-retention=1m")
 
 	for _, bad := range []string{"etcdQuotaBytes: -1", "etcdCompactionRetention: soon"} {
 		key := strings.SplitN(bad, ":", 2)[0]
@@ -602,21 +602,21 @@ func TestParse_OrchBootSetFieldsGiveOrchdItsFlagsAndAreValidated(t *testing.T) {
 	plain, err := config.Parse([]byte(daemonsDoc(t)))
 	require.NoError(t, err)
 	for _, f := range []string{"--boot-set-store=", "--boot-set-trust-root=", "--boot-set-identity=", "--boot-set-issuer="} {
-		assert.NotContains(t, strings.Join(service(t, plain, "naru-orchd").Args, " "), f, "orchd's own defaults apply unless asked for")
+		assert.NotContains(t, strings.Join(service(t, plain, "mvm-orchd").Args, " "), f, "orchd's own defaults apply unless asked for")
 	}
 
 	doc := strings.Replace(daemonsDoc(t), "  orch:\n    peerURL", "  orch:\n    bootSetStore: https://releases.example.com\n    bootSetIdentity: https://github.com/example/repo/.github/workflows/release.yml@refs/tags/{version}\n    bootSetIssuer: https://token.actions.githubusercontent.com\n    peerURL", 1)
 	cfg, err := config.Parse([]byte(doc))
 	require.NoError(t, err)
-	assert.Contains(t, service(t, cfg, "naru-orchd").Args, "--boot-set-store=https://releases.example.com")
-	assert.Contains(t, service(t, cfg, "naru-orchd").Args, "--boot-set-identity=https://github.com/example/repo/.github/workflows/release.yml@refs/tags/{version}")
-	assert.Contains(t, service(t, cfg, "naru-orchd").Args, "--boot-set-issuer=https://token.actions.githubusercontent.com")
+	assert.Contains(t, service(t, cfg, "mvm-orchd").Args, "--boot-set-store=https://releases.example.com")
+	assert.Contains(t, service(t, cfg, "mvm-orchd").Args, "--boot-set-identity=https://github.com/example/repo/.github/workflows/release.yml@refs/tags/{version}")
+	assert.Contains(t, service(t, cfg, "mvm-orchd").Args, "--boot-set-issuer=https://token.actions.githubusercontent.com")
 
 	trustRoot := `{"mediaType":"application/vnd.dev.sigstore.trustedroot+json;version=0.1"}`
 	docWithRoot := strings.Replace(doc, "    bootSetStore:", "    bootSetTrustRoot: '"+trustRoot+"'\n    bootSetStore:", 1)
 	cfg2, err := config.Parse([]byte(docWithRoot))
 	require.NoError(t, err)
-	assert.Contains(t, service(t, cfg2, "naru-orchd").Args, "--boot-set-trust-root="+config.OrchBootSetTrustRootFile)
+	assert.Contains(t, service(t, cfg2, "mvm-orchd").Args, "--boot-set-trust-root="+config.OrchBootSetTrustRootFile)
 	rootFile := file(t, cfg2, config.OrchBootSetTrustRootFile)
 	assert.Equal(t, trustRoot, rootFile.Content)
 
@@ -650,7 +650,7 @@ func TestParse_OrchJoinGivesOrchdItsJoinFlagAndTheExistingState(t *testing.T) {
 	cfg, err := config.Parse([]byte(joining(t, "")))
 	require.NoError(t, err)
 
-	args := service(t, cfg, "naru-orchd").Args
+	args := service(t, cfg, "mvm-orchd").Args
 	assert.Contains(t, args, "--join=https://192.168.0.41:2379")
 	assert.Contains(t, args, "--initial-cluster-state=existing", "a member that joins is an existing member's, whatever the state says")
 	for _, a := range args {
@@ -660,7 +660,7 @@ func TestParse_OrchJoinGivesOrchdItsJoinFlagAndTheExistingState(t *testing.T) {
 	// Control: a member that starts a cluster takes no --join.
 	plain, err := config.Parse([]byte(daemonsDoc(t)))
 	require.NoError(t, err)
-	for _, a := range service(t, plain, "naru-orchd").Args {
+	for _, a := range service(t, plain, "mvm-orchd").Args {
 		assert.NotContains(t, a, "--join")
 	}
 

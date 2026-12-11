@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/keyprobe"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/keyprobe"
 )
 
 func keyPair(t *testing.T) (pubPEM, keyPEM []byte) {

@@ -15,7 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/seed"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/seed"
 )
 
 // hostAPITakes is nil when the host API at addr answers a client that presents the pair in the two

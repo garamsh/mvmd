@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/judge"
-	"github.com/garamsh/naru/tooling/qemu/internal/node"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/judge"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/node"
 )
 
 // dataDiskGrownSize is the size the data disk is enlarged to, from the 8 GiB the harness gives it.
@@ -24,7 +24,7 @@ const dataDiskGrownSize = 10 << 30
 func TestNode_ADataDiskGrownBetweenBootsHasItsFileSystemGrownAtTheNextBoot(t *testing.T) {
 	dir := t.TempDir()
 	c, err := node.StartCluster(node.ClusterSpec{
-		N: 1, Disk: filepath.Join(os.Getenv("NARU_IMAGE_DIR"), "naru.img"), Dir: dir, Inputs: inputs, Naructl: tool,
+		N: 1, Disk: filepath.Join(os.Getenv("NARU_IMAGE_DIR"), "naru.img"), Dir: dir, Inputs: inputs, Mvmctl: tool,
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() {

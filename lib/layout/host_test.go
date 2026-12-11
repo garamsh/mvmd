@@ -12,10 +12,10 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
 
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/lib/layout"
-	"github.com/garamsh/naru/lib/layout/pki"
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/layout"
+	"github.com/garamsh/mvmd/lib/layout/pki"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
 type parsed struct {
@@ -68,37 +68,37 @@ func TestUserData_HostRunsNaruHostdWithTheCertificateItWasIssuedAndTheKeyItMadeL
 	var names []string
 	for _, s := range p.Spec.Services {
 		names = append(names, s.Name)
-		if s.Name == "naru-hostd" {
-			assert.Contains(t, s.Args, "/run/naru-hostd/client-ca.crt")
+		if s.Name == "mvm-hostd" {
+			assert.Contains(t, s.Args, "/run/mvm-hostd/client-ca.crt")
 			assert.Contains(t, s.Args, layout.HostKeyFile, "hostd serves the key it made")
 			assert.Equal(t, map[string]string{"PATH": "/bin"}, s.Env, "init passes no PATH of its own, and hostd runs nft")
 			j := slices.Index(s.Args, "--host-id")
-			require.GreaterOrEqual(t, j, 0, "naru-hostd would enroll under the kernel's hostname, which is (none)")
+			require.GreaterOrEqual(t, j, 0, "mvm-hostd would enroll under the kernel's hostname, which is (none)")
 			assert.Equal(t, n.Name, s.Args[j+1])
 			k := slices.Index(s.Args, "--advertise")
 			require.GreaterOrEqual(t, k, 0, "orch would call 0.0.0.0, which --listen names")
 			assert.Equal(t, n.Address.Addr().String()+":"+wire.HostAPIPort, s.Args[k+1])
 			i := slices.Index(s.Args, "--machine-gateway")
-			require.GreaterOrEqual(t, i, 0, "naru-hostd is not told the gateway of the Machines' network")
+			require.GreaterOrEqual(t, i, 0, "mvm-hostd is not told the gateway of the Machines' network")
 			assert.Equal(t, "10.200.1.1", s.Args[i+1], "the first address of the Machine prefix, which mvmd's own gateway is")
 		}
 	}
-	require.Contains(t, names, "naru-hostd")
+	require.Contains(t, names, "mvm-hostd")
 	assert.Equal(t, "mvmd", names[0])
-	assert.Equal(t, "naru-hostd", names[1], "after mvmd, which it dials")
+	assert.Equal(t, "mvm-hostd", names[1], "after mvmd, which it dials")
 
 	files := map[string]string{}
 	modes := map[string]string{}
 	for _, f := range p.Spec.Files {
 		files[f.Path], modes[f.Path] = f.Content, f.Mode
 	}
-	assert.Equal(t, n.Host.Certificate, files["/run/naru-hostd/tls.crt"])
-	assert.Equal(t, string(ca.CertPEM), files["/run/naru-hostd/client-ca.crt"], "its clients are checked against the issuing authority")
-	assert.NotContains(t, files, "/run/naru-hostd/tls.key", "the key stays in the file the host made")
+	assert.Equal(t, n.Host.Certificate, files["/run/mvm-hostd/tls.crt"])
+	assert.Equal(t, string(ca.CertPEM), files["/run/mvm-hostd/client-ca.crt"], "its clients are checked against the issuing authority")
+	assert.NotContains(t, files, "/run/mvm-hostd/tls.key", "the key stays in the file the host made")
 	for path, content := range files {
 		assert.NotContains(t, content, "PRIVATE KEY", "no key is carried in %s", path)
 	}
-	assert.Empty(t, modes["/run/naru-hostd/tls.key"])
+	assert.Empty(t, modes["/run/mvm-hostd/tls.key"])
 }
 
 func TestUserData_ANodeWithoutHostRunsNoNaruHostd(t *testing.T) {
@@ -108,10 +108,10 @@ func TestUserData_ANodeWithoutHostRunsNoNaruHostd(t *testing.T) {
 
 	assert.Nil(t, p.Spec.Host)
 	for _, s := range p.Spec.Services {
-		assert.NotEqual(t, "naru-hostd", s.Name)
+		assert.NotEqual(t, "mvm-hostd", s.Name)
 	}
 	for _, f := range p.Spec.Files {
-		assert.NotContains(t, f.Path, "naru-hostd")
+		assert.NotContains(t, f.Path, "mvm-hostd")
 	}
 	assert.NotContains(t, string(data), "host:")
 }

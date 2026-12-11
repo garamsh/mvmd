@@ -1,4 +1,4 @@
-// Package proxy is naru-proxy: it terminates TLS for Machines' stable names and aliases, routes
+// Package proxy is mvm-proxy: it terminates TLS for Machines' stable names and aliases, routes
 // each connection or request by the table hostd writes, and forwards it to the Machine over the
 // host mesh (docs/architecture/naru/proxy.md, naru ADR 0112 item 4).
 package proxy
@@ -16,8 +16,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/garamsh/naru/lib/hostapi"
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/lib/routeapi"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
 const (
@@ -203,7 +203,7 @@ func (s *Server) handle(ctx context.Context, raw net.Conn) {
 			}
 			chosen, leaf = r, cert.Leaf
 			c := &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{*cert}}
-			if r.Protocol == hostapi.RouteHTTP {
+			if r.Protocol == routeapi.RouteHTTP {
 				c.NextProtos = []string{"h2", "http/1.1"}
 			}
 			if r.Caller != "" {
@@ -220,7 +220,7 @@ func (s *Server) handle(ctx context.Context, raw net.Conn) {
 		_ = c.Close()
 		return
 	}
-	if chosen.Protocol == hostapi.RouteTCP {
+	if chosen.Protocol == routeapi.RouteTCP {
 		s.stream(ctx, c, chosen)
 		return
 	}

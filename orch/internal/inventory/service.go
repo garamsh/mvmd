@@ -6,8 +6,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/garamsh/naru/lib/orchapi"
-	"github.com/garamsh/naru/orch/internal/ratelimit"
+	"github.com/garamsh/mvmd/lib/orchapi"
+	"github.com/garamsh/mvmd/orch/internal/ratelimit"
 )
 
 // Service is what the API offers on the inventory. The roles that may call each method are the
@@ -71,7 +71,7 @@ type Config struct {
 	PollBurst int
 	// MaxPending bounds the pending list.
 	MaxPending int
-	// OrchCA is the PEM of the authority orch's certificate chains to, which a joined host's naru-hostd
+	// OrchCA is the PEM of the authority orch's certificate chains to, which a joined host's mvm-hostd
 	// trusts for orch's calls. It is the authority of the callers' certificates, which orch holds.
 	OrchCA string
 	// RevocationPublicKey is the PKIX PEM of the key that signs the revocation list. With it a

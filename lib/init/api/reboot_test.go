@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/init/apply"
+	"github.com/garamsh/mvmd/lib/init/apply"
 )
 
 // waitReboot returns once Deps.Reboot has been called, and fails when it is not.

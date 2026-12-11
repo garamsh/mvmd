@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v4"
 
-	"github.com/garamsh/naru/lib/init/config"
+	"github.com/garamsh/mvmd/lib/init/config"
 )
 
 const (
@@ -34,19 +34,19 @@ func TestParse_JoinFormDerivesTheDataDiskTheKeyFileAndHostdInJoinMode(t *testing
 	assert.Equal(t, config.DataDisk{Label: "NARUDATA", MountPoint: "/var/lib/naru", FormatBlank: true, FirstBlank: true}, cfg.Spec.DataDisk)
 	require.Len(t, cfg.Spec.Files, 1)
 	key := cfg.Spec.Files[0]
-	assert.Equal(t, "/run/naru-hostd/enroll.key", key.Path)
+	assert.Equal(t, "/run/mvm-hostd/enroll.key", key.Path)
 	assert.Equal(t, "0600", key.Mode)
 	assert.Equal(t, joinKey, key.Content)
 	assert.Nil(t, key.Owner, "hostd runs as root, whose file this is")
 	require.Len(t, cfg.Spec.Services, 1)
 	svc := cfg.Spec.Services[0]
-	assert.Equal(t, "naru-hostd", svc.Name)
-	assert.Equal(t, "/bin/naru-hostd", svc.Binary)
+	assert.Equal(t, "mvm-hostd", svc.Name)
+	assert.Equal(t, "/bin/mvm-hostd", svc.Binary)
 	assert.Equal(t, []string{
 		"--join",
 		"--orch-url=https://orch.example.test:7500",
 		"--orch-ca-sha256=" + joinSHA,
-		"--enroll-key=/run/naru-hostd/enroll.key",
+		"--enroll-key=/run/mvm-hostd/enroll.key",
 		"--host-key=/var/lib/naru/hostd/host.key",
 		"--join-config=/var/lib/naru/join/config.yaml",
 	}, svc.Args)

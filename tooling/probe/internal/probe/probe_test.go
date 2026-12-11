@@ -10,7 +10,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/garamsh/naru/tooling/probe/internal/proc"
+	"github.com/garamsh/mvmd/tooling/probe/internal/proc"
 )
 
 // node is a fake Node: mvmd and a supervisor, and a Machine whose state the

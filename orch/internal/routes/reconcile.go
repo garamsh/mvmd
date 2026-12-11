@@ -10,10 +10,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/garamsh/naru/lib/hostapi"
-	"github.com/garamsh/naru/lib/orchapi"
-	"github.com/garamsh/naru/lib/wire"
-	"github.com/garamsh/naru/orch/internal/machines"
+	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/orchapi"
+	"github.com/garamsh/mvmd/lib/routeapi"
+	"github.com/garamsh/mvmd/lib/wire"
+	"github.com/garamsh/mvmd/orch/internal/machines"
 )
 
 // DefaultInterval is the pause between pushes when Config.Interval is zero, the network
@@ -42,7 +43,7 @@ type Hosts interface {
 	// Admitted are the IDs of every admitted host that is not abandoned, answering or not.
 	Admitted(ctx context.Context) ([]string, error)
 	// Push puts the table to the host, and returns the revision its proxy has loaded.
-	Push(ctx context.Context, host string, t hostapi.RoutesRequest) (int64, error)
+	Push(ctx context.Context, host string, t routeapi.Table) (int64, error)
 }
 
 // Probe is what the admitted hosts that answered report of a proxy.
@@ -90,7 +91,7 @@ type Config struct {
 	Acks   Acks
 	// CallerTrust is what proxies check callers against, read at each push of a table with a
 	// caller-only route. Nil, or an error, leaves those routes out of the push.
-	CallerTrust func(ctx context.Context) (hostapi.CallerTrust, error)
+	CallerTrust func(ctx context.Context) (routeapi.CallerTrust, error)
 	// Zone is the zone of the stable names, orch's --machine-zone.
 	Zone  string
 	Clock machines.Clock
@@ -183,7 +184,7 @@ func (r *Reconciler) Reconcile(ctx context.Context) error {
 	routes, dropped := Table(r.cfg.Zone, recs, aliases)
 	r.logDropped(dropped)
 	unrestricted := open(routes)
-	var trust *hostapi.CallerTrust
+	var trust *routeapi.CallerTrust
 	if len(unrestricted) < len(routes) {
 		if trust, err = r.callerTrust(ctx); err != nil {
 			errs = append(errs, fmt.Errorf("leave out the caller-only routes: %w", err))
@@ -192,7 +193,7 @@ func (r *Reconciler) Reconcile(ctx context.Context) error {
 	pushed := make([]error, len(proxies))
 	var wg sync.WaitGroup
 	for i, p := range proxies {
-		t := hostapi.RoutesRequest{Revision: rev, SentAt: now, Routes: unrestricted}
+		t := routeapi.Table{Revision: rev, SentAt: now, Routes: unrestricted}
 		if trust != nil && p.CallerRoutes {
 			t.Routes, t.Callers = routes, trust
 		}
@@ -204,7 +205,7 @@ func (r *Reconciler) Reconcile(ctx context.Context) error {
 	return errors.Join(append(errs, pushed...)...)
 }
 
-func (r *Reconciler) callerTrust(ctx context.Context) (*hostapi.CallerTrust, error) {
+func (r *Reconciler) callerTrust(ctx context.Context) (*routeapi.CallerTrust, error) {
 	if r.cfg.CallerTrust == nil {
 		return nil, errors.New("this orch has no caller trust to give a proxy")
 	}
@@ -215,7 +216,7 @@ func (r *Reconciler) callerTrust(ctx context.Context) (*hostapi.CallerTrust, err
 	return &t, nil
 }
 
-func (r *Reconciler) push(ctx context.Context, host string, t hostapi.RoutesRequest) error {
+func (r *Reconciler) push(ctx context.Context, host string, t routeapi.Table) error {
 	pctx, cancel := context.WithTimeout(ctx, hostapi.MaxRouteDelay)
 	defer cancel()
 	loaded, err := r.cfg.Hosts.Push(pctx, host, t)

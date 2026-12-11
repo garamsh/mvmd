@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
 // AddressPoolSpec is what an operator declares for an address pool: the IPv4 ranges the LAN's
@@ -84,7 +84,7 @@ type Exposure struct {
 }
 
 // ProxyExposureSpec is what the operator declares for a proxy exposure (naru ADR 0112 item 8): an
-// address from Pool, any pool, that the holding host redirects to its own naru-proxy.
+// address from Pool, any pool, that the holding host redirects to its own mvm-proxy.
 // Ports are 443, and optionally 80, which the proxy answers with a redirect to https.
 type ProxyExposureSpec struct {
 	Pool             string `json:"pool"`

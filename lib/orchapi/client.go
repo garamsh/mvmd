@@ -17,7 +17,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/garamsh/naru/lib/identity"
+	"github.com/garamsh/mvmd/lib/identity"
 )
 
 // maxBody bounds what the client reads from an answer.
@@ -120,7 +120,7 @@ func PinError(pin []byte, chain []*x509.Certificate) error {
 		if sum := sha256.Sum256(p.Raw); bytes.Equal(sum[:], pin) {
 			return errors.New("the pin of orch's authority (--orch-ca-sha256, spec.host.orch.caSHA256 or spec.join.orch.caSHA256) " +
 				"is the SHA-256 of the authority's certificate, which is no longer accepted: use the `key SHA-256` that " +
-				"`naructl signer ca` prints for the orch authority. On a running host, `naructl apply --mode reboot` a patch " +
+				"`mvmctl signer ca` prints for the orch authority. On a running host, `mvmctl apply --mode reboot` a patch " +
 				"of spec.host.orch.caSHA256; for a new host, render the seed or the profile again")
 		}
 	}

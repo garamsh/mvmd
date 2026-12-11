@@ -3,7 +3,7 @@ package hostclient
 import (
 	"context"
 
-	"github.com/garamsh/naru/lib/orchapi"
+	"github.com/garamsh/mvmd/lib/orchapi"
 )
 
 // Inventory lists the admitted hosts.

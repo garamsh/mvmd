@@ -11,9 +11,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/orch/internal/auth"
-	"github.com/garamsh/naru/orch/internal/orchtest"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/orch/internal/auth"
+	"github.com/garamsh/mvmd/orch/internal/orchtest"
 )
 
 // source serves the authority's list, or fails while down is set.

@@ -7,12 +7,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/hostapi"
-	"github.com/garamsh/naru/lib/orchapi"
-	"github.com/garamsh/naru/orch/internal/hostclient"
-	"github.com/garamsh/naru/orch/internal/machines"
-	"github.com/garamsh/naru/orch/internal/netrec"
-	"github.com/garamsh/naru/orch/internal/routes"
+	"github.com/garamsh/mvmd/lib/orchapi"
+	"github.com/garamsh/mvmd/lib/routeapi"
+	"github.com/garamsh/mvmd/orch/internal/hostclient"
+	"github.com/garamsh/mvmd/orch/internal/machines"
+	"github.com/garamsh/mvmd/orch/internal/netrec"
+	"github.com/garamsh/mvmd/orch/internal/routes"
 )
 
 func abandonment() *orchapi.HostAbandonment {
@@ -38,7 +38,7 @@ func TestAnAbandonedHostIsInNoGroupHostListAndNoPeerList(t *testing.T) {
 // A proxy host the operator abandoned is fenced: it forwards nothing, and is not waited on to
 // acknowledge a table, so a move off it ends without its proxy's max age (proxy.md §The set waited on).
 func TestRouteHostsLeaveOutAnAbandonedHost(t *testing.T) {
-	var gotUp, gotGone hostapi.RoutesRequest
+	var gotUp, gotGone routeapi.Table
 	up, cUp := hostServer(t, `,"proxy":{"healthy":true,"routeMaxAgeSeconds":3600}`, 7, &gotUp)
 	gone, cGone := hostServer(t, `,"proxy":{"healthy":true,"routeMaxAgeSeconds":3600}`, 7, &gotGone)
 	clients := map[string]hostclient.RouteAPI{up: cUp, gone: cGone}
@@ -51,9 +51,9 @@ func TestRouteHostsLeaveOutAnAbandonedHost(t *testing.T) {
 	proxies, err := h.Proxies(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, []routes.Proxy{{ID: "a-up", MaxAgeSeconds: 3600}}, proxies.Proxies, "control: the other proxy is probed")
-	_, err = h.Push(t.Context(), "a-up", hostapi.RoutesRequest{Revision: 8})
+	_, err = h.Push(t.Context(), "a-up", routeapi.Table{Revision: 8})
 	require.NoError(t, err, "control: the other proxy takes the table")
-	_, err = h.Push(t.Context(), "b-gone", hostapi.RoutesRequest{Revision: 8})
+	_, err = h.Push(t.Context(), "b-gone", routeapi.Table{Revision: 8})
 	assert.Error(t, err, "the abandoned host is pushed no table")
 	assert.Zero(t, gotGone.Revision)
 }

@@ -1,4 +1,4 @@
-// Package hostapi holds the request and response types of the host API that naru-hostd serves
+// Package hostapi holds the request and response types of the host API that mvm-hostd serves
 // (docs/architecture/naru/host.md), and a client for it. The server and its callers share these types,
 // so a field one side adds is one the other reads.
 package hostapi
@@ -124,7 +124,7 @@ type Host struct {
 	// LANInterface is the interface the host announces exposed addresses on; empty when it
 	// announces none (naru ADR 0085 item 5).
 	LANInterface string `json:"lanInterface,omitempty"`
-	// Proxy is absent on a host that runs no naru-proxy.
+	// Proxy is absent on a host that runs no mvm-proxy.
 	Proxy *ProxyStatus `json:"proxy,omitempty"`
 	// TrustExpiresAt is when the pool hostd trusts its callers through stops trusting an authority
 	// it holds: of each authority's certificates in it, the latest end, and of those the earliest
@@ -135,7 +135,7 @@ type Host struct {
 	TrustExpiresAuthority string `json:"trustExpiresAuthority,omitempty"`
 }
 
-// ProxyStatus is the host's naru-proxy as hostd last asked its health endpoint: Healthy when it
+// ProxyStatus is the host's mvm-proxy as hostd last asked its health endpoint: Healthy when it
 // answered, which makes the host a candidate for a proxy exposure (naru ADR 0112 item 8).
 // RouteMaxAgeSeconds is the proxy's --route-max-age, rounded up to a second: how long it forwards
 // on a table after hostd took it, which orch waits out before it deletes a microVM whose address a

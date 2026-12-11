@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/garamsh/naru/lib/machineapi"
+	"github.com/garamsh/mvmd/lib/machineapi"
 )
 
 // The failures of an alias the Machine API's transport translates to its codes.

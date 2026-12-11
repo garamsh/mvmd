@@ -8,19 +8,19 @@ import (
 
 	"go.yaml.in/yaml/v4"
 
-	"github.com/garamsh/naru/lib/init/config"
-	"github.com/garamsh/naru/lib/init/netcfg"
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/lib/init/config"
+	"github.com/garamsh/mvmd/lib/init/netcfg"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
-// maintenanceKeyFile is where init writes the revocation public key naru-hostd's maintenance mode
+// maintenanceKeyFile is where init writes the revocation public key mvm-hostd's maintenance mode
 // checks the list against. The root file system is still writable when a boot is refused.
-const maintenanceKeyFile = "/run/naru-hostd/maintenance-revocation.pub"
+const maintenanceKeyFile = "/run/mvm-hostd/maintenance-revocation.pub"
 
-// hostdBinary is naru-hostd's path in the image, the one config's derived services use.
-const hostdBinary = "/bin/naru-hostd"
+// hostdBinary is mvm-hostd's path in the image, the one config's derived services use.
+const hostdBinary = "/bin/mvm-hostd"
 
-// reasonMax bounds the refusal's reason as naru-hostd and a rolled-back upgrade carry it.
+// reasonMax bounds the refusal's reason as mvm-hostd and a rolled-back upgrade carry it.
 const reasonMax = 300
 
 // Anchor is what a refused host's maintenance mode trusts (naru ADR 0082): orch's URL, the SHA-256 of
@@ -67,14 +67,14 @@ func seedConfig(userData []byte) (config.NodeConfig, error) {
 }
 
 // maintenanceRestoreFile and maintenanceBundleFile are where init writes the seed's
-// spec.signer.restore authorisation and bundle for naru-hostd's maintenance mode to check a reset
+// spec.signer.restore authorisation and bundle for mvm-hostd's maintenance mode to check a reset
 // against.
 const (
-	maintenanceRestoreFile = "/run/naru-hostd/maintenance-restore.authorisation"
-	maintenanceBundleFile  = "/run/naru-hostd/maintenance-restore.bundle"
+	maintenanceRestoreFile = "/run/mvm-hostd/maintenance-restore.authorisation"
+	maintenanceBundleFile  = "/run/mvm-hostd/maintenance-restore.bundle"
 )
 
-// seedSigner returns the flags that tell naru-hostd's maintenance mode what the seed says of the
+// seedSigner returns the flags that tell mvm-hostd's maintenance mode what the seed says of the
 // signer the host runs, and the files they name (naru ADR 0129): the signer's flags when the seed has
 // spec.signer under a metadata.name, none when it has no spec.signer, and --signer-unknown when
 // there is no seed, it does not parse, or it has spec.signer and no name for the signer to restore
@@ -211,7 +211,7 @@ func (s *watchedServices) Start(svc config.Service) error {
 	return s.Services.Start(svc)
 }
 
-// maintain starts naru-hostd in maintenance mode after a refused boot (naru ADR 0082): the one service
+// maintain starts mvm-hostd in maintenance mode after a refused boot (naru ADR 0082): the one service
 // that serves a reset to an operator whose certificate chains to the authority orch's certificate
 // chains to, checked against the revocation list. It does nothing, and says why, when the host has
 // no anchor to trust, no revocation key to check the list with, or already runs hostd; it never
@@ -221,7 +221,7 @@ func maintain(host *watchedHost, services *watchedServices, configs Configs, ref
 	anchor := host.anchor(configs)
 	switch {
 	case services.started[config.HostdService]:
-		log.Warn("no maintenance mode: naru-hostd already runs")
+		log.Warn("no maintenance mode: mvm-hostd already runs")
 		return
 	case anchor.OrchURL == "" || anchor.OrchCASHA256 == "":
 		log.Warn("no maintenance mode: neither the seed nor the data disk names orch and the fingerprint of its authority")
@@ -258,10 +258,10 @@ func maintain(host *watchedHost, services *watchedServices, configs Configs, ref
 		RestartPolicy: config.RestartAlways,
 	}
 	if err := services.Start(svc); err != nil {
-		log.Error("no maintenance mode: start naru-hostd", "err", err)
+		log.Error("no maintenance mode: start mvm-hostd", "err", err)
 		return
 	}
-	log.Warn("maintenance mode: naru-hostd serves a reset to operators under orch's authority", "orch", anchor.OrchURL)
+	log.Warn("maintenance mode: mvm-hostd serves a reset to operators under orch's authority", "orch", anchor.OrchURL)
 }
 
 // anchor returns the anchor of the seed, whose orch and fingerprint are the ones the installation
@@ -310,7 +310,7 @@ func (h *watchedHost) bringUpNetwork(configs Configs, log *slog.Logger) error {
 	return nil
 }
 
-// Reason is the refusal on one line, cut to reasonMax bytes: what naru-hostd and a rolled-back
+// Reason is the refusal on one line, cut to reasonMax bytes: what mvm-hostd and a rolled-back
 // upgrade's outcome carry of it.
 func Reason(err error) string {
 	s := strings.Join(strings.Fields(err.Error()), " ")

@@ -9,8 +9,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/garamsh/naru/lib/machineapi"
-	"github.com/garamsh/naru/lib/machineapi/signedrequest"
+	"github.com/garamsh/mvmd/lib/machineapi"
+	"github.com/garamsh/mvmd/lib/machineapi/signedrequest"
 )
 
 // The caller certificate's life and the window before its end in which it renews, as naru's

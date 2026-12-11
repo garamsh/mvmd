@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/garamsh/naru/host/internal/mvmd"
-	"github.com/garamsh/naru/lib/hostapi"
+	"github.com/garamsh/mvmd/host/internal/mvmd"
+	"github.com/garamsh/mvmd/lib/hostapi"
 )
 
 // maxFenceSeconds bounds the length of a fence, a day, so the duration cannot overflow.

@@ -1,4 +1,4 @@
-// Package orchd composes one naru-orchd member: its etcd member, leader election, inventory, groups
+// Package orchd composes one mvm-orchd member: its etcd member, leader election, inventory, groups
 // and networks APIs, the Machine API on its own listener, the groups engine and the network
 // reconciler, and snapshots.
 package orchd
@@ -24,32 +24,32 @@ import (
 	clientv3 "go.etcd.io/etcd/client/v3"
 	"go.uber.org/zap"
 
-	"github.com/garamsh/naru/lib/hostapi"
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/orch/internal/api"
-	"github.com/garamsh/naru/orch/internal/auth"
-	"github.com/garamsh/naru/orch/internal/crlsync"
-	"github.com/garamsh/naru/orch/internal/exposures"
-	exposuresetcd "github.com/garamsh/naru/orch/internal/exposures/etcd"
-	"github.com/garamsh/naru/orch/internal/groups"
-	groupsetcd "github.com/garamsh/naru/orch/internal/groups/etcd"
-	"github.com/garamsh/naru/orch/internal/groupsvc"
-	"github.com/garamsh/naru/orch/internal/inventory"
-	invetcd "github.com/garamsh/naru/orch/internal/inventory/etcd"
-	"github.com/garamsh/naru/orch/internal/leader"
-	"github.com/garamsh/naru/orch/internal/machines"
-	machinesetcd "github.com/garamsh/naru/orch/internal/machines/etcd"
-	"github.com/garamsh/naru/orch/internal/machineserver"
-	"github.com/garamsh/naru/orch/internal/member"
-	"github.com/garamsh/naru/orch/internal/netrec"
-	"github.com/garamsh/naru/orch/internal/networks"
-	netetcd "github.com/garamsh/naru/orch/internal/networks/etcd"
-	"github.com/garamsh/naru/orch/internal/ratelimit"
-	"github.com/garamsh/naru/orch/internal/restore"
-	"github.com/garamsh/naru/orch/internal/routes"
-	routesetcd "github.com/garamsh/naru/orch/internal/routes/etcd"
-	"github.com/garamsh/naru/orch/internal/snapshot"
-	"github.com/garamsh/naru/orch/internal/trust"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/routeapi"
+	"github.com/garamsh/mvmd/orch/internal/api"
+	"github.com/garamsh/mvmd/orch/internal/auth"
+	"github.com/garamsh/mvmd/orch/internal/crlsync"
+	"github.com/garamsh/mvmd/orch/internal/exposures"
+	exposuresetcd "github.com/garamsh/mvmd/orch/internal/exposures/etcd"
+	"github.com/garamsh/mvmd/orch/internal/groups"
+	groupsetcd "github.com/garamsh/mvmd/orch/internal/groups/etcd"
+	"github.com/garamsh/mvmd/orch/internal/groupsvc"
+	"github.com/garamsh/mvmd/orch/internal/inventory"
+	invetcd "github.com/garamsh/mvmd/orch/internal/inventory/etcd"
+	"github.com/garamsh/mvmd/orch/internal/leader"
+	"github.com/garamsh/mvmd/orch/internal/machines"
+	machinesetcd "github.com/garamsh/mvmd/orch/internal/machines/etcd"
+	"github.com/garamsh/mvmd/orch/internal/machineserver"
+	"github.com/garamsh/mvmd/orch/internal/member"
+	"github.com/garamsh/mvmd/orch/internal/netrec"
+	"github.com/garamsh/mvmd/orch/internal/networks"
+	netetcd "github.com/garamsh/mvmd/orch/internal/networks/etcd"
+	"github.com/garamsh/mvmd/orch/internal/ratelimit"
+	"github.com/garamsh/mvmd/orch/internal/restore"
+	"github.com/garamsh/mvmd/orch/internal/routes"
+	routesetcd "github.com/garamsh/mvmd/orch/internal/routes/etcd"
+	"github.com/garamsh/mvmd/orch/internal/snapshot"
+	"github.com/garamsh/mvmd/orch/internal/trust"
 )
 
 // DefaultLeaderTTL is the lease of the leader: a stopped leader is replaced within about this long.
@@ -215,7 +215,7 @@ func Start(ctx context.Context, c Config, d Deps) (*Orchd, error) {
 	if err != nil {
 		return nil, err
 	}
-	// A joined host's naru-hostd trusts the authority orch's callers' certificates chain to.
+	// A joined host's mvm-hostd trusts the authority orch's callers' certificates chain to.
 	c.Limits.OrchCA = string(callersCA)
 	if d.RevocationKey != nil {
 		// A joined host is also told the key that signs the list, to check its clients against it.
@@ -564,20 +564,20 @@ func serverTLS(c Config) (*identity.FilePair, *identity.FilePool, []byte, error)
 
 // callerTrust is what a proxy checks a caller against: the authorities this member verifies its
 // callers with, and what the revocation list revokes of them. A nil crl gives none.
-func callerTrust(clients *identity.FilePool, crl func(context.Context) (*identity.CRL, error)) func(context.Context) (hostapi.CallerTrust, error) {
+func callerTrust(clients *identity.FilePool, crl func(context.Context) (*identity.CRL, error)) func(context.Context) (routeapi.CallerTrust, error) {
 	if crl == nil {
 		return nil
 	}
-	return func(ctx context.Context) (hostapi.CallerTrust, error) {
+	return func(ctx context.Context) (routeapi.CallerTrust, error) {
 		list, err := crl(ctx)
 		if err != nil {
-			return hostapi.CallerTrust{}, err
+			return routeapi.CallerTrust{}, err
 		}
 		pem, err := clients.PEM()
 		if err != nil {
-			return hostapi.CallerTrust{}, err
+			return routeapi.CallerTrust{}, err
 		}
-		return hostapi.CallerTrust{Authorities: string(pem), Serials: list.Serials, Revoked: list.Callers}, nil
+		return routeapi.CallerTrust{Authorities: string(pem), Serials: list.Serials, Revoked: list.Callers}, nil
 	}
 }
 

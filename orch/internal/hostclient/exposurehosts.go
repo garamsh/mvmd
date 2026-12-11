@@ -10,11 +10,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/garamsh/naru/lib/hostapi"
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/lib/orchapi"
-	"github.com/garamsh/naru/orch/internal/exposures"
-	"github.com/garamsh/naru/orch/internal/groups"
+	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/orchapi"
+	"github.com/garamsh/mvmd/orch/internal/exposures"
+	"github.com/garamsh/mvmd/orch/internal/groups"
 )
 
 // ExposureAPI is one host's API as the exposure reconciler and the backend check use it.
@@ -96,7 +96,7 @@ func probeAll[T any](ctx context.Context, admitted []orchapi.Host, f func(ctx co
 func live(m hostapi.MicroVM) bool { return machineState(m.State) == groups.MachineRunning }
 
 // List returns the admitted hosts with their LAN interface, the networks they run a live microVM
-// on, and whether their naru-proxy answers its health check; a host that did not answer is returned Silent, so the reconciler can tell a slow
+// on, and whether their mvm-proxy answers its health check; a host that did not answer is returned Silent, so the reconciler can tell a slow
 // holder from a gone one.
 func (h *ExposureHosts) List(ctx context.Context) ([]exposures.Host, error) {
 	admitted, err := reached(ctx, h.inv)

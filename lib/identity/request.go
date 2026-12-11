@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/garamsh/naru/lib/machineapi/signedrequest"
+	"github.com/garamsh/mvmd/lib/machineapi/signedrequest"
 )
 
 // The form of a signed request is lib/machineapi/signedrequest's, which a Machine API caller
@@ -243,12 +243,12 @@ type HostSerials struct {
 }
 
 // PersonRenewWindow is the end of a person's certificate's life in which the person may renew it.
-// A person runs naructl now and then, not daily, so the window is wide, and every command that
+// A person runs mvmctl now and then, not daily, so the window is wide, and every command that
 // opens the person's file warns within it (naru ADR 0124).
 const PersonRenewWindow = 90 * 24 * time.Hour
 
 // ErrPersonNotDue is a person's renewal before the last PersonRenewWindow of its certificate's
-// life. The signer answers it 409 with this text, which orch and naructl read back.
+// life. The signer answers it 409 with this text, which orch and mvmctl read back.
 var ErrPersonNotDue = errors.New("the person's certificate is not due to renew")
 
 // PersonRenewal is the body of ActionRenewPerson: a PKCS #10 request, DER, for the new key the

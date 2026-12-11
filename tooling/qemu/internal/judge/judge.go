@@ -63,7 +63,7 @@ func Services(name string) []Expect {
 
 // Released is what the console of a Node booted from the release's test user-data shows, in place
 // of what the stand-in and the probe make a Node show: init's boot lines and the start of mvmd and
-// the registry, the services naructl writes for a Node that serves no API.
+// the registry, the services mvmctl writes for a Node that serves no API.
 func Released(name string) []Expect {
 	return append(boot(name, 1), Expect{What: "init started the registry", Fragments: []string{"started", "service=registry"}})
 }

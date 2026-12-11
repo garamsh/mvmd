@@ -12,8 +12,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/init/api"
-	"github.com/garamsh/naru/lib/init/upgrade"
+	"github.com/garamsh/mvmd/lib/init/api"
+	"github.com/garamsh/mvmd/lib/init/upgrade"
 )
 
 // fakeUpgrades is the Node's upgrade: it keeps what it was given and answers with err.

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
 // setName is the nftables set of a network. A network's name is a DNS label, which has no
@@ -253,7 +253,7 @@ func exposureRules(c Config, line func(string, ...any)) {
 				c.LAN, e.Address, nftProtocol(p.Protocol), p.Port, len(e.Backends), backendMap(e.Backends, p.BackendPort), e.Network)
 		}
 	}
-	// A proxy exposure's address is the host's own, so its ports go to the host's naru-proxy by a
+	// A proxy exposure's address is the host's own, so its ports go to the host's mvm-proxy by a
 	// redirect, delivered locally and forwarded nowhere (naru ADR 0112 item 8).
 	for _, e := range toProxy {
 		for _, p := range e.Ports {

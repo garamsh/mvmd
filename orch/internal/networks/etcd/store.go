@@ -8,9 +8,9 @@ import (
 
 	clientv3 "go.etcd.io/etcd/client/v3"
 
-	"github.com/garamsh/naru/lib/orchapi"
-	"github.com/garamsh/naru/orch/internal/inventory"
-	"github.com/garamsh/naru/orch/internal/networks"
+	"github.com/garamsh/mvmd/lib/orchapi"
+	"github.com/garamsh/mvmd/orch/internal/inventory"
+	"github.com/garamsh/mvmd/orch/internal/networks"
 )
 
 // Prefix is where a network is kept, under its name.

@@ -273,17 +273,17 @@ test-e2e: guest-initrd converter-initrd
 
 # build builds every module on its own, outside the workspace, so a module that builds only with
 # go.work's help fails here. Its output goes to /dev/null: a module of one main package would
-# otherwise leave the binary in its folder. naru-init (both), naru-signer and naru-orchd are static: each is
-# carried by an initramfs with no libc. naructl is static too: an operator runs it on any Linux amd64
+# otherwise leave the binary in its folder. naru-init (both), mvm-signer and mvm-orchd are static: each is
+# carried by an initramfs with no libc. mvmctl is static too: an operator runs it on any Linux amd64
 # host.
 build: rebuild-erofs-utils
 	$(call each_module, $(count_packages); (cd "$$dir" && GOWORK=off go build -o /dev/null ./...))
 	CGO_ENABLED=0 go build -trimpath -o $(BIN)/host/naru-init ./host/cmd/naru-init
 	CGO_ENABLED=0 go build -trimpath -o $(BIN)/node/naru-init ./node/cmd/naru-init
-	CGO_ENABLED=0 go build -trimpath -o $(BIN)/host/naru-signer ./host/cmd/naru-signer
-	CGO_ENABLED=0 go build -trimpath -o $(BIN)/orch/naru-orchd ./orch/cmd/naru-orchd
-	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -buildvcs=false -o $(BIN)/naructl ./naructl/cmd/naructl
-	@for b in host/naru-init node/naru-init host/naru-signer orch/naru-orchd naructl; do \
+	CGO_ENABLED=0 go build -trimpath -o $(BIN)/host/mvm-signer ./host/cmd/mvm-signer
+	CGO_ENABLED=0 go build -trimpath -o $(BIN)/orch/mvm-orchd ./orch/cmd/mvm-orchd
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -buildvcs=false -o $(BIN)/mvmctl ./mvmctl/cmd/mvmctl
+	@for b in host/naru-init node/naru-init host/mvm-signer orch/mvm-orchd mvmctl; do \
 	  echo "build: $(BIN)/$$b: $$(file -b $(BIN)/$$b | cut -d, -f1-4)"; \
 	done
 	$(call each_rust, $(count_members); $(CARGO) build --workspace --locked; \
@@ -502,7 +502,7 @@ judge-serial:
 # in-builder-image-release writes the assets of a deployment into $(IMAGE_RELEASE): naru-host-<version>.qcow2 (the boot disk),
 # naru-host-upgrade-<version>.tar (the upgrade bundle: the kernel and a manifest of its digest),
 # naru-node-kernel-<version>, naru-node-initramfs-<version> and naru-node-<version>.json (the Node boot
-# set a host takes with `naructl host boot-set add`, naru ADR 0046), naru-data-<version>.qcow2 (the one data
+# set a host takes with `mvmctl host boot-set add`, naru ADR 0046), naru-data-<version>.qcow2 (the one data
 # disk both Nodes attach), naru-guest-<version>.json,
 # naru-inputs-<version>.json (the inputs tree of the data disk, which the release-upgrade tests read),
 # naructl-<version>-linux-amd64 (the operator's tool, which also writes the test user-data below),
@@ -519,11 +519,11 @@ PREV_MANIFEST ?=
 RECREATE ?=
 in-builder-image-release: in-builder-disk
 	rm -rf $(IMAGE_RELEASE)
-	mkdir -p $(BUILD)/naructl
+	mkdir -p $(BUILD)/mvmctl
 	rm -rf $(PKGROOT)/naru
 	$(BUILD)/naru-pkg unpack $(PKGROOT) $(PKGS)/naru.tar
-	cd naructl && $(GOBUILD) -o $(abspath $(BUILD))/naructl/naructl ./cmd/naructl
-	cd tooling/qemu && go run ./cmd/naru-release -root $(CURDIR) -image $(IMAGE) -disk $(IMAGE) -guest $(GUEST) -naructl $(BUILD)/naructl/naructl -out $(IMAGE_RELEASE) -version $(IMAGE_VERSION) -notes-figures $(BUILD)/release-figures.env -epoch $$(. $(CURDIR)/image/build.env && echo $$SOURCE_DATE_EPOCH) -binaries $(IMAGE)/regtools,$(PKGROOT)/naru/usr/bin -archives $(IMAGE)/initramfs.cpio.gz,$(IMAGE)/node-initrd.cpio.gz -source-archive $(SOURCE_ARCHIVE) $(if $(PREV_MANIFEST),-prev-manifest $(abspath $(PREV_MANIFEST))) $(if $(RECREATE),-requires-recreation)
+	cd mvmctl && $(GOBUILD) -o $(abspath $(BUILD))/mvmctl/mvmctl ./cmd/mvmctl
+	cd tooling/qemu && go run ./cmd/naru-release -root $(CURDIR) -image $(IMAGE) -disk $(IMAGE) -guest $(GUEST) -mvmctl $(BUILD)/mvmctl/mvmctl -out $(IMAGE_RELEASE) -version $(IMAGE_VERSION) -notes-figures $(BUILD)/release-figures.env -epoch $$(. $(CURDIR)/image/build.env && echo $$SOURCE_DATE_EPOCH) -binaries $(IMAGE)/regtools,$(PKGROOT)/naru/usr/bin -archives $(IMAGE)/initramfs.cpio.gz,$(IMAGE)/node-initrd.cpio.gz -source-archive $(SOURCE_ARCHIVE) $(if $(PREV_MANIFEST),-prev-manifest $(abspath $(PREV_MANIFEST))) $(if $(RECREATE),-requires-recreation)
 
 # test-qemu boots Nodes of the image under QEMU, as the user, and reads their consoles. It needs
 # /dev/kvm with nested virtualization and the host's mkfs.ext4 (for the data disk), and fails,

@@ -19,10 +19,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/dhcpserver"
-	"github.com/garamsh/naru/tooling/qemu/internal/fixture"
-	"github.com/garamsh/naru/tooling/qemu/internal/node"
-	"github.com/garamsh/naru/tooling/qemu/internal/seed"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/dhcpserver"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/fixture"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/node"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/seed"
 )
 
 // The scenario below follows docs/operations/naru/first-hosts.md: hosts that boot from one installation seed
@@ -275,7 +275,7 @@ func TestFleet_TwoHostsInstalledFromOneSeedEnrollAreAdmittedWithTheirOwnIdentity
 			}
 		}
 		assert.NotEmpty(t, prefix, nd.Name+": GET /v1/hosts carries the Machine prefix orch allocated")
-		assert.Regexp(t, id+`\s.*`+regexp.QuoteMeta(prefix), f.must(f.orch("host", "list"), "host list"), nd.Name+": naructl host list shows the prefix")
+		assert.Regexp(t, id+`\s.*`+regexp.QuoteMeta(prefix), f.must(f.orch("host", "list"), "host list"), nd.Name+": mvmctl host list shows the prefix")
 		prefixes = append(prefixes, prefix)
 	}
 	require.Len(t, prefixes, 2)

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/garamsh/naru/tooling/probe/internal/proc"
+	"github.com/garamsh/mvmd/tooling/probe/internal/proc"
 )
 
 // Runtime is mvmd's runtime API as the probe uses it.

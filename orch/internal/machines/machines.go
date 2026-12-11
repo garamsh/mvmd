@@ -12,7 +12,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/garamsh/naru/lib/machineapi"
+	"github.com/garamsh/mvmd/lib/machineapi"
 )
 
 // The failures a caller branches on, which the Machine API's transport translates to its codes.

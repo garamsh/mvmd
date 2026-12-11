@@ -13,9 +13,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/garamsh/naru/lib/hostapi"
-	"github.com/garamsh/naru/lib/machineapi"
-	"github.com/garamsh/naru/orch/internal/machines"
+	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/machineapi"
+	"github.com/garamsh/mvmd/orch/internal/machines"
 )
 
 // FakeMachineHosts stands in for the hosts' APIs as the Machine reconciler reaches them. Every orch

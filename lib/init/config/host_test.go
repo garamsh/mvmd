@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/init/config"
+	"github.com/garamsh/mvmd/lib/init/config"
 )
 
 const hostDoc = valid + `  host:
@@ -43,7 +43,7 @@ func TestParse_TheDerivedFileOfAStoredConfigurationFollowsSpecHost(t *testing.T)
 	// A stored configuration comes back with the derived file in spec.files, and a changed
 	// label must replace it, not conflict with it.
 	doc := strings.Replace(hostDoc, "    - path: /run/mvmd/token\n      content: secret\n",
-		"    - path: /run/mvmd/token\n      content: secret\n    - path: /run/naru-hostd/host.json\n      content: stale\n", 1)
+		"    - path: /run/mvmd/token\n      content: secret\n    - path: /run/mvm-hostd/host.json\n      content: stale\n", 1)
 	cfg, err := config.Parse([]byte(doc))
 	require.NoError(t, err)
 	require.Len(t, cfg.Spec.Files, 3, "the file is replaced, not added to")

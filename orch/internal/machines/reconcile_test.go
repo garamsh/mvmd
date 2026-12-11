@@ -14,12 +14,12 @@ import (
 	"github.com/stretchr/testify/require"
 	clientv3 "go.etcd.io/etcd/client/v3"
 
-	"github.com/garamsh/naru/lib/hostapi"
-	"github.com/garamsh/naru/lib/machineapi"
-	"github.com/garamsh/naru/lib/orchapi"
-	"github.com/garamsh/naru/orch/internal/machines"
-	machinesetcd "github.com/garamsh/naru/orch/internal/machines/etcd"
-	"github.com/garamsh/naru/orch/internal/orchtest"
+	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/machineapi"
+	"github.com/garamsh/mvmd/lib/orchapi"
+	"github.com/garamsh/mvmd/orch/internal/machines"
+	machinesetcd "github.com/garamsh/mvmd/orch/internal/machines/etcd"
+	"github.com/garamsh/mvmd/orch/internal/orchtest"
 )
 
 const gib = 1 << 30

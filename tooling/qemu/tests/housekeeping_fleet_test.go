@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/fixture"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/fixture"
 )
 
 // The tests of orch's etcd housekeeping (naru ADR 0088) run three control Nodes with the leader's departure

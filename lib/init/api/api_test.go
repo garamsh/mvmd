@@ -22,13 +22,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/init/api"
-	"github.com/garamsh/naru/lib/init/apply"
-	"github.com/garamsh/naru/lib/init/config"
-	"github.com/garamsh/naru/lib/init/console"
-	"github.com/garamsh/naru/lib/init/pkitest"
-	"github.com/garamsh/naru/lib/init/service"
-	"github.com/garamsh/naru/lib/init/store"
+	"github.com/garamsh/mvmd/lib/init/api"
+	"github.com/garamsh/mvmd/lib/init/apply"
+	"github.com/garamsh/mvmd/lib/init/config"
+	"github.com/garamsh/mvmd/lib/init/console"
+	"github.com/garamsh/mvmd/lib/init/pkitest"
+	"github.com/garamsh/mvmd/lib/init/service"
+	"github.com/garamsh/mvmd/lib/init/store"
 )
 
 // lockedBuffer is a log the test reads while the server writes it.

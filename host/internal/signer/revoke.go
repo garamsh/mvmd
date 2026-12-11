@@ -9,7 +9,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/garamsh/naru/lib/identity"
+	"github.com/garamsh/mvmd/lib/identity"
 )
 
 // Authorities returns the certificates of the three authorities and the revocation key's public

@@ -18,19 +18,19 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/lib/machineapi"
-	"github.com/garamsh/naru/lib/orchapi"
-	"github.com/garamsh/naru/orch/internal/auth"
-	"github.com/garamsh/naru/orch/internal/crlsync"
-	"github.com/garamsh/naru/orch/internal/groups"
-	"github.com/garamsh/naru/orch/internal/inventory"
-	"github.com/garamsh/naru/orch/internal/machines"
-	"github.com/garamsh/naru/orch/internal/member"
-	"github.com/garamsh/naru/orch/internal/netrec"
-	"github.com/garamsh/naru/orch/internal/orchd"
-	"github.com/garamsh/naru/orch/internal/snapshot"
-	"github.com/garamsh/naru/orch/internal/trust"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/machineapi"
+	"github.com/garamsh/mvmd/lib/orchapi"
+	"github.com/garamsh/mvmd/orch/internal/auth"
+	"github.com/garamsh/mvmd/orch/internal/crlsync"
+	"github.com/garamsh/mvmd/orch/internal/groups"
+	"github.com/garamsh/mvmd/orch/internal/inventory"
+	"github.com/garamsh/mvmd/orch/internal/machines"
+	"github.com/garamsh/mvmd/orch/internal/member"
+	"github.com/garamsh/mvmd/orch/internal/netrec"
+	"github.com/garamsh/mvmd/orch/internal/orchd"
+	"github.com/garamsh/mvmd/orch/internal/snapshot"
+	"github.com/garamsh/mvmd/orch/internal/trust"
 )
 
 // Cluster is n orch members on localhost sharing one authority.
@@ -93,11 +93,11 @@ type Options struct {
 	NewMachineHosts func(inv inventory.Service) machines.Hosts
 	MachineInterval time.Duration
 	HostReserve     machines.Reserve
-	// TrustPools makes every member warn of its CA pool, which ends within a day, as naru-orchd
+	// TrustPools makes every member warn of its CA pool, which ends within a day, as mvm-orchd
 	// warns of --ca; NewTrustHosts gives the leader the hosts whose pools it warns of too.
 	TrustPools    bool
 	NewTrustHosts func(inv inventory.Service) trust.Hosts
-	// CAStore gives every member a store of authorities beside its CA, as naru-orchd's
+	// CAStore gives every member a store of authorities beside its CA, as mvm-orchd's
 	// --ca-store, which MemberStore names and which is absent until a test writes it.
 	CAStore bool
 }
@@ -255,7 +255,7 @@ func (c *Cluster) member(t testing.TB, i, peerPort, clientPort int) (orchd.Confi
 	return cfg, deps
 }
 
-// AddMember starts a member that joins the running cluster through member 0, as naru-orchd does
+// AddMember starts a member that joins the running cluster through member 0, as mvm-orchd does
 // with --initial-cluster-state existing and --join, and returns its index once it has a quorum.
 func (c *Cluster) AddMember(t testing.TB) int {
 	t.Helper()

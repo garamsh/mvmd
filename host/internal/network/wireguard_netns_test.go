@@ -13,7 +13,7 @@ import (
 	"golang.zx2c4.com/wireguard/wgctrl"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 
-	"github.com/garamsh/naru/host/internal/network"
+	"github.com/garamsh/mvmd/host/internal/network"
 )
 
 // linkAddrs is the IPv4 addresses on the interface name.

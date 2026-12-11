@@ -8,11 +8,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/hostapi"
-	"github.com/garamsh/naru/lib/machineapi"
-	"github.com/garamsh/naru/lib/orchapi"
-	inventoryetcd "github.com/garamsh/naru/orch/internal/inventory/etcd"
-	"github.com/garamsh/naru/orch/internal/machines"
+	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/machineapi"
+	"github.com/garamsh/mvmd/lib/orchapi"
+	inventoryetcd "github.com/garamsh/mvmd/orch/internal/inventory/etcd"
+	"github.com/garamsh/mvmd/orch/internal/machines"
 )
 
 // lostOnA is placedOnA with h-a abandoned and a pass that marks web lost.

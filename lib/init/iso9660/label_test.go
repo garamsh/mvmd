@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/init/iso9660"
+	"github.com/garamsh/mvmd/lib/init/iso9660"
 )
 
 // volume returns a device whose sector 16 starts with a descriptor of the type

@@ -9,7 +9,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/registry"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/registry"
 )
 
 func main() {

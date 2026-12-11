@@ -9,12 +9,12 @@ import (
 
 	"go.yaml.in/yaml/v4"
 
-	"github.com/garamsh/naru/lib/init/apply"
-	"github.com/garamsh/naru/lib/init/config"
+	"github.com/garamsh/mvmd/lib/init/apply"
+	"github.com/garamsh/mvmd/lib/init/config"
 )
 
 // joinService is the derived service that joins the host to an orch (config.joinService).
-const joinService = "naru-hostd"
+const joinService = "mvm-hostd"
 
 // exits tells when a service has exited with status 0 and stays stopped.
 type exits interface {

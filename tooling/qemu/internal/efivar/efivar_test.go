@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/efivar"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/efivar"
 )
 
 var esp = efivar.ESP{

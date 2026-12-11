@@ -11,9 +11,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/machineapi"
-	"github.com/garamsh/naru/lib/machineapi/machineapifake"
-	"github.com/garamsh/naru/lib/machineapi/machineapitest"
+	"github.com/garamsh/mvmd/lib/machineapi"
+	"github.com/garamsh/mvmd/lib/machineapi/machineapifake"
+	"github.com/garamsh/mvmd/lib/machineapi/machineapitest"
 )
 
 const zone = "m.example.test"

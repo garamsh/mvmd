@@ -9,8 +9,8 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/garamsh/naru/lib/wire"
-	"github.com/garamsh/naru/tooling/qemu/internal/guest"
+	"github.com/garamsh/mvmd/lib/wire"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/guest"
 )
 
 // GuestRoot is where the staged tree appears inside a Node: the data disk is mounted at
@@ -28,7 +28,7 @@ type Inputs struct {
 	// Guest names the guest kernels and initrds the image carries, by their paths inside it and
 	// their digests, as the initramfs-host package (image/pkgs) wrote them (naru ADR 0010).
 	Guest guest.Manifest
-	// Extension is the system extension that carries naru-orchd and naru-signer, stored the way a
+	// Extension is the system extension that carries mvm-orchd and mvm-signer, stored the way a
 	// Node stores it (naru ADR 0055). Its StoreDir is not in Dir: the data disk takes it as
 	// /var/lib/naru/extensions.
 	Extension Extension

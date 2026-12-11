@@ -34,7 +34,7 @@ func hostdStatus(addr, certFile, keyFile string) (int, error) {
 	return resp.StatusCode, nil
 }
 
-// hostCertSerial is the serial, in hex, of the certificate naru-hostd at addr presents.
+// hostCertSerial is the serial, in hex, of the certificate mvm-hostd at addr presents.
 func hostCertSerial(t *testing.T, addr string) string {
 	t.Helper()
 	conn, err := tls.Dial("tcp", addr, &tls.Config{InsecureSkipVerify: true})
@@ -43,7 +43,7 @@ func hostCertSerial(t *testing.T, addr string) string {
 	return conn.ConnectionState().PeerCertificates[0].SerialNumber.Text(16)
 }
 
-// The signed revocation list is checked on every naru TLS peer (naru ADR 0062): naru-hostd refuses the client
+// The signed revocation list is checked on every naru TLS peer (naru ADR 0062): mvm-hostd refuses the client
 // certificate of an orch that was revoked, and orch stops calling a host whose certificate was revoked.
 func TestFleet_ARevokedOrchCertificateIsRefusedByAHostAndARevokedHostIsNotCalledByOrch(t *testing.T) {
 	f := newFleet(t, fleetOpts{controls: 1, hosts: 1})

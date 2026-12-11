@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/garamsh/naru/lib/atomicfile"
+	"github.com/garamsh/mvmd/lib/atomicfile"
 )
 
 // ErrNoRevocationList is returned when no signed revocation list could be had yet, so nobody can

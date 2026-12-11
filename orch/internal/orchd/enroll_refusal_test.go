@@ -17,11 +17,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/lib/orchapi"
-	"github.com/garamsh/naru/orch/internal/inventory"
-	invetcd "github.com/garamsh/naru/orch/internal/inventory/etcd"
-	"github.com/garamsh/naru/orch/internal/orchtest"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/orchapi"
+	"github.com/garamsh/mvmd/orch/internal/inventory"
+	invetcd "github.com/garamsh/mvmd/orch/internal/inventory/etcd"
+	"github.com/garamsh/mvmd/orch/internal/orchtest"
 )
 
 // body is the message of orch's answer to a failed call.
@@ -229,7 +229,7 @@ func TestEnrollmentWithoutAFreshProofOfTheHostKeyIsRefused(t *testing.T) {
 	assert.Empty(t, storedKey(t, o, sha256Hex(k)[:16]).Host, "nor binds the key")
 	events := refusedEvents(t, o, sha256Hex(k)[:16])
 	require.NotEmpty(t, events)
-	assert.Contains(t, events[0].Detail["reason"], "update naru-hostd")
+	assert.Contains(t, events[0].Detail["reason"], "update mvm-hostd")
 
 	_, err = o.anon.Enroll(t.Context(), req, h.key, now.Add(-orchapi.ProofSkew+time.Second))
 	require.NoError(t, err, "control: the host's key and a time inside the skew")

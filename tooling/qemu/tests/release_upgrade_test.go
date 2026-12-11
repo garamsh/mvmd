@@ -12,9 +12,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/fixture"
-	"github.com/garamsh/naru/tooling/qemu/internal/naructl"
-	"github.com/garamsh/naru/tooling/qemu/internal/node"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/fixture"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/mvmctl"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/node"
 )
 
 // The release upgrade test installs a published release and upgrades it in place to the next one.
@@ -36,7 +36,7 @@ func TestRelease_AHostInstalledFromOneReleaseUpgradesInPlaceToTheNextAndKeepsIts
 // a trial boot that was refused and rolled back (#263); no release test had it.
 func TestRelease_AHostWithAStorageDiskUpgradesInPlaceToTheNextAndMountsItAgain(t *testing.T) {
 	c := plainRelease
-	c.Configure = func(c *node.Config, g *naructl.Node) {
+	c.Configure = func(c *node.Config, g *mvmctl.Node) {
 		withExtraDisk(c)
 		for _, s := range c.Storage {
 			g.Storage = append(g.Storage, s.Name+"="+s.Device)
@@ -67,7 +67,7 @@ func TestRelease_AControlHostRunningTheExtensionUpgradesWithTheBundleAloneAndMou
 		}
 		return ""
 	}
-	c.Configure = func(_ *node.Config, g *naructl.Node) { g.Extra = append(g.Extra, "--extension", fixture.ExtensionName) }
+	c.Configure = func(_ *node.Config, g *mvmctl.Node) { g.Extra = append(g.Extra, "--extension", fixture.ExtensionName) }
 	c.Installed = func(t *testing.T, r releaseRun) {
 		info, err := fixture.ReadExtensionInfo(filepath.Join(r.ToDir, fixture.ReleaseExtensionName(r.To, ".json")))
 		require.NoError(t, err)
@@ -94,7 +94,7 @@ func TestRelease_AControlHostRunningTheExtensionUpgradesWithTheBundleAloneAndMou
 // and Upgraded the host after the upgrade; mark is the length of the console when the upgrade began.
 type releaseCase struct {
 	Skip      func(from string) string
-	Configure func(*node.Config, *naructl.Node)
+	Configure func(*node.Config, *mvmctl.Node)
 	Installed func(t *testing.T, r releaseRun)
 	Upgraded  func(t *testing.T, r releaseRun, mark int)
 }
@@ -103,7 +103,7 @@ type releaseCase struct {
 type releaseRun struct {
 	Node             *node.Node
 	Admin            reach
-	FromTool, ToTool naructl.Tool
+	FromTool, ToTool mvmctl.Tool
 	From             fixture.Release
 	ToDir, To        string
 }
@@ -136,13 +136,13 @@ func upgradeBetweenReleases(t *testing.T, c releaseCase) {
 	if reason := c.Skip(from.Version); reason != "" {
 		t.Skip(reason)
 	}
-	// An operator who installed a release has that release's naructl, and the one of the release
+	// An operator who installed a release has that release's mvmctl, and the one of the release
 	// they upgrade to; each writes and reads what its release does, and one from before cobra is
 	// driven with the flag spellings it was released with.
-	fromTool := naructl.ForRelease(from.Naructl, from.Version)
-	toBin, err := fixture.StageNaructl(toDir, t.TempDir())
+	fromTool := mvmctl.ForRelease(from.Mvmctl, from.Version)
+	toBin, err := fixture.StageMvmctl(toDir, t.TempDir())
 	require.NoError(t, err)
-	toTool := naructl.Tool{Bin: toBin}
+	toTool := mvmctl.Tool{Bin: toBin}
 	bundles, err := filepath.Glob(filepath.Join(toDir, "naru-host-upgrade-*.tar"))
 	require.NoError(t, err)
 	require.Len(t, bundles, 1, "%s holds one naru-host-upgrade-<tag>.tar", toDir)
@@ -179,7 +179,7 @@ func upgradeBetweenReleases(t *testing.T, c releaseCase) {
 	c.Upgraded(t, run, mark)
 }
 
-// mountedExtension reports whether a row of `naructl extension list` is mounted, which is the
+// mountedExtension reports whether a row of `mvmctl extension list` is mounted, which is the
 // path its last column shows.
 func mountedExtension(row []string) bool {
 	return len(row) > 0 && row[len(row)-1] == "/usr/lib/naru/extensions/"+fixture.ExtensionName

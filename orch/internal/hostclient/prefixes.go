@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync"
 
-	"github.com/garamsh/naru/orch/internal/inventory"
+	"github.com/garamsh/mvmd/orch/internal/inventory"
 )
 
 var _ inventory.PrefixHosts = (*Client)(nil)

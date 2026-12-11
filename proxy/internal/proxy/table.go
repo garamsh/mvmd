@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/garamsh/naru/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/routeapi"
 )
 
 // table is a routes file the proxy has parsed and forwards on.
@@ -28,7 +28,7 @@ type table struct {
 // route is one name the proxy answers, with an alias's own certificate parsed. cert is nil for a
 // name the zone's certificate covers.
 type route struct {
-	hostapi.Route
+	routeapi.Route
 	cert *tls.Certificate
 }
 
@@ -40,11 +40,11 @@ type dropped struct {
 
 // parseTable parses a routes file. A file that does not parse, or has no receivedAt or a mesh
 // address that is not IPv4, fails whole, and the proxy keeps the table it had. A route that fails
-// hostapi.Route.Check, or a name given twice, is dropped alone and returned with why: dropping a
+// routeapi.Route.Check, or a name given twice, is dropped alone and returned with why: dropping a
 // name never sends a client to another address, so one tenant's bad alias does not stop the
 // proxy's routing of every other name.
 func parseTable(raw []byte) (*table, []dropped, error) {
-	var f hostapi.RoutesFile
+	var f routeapi.File
 	if err := json.Unmarshal(raw, &f); err != nil {
 		return nil, nil, fmt.Errorf("the routes file: %w", err)
 	}

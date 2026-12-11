@@ -13,20 +13,20 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
 
-	"github.com/garamsh/naru/lib/init/config"
-	"github.com/garamsh/naru/lib/wire"
-	"github.com/garamsh/naru/tooling/qemu/internal/release"
+	"github.com/garamsh/mvmd/lib/init/config"
+	"github.com/garamsh/mvmd/lib/wire"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/release"
 )
 
-// The test of the Node boot set (naru ADR 0046) boots one Node that runs naru-hostd, takes a release's
-// boot set from the files make image wrote, adds it to the host through `naructl host boot-set add`
+// The test of the Node boot set (naru ADR 0046) boots one Node that runs mvm-hostd, takes a release's
+// boot set from the files make image wrote, adds it to the host through `mvmctl host boot-set add`
 // with no reboot, creates a Node microVM from it with the user-data osFormSeed writes, and removes
 // both. The harness route reaches the microVM's Node API in bootset_ready_test.go.
 
 // osFormSeed writes into dir the user-data of a Node that is a microVM of the OS form and runs no
 // service: its data disk, which hostd gives it blank, and its Node API, whose serving pair names
 // address and is api's (testNodeAPI): hostd gives the microVM no naru-orch extension for a signer
-// to run from, and naructl writes no such Node by itself.
+// to run from, and mvmctl writes no such Node by itself.
 func osFormSeed(t *testing.T, api testNodeAPI, name, address, dir string) string {
 	t.Helper()
 	cfg := config.NodeConfig{APIVersion: config.APIVersion, Kind: config.Kind, Metadata: config.Metadata{Name: name}}

@@ -15,8 +15,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/garamsh/naru/lib/hostapi"
-	"github.com/garamsh/naru/lib/orchapi"
+	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/orchapi"
 )
 
 // Source is where the report is read from. Live is the running system; a test points the paths at a

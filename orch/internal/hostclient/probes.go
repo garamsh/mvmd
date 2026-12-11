@@ -3,7 +3,7 @@ package hostclient
 import (
 	"sync"
 
-	"github.com/garamsh/naru/lib/orchapi"
+	"github.com/garamsh/mvmd/lib/orchapi"
 )
 
 // probeFailures is how many probes of one host in a row must fail before the network reconciler

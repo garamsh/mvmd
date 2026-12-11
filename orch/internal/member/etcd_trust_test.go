@@ -14,13 +14,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/orch/internal/member"
-	"github.com/garamsh/naru/orch/internal/orchtest"
-	"github.com/garamsh/naru/orch/internal/renewal"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/orch/internal/member"
+	"github.com/garamsh/mvmd/orch/internal/orchtest"
+	"github.com/garamsh/mvmd/orch/internal/renewal"
 )
 
-// TestEtcdRefusesAHostCertificateOnItsClientAndPeerPorts starts a member as naru-orchd does: --ca
+// TestEtcdRefusesAHostCertificateOnItsClientAndPeerPorts starts a member as mvm-orchd does: --ca
 // holds the host authority beside the orch authority, as spec.orch.ca must for the API, and etcd
 // trusts the file Prepare writes.
 func TestEtcdRefusesAHostCertificateOnItsClientAndPeerPorts(t *testing.T) {

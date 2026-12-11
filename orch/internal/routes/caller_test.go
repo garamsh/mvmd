@@ -8,10 +8,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/hostapi"
-	"github.com/garamsh/naru/lib/machineapi"
-	"github.com/garamsh/naru/orch/internal/machines"
-	"github.com/garamsh/naru/orch/internal/routes"
+	"github.com/garamsh/mvmd/lib/machineapi"
+	"github.com/garamsh/mvmd/lib/routeapi"
+	"github.com/garamsh/mvmd/orch/internal/machines"
+	"github.com/garamsh/mvmd/orch/internal/routes"
 )
 
 // callerOnly is a Machine whose db service is caller-only.
@@ -39,14 +39,14 @@ func TestTable_NamesTheCallerOfACallerOnlyServiceAndItsAliases(t *testing.T) {
 }
 
 func TestReconcile_SendsACallerOnlyRouteOnlyToAHostThatTakesItAndOnlyWithCallerTrust(t *testing.T) {
-	trust := hostapi.CallerTrust{Authorities: "PEM", Serials: []string{"7"}}
+	trust := routeapi.CallerTrust{Authorities: "PEM", Serials: []string{"7"}}
 	var trustErr error
 	r := newRig(t)
 	r.src.recs = []machines.Record{callerOnly()}
 	r.hosts.callerRoutes = map[string]bool{"p1": true}
 	r.push = routes.New(routes.Config{Source: r.src, Hosts: r.hosts, Acks: r.acks, Zone: zone, Clock: r.clock, Fleet: r.fleet,
-		CallerTrust: func(context.Context) (hostapi.CallerTrust, error) { return trust, trustErr }})
-	last := func(host string) (names []string, got *hostapi.CallerTrust) {
+		CallerTrust: func(context.Context) (routeapi.CallerTrust, error) { return trust, trustErr }})
+	last := func(host string) (names []string, got *routeapi.CallerTrust) {
 		sent := r.hosts.pushed[host]
 		require.NotEmpty(t, sent)
 		for _, route := range sent[len(sent)-1].Routes {

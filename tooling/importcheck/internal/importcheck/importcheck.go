@@ -1,5 +1,6 @@
-// Package importcheck enforces the import rule of docs/architecture/naru/structure.md: a unit is a
-// top-level folder, a unit imports no other unit, and lib/ imports no unit.
+// Package importcheck enforces the import rules of docs/architecture/structure.md: a unit is a
+// top-level folder, a unit imports no other unit, lib/ imports no unit, and the programs import
+// each other's APIs only in the direction runtime ← mvm-hostd ← mvm-orchd (layers.go).
 package importcheck
 
 import (
@@ -17,7 +18,7 @@ import (
 
 	"golang.org/x/mod/modfile"
 
-	"github.com/garamsh/naru/tooling/importcheck/internal/workspace"
+	"github.com/garamsh/mvmd/tooling/importcheck/internal/workspace"
 )
 
 // libUnit is the top-level folder whose modules every unit may import.
@@ -47,6 +48,8 @@ type Result struct {
 	// build-tagged and test files included.
 	Modules, Files int
 	Violations     []Violation
+	// LayerViolations holds the imports of an API that go against the direction of layers.
+	LayerViolations []LayerViolation
 	// Unlisted holds the folders of modules found by go.mod that go.work does not use, and Missing
 	// the folders go.work uses that hold no go.mod. Every other check covers the modules go.work
 	// lists, so a module in either set is covered by this check and not by the rest, or by the
@@ -107,7 +110,13 @@ func Check(root string, outside ...string) (Result, error) {
 				return fmt.Errorf("%s: import %s: %w", rel, spec.Path.Value, err)
 			}
 			to := importedModule(mods, p)
-			if to == nil || to.unit == from.unit || to.unit == libUnit {
+			if to == nil {
+				continue
+			}
+			if layer, crosses := crossesLayer(from, to); crosses {
+				res.LayerViolations = append(res.LayerViolations, LayerViolation{File: rel, Import: p, Layer: layer, API: to.dir})
+			}
+			if to.unit == from.unit || to.unit == libUnit {
 				continue
 			}
 			res.Violations = append(res.Violations, Violation{File: rel, Import: p, FromUnit: from.unit, ToUnit: to.unit})
@@ -119,6 +128,13 @@ func Check(root string, outside ...string) (Result, error) {
 	}
 	sort.Slice(res.Violations, func(i, j int) bool {
 		a, b := res.Violations[i], res.Violations[j]
+		if a.File != b.File {
+			return a.File < b.File
+		}
+		return a.Import < b.Import
+	})
+	sort.Slice(res.LayerViolations, func(i, j int) bool {
+		a, b := res.LayerViolations[i], res.LayerViolations[j]
 		if a.File != b.File {
 			return a.File < b.File
 		}
@@ -176,7 +192,7 @@ func findModules(root string) ([]*module, error) {
 		}
 		dir := strings.TrimSuffix(strings.TrimSuffix(rel, "go.mod"), "/")
 		if dir == "" {
-			return errors.New("go.mod at the root: the root holds no Go package (docs/architecture/naru/structure.md)")
+			return errors.New("go.mod at the root: the root holds no Go package (docs/architecture/structure.md)")
 		}
 		unit, _, _ := strings.Cut(dir, "/")
 		mods = append(mods, &module{dir: dir, path: path, unit: unit})

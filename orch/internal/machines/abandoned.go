@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/garamsh/naru/lib/orchapi"
+	"github.com/garamsh/mvmd/lib/orchapi"
 )
 
 // AbandonedVolumes lists every Machine's volumes left on an abandoned host.

@@ -5,7 +5,7 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/garamsh/naru/lib/machineapi"
+	"github.com/garamsh/mvmd/lib/machineapi"
 )
 
 // raw is a body answered as it is, as a guest file's content is.

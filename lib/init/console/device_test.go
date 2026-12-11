@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/init/console"
+	"github.com/garamsh/mvmd/lib/init/console"
 )
 
 // gatedDevice is a console device that takes no write until it is opened.

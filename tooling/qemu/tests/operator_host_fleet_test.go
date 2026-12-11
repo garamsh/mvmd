@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/release"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/release"
 )
 
 // An operator the signer issued a certificate to reads and provisions a host that joined by enrollment,
@@ -40,7 +40,7 @@ func TestFleet_AnOperatorTheSignerIssuedACertificateToCallsAnEnrolledHostsAPIWit
 			LastUpgrade json.RawMessage `json:"lastUpgrade"`
 		} `json:"naru"`
 	}
-	require.NoError(t, json.Unmarshal([]byte(out), &host), "naructl host prints one JSON document")
+	require.NoError(t, json.Unmarshal([]byte(out), &host), "mvmctl host prints one JSON document")
 	require.NotNil(t, host.Naru, "GET /v1/host carries the naru the host runs")
 	assert.NotEmpty(t, host.Naru.Version)
 	assert.Equal(t, "default", host.Naru.Slot, "a host that has not upgraded runs the default slot")
@@ -60,7 +60,7 @@ func TestFleet_AnOperatorTheSignerIssuedACertificateToCallsAnEnrolledHostsAPIWit
 }
 
 // An operator the signer issued a certificate to adds a boot set to a host that joined by
-// enrollment, and the host lists it (#260): the add that `naructl host boot-set add` makes without
+// enrollment, and the host lists it (#260): the add that `mvmctl host boot-set add` makes without
 // the host authority's client file is the operator's own, and a reader's is refused by role.
 func TestFleet_AnOperatorTheSignerIssuedACertificateToAddsABootSetToAnEnrolledHostAndTheHostListsIt(t *testing.T) {
 	image, guestDir := os.Getenv("NARU_IMAGE_DIR"), os.Getenv("NARU_GUEST_DIR")

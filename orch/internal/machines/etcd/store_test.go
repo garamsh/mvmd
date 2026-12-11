@@ -9,10 +9,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/machineapi"
-	"github.com/garamsh/naru/orch/internal/machines"
-	machinesetcd "github.com/garamsh/naru/orch/internal/machines/etcd"
-	"github.com/garamsh/naru/orch/internal/orchtest"
+	"github.com/garamsh/mvmd/lib/machineapi"
+	"github.com/garamsh/mvmd/orch/internal/machines"
+	machinesetcd "github.com/garamsh/mvmd/orch/internal/machines/etcd"
+	"github.com/garamsh/mvmd/orch/internal/orchtest"
 )
 
 func record(caller, name, id string) machines.Record {

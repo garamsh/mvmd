@@ -6,8 +6,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/garamsh/naru/lib/orchapi"
-	"github.com/garamsh/naru/orch/internal/groups"
+	"github.com/garamsh/mvmd/lib/orchapi"
+	"github.com/garamsh/mvmd/orch/internal/groups"
 )
 
 // EventPrefix starts the type of every event the engine writes to the log.

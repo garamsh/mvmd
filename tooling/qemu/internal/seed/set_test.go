@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/seed"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/seed"
 )
 
 func TestSet_MakesTheMissingMapsReplacesAFieldAndKeepsTheRest(t *testing.T) {

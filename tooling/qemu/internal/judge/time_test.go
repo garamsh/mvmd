@@ -5,7 +5,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/judge"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/judge"
 )
 
 const timeLog = `time=2026-11-13T00:00:01.000Z level=INFO msg="time synchronised" sync.server=10.0.2.2:5123 sync.offset=48h0m0s sync.delay=1ms sync.correction=step

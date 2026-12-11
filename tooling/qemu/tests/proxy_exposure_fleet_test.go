@@ -20,11 +20,11 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
 
-	"github.com/garamsh/naru/lib/orchapi"
-	"github.com/garamsh/naru/tooling/qemu/internal/node"
+	"github.com/garamsh/mvmd/lib/orchapi"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/node"
 )
 
-// The proxy exposure scenario (#388, naru ADR 0112 item 8, naru ADR 0117): both hosts run naru-proxy with its
+// The proxy exposure scenario (#388, naru ADR 0112 item 8, naru ADR 0117): both hosts run mvm-proxy with its
 // TLS listener on proxyTLS, orch leases one proxy exposure's address to each, and the client on the
 // LAN reaches each proxy through the address: on 443, which only the holder's redirect to proxyTLS
 // takes to the proxy (it refuses the handshake for a name it has no route for, which is the
@@ -59,7 +59,7 @@ func zonePair(t *testing.T) (cert, key string) {
 }
 
 // withProxy is withLANInterface, and on every Node but the client's a spec.proxy section with the
-// zone's pair, so init runs naru-proxy and gives hostd its proxy flags.
+// zone's pair, so init runs mvm-proxy and gives hostd its proxy flags.
 func withProxy(t *testing.T) func(c node.Config, file string) error {
 	cert, key := zonePair(t)
 	return func(c node.Config, file string) error {
@@ -86,7 +86,7 @@ func addProxy(file, cert, key string) error {
 	if err := proxy.Encode(map[string]any{"certificate": cert, "listen": []string{"0.0.0.0:" + proxyTLS}}); err != nil {
 		return err
 	}
-	if err := entry.Encode(map[string]any{"path": "/run/naru-proxy/zone.key", "mode": "0600", "content": key, "owner": map[string]int{"uid": 6003, "gid": 6003}}); err != nil {
+	if err := entry.Encode(map[string]any{"path": "/run/mvm-proxy/zone.key", "mode": "0600", "content": key, "owner": map[string]int{"uid": 6003, "gid": 6003}}); err != nil {
 		return err
 	}
 	spec.Content = append(spec.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "proxy"}, &proxy)
@@ -113,7 +113,7 @@ func mappingValue(m *yaml.Node, key string) *yaml.Node {
 	return nil
 }
 
-// proxyExposureOf reads one proxy exposure with naructl; ok is false when orch does not show it.
+// proxyExposureOf reads one proxy exposure with mvmctl; ok is false when orch does not show it.
 func (f *fleet) proxyExposureOf(id string) (e orchapi.ProxyExposure, ok bool) {
 	got := f.orch("proxy-exposure", "get", id)
 	if got.Err != nil {

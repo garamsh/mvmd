@@ -1,4 +1,4 @@
-// Package api is naru-orchd's HTTPS API. It authenticates the caller's certificate, checks the
+// Package api is mvm-orchd's HTTPS API. It authenticates the caller's certificate, checks the
 // role against the endpoint's action, calls the services and translates every failure to a status
 // once, in writeError.
 package api
@@ -23,17 +23,17 @@ import (
 
 	"go.etcd.io/etcd/api/v3/v3rpc/rpctypes"
 
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/lib/machineapi"
-	"github.com/garamsh/naru/lib/orchapi"
-	"github.com/garamsh/naru/orch/internal/auth"
-	"github.com/garamsh/naru/orch/internal/exposures"
-	"github.com/garamsh/naru/orch/internal/groupsvc"
-	"github.com/garamsh/naru/orch/internal/inventory"
-	"github.com/garamsh/naru/orch/internal/machines"
-	"github.com/garamsh/naru/orch/internal/restore"
-	"github.com/garamsh/naru/orch/internal/signer"
-	"github.com/garamsh/naru/orch/internal/snapshot"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/machineapi"
+	"github.com/garamsh/mvmd/lib/orchapi"
+	"github.com/garamsh/mvmd/orch/internal/auth"
+	"github.com/garamsh/mvmd/orch/internal/exposures"
+	"github.com/garamsh/mvmd/orch/internal/groupsvc"
+	"github.com/garamsh/mvmd/orch/internal/inventory"
+	"github.com/garamsh/mvmd/orch/internal/machines"
+	"github.com/garamsh/mvmd/orch/internal/restore"
+	"github.com/garamsh/mvmd/orch/internal/signer"
+	"github.com/garamsh/mvmd/orch/internal/snapshot"
 )
 
 // maxBody bounds a request body.

@@ -16,9 +16,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/garamsh/naru/lib/init/upgrade"
-	"github.com/garamsh/naru/lib/wire"
-	"github.com/garamsh/naru/tooling/qemu/internal/efivar"
+	"github.com/garamsh/mvmd/lib/init/upgrade"
+	"github.com/garamsh/mvmd/lib/wire"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/efivar"
 )
 
 // The trial entry's number; no BootOrder lists it, so only BootNext reaches it.

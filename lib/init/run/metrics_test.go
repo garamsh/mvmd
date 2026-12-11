@@ -15,9 +15,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/lib/init/config"
-	"github.com/garamsh/naru/lib/init/service"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/init/config"
+	"github.com/garamsh/mvmd/lib/init/service"
 )
 
 type fakeStatuses []service.Status
@@ -51,18 +51,18 @@ func TestServeMetrics_ReportsServiceStatesAndRestartsAndProcess(t *testing.T) {
 	ctx := t.Context()
 	addr := freeAddr(t)
 	from := fakeStatuses{
-		{Name: "naru-hostd", State: service.StateRunning, PID: 7, Restarts: 2},
-		{Name: "naru-orchd", State: service.StateBackoff, Restarts: 5},
+		{Name: "mvm-hostd", State: service.StateRunning, PID: 7, Restarts: 2},
+		{Name: "mvm-orchd", State: service.StateBackoff, Restarts: 5},
 	}
 
 	serveMetrics(ctx, addr, from, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	body := scrape(t, addr)
 
-	assert.Contains(t, body, `naru_init_service_state{service="naru-hostd",state="running"} 1`)
-	assert.Contains(t, body, `naru_init_service_state{service="naru-hostd",state="backoff"} 0`)
-	assert.Contains(t, body, `naru_init_service_state{service="naru-orchd",state="backoff"} 1`)
-	assert.Contains(t, body, `naru_init_service_restarts{service="naru-hostd"} 2`)
-	assert.Contains(t, body, `naru_init_service_restarts{service="naru-orchd"} 5`)
+	assert.Contains(t, body, `naru_init_service_state{service="mvm-hostd",state="running"} 1`)
+	assert.Contains(t, body, `naru_init_service_state{service="mvm-hostd",state="backoff"} 0`)
+	assert.Contains(t, body, `naru_init_service_state{service="mvm-orchd",state="backoff"} 1`)
+	assert.Contains(t, body, `naru_init_service_restarts{service="mvm-hostd"} 2`)
+	assert.Contains(t, body, `naru_init_service_restarts{service="mvm-orchd"} 5`)
 	assert.Contains(t, body, "process_resident_memory_bytes")
 }
 

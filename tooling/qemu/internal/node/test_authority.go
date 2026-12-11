@@ -16,10 +16,10 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/fixture"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/fixture"
 )
 
-// TestAuthority is a TEST-ONLY authority the harness makes in Go. No product path makes one: naructl
+// TestAuthority is a TEST-ONLY authority the harness makes in Go. No product path makes one: mvmctl
 // makes no authority, and a Node's pairs come from its signer or from its admission (naru ADR 0125 item 8).
 // It signs what a Node that runs no signer serves in the tests that need one:
 //   - the host API pair of a fleet host whose user-data the harness writes (ClusterSpec.Hosts other
@@ -91,16 +91,16 @@ func (a *TestAuthority) sign(tmpl *x509.Certificate) (certPEM, keyPEM []byte, er
 	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}), nil
 }
 
-// The paths of naru-hostd's pair and of the authority it checks its clients against on a host whose
+// The paths of mvm-hostd's pair and of the authority it checks its clients against on a host whose
 // pair the harness signs.
 const (
-	testHostCert     = "/run/naru-hostd/tls.crt"
-	testHostKey      = "/run/naru-hostd/tls.key"
-	testHostClientCA = "/run/naru-hostd/client-ca.crt"
+	testHostCert     = "/run/mvm-hostd/tls.crt"
+	testHostKey      = "/run/mvm-hostd/tls.key"
+	testHostClientCA = "/run/mvm-hostd/client-ca.crt"
 )
 
 // testHostFlags are the gen node flags a fleet host other than node-1 is written with, beside
-// --host-region: naructl writes naru-hostd only for a Node whose signer issues its pair, so the host
+// --host-region: mvmctl writes mvm-hostd only for a Node whose signer issues its pair, so the host
 // is written as one, whose signer placeTestHostPair then takes out (removed with garamsh/naru#468).
 func testHostFlags(c Config, ext fixture.Extension) []string {
 	return []string{"--signer", "--extension", fixture.ExtensionName + "=" + ext.SHA256,
@@ -109,9 +109,9 @@ func testHostFlags(c Config, ext fixture.Extension) []string {
 
 // placeTestHostPair makes the user-data in file, which gen node wrote with testHostFlags, that of a
 // host that runs no signer and serves a pair of a: it removes spec.signer, the naru-orch extension
-// entry and spec.api, which serves the signer's pair, and gives naru-hostd the pair a signs for name
+// entry and spec.api, which serves the signer's pair, and gives mvm-hostd the pair a signs for name
 // and ips, and a as the authority of its clients, as files and flags. It copies the arguments
-// lib/layout gave naru-hostd before naru ADR 0125 item 8, and is removed with garamsh/naru#468.
+// lib/layout gave mvm-hostd before naru ADR 0125 item 8, and is removed with garamsh/naru#468.
 func placeTestHostPair(file string, a *TestAuthority, name string, ips []net.IP) error {
 	certPEM, keyPEM, err := a.Serving(name, ips...)
 	if err != nil {
@@ -148,12 +148,12 @@ func placeTestHostPair(file string, a *TestAuthority, name string, ips []net.IP)
 	services, _ := spec["services"].([]any)
 	var hostd map[string]any
 	for _, s := range services {
-		if m, ok := s.(map[string]any); ok && m["name"] == "naru-hostd" {
+		if m, ok := s.(map[string]any); ok && m["name"] == "mvm-hostd" {
 			hostd = m
 		}
 	}
 	if hostd == nil {
-		return fmt.Errorf("%s runs no naru-hostd", file)
+		return fmt.Errorf("%s runs no mvm-hostd", file)
 	}
 	args, _ := hostd["args"].([]any)
 	hostd["args"] = append(args, "--cert", testHostCert, "--key", testHostKey, "--client-ca", testHostClientCA)

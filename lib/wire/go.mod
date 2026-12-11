@@ -1,4 +1,4 @@
-module github.com/garamsh/naru/lib/wire
+module github.com/garamsh/mvmd/lib/wire
 
 go 1.26.0
 

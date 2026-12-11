@@ -14,16 +14,16 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/wire"
-	"github.com/garamsh/naru/tooling/qemu/internal/node"
+	"github.com/garamsh/mvmd/lib/wire"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/node"
 )
 
-// The tests of the host API (naru ADR 0028) boot one Node that runs naru-hostd, with the
-// user-data naructl writes for a Node whose signer issues hostd its pair (naru ADR 0125), and run the naructl
+// The tests of the host API (naru ADR 0028) boot one Node that runs mvm-hostd, with the
+// user-data mvmctl writes for a Node whose signer issues hostd its pair (naru ADR 0125), and run the mvmctl
 // built from the checkout on the host against node-1's host API through the host forward. The
 // Machines mvmd holds are read from the console of node-1, where naru-mvmdlist prints them.
 
-// hctl runs the naructl of the checkout as a host API client file names: words is the command
+// hctl runs the mvmctl of the checkout as a host API client file names: words is the command
 // ("microvm", "create" is two), and the rest follow --config.
 func hctl(file reach, command []string, args ...string) result {
 	cmd := append(append(append([]string{}, command...), file.Args()...), args...)
@@ -73,7 +73,7 @@ func TestNode_HostAPICreatesAMicroVMThatRunsShowsItAndDeletesItFromMvmdAndKeepsI
 		args := append([]string{"--name", "web", "--image", image, "--disk", "data=1048576"}, extra...)
 		return hctl(file, []string{"microvm", "create"}, args...)
 	}
-	require.NoError(t, nd.WaitFor(context.Background(), bootTimeout, "started", "service=naru-hostd"))
+	require.NoError(t, nd.WaitFor(context.Background(), bootTimeout, "started", "service=mvm-hostd"))
 
 	// /v1/host returns the region and the labels from the user-data.
 	h := hostOf(t, reader)
@@ -121,7 +121,7 @@ func TestNode_HostAPICreatesAMicroVMThatRunsShowsItAndDeletesItFromMvmdAndKeepsI
 	require.Error(t, other.Err)
 	assert.Contains(t, other.refusal(), "409")
 
-	// A label changed by naructl apply is what /v1/host says next, with no reboot.
+	// A label changed by mvmctl apply is what /v1/host says next, with no reboot.
 	_, bootID := versionOf(t, c.API.Admin)
 	applied := ctl(c.API.Admin, "apply", "-f", patchFile(t, "spec:\n  host:\n    labels:\n      disk: nvme\n"), "--mode", "no-reboot")
 	require.NoError(t, applied.Err, applied.refusal())
@@ -226,7 +226,7 @@ func TestNode_ANodeWithoutSpecHostRunsNoNaruHostd(t *testing.T) {
 		}
 		return true
 	})
-	assert.NotContains(t, pids(t, c.API.Reader), "naru-hostd")
-	assert.NotContains(t, nd.Console(), "service=naru-hostd")
+	assert.NotContains(t, pids(t, c.API.Reader), "mvm-hostd")
+	assert.NotContains(t, nd.Console(), "service=mvm-hostd")
 	assert.NotContains(t, nd.Console(), "naru88-machines")
 }

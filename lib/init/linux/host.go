@@ -13,15 +13,15 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/garamsh/naru/lib/init/boot"
-	"github.com/garamsh/naru/lib/init/config"
-	"github.com/garamsh/naru/lib/init/dhcp4"
-	"github.com/garamsh/naru/lib/init/ext4"
-	"github.com/garamsh/naru/lib/init/iso9660"
-	"github.com/garamsh/naru/lib/init/netcfg"
-	"github.com/garamsh/naru/lib/init/registry"
-	"github.com/garamsh/naru/lib/init/timesync"
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/lib/init/boot"
+	"github.com/garamsh/mvmd/lib/init/config"
+	"github.com/garamsh/mvmd/lib/init/dhcp4"
+	"github.com/garamsh/mvmd/lib/init/ext4"
+	"github.com/garamsh/mvmd/lib/init/iso9660"
+	"github.com/garamsh/mvmd/lib/init/netcfg"
+	"github.com/garamsh/mvmd/lib/init/registry"
+	"github.com/garamsh/mvmd/lib/init/timesync"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
 const (

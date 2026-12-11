@@ -1,4 +1,4 @@
-module github.com/garamsh/naru/lib/metrics
+module github.com/garamsh/mvmd/lib/metrics
 
 go 1.26.0
 

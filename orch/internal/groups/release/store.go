@@ -18,7 +18,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/garamsh/naru/orch/internal/groups"
+	"github.com/garamsh/mvmd/orch/internal/groups"
 )
 
 // The reasons a release does not verify. Each is a groups.Failure naming one check, and an error

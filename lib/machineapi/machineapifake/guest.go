@@ -5,7 +5,7 @@ import (
 	"path"
 	"strings"
 
-	"github.com/garamsh/naru/lib/machineapi"
+	"github.com/garamsh/mvmd/lib/machineapi"
 )
 
 // maxLinks is how many links a read follows before it gives up, as Linux's 40.

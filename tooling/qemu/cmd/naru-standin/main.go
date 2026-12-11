@@ -12,7 +12,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/standin"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/standin"
 )
 
 func main() {

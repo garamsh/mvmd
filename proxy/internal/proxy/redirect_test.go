@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/proxy/internal/proxy"
+	"github.com/garamsh/mvmd/proxy/internal/proxy"
 )
 
 // redirects serves f's proxy's redirect on a loopback listener and returns its address.

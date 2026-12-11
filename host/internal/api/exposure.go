@@ -9,9 +9,9 @@ import (
 	"net/netip"
 	"time"
 
-	"github.com/garamsh/naru/host/internal/network"
-	"github.com/garamsh/naru/lib/hostapi"
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/host/internal/network"
+	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
 // Exposures is what the host API asks of the host's exposed addresses: *network.Exposer.

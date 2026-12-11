@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/init/linux"
+	"github.com/garamsh/mvmd/lib/init/linux"
 )
 
 func TestReadBootID_ReturnsTheIDWithoutItsNewline(t *testing.T) {

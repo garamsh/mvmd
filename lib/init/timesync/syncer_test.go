@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/init/timesync"
+	"github.com/garamsh/mvmd/lib/init/timesync"
 )
 
 var start = time.Date(2030, 6, 1, 12, 0, 0, 0, time.UTC)

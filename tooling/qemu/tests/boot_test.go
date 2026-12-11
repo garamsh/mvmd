@@ -16,10 +16,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/fixture"
-	"github.com/garamsh/naru/tooling/qemu/internal/judge"
-	"github.com/garamsh/naru/tooling/qemu/internal/naructl"
-	"github.com/garamsh/naru/tooling/qemu/internal/node"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/fixture"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/judge"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/mvmctl"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/node"
 )
 
 const bootTimeout = 3 * time.Minute
@@ -27,8 +27,8 @@ const bootTimeout = 3 * time.Minute
 // inputs is the staged tree every Node of every test carries.
 var inputs fixture.Inputs
 
-// tool is naructl built from the checkout, which writes the user-data of every Node a test gives GenNode.
-var tool naructl.Tool
+// tool is mvmctl built from the checkout, which writes the user-data of every Node a test gives GenNode.
+var tool mvmctl.Tool
 
 func TestMain(m *testing.M) {
 	os.Exit(run(m))
@@ -50,15 +50,15 @@ func run(m *testing.M) int {
 		return 1
 	}
 	defer func() { _ = os.RemoveAll(dir); _ = os.RemoveAll(fixture.ExtensionStore(dir)) }()
-	bin, err := os.MkdirTemp("", "naru36-naructl-")
+	bin, err := os.MkdirTemp("", "naru36-mvmctl-")
 	if err != nil {
 		os.Stderr.WriteString(err.Error() + "\n")
 		return 1
 	}
 	defer func() { _ = os.RemoveAll(bin) }()
-	tool = naructl.Tool{Bin: filepath.Join(bin, "naructl")}
-	if err := naructl.Build(root, tool.Bin); err != nil {
-		os.Stderr.WriteString("build naructl: " + err.Error() + "\n")
+	tool = mvmctl.Tool{Bin: filepath.Join(bin, "mvmctl")}
+	if err := mvmctl.Build(root, tool.Bin); err != nil {
+		os.Stderr.WriteString("build mvmctl: " + err.Error() + "\n")
 		return 1
 	}
 	inputs, err = fixture.Stage(fixture.Sources{Root: root, ImageDir: image, GuestDir: guest}, dir)
@@ -79,7 +79,7 @@ func boot(t *testing.T, n, probeOn int) *node.Cluster {
 // start boots the cluster spec describes, on the image's disk, and stops it when the test ends.
 func start(t *testing.T, spec node.ClusterSpec) *node.Cluster {
 	t.Helper()
-	spec.Disk, spec.Dir, spec.Inputs, spec.Naructl = filepath.Join(os.Getenv("NARU_IMAGE_DIR"), "naru.img"), t.TempDir(), inputs, tool
+	spec.Disk, spec.Dir, spec.Inputs, spec.Mvmctl = filepath.Join(os.Getenv("NARU_IMAGE_DIR"), "naru.img"), t.TempDir(), inputs, tool
 	c, err := node.StartCluster(spec)
 	require.NoError(t, err)
 	t.Cleanup(func() {

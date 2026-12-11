@@ -32,7 +32,7 @@ type Member struct {
 
 // Peer is another host the tunnel reaches: its public key, where it listens, the prefixes it
 // holds and its mesh address, which are the only addresses the tunnel accepts from it and sends to
-// it. Mesh is the zero value for a peer that has none. Proxy is whether the peer runs naru-proxy,
+// it. Mesh is the zero value for a peer that has none. Proxy is whether the peer runs mvm-proxy,
 // whose mesh address alone of the hosts' reaches this host's microVMs.
 type Peer struct {
 	Name      string         `json:"name"`
@@ -81,7 +81,7 @@ type Config struct {
 	LAN string
 	// Exposures are the leases the host holds; the ruleset forwards their ports.
 	Exposures []Exposure
-	// Proxy is the host's naru-proxy, which a proxy exposure's ports are redirected to; its zero
+	// Proxy is the host's mvm-proxy, which a proxy exposure's ports are redirected to; its zero
 	// value means the host runs none, and refuses a proxy exposure.
 	Proxy ProxyPorts
 	// At is the time the leases' time left is counted from: the instant the ruleset is made.

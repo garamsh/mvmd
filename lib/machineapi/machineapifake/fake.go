@@ -20,7 +20,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/garamsh/naru/lib/machineapi"
+	"github.com/garamsh/mvmd/lib/machineapi"
 )
 
 // Options configure a Fake.

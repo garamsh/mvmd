@@ -15,8 +15,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/lib/orchapi"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/orchapi"
 )
 
 // requestLife is how long a renewal or a retire the agent signs stays valid.

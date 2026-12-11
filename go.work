@@ -16,9 +16,10 @@ use (
 	./lib/machineapi
 	./lib/metrics
 	./lib/orchapi
+	./lib/routeapi
 	./lib/runtimeapi
 	./lib/wire
-	./naructl
+	./mvmctl
 	./node
 	./orch
 	./proxy

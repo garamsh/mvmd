@@ -15,9 +15,9 @@ import (
 
 	"go.yaml.in/yaml/v4"
 
-	"github.com/garamsh/naru/lib/atomicfile"
-	"github.com/garamsh/naru/lib/init/config"
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/lib/atomicfile"
+	"github.com/garamsh/mvmd/lib/init/config"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
 // Dir is where a Node keeps the store, on the data disk.
@@ -30,7 +30,7 @@ const FileName = "store.yaml"
 // directory.
 const NetworkFileName = "network-config"
 
-// ResetFileName is the file naru-hostd writes to ask the next boot for a reset (naru ADR 0082), in the
+// ResetFileName is the file mvm-hostd writes to ask the next boot for a reset (naru ADR 0082), in the
 // same directory: the base name of wire.ResetMarker.
 const ResetFileName = "reset.json"
 

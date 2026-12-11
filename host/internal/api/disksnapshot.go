@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/garamsh/naru/host/internal/mvmd"
-	"github.com/garamsh/naru/lib/hostapi"
+	"github.com/garamsh/mvmd/host/internal/mvmd"
+	"github.com/garamsh/mvmd/lib/hostapi"
 )
 
 // diskSnapshotView is a disk snapshot as the host API shows it: the microVM and disk it was taken of

@@ -2,7 +2,7 @@
 // supervises (docs/architecture/naru/adr/0039).
 package main
 
-import "github.com/garamsh/naru/lib/init/run"
+import "github.com/garamsh/mvmd/lib/init/run"
 
 func main() {
 	run.Main()

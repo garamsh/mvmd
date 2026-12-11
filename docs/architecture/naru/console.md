@@ -1,16 +1,16 @@
 # Console
 
-What `naructl console` is: the operator's local web console, what it shows of orch, and how it admits a pending host without its key leaving the workstation.
+What `mvmctl console` is: the operator's local web console, what it shows of orch, and how it admits a pending host without its key leaving the workstation.
 
 ## Current decisions
 
-- **It runs on the operator's workstation**, as `naructl console` in the module `naructl/` (package `naructl/internal/console`). It is not a daemon on the hosts ([ADR 0044](./adr/0044-the-console-is-a-local-web-server-of-naructl-on-the-operators-workstation-that-binds-loopback-guards-its-admit-form-with-a-per-process-token-and-signs-admissions-in-process.md)).
-- **Flags.** The ones every naructl command that calls orch takes (`--orch-url`, `--orch-ca`, which trusts orch's authority by its subject and key as [ADR 0124](./adr/0124-a-person-renews-its-certificate-for-a-new-key-in-its-last-90-days-the-renewal-revokes-the-old-one-a-person-is-revoked-by-name-and-a-persons-authority-files-trust-the-authority-by-its-key-superseding-adr-0121-in-part.md) item 6 has it, `--identity`, `--passphrase-file`), and `--listen` (default `127.0.0.1:8484`), and `--admission-ttl` (default 1 h). There is no flag to serve beyond loopback.
+- **It runs on the operator's workstation**, as `mvmctl console` in the module `mvmctl/` (package `mvmctl/internal/console`). It is not a daemon on the hosts ([ADR 0044](./adr/0044-the-console-is-a-local-web-server-of-naructl-on-the-operators-workstation-that-binds-loopback-guards-its-admit-form-with-a-per-process-token-and-signs-admissions-in-process.md)).
+- **Flags.** The ones every mvmctl command that calls orch takes (`--orch-url`, `--orch-ca`, which trusts orch's authority by its subject and key as [ADR 0124](./adr/0124-a-person-renews-its-certificate-for-a-new-key-in-its-last-90-days-the-renewal-revokes-the-old-one-a-person-is-revoked-by-name-and-a-persons-authority-files-trust-the-authority-by-its-key-superseding-adr-0121-in-part.md) item 6 has it, `--identity`, `--passphrase-file`), and `--listen` (default `127.0.0.1:8484`), and `--admission-ttl` (default 1 h). There is no flag to serve beyond loopback.
 - **Pages.** Every page is rendered by the server from orch's answers; nothing is cached.
 
   | Page | Shows |
   | --- | --- |
-  | `/hosts` | admitted hosts: region, labels, address, last seen, and whether the host is draining (read-only: the console has no drain key, `naructl host drain` is the way) |
+  | `/hosts` | admitted hosts: region, labels, address, last seen, and whether the host is draining (read-only: the console has no drain key, `mvmctl host drain` is the way) |
   | `/microvms` | the microVMs of each host, or of one with `?host=`; empty of data until orch serves them |
   | `/groups` | each group's ready and wanted count, and whether it is stateful; empty of data until orch serves them |
   | `/events` | the newest events of orch's log, newest first |
@@ -34,6 +34,6 @@ What `naructl console` is: the operator's local web console, what it shows of or
 
 ## Open questions
 
-- **Networks.** The console lists no networks: `naructl network list` does. A page of the networks and their members is not decided.
+- **Networks.** The console lists no networks: `mvmctl network list` does. A page of the networks and their members is not decided.
 - **A prompt for the passphrase.** The passphrase comes from a file; whether a terminal prompt is wanted waits for operators' use.
 - **Actions beyond admit.** The console reads, and admits; revoking a host or changing a group is not built.

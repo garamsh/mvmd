@@ -6,8 +6,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/garamsh/naru/lib/hostapi"
-	"github.com/garamsh/naru/lib/identity"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/routeapi"
 )
 
 // callers is what a table checks a caller's certificate against.
@@ -16,7 +16,7 @@ type callers struct {
 	crl  *identity.CRL
 }
 
-func parseCallers(t *hostapi.CallerTrust) (*callers, error) {
+func parseCallers(t *routeapi.CallerTrust) (*callers, error) {
 	if t == nil {
 		return nil, errors.New("the table has no authorities to check a caller against")
 	}

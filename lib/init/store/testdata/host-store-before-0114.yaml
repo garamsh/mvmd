@@ -18,8 +18,8 @@ config:
       controlPlane: false
       logFiles:
       - /run/naru/registry/home/.ecr/log/ecr-login.log
-    - name: naru-hostd
-      binary: /bin/naru-hostd
+    - name: mvm-hostd
+      binary: /bin/mvm-hostd
       args:
       - --listen
       - 0.0.0.0:7443
@@ -28,13 +28,13 @@ config:
       - --advertise
       - 192.168.0.40:7443
       - --cert
-      - /run/naru-hostd/tls.crt
+      - /run/mvm-hostd/tls.crt
       - --key
-      - /run/naru-hostd/tls.key
+      - /run/mvm-hostd/tls.key
       - --client-ca
-      - /run/naru-hostd/client-ca.crt
+      - /run/mvm-hostd/client-ca.crt
       - --host-file
-      - /run/naru-hostd/host.json
+      - /run/mvm-hostd/host.json
       - --mvmd-socket
       - /run/mvmd.sock
       - --machine-gateway
@@ -146,7 +146,7 @@ config:
       mode: '0600'
       content: |
         the key is left out of the fixture
-    - path: /run/naru-hostd/tls.crt
+    - path: /run/mvm-hostd/tls.crt
       mode: '0644'
       content: |
         -----BEGIN CERTIFICATE-----
@@ -160,11 +160,11 @@ config:
         rwGSFPv4WQ5gMq9Aev0KgKZyF7NovvQCIQDeBRNAqHALSXzM82B9SVhxvJ9c2lts
         Y37Lx8z1gNbg9Q==
         -----END CERTIFICATE-----
-    - path: /run/naru-hostd/tls.key
+    - path: /run/mvm-hostd/tls.key
       mode: '0600'
       content: |
         the key is left out of the fixture
-    - path: /run/naru-hostd/client-ca.crt
+    - path: /run/mvm-hostd/client-ca.crt
       mode: '0644'
       content: |
         -----BEGIN CERTIFICATE-----
@@ -177,7 +177,7 @@ config:
         KoZIzj0EAwIDSAAwRQIhANBJcRwiG2dwwb8tb8fiBYKZCmB+WgAlDP+hj1sVz9/G
         AiBAVk5VacZnhGwe9C8BciPpPgntepI6f5UMTvvlEoTGcg==
         -----END CERTIFICATE-----
-    - path: /run/naru-hostd/host.json
+    - path: /run/mvm-hostd/host.json
       mode: '0644'
       content: |
         {"region":"eu-1","labels":{}}

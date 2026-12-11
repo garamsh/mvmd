@@ -12,7 +12,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/netecho"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/netecho"
 )
 
 type list []string

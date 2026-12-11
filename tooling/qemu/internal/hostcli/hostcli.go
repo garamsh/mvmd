@@ -1,6 +1,6 @@
-// Package hostcli is the harness's client of a host's API for the calls naructl has no command for
+// Package hostcli is the harness's client of a host's API for the calls mvmctl has no command for
 // (snapshot, resume, networks, the tunnel): lib/hostapi's client over mutual TLS as a person the
-// signer issued (naru ADR 0125 item 7), as naructl reaches a host with --identity.
+// signer issued (naru ADR 0125 item 7), as mvmctl reaches a host with --identity.
 package hostcli
 
 import (
@@ -11,8 +11,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/garamsh/naru/lib/hostapi"
-	"github.com/garamsh/naru/tooling/qemu/internal/node"
+	"github.com/garamsh/mvmd/lib/hostapi"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/node"
 )
 
 // New returns a client of the host API at the person's endpoint, presenting the person's certificate

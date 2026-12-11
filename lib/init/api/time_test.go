@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/init/timesync"
+	"github.com/garamsh/mvmd/lib/init/timesync"
 )
 
 func TestServer_TimeReportsANodeThatKeepsNoTimeBeforeTheClockIsGiven(t *testing.T) {

@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/init/console"
+	"github.com/garamsh/mvmd/lib/init/console"
 )
 
 // lockedBuffer is a console a test can read while the Console under test writes it.

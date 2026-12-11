@@ -17,9 +17,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/garamsh/naru/lib/wire"
-	"github.com/garamsh/naru/tooling/qemu/internal/fixture"
-	"github.com/garamsh/naru/tooling/qemu/internal/judge"
+	"github.com/garamsh/mvmd/lib/wire"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/fixture"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/judge"
 )
 
 // The OVMF firmware of the Debian ovmf package: the code is read-only and shared, the variable
@@ -45,7 +45,7 @@ type Spec struct {
 	// Mcast is the multicast address and port, "230.78.0.1:5000", of the network the
 	// Nodes of a cluster share. QEMU's socket backend carries it over the loopback, with no privilege.
 	Mcast string
-	// Seed, when not empty, is the installation seed (naructl host install-seed) that the Node boots
+	// Seed, when not empty, is the installation seed (mvmctl host install-seed) that the Node boots
 	// with as its NoCloud drive, attached as it is: a Node that joins an orch has no user-data of its
 	// own and no network-config (naru ADR 0058, 0059). NaruYAML and NetworkConfig are then not used.
 	Seed string

@@ -15,11 +15,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/init/boot"
-	"github.com/garamsh/naru/lib/init/config"
-	"github.com/garamsh/naru/lib/init/ext4"
-	"github.com/garamsh/naru/lib/init/ext4/ext4test"
-	"github.com/garamsh/naru/lib/init/netcfg"
+	"github.com/garamsh/mvmd/lib/init/boot"
+	"github.com/garamsh/mvmd/lib/init/config"
+	"github.com/garamsh/mvmd/lib/init/ext4"
+	"github.com/garamsh/mvmd/lib/init/ext4/ext4test"
+	"github.com/garamsh/mvmd/lib/init/netcfg"
 )
 
 var discard = slog.New(slog.NewTextHandler(io.Discard, nil))

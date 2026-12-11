@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/tooling/disk/internal/fat"
+	"github.com/garamsh/mvmd/tooling/disk/internal/fat"
 )
 
 var stamp = time.Date(2026, 11, 11, 0, 0, 0, 0, time.UTC)

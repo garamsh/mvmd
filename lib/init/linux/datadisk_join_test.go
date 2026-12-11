@@ -8,9 +8,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/init/config"
-	"github.com/garamsh/naru/lib/init/ext4/ext4test"
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/lib/init/config"
+	"github.com/garamsh/mvmd/lib/init/ext4/ext4test"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
 var firstBlankDisk = config.DataDisk{Label: "NARUDATA", MountPoint: "/var/lib/naru", FormatBlank: true, FirstBlank: true}

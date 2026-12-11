@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/garamsh/naru/lib/machineapi"
+	"github.com/garamsh/mvmd/lib/machineapi"
 )
 
 // Machine is a caller's Machine as GET /v1/machines shows it to an operator: whose it is, the

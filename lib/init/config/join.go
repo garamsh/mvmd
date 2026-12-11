@@ -6,7 +6,7 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/garamsh/naru/lib/wire"
+	"github.com/garamsh/mvmd/lib/wire"
 )
 
 // What init derives for the join form, the configuration of a host that has not joined an orch yet

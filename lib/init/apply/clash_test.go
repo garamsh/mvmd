@@ -15,9 +15,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v4"
 
-	"github.com/garamsh/naru/lib/init/apply"
-	"github.com/garamsh/naru/lib/init/config"
-	"github.com/garamsh/naru/lib/init/pkitest"
+	"github.com/garamsh/mvmd/lib/init/apply"
+	"github.com/garamsh/mvmd/lib/init/config"
+	"github.com/garamsh/mvmd/lib/init/pkitest"
 )
 
 // A Node whose Machine API and signer share a port still parses, as at a boot, and a call that
@@ -79,7 +79,7 @@ spec:
 ` + cert + `    revocationPublicKey: |
 ` + pkitest.Indent(string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: pub})), 6) + `    recoveryPublicKey: '{"x25519":"AA","ed25519":"AA"}'
   files:
-    - path: /run/naru-orchd/orch.key
+    - path: /run/mvm-orchd/orch.key
       mode: "0600"
       content: not-a-real-key
       owner: {uid: 6002, gid: 6002}

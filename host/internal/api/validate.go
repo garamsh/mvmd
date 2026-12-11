@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/garamsh/naru/host/internal/mvmd"
-	"github.com/garamsh/naru/lib/hostapi"
+	"github.com/garamsh/mvmd/host/internal/mvmd"
+	"github.com/garamsh/mvmd/lib/hostapi"
 )
 
 // Limits on one request. A Machine's files are mvmd's limit: 64 files and 1 MiB of content.

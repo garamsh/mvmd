@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/init/console"
+	"github.com/garamsh/mvmd/lib/init/console"
 )
 
 // stampedWrites records each write to the device with the time it was made.

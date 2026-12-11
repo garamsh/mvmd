@@ -6,9 +6,9 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
-	"github.com/garamsh/naru/lib/identity"
-	"github.com/garamsh/naru/lib/init/service"
-	"github.com/garamsh/naru/lib/metrics"
+	"github.com/garamsh/mvmd/lib/identity"
+	"github.com/garamsh/mvmd/lib/init/service"
+	"github.com/garamsh/mvmd/lib/metrics"
 )
 
 // statuses is what the metrics read from the services: the manager's Status.

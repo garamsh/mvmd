@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/consolepem"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/consolepem"
 )
 
 func TestExtract_ReadsABlockWhoseLinesCarryALogPrefixAndSkipsOtherTypesAndACutOffBlock(t *testing.T) {
@@ -22,11 +22,11 @@ func TestExtract_ReadsABlockWhoseLinesCarryALogPrefixAndSkipsOtherTypesAndACutOf
 	require.NoError(t, err)
 	block := string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der}))
 	var console strings.Builder
-	console.WriteString("[   1.0] naru-signer: revocation public key\n")
+	console.WriteString("[   1.0] mvm-signer: revocation public key\n")
 	for l := range strings.SplitSeq(strings.TrimSpace(block), "\n") {
-		console.WriteString("[   1.1] naru-signer: " + l + "\n")
+		console.WriteString("[   1.1] mvm-signer: " + l + "\n")
 	}
-	console.WriteString("naru-signer: -----BEGIN CERTIFICATE-----\nnaru-signer: MIIB\n")
+	console.WriteString("mvm-signer: -----BEGIN CERTIFICATE-----\nmvm-signer: MIIB\n")
 
 	got := consolepem.Extract(console.String(), "PUBLIC KEY")
 

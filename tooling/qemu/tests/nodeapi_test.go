@@ -23,13 +23,13 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/judge"
-	"github.com/garamsh/naru/tooling/qemu/internal/naructl"
-	"github.com/garamsh/naru/tooling/qemu/internal/node"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/judge"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/mvmctl"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/node"
 )
 
-// The tests of the Node API (naru ADR 0017, naru ADR 0018) boot one Node with the user-data naructl writes,
-// whose signer issues the Node API its certificate and root its first (naru ADR 0125), and run the naructl
+// The tests of the Node API (naru ADR 0017, naru ADR 0018) boot one Node with the user-data mvmctl writes,
+// whose signer issues the Node API its certificate and root its first (naru ADR 0125), and run the mvmctl
 // built from the checkout on the host against node-1's API through the host forward, as people the
 // signer issued. Each waits on a condition: the
 // API answering, a service listed, a line on the console.
@@ -45,12 +45,12 @@ func nodeAPI(t *testing.T) *node.Cluster {
 	return c
 }
 
-// ctl runs the naructl of the checkout as the client file names, as an operator does: its first
+// ctl runs the mvmctl of the checkout as the client file names, as an operator does: its first
 // argument is the command, and the rest follow --config.
 func ctl(file reach, args ...string) result { return ctlWith(tool, file, args...) }
 
-// ctlWith is ctl for the naructl bin: the one an operator who installed a release has.
-func ctlWith(bin naructl.Tool, file reach, args ...string) (r result) {
+// ctlWith is ctl for the mvmctl bin: the one an operator who installed a release has.
+func ctlWith(bin mvmctl.Tool, file reach, args ...string) (r result) {
 	// `get config` and `extension add` are two words, and the flags follow both.
 	n := 1
 	if args[0] == "get" || args[0] == "extension" {
@@ -68,7 +68,7 @@ type result struct {
 
 func (r result) refusal() string { return strings.TrimSpace(r.Stderr + r.Stdout) }
 
-// versionOf reads the three lines `naructl version` prints.
+// versionOf reads the three lines `mvmctl version` prints.
 func versionOf(t *testing.T, file reach) (version, bootID string) {
 	t.Helper()
 	r := ctl(file, "version")
@@ -86,7 +86,7 @@ func versionOf(t *testing.T, file reach) (version, bootID string) {
 	return version, bootID
 }
 
-// pids reads the NAME STATE PID columns of `naructl services`, by service name.
+// pids reads the NAME STATE PID columns of `mvmctl services`, by service name.
 func pids(t *testing.T, file reach) map[string]string {
 	t.Helper()
 	r := ctl(file, "services")
@@ -104,7 +104,7 @@ func pids(t *testing.T, file reach) map[string]string {
 	return out
 }
 
-// revisionOf is the revision `naructl get config` prints in the status of its document.
+// revisionOf is the revision `mvmctl get config` prints in the status of its document.
 func revisionOf(t *testing.T, file reach) int {
 	t.Helper()
 	return documentOf(t, file).Status.Revision
@@ -231,7 +231,7 @@ func TestNode_ARefusedApplyLeavesTheRevisionAsItWasWhetherStaleInvalidOrNeedingA
 	require.NoError(t, ctl(admin, "apply", "-f", patchFile(t, idle("1m"))).Err)
 	require.Equal(t, 1, revisionOf(t, admin))
 
-	// 409: the revision the request names is no longer the Node's. naructl always names the current
+	// 409: the revision the request names is no longer the Node's. mvmctl always names the current
 	// one, so the request is made as the client file says, with the stale revision.
 	status, body := rawApply(t, admin, 0, idle("3m"), "no-reboot")
 	assert.Equal(t, http.StatusConflict, status, body)
@@ -292,7 +292,7 @@ func TestNode_UserDataOfV030FormWithNoSpecAPIBootsWithItsServicesAndLogsThatTheA
 }
 
 // rawApply posts a patch at an explicit revision to the Node API with the client file's pair, as
-// naructl cannot: it always names the Node's current revision.
+// mvmctl cannot: it always names the Node's current revision.
 func rawApply(t *testing.T, file reach, revision int, patchYAML, mode string) (int, string) {
 	t.Helper()
 	hc, endpoint := apiClient(t, file)
@@ -309,16 +309,16 @@ func rawApply(t *testing.T, file reach, revision int, patchYAML, mode string) (i
 	return resp.StatusCode, out.String()
 }
 
-// reach is how naructl reaches a Node's API or a host's: a person node-1's signer issued
+// reach is how mvmctl reaches a Node's API or a host's: a person node-1's signer issued
 // (node.Person), or a client file (clientFile).
 type reach interface{ Args() []string }
 
-// clientFile is a Node API client file: one the naructl of a release from before naru ADR 0125 item 8
+// clientFile is a Node API client file: one the mvmctl of a release from before naru ADR 0125 item 8
 // wrote (gen api-client), or one the harness signed under a TEST-ONLY authority (testNodeAPI) for a
 // Node that runs no signer.
 type clientFile string
 
-// Args are naructl's flags for the file.
+// Args are mvmctl's flags for the file.
 func (f clientFile) Args() []string { return []string{"--config", string(f)} }
 
 // apiClient is an HTTPS client with the pair of the person or of the client file, and the endpoint.
@@ -358,14 +358,14 @@ func apiClient(t *testing.T, who reach) (*http.Client, string) {
 	return hc, endpoint
 }
 
-// extensionTable is the lines of `naructl extension list` after the header, by digest, or the error
+// extensionTable is the lines of `mvmctl extension list` after the header, by digest, or the error
 // of the call. A wait for a Node that is still booting polls it: its API refuses connections until
 // init listens.
 func extensionTable(file reach) (map[string][]string, error) { return extensionTableWith(tool, file) }
 
-// extensionTableWith is extensionTable for the naructl bin: the one an operator who installed a
+// extensionTableWith is extensionTable for the mvmctl bin: the one an operator who installed a
 // release has.
-func extensionTableWith(bin naructl.Tool, file reach) (map[string][]string, error) {
+func extensionTableWith(bin mvmctl.Tool, file reach) (map[string][]string, error) {
 	r := ctlWith(bin, file, "extension", "list")
 	if r.Err != nil {
 		return nil, fmt.Errorf("%w: %s", r.Err, r.refusal())

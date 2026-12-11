@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/naru/lib/layout"
+	"github.com/garamsh/mvmd/lib/layout"
 )
 
 func TestShownKeepsOnlyWhatIsListedAndRedactsEveryPassword(t *testing.T) {

@@ -10,7 +10,7 @@ import (
 
 // Set sets the field at path of the user-data in file to value, making the maps along the path that
 // are missing and keeping every other field and its order. The scenario tests use it for the parts of
-// spec that naructl writes no command for: spec.signer, spec.orch, spec.metrics, spec.host.network and
+// spec that mvmctl writes no command for: spec.signer, spec.orch, spec.metrics, spec.host.network and
 // spec.host.orch (docs/architecture/naru/image.md).
 func Set(file string, value any, path ...string) error {
 	return modify(file, value, path, func(old *yaml.Node, v yaml.Node) error { *old = v; return nil })
@@ -30,7 +30,7 @@ func Append(file string, value any, path ...string) error {
 
 // SetFile sets the content of the spec.files entry of the user-data in file whose path is filePath, which
 // has to be there: a scenario that learns after the first boot what a file of gen node's output holds,
-// such as the authority naru-hostd trusts for orch's certificate.
+// such as the authority mvm-hostd trusts for orch's certificate.
 func SetFile(file, filePath, content string) error {
 	b, err := os.ReadFile(file)
 	if err != nil {

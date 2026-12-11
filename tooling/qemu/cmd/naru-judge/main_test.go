@@ -9,7 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/garamsh/naru/tooling/qemu/internal/judge"
+	"github.com/garamsh/mvmd/tooling/qemu/internal/judge"
 )
 
 func logOf(t *testing.T, want []judge.Expect, without string) string {

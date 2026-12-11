@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/garamsh/naru/lib/init/console"
+	"github.com/garamsh/mvmd/lib/init/console"
 )
 
 func TestConsole_LinesReturnsOnlyTheLinesOfOneSource(t *testing.T) {
