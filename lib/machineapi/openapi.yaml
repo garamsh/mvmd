@@ -2,11 +2,12 @@ openapi: 3.1.0
 info:
   title: naru Machine API
   version: machines/v1alpha1
-  x-spec-release: 3
+  x-spec-release: 4
   description: The Machine API of naru. The requirements are docs/architecture/naru/machines.md §The API, numbered
     and mapped to their checks in conformance.md. A server refuses a request field it does not name; a
     client ignores one in an answer. A later release may add a value to an enumeration
-    (x-extensible-enum), which a client does not refuse (MA-41). A JSON request body is at most 4 MiB (4194304
+    (x-extensible-enum), which a client does not refuse (MA-41). x-max-bytes bounds a string in its UTF-8
+    bytes, which maxLength, counting characters, cannot state. A JSON request body is at most 4 MiB (4194304
     bytes). An operation but register without a client certificate is 403 forbidden, and an unknown path
     404 not-found (MA-43). A server with no usable revocation list, or a write to a full database, is 503
     unavailable (MA-44). info answers the release of the member asked (MA-49). The rules a schema cannot
@@ -357,6 +358,72 @@ paths:
           description: Done
         default:
           $ref: '#/components/responses/Refusal'
+  /secrets:
+    get:
+      operationId: listSecrets
+      summary: The caller's secrets, ordered by name, without their values
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecretList'
+        default:
+          $ref: '#/components/responses/Refusal'
+  /secrets/{name}:
+    parameters:
+    - name: name
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'
+    put:
+      operationId: putSecret
+      summary: Create or replace a secret of the caller's
+      description: Added in spec release 4. Replaces the value and the hosts. No answer, refusal included, holds the value (MA-52).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SecretRequest'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Secret'
+        '200':
+          description: Replaced, or the same again
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Secret'
+        default:
+          $ref: '#/components/responses/Refusal'
+    get:
+      operationId: getSecret
+      summary: A secret, without its value
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Secret'
+        default:
+          $ref: '#/components/responses/Refusal'
+    delete:
+      operationId: deleteSecret
+      summary: Remove a secret; a Machine that binds it keeps the binding
+      responses:
+        '204':
+          description: Done
+        default:
+          $ref: '#/components/responses/Refusal'
   /register:
     post:
       operationId: register
@@ -482,6 +549,7 @@ components:
       - cursor-expired
       - machine-not-found
       - snapshot-not-found
+      - secret-not-found
       - snapshot-mismatch
       - alias-taken
       - alias-domain-not-granted
@@ -611,6 +679,20 @@ components:
           $ref: '#/components/schemas/State'
         fromSnapshot:
           $ref: '#/components/schemas/SnapshotSource'
+        gatewayHosts:
+          maxItems: 256
+          description: Added in spec release 4. The destination hosts the egress gateway forwards the Machine's requests to, each once (MA-26).
+          type: array
+          items:
+            type: string
+            maxLength: 261
+            pattern: '^(\*\.)?[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*(:[1-9][0-9]{0,4})?$'
+        secretBindings:
+          maxItems: 64
+          description: Added in spec release 4. Each names a secret the caller has (422 secret-not-found otherwise); no placeholder is or holds another (MA-53).
+          type: array
+          items:
+            $ref: '#/components/schemas/SecretBinding'
     Volume:
       type: object
       required:
@@ -964,6 +1046,63 @@ components:
         notAfter:
           type: string
           format: date-time
+    SecretBinding:
+      type: object
+      required:
+      - placeholder
+      - secret
+      properties:
+        placeholder:
+          pattern: '^[!-~]{1,256}$'
+          maxLength: 256
+          description: Visible ASCII; the gateway puts the secret's value in place of each exact occurrence in a request's header values.
+          type: string
+        secret:
+          pattern: '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'
+          type: string
+    SecretRequest:
+      type: object
+      required:
+      - value
+      - hosts
+      properties:
+        value:
+          minLength: 1
+          x-max-bytes: 8192
+          description: UTF-8 of at most 8192 bytes (x-max-bytes; bytes, not characters), holding no U+FFFD and no control character but a tab. Never answered.
+          type: string
+        hosts:
+          minItems: 1
+          maxItems: 256
+          description: The destination hosts the gateway may put the value in a request to, each once, in the form of a Spec's gatewayHosts.
+          type: array
+          items:
+            type: string
+    Secret:
+      type: object
+      required:
+      - name
+      - hosts
+      - value
+      properties:
+        name:
+          type: string
+        hosts:
+          type: array
+          items:
+            type: string
+        value:
+          type: string
+          description: Always <set>.
+    SecretList:
+      type: object
+      required:
+      - secrets
+      properties:
+        secrets:
+          type: array
+          items:
+            $ref: '#/components/schemas/Secret'
     RegisterRequest:
       type: object
       required:

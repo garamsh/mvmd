@@ -89,6 +89,10 @@ func (h *handler) routes() []route {
 		{"PUT " + p + "aliases/{hostname}", h.serve(h.putAlias)},
 		{"GET " + p + "aliases/{hostname}", h.serve(h.alias)},
 		{"DELETE " + p + "aliases/{hostname}", h.serve(h.deleteAlias)},
+		{"PUT " + p + "secrets/{name}", h.serve(h.putSecret)},
+		{"GET " + p + "secrets", h.serve(h.secrets)},
+		{"GET " + p + "secrets/{name}", h.serve(h.secret)},
+		{"DELETE " + p + "secrets/{name}", h.serve(h.deleteSecret)},
 		{anonymous, h.register},
 		{"POST " + p + "renew", h.serve(h.renew)},
 	}
@@ -282,6 +286,8 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 		status, code, msg = http.StatusUnprocessableEntity, machineapi.CodeMachineNotFound, err.Error()
 	case errors.Is(err, machines.ErrSnapshotNotFound):
 		status, code, msg = http.StatusUnprocessableEntity, machineapi.CodeSnapshotNotFound, err.Error()
+	case errors.Is(err, machines.ErrSecretNotFound):
+		status, code, msg = http.StatusUnprocessableEntity, machineapi.CodeSecretNotFound, err.Error()
 	case errors.Is(err, machines.ErrAliasTaken):
 		status, code, msg = http.StatusConflict, machineapi.CodeAliasTaken, err.Error()
 	case errors.Is(err, machines.ErrDomainNotGranted):

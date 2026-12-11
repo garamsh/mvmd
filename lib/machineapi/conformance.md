@@ -1,6 +1,6 @@
 # Machine API Conformance
 
-Which `machineapitest` scenario checks each numbered requirement of `machines/v1alpha1`, spec release 3, and what no scenario checks. The requirements are `docs/architecture/naru/machines.md` §The API; a number here is its `[MA-<n>]` tag there.
+Which `machineapitest` scenario checks each numbered requirement of `machines/v1alpha1`, spec release 4, and what no scenario checks. The requirements are `docs/architecture/naru/machines.md` §The API; a number here is its `[MA-<n>]` tag there.
 
 A scenario is the exported function of that name in `lib/machineapi/machineapitest`, which `Run` runs. The "Not checked" column was read from the scenarios' assertions; an implementation answers for it by its own tests.
 
@@ -13,8 +13,8 @@ A scenario is the exported function of that name in `lib/machineapi/machineapite
 | MA-5 | A caller certificate: OrganizationalUnit `caller`, CommonName a DNS label | `Credentials` | A CommonName that is not a DNS label |
 | MA-6 | Registration with a one-time token | `Credentials` | The token's lifetime, a token spent by a failed registration |
 | MA-7 | Renewal, once per certificate, for a new key | `Credentials` | The 90-day life, a revoked or expired certificate |
-| MA-8 | A caller reaches only its own Machines, snapshots and aliases | `Isolation` | Revocation by name |
-| MA-9 | Any other role is 403 | `OtherRole` (list, read, events, snapshots, create), `Info`, `Credentials` (renew) | Start, stop, delete, exec, files, aliases, snapshot writes |
+| MA-8 | A caller reaches only its own Machines, snapshots, aliases and secrets | `Isolation`, `GatewaySecrets` (secrets) | Revocation by name |
+| MA-9 | Any other role is 403 | `OtherRole` (list, read, events, snapshots, secrets, create), `Info`, `Credentials` (renew) | Start, stop, delete, exec, files, aliases, snapshot writes |
 | MA-10 | What a Machine, a snapshot and an alias are named by and hold | `Create`, `Snapshots`, `Restore`, `Aliases` | A snapshot's consistency, the host it stays on |
 | MA-11 | What survives a restore is on a volume | `Restore` (a volume's file survives) | The root disk being made again, a move |
 | MA-12 | Create is idempotent by name and restores from a snapshot | `Create`, `Restore` | None found |
@@ -31,7 +31,7 @@ A scenario is the exported function of that name in `lib/machineapi/machineapite
 | MA-23 | Exec and files on a Machine that does not run, or a host that does not answer | `RunningOnly` | A Machine that stops during the call, 503 `unavailable` |
 | MA-24 | Errors are `{"error", "code"}` | Every scenario that refuses, by the code | None found |
 | MA-25 | The codes and their statuses; a client keeps an unknown one | The scenarios that refuse | 429 `rate-limited`, 500 `internal`, 501 `unimplemented`, 503 `unavailable`; a client's unknown code |
-| MA-26 | The library's rules apply in every implementation | `Create`, `Aliases` | Most of the spec's checks, the GPU Machine's |
+| MA-26 | The library's rules apply in every implementation | `Create`, `Aliases`, `GatewaySecrets` (gateway hosts, secrets, bindings) | Most of the spec's checks, the GPU Machine's |
 | MA-27 | Secrets are never read back | `Secrets`, `Aliases` | A snapshot's spec |
 | MA-28 | An unknown request field is 400 `invalid` | `UnknownField` (a create, in the spec and in a volume) | The other requests |
 | MA-29 | Event types; a cursor the log never gave is 400 | `Events` | None found |
@@ -56,6 +56,9 @@ A scenario is the exported function of that name in `lib/machineapi/machineapite
 | MA-48 | Events with no `since` | `Events` | That it is not 410 after the log has dropped events |
 | MA-49 | The release is the answering member's | none | All of it: it needs members of two releases |
 | MA-50 | A service's `callerOnly` is kept and read back; a proxy forwards it only for the Machine's caller | `CallerOnly` (kept and read back) | What a proxy forwards: the suite reaches no proxy |
+| MA-51 | The secret calls: create, replace, read and list without the value, delete | `GatewaySecrets` | None found |
+| MA-52 | No answer, refusal, event or log line holds a secret's value | `GatewaySecrets` (every answer and refusal of the secret calls, the Machine reads, the list and the events, for values marked with `SecretMarker`) | The logs: the suite reads none, so an implementation checks its own for `SecretMarker`, as `orch/internal/orchd` and `host/internal/api` do; what the gateway receives |
+| MA-53 | `gatewayHosts` and `secretBindings` are kept; a binding of a secret the caller has not is 422 `secret-not-found`; a bound secret's delete is 204 and leaves the binding | `GatewaySecrets` | That the gateway refuses a request needing a deleted secret: the suite reaches no gateway |
 
 The client's own rules (an unknown phase, capability, field or code) are tested in `lib/machineapi`, not by a scenario, since a scenario drives a server.
 
@@ -79,8 +82,8 @@ The client's own rules (an unknown phase, capability, field or code) are tested 
 | `CallerKey` | `Credentials` |
 | `CallerCert` | `Credentials` |
 | `Symlink` | `FileWrites` |
-| `HTTP` | `UnknownField`, `NoHost`, `UnknownPath` |
-| `URL` | `UnknownField`, `NoHost`, `UnknownPath` |
+| `HTTP` | `UnknownField`, `NoHost`, `UnknownPath`, `GatewaySecrets` |
+| `URL` | `UnknownField`, `NoHost`, `UnknownPath`, `GatewaySecrets` |
 
 `ExpireLog`, `Token` and `Symlink` reach what the API has no operation for, and `HTTP` and `URL` send what the Go client cannot. An implementation outside this repository supplies them from its own side of the API, as the tests that run `Run` here do (`lib/machineapi/machineapifake/fake_test.go`, `orch/internal/orchd/machineapi_test.go`, `host/internal/api/singlehost_test.go`):
 

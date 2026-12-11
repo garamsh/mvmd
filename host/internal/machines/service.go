@@ -46,6 +46,11 @@ func (s *Server) create(caller, name string, spec machineapi.Spec) (machineapi.M
 			return machineapi.Machine{}, false, refuse(http.StatusUnprocessableEntity, machineapi.CodeSnapshotMismatch, "%v", err)
 		}
 	}
+	for i, b := range spec.SecretBindings {
+		if s.rec.Secrets[key(caller, b.Secret)] == nil {
+			return machineapi.Machine{}, false, refuse(http.StatusUnprocessableEntity, machineapi.CodeSecretNotFound, "spec.secretBindings[%d].secret: no secret %s", i, b.Secret)
+		}
+	}
 	id := newID()
 	m := &machine{Caller: caller, Name: name, ID: id, Spec: spec, Status: machineapi.Status{
 		Phase: machineapi.PhasePending, Address: s.address(id), Generation: 1, Capabilities: capabilities(spec),

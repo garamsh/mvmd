@@ -126,6 +126,24 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("DELETE "+p+"aliases/{hostname}", s.handle(func(c string, r *http.Request) (int, any, error) {
 		return http.StatusNoContent, nil, s.deleteAlias(c, r.PathValue("hostname"))
 	}))
+	m.HandleFunc("PUT "+p+"secrets/{name}", s.handle(func(c string, r *http.Request) (int, any, error) {
+		var req machineapi.SecretRequest
+		if err := decode(r, &req); err != nil {
+			return 0, nil, unquoted(err)
+		}
+		sc, created, err := s.putSecret(c, r.PathValue("name"), req)
+		return createdOr(created), sc, err
+	}))
+	m.HandleFunc("GET "+p+"secrets", s.handle(func(c string, _ *http.Request) (int, any, error) {
+		return http.StatusOK, s.secrets(c), nil
+	}))
+	m.HandleFunc("GET "+p+"secrets/{name}", s.handle(func(c string, r *http.Request) (int, any, error) {
+		sc, err := s.secret(c, r.PathValue("name"))
+		return http.StatusOK, sc, err
+	}))
+	m.HandleFunc("DELETE "+p+"secrets/{name}", s.handle(func(c string, r *http.Request) (int, any, error) {
+		return http.StatusNoContent, nil, s.deleteSecret(c, r.PathValue("name"))
+	}))
 	m.HandleFunc(register, s.answer(s.register))
 	m.HandleFunc("POST "+p+"renew", s.handle(func(_ string, r *http.Request) (int, any, error) {
 		cred, err := s.renew(r)

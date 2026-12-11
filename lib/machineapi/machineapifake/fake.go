@@ -65,6 +65,8 @@ type account struct {
 	log       []logged
 	// seq is the sequence number of the newest event; a cursor is a sequence number.
 	seq uint64
+	// secrets are the caller's secrets by name, with their values.
+	secrets map[string]machineapi.SecretRequest
 }
 
 type logged struct {
@@ -144,7 +146,7 @@ func refuse(status int, code machineapi.Code, format string, a ...any) error {
 func (f *Fake) account(caller string) *account {
 	a := f.callers[caller]
 	if a == nil {
-		a = &account{machines: map[string]*machine{}, snapshots: map[string]*snapshot{}}
+		a = &account{machines: map[string]*machine{}, snapshots: map[string]*snapshot{}, secrets: map[string]machineapi.SecretRequest{}}
 		f.callers[caller] = a
 	}
 	return a
@@ -250,6 +252,11 @@ func (f *Fake) create(caller, name string, spec machineapi.Spec) (machineapi.Mac
 		}
 		if err := machineapi.MatchVolumes(snap.s.Spec.Volumes, spec.Volumes); err != nil {
 			return machineapi.Machine{}, false, refuse(http.StatusUnprocessableEntity, machineapi.CodeSnapshotMismatch, "%v", err)
+		}
+	}
+	for i, b := range spec.SecretBindings {
+		if _, ok := a.secrets[b.Secret]; !ok {
+			return machineapi.Machine{}, false, refuse(http.StatusUnprocessableEntity, machineapi.CodeSecretNotFound, "spec.secretBindings[%d].secret: no secret %s", i, b.Secret)
 		}
 	}
 	id := newID()

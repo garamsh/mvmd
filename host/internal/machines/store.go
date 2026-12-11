@@ -49,6 +49,9 @@ func decodeRecords(b []byte) (*records, error) {
 	if r.Aliases == nil {
 		r.Aliases = map[string]*alias{}
 	}
+	if r.Secrets == nil {
+		r.Secrets = map[string]*secret{}
+	}
 	if r.Logs == nil {
 		r.Logs = map[string]*eventLog{}
 	}
