@@ -63,6 +63,19 @@ jobs:
       - name: Audit the Rust dependencies
         run: make audit
 
+  # The builder every package starts from is pinned by the config digest of builder.env, which a
+  # change to its Dockerfile moves. The job builds it and fails when the two disagree, so that
+  # make packages and make image do not stop on a stale pin after the change has merged.
+  builder:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the builder and check its config digest
+        run: make builder-check
+
   # The Firecracker Driver's tests boot a guest, so they need KVM, which make ci does not. The
   # job fails, and does not skip, when /dev/kvm cannot be used.
   firecracker:
