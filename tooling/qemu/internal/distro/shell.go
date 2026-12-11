@@ -101,7 +101,7 @@ func (s *Shell) Run(ctx context.Context, command string, stdin []byte) Result {
 		return Result{Err: fmt.Errorf("ssh to %s: %w", s.addr, err)}
 	}
 	defer func() { _ = sess.Close() }()
-	var stdout, stderr bytes.Buffer
+	var stdout, stderr lockedBuffer
 	sess.Stdout, sess.Stderr = &stdout, &stderr
 	if stdin != nil {
 		sess.Stdin = bytes.NewReader(stdin)
@@ -118,6 +118,25 @@ func (s *Shell) Run(ctx context.Context, command string, stdin []byte) Result {
 		err = fmt.Errorf("%s: %w", command, err)
 	}
 	return Result{Stdout: stdout.String(), Stderr: stderr.String(), Err: err}
+}
+
+// lockedBuffer is a buffer a session's output goroutine writes while Run reads it: Run returns on an
+// ended ctx without waiting for that goroutine, which can still be copying.
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
 }
 
 // Ready waits until the host answers a command, or until ctx ends.
