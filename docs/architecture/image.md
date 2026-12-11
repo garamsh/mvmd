@@ -7,6 +7,7 @@ Checked against garamsh/discussions#2 as read on 2026-11-08, §5 image section (
 ## Current decisions
 
 - **mvmd pulls from registries itself and converts to MachineImage, without a container engine.** The OCI image format is the input and distribution format only ([ADR 0001](./adr/0001-mvmd-is-a-containerd-like-microvm-runtime-that-does-not-know-gaon.md)).
+- **A pull reads an OCI image, or a Docker v2 schema 2 one as its OCI equivalent.** The Registry adapter maps each Docker v2 schema 2 media type of a manifest, a manifest list, a config and a layer to its OCI one, one for one, so nothing past the adapter sees a Docker type. A Docker schema 1 manifest, and a type the mapping does not name, is refused as any other unknown type ([ADR 0078](./adr/0078-a-pull-reads-a-docker-v2-schema-2-manifest-or-manifest-list-as-its-oci-equivalent-and-refuses-schema-1.md)).
 - **The node understands one format, MachineImage.** It is distributed as an OCI artifact, so existing registries and signing tools apply. It carries run configuration (entrypoint, environment, user, working directory, architecture, required kernel conditions), the root filesystem as EROFS chunks with a chunk index, an integrity root hash, an optional boot prefetch profile, and an optional kernel; with none, the platform default kernel is used (#2 §5, MachineImage proposal).
 - **Images arrive by conversion or, later, by a builder of mvmd's own.** Either way the node sees a MachineImage.
 - **A running VM's snapshot is a node-local cache, not a distribution source.** Template snapshots are derived per (image, kernel, VMM version, CPU family) combination and are never distributed, because they are less portable, large, and constrained by security (#2 §5).
@@ -76,6 +77,7 @@ The use case is `daemon/internal/image/` ([structure.md](./structure.md) §Ports
 - Why one `mkfs.erofs` run per layer, and how the tool was checked for whiteouts: [ADR 0006](./adr/0006-mkfs-erofs-converts-an-image-one-layer-at-a-time.md).
 - Why the output is lent to the converter's user and taken back, and what was weighed: [ADR 0024](./adr/0024-the-converters-user-holds-the-output-file-only-while-its-vmm-runs.md).
 - Why a gRPC contract the converter owns, how `mkfs.erofs` is built into the initrd, and how a failure is reported: [ADR 0017](./adr/0017-the-converter-serves-a-grpc-contract-it-owns-and-carries-mkfs-erofs-in-its-initrd.md).
+- Why a Docker v2 schema 2 image is read and a schema 1 one is not, and why the mapping sits in the Registry adapter: [ADR 0078](./adr/0078-a-pull-reads-a-docker-v2-schema-2-manifest-or-manifest-list-as-its-oci-equivalent-and-refuses-schema-1.md).
 - Why an OCI image layout and one index swap: [ADR 0007](./adr/0007-the-node-image-cache-is-an-oci-image-layout-published-by-one-index-swap.md).
 - Why fs-verity on the host and not dm-verity in the guest: [ADR 0008](./adr/0008-fs-verity-on-the-host-guards-every-read-of-a-machineimage.md).
 - The Image Store, the Registry and the Converter channel are driven ports ([structure.md](./structure.md) §Ports); the application sequences a pull across them.

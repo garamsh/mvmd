@@ -112,10 +112,10 @@ It prints `naructl: the caller <caller> may publish aliases in <domain>`. Repeat
 
 No `naructl` command creates a Machine: the caller does, over the Machine API ([naru ADR 0108](../../architecture/naru/adr/0108-orch-serves-a-versioned-machine-api-that-names-machines-and-never-hosts-to-callers-holding-a-signer-issued-caller-certificate.md)), with its Go client `lib/machineapi` or any HTTPS client that presents its certificate and trusts the orch authority. To try it with the pair of step 4, first publish an image in the profile's registry that meets both of these:
 
-- Its manifest is an OCI image manifest or index. A Docker `application/vnd.docker.distribution.manifest.v2+json` manifest, which `docker push` can write, is refused with `not an OCI image manifest or index`.
+- Its manifest is an OCI image manifest or index, or a Docker v2 schema 2 manifest or manifest list, which `docker push` can write ([ADR 0078](../../architecture/adr/0078-a-pull-reads-a-docker-v2-schema-2-manifest-or-manifest-list-as-its-oci-equivalent-and-refuses-schema-1.md)). A Docker schema 1 manifest is refused with `not an OCI or Docker v2 image manifest or index`.
 - Its entrypoint can listen on its service's port as the image's user. In the guest a non-root user cannot bind a port below 1024: the entrypoint exits and `naructl events` shows `machine.restart`.
 
-Both were seen on aurora at commit `aba2efc5049797e10f61390c5eb3bdc038d3ac37` ([#389](https://github.com/garamsh/naru/issues/389#issuecomment-7433139754)). Then write `machine.json`:
+The second was seen on aurora at commit `aba2efc5049797e10f61390c5eb3bdc038d3ac37` ([#389](https://github.com/garamsh/naru/issues/389#issuecomment-7433139754)), as was the refusal of a Docker v2 manifest, which ADR 0078 since removed. Then write `machine.json`:
 
 ```json
 {

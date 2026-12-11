@@ -27,6 +27,27 @@ import (
 // host parses.
 const maxJSONBytes = 4 << 20
 
+// dockerTypes maps each Docker image manifest v2 schema 2 media type to the
+// OCI media type it is read as, one for one, as containerd v2.4.3's
+// ConvertDockerMediaTypeToOCI does (ADR 0078). Schema 1 has no entry.
+var dockerTypes = map[string]string{
+	"application/vnd.docker.distribution.manifest.v2+json":      ocispec.MediaTypeImageManifest,
+	"application/vnd.docker.distribution.manifest.list.v2+json": ocispec.MediaTypeImageIndex,
+	"application/vnd.docker.container.image.v1+json":            ocispec.MediaTypeImageConfig,
+	"application/vnd.docker.image.rootfs.diff.tar":              ocispec.MediaTypeImageLayer,
+	"application/vnd.docker.image.rootfs.diff.tar.gzip":         ocispec.MediaTypeImageLayerGzip,
+	"application/vnd.docker.image.rootfs.foreign.diff.tar":      "application/vnd.oci.image.layer.nondistributable.v1.tar",
+	"application/vnd.docker.image.rootfs.foreign.diff.tar.gzip": "application/vnd.oci.image.layer.nondistributable.v1.tar+gzip",
+}
+
+// ociType is the OCI media type a descriptor's media type is read as.
+func ociType(mediaType string) string {
+	if oci, ok := dockerTypes[mediaType]; ok {
+		return oci
+	}
+	return mediaType
+}
+
 // Credential is what a registry is asked to accept as the node's identity. It
 // prints as redacted, so a log line that holds one leaks nothing.
 type Credential struct {
@@ -99,7 +120,7 @@ func (r *Registry) Manifest(ctx context.Context, ref image.Reference, platform i
 	if err != nil {
 		return image.Manifest{}, err
 	}
-	switch desc.MediaType {
+	switch ociType(desc.MediaType) {
 	case ocispec.MediaTypeImageManifest:
 		return parseManifest(top)
 	case ocispec.MediaTypeImageIndex:
@@ -117,7 +138,7 @@ func (r *Registry) Manifest(ctx context.Context, ref image.Reference, platform i
 		}
 		return parseManifest(content)
 	default:
-		return image.Manifest{}, fmt.Errorf("manifest %s has media type %q, which is not an OCI image manifest or index", ref.Digest, desc.MediaType)
+		return image.Manifest{}, fmt.Errorf("manifest %s has media type %q, which is not an OCI or Docker v2 image manifest or index", ref.Digest, desc.MediaType)
 	}
 }
 
@@ -186,7 +207,10 @@ func (r *Registry) repository(ref image.Reference) (*remote.Repository, error) {
 		return nil, fmt.Errorf("repository %q names a tag or a digest; a pull names the digest in the reference", ref.Repository)
 	}
 	repo.Client = r.client
-	repo.ManifestMediaTypes = []string{ocispec.MediaTypeImageManifest, ocispec.MediaTypeImageIndex}
+	repo.ManifestMediaTypes = []string{
+		ocispec.MediaTypeImageManifest, ocispec.MediaTypeImageIndex,
+		"application/vnd.docker.distribution.manifest.v2+json", "application/vnd.docker.distribution.manifest.list.v2+json",
+	}
 	return repo, nil
 }
 
@@ -214,18 +238,21 @@ func parseManifest(content []byte) (image.Manifest, error) {
 	if err != nil {
 		return image.Manifest{}, fmt.Errorf("manifest config: %w", err)
 	}
+	config.MediaType = ociType(config.MediaType)
 	out := image.Manifest{Config: config}
 	for i, l := range m.Layers {
 		d, err := describe(l)
 		if err != nil {
 			return image.Manifest{}, fmt.Errorf("manifest layer %d: %w", i, err)
 		}
+		d.MediaType = ociType(d.MediaType)
 		out.Layers = append(out.Layers, d)
 	}
 	return out, nil
 }
 
-// selectPlatform returns the first manifest of the index for the platform.
+// selectPlatform returns the first manifest of the index for the platform,
+// with the media type the index gives it, which its fetch asks for.
 func selectPlatform(content []byte, platform image.Platform) (ocispec.Descriptor, error) {
 	var idx ocispec.Index
 	if err := json.Unmarshal(content, &idx); err != nil {
@@ -235,8 +262,8 @@ func selectPlatform(content []byte, platform image.Platform) (ocispec.Descriptor
 		if m.Platform == nil || m.Platform.OS != platform.OS || m.Platform.Architecture != platform.Architecture {
 			continue
 		}
-		if m.MediaType != ocispec.MediaTypeImageManifest {
-			return ocispec.Descriptor{}, fmt.Errorf("the index's manifest for %s/%s has media type %q, which is not an OCI image manifest", platform.OS, platform.Architecture, m.MediaType)
+		if ociType(m.MediaType) != ocispec.MediaTypeImageManifest {
+			return ocispec.Descriptor{}, fmt.Errorf("the index's manifest for %s/%s has media type %q, which is not an OCI or Docker v2 image manifest", platform.OS, platform.Architecture, m.MediaType)
 		}
 		if _, err := describe(m); err != nil {
 			return ocispec.Descriptor{}, fmt.Errorf("the index's manifest for %s/%s: %w", platform.OS, platform.Architecture, err)

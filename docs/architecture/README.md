@@ -111,5 +111,6 @@ Decisions:
 - [ADR 0075](./adr/0075-a-fresh-disks-root-is-given-to-the-entrypoints-user-a-machine-reports-that-user-and-a-write-names-the-owner-of-what-it-creates.md) — a fresh disk's root is given to the entrypoint's user, a Machine reports that user, and a write names the owner of what it creates (it adds to ADR 0050's mount and ADR 0048's user, and to the file access of Write file and Patch file)
 - [ADR 0076](./adr/0076-any-user-in-the-guest-may-bind-a-port-below-1024.md) — any user in the guest may bind a port below 1024
 - [ADR 0077](./adr/0077-naru-joins-this-repository-with-its-history-its-units-keep-their-paths-and-its-decisions-keep-their-numbers-under-docs-architecture-naru.md) — naru joins this repository with its history: its units keep their paths, and its decisions keep their numbers under `docs/architecture/naru/`
+- [ADR 0078](./adr/0078-a-pull-reads-a-docker-v2-schema-2-manifest-or-manifest-list-as-its-oci-equivalent-and-refuses-schema-1.md) — a pull reads a Docker v2 schema 2 manifest or manifest list as its OCI equivalent, and refuses schema 1 (it adds to steps 3 and 5 of ADR 0007's Pull image)
 
 The template for a new ADR is [adr/0000-template.md](./adr/0000-template.md).
