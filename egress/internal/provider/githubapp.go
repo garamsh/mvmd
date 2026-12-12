@@ -1,5 +1,6 @@
 // Package provider obtains the short-lived tokens the gateway puts in place of a placeholder for a
-// secret whose provider issues one (ADR 0083 item 4): a GitHub App's installation token. The
+// secret whose provider issues one (ADR 0083 item 4): a GitHub App's installation token, or an
+// access token an OAuth 2.0 refresh token obtains. The
 // secret's value, the long-lived key, is used here to obtain a token and goes nowhere else.
 package provider
 
@@ -55,10 +56,14 @@ type Tokens struct {
 // slot is one secret's token. mu is held while it is obtained, so concurrent requests for the
 // secret wait for one answer instead of each asking.
 type slot struct {
-	mu      sync.Mutex
-	source  [sha256.Size]byte
-	token   string
-	expires time.Time
+	mu sync.Mutex
+	// source identifies the provider's settings the token was obtained with, and origin the value
+	// the table gave, so a changed setting or value discards what descends from the old ones.
+	source, origin [sha256.Size]byte
+	token          string
+	expires        time.Time
+	// rotated is the refresh token an OAuth provider's answer replaced the secret's value with.
+	rotated string
 }
 
 // NewTokens returns Tokens that obtain tokens with client.
@@ -66,12 +71,12 @@ func NewTokens(client *http.Client) *Tokens {
 	return &Tokens{client: client, slots: map[egressapi.SecretRef]*slot{}}
 }
 
-// Token returns the token to put in for b, a ProviderGitHubApp secret, at now: the one it holds
-// for b while it is more than RenewBefore from its expiry and was obtained with b's key and App,
-// else a new one. The error is an *Error.
+// Token returns the token to put in for b, a ProviderGitHubApp or ProviderOAuthRefresh secret, at
+// now: the one it holds for b while it is more than RenewBefore from its expiry and was obtained
+// with b's settings and value, else a new one. The error is an *Error.
 func (t *Tokens) Token(ctx context.Context, b egressapi.Bound, now time.Time) (string, error) {
-	if b.GitHubApp == nil {
-		return "", &Error{"the secret is not a " + egressapi.ProviderGitHubApp + " secret"}
+	if b.GitHubApp == nil && b.OAuth == nil {
+		return "", &Error{"the secret's provider issues no token"}
 	}
 	t.mu.Lock()
 	s := t.slots[b.Secret]
@@ -81,17 +86,23 @@ func (t *Tokens) Token(ctx context.Context, b egressapi.Bound, now time.Time) (s
 	}
 	t.mu.Unlock()
 
-	src := source(b)
+	src, origin := source(b), sha256.Sum256([]byte(b.Value))
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.source == src && s.token != "" && now.Before(s.expires.Add(-RenewBefore)) {
+	if s.source != src || s.origin != origin {
+		s.source, s.origin, s.token, s.expires, s.rotated = src, origin, "", time.Time{}, ""
+	}
+	if s.token != "" && now.Before(s.expires.Add(-RenewBefore)) {
 		return s.token, nil
+	}
+	if b.OAuth != nil {
+		return t.refresh(ctx, s, b, now)
 	}
 	token, expires, err := t.obtain(ctx, *b.GitHubApp, string(b.Value), now)
 	if err != nil {
 		return "", err
 	}
-	s.source, s.token, s.expires = src, token, expires
+	s.token, s.expires = token, expires
 	return token, nil
 }
 
@@ -107,10 +118,14 @@ func (t *Tokens) Forget(keep func(egressapi.SecretRef) bool) {
 	}
 }
 
-// source identifies what a token was obtained with, so a changed key or App obtains a new one.
+// source identifies the settings a token was obtained with, so a changed App, API, endpoint or
+// client obtains a new one. The value is not in it: slot.origin holds that.
 func source(b egressapi.Bound) [sha256.Size]byte {
+	if o := b.OAuth; o != nil {
+		return sha256.Sum256([]byte(fmt.Sprintf("oauth\x00%s\x00%s\x00%s\x00%s\x00%s", o.TokenURL, o.ClientID, o.ClientAuth, string(o.ClientSecret), o.Scope)))
+	}
 	a := b.GitHubApp
-	return sha256.Sum256([]byte(fmt.Sprintf("%d\x00%d\x00%s\x00%s", a.AppID, a.InstallationID, a.API, string(b.Value))))
+	return sha256.Sum256([]byte(fmt.Sprintf("github\x00%d\x00%d\x00%s", a.AppID, a.InstallationID, a.API)))
 }
 
 // tokenAnswer is the part of GitHub's answer to an access token request the gateway reads.

@@ -95,10 +95,13 @@ func New(conf Config) *Gateway {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	g := &Gateway{conf: conf, ctx: ctx, cancel: cancel}
-	g.tokens = provider.NewTokens(&http.Client{Timeout: requestTimeout, Transport: &http.Transport{
-		DialContext:     g.dialChecked,
-		TLSClientConfig: &tls.Config{RootCAs: conf.Roots, MinVersion: tls.VersionTLS12},
-	}})
+	g.tokens = provider.NewTokens(&http.Client{Timeout: requestTimeout,
+		// An answer that redirects is the provider's answer, not a place to send a key or a token to.
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		Transport: &http.Transport{
+			DialContext:     g.dialChecked,
+			TLSClientConfig: &tls.Config{RootCAs: conf.Roots, MinVersion: tls.VersionTLS12},
+		}})
 	return g
 }
 

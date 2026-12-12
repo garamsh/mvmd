@@ -164,6 +164,46 @@ func TestTable_CheckRefusesATableWhole(t *testing.T) {
 		{"a githubApp whose api has no host", func(t *egressapi.Table) {
 			app(t, egressapi.GitHubApp{AppID: 1, InstallationID: 2, API: "https:///api"})
 		}},
+		{"a fixed secret that names an oauthRefresh", func(t *egressapi.Table) { t.Secrets[0].OAuth = &egressapi.OAuthRefresh{} }},
+		{"a githubApp secret that names an oauthRefresh", func(t *egressapi.Table) {
+			app(t, egressapi.GitHubApp{AppID: 1, InstallationID: 2})
+			t.Secrets[0].OAuth = &egressapi.OAuthRefresh{}
+		}},
+		{"an oauthRefresh secret that names a githubApp", func(t *egressapi.Table) {
+			oauth(t, egressapi.OAuthRefresh{TokenURL: "https://idp.example.com/token", ClientID: "c", ClientAuth: egressapi.ClientAuthNone})
+			t.Secrets[0].GitHubApp = &egressapi.GitHubApp{AppID: 1, InstallationID: 2}
+		}},
+		{"an oauthRefresh secret that names no oauthRefresh", func(t *egressapi.Table) { t.Secrets[0].Provider = egressapi.ProviderOAuthRefresh }},
+		{"an oauthRefresh whose tokenUrl is http", func(t *egressapi.Table) {
+			oauth(t, egressapi.OAuthRefresh{TokenURL: "http://idp.example.com/token", ClientID: "c", ClientAuth: egressapi.ClientAuthNone})
+		}},
+		{"an oauthRefresh whose tokenUrl has a user", func(t *egressapi.Table) {
+			oauth(t, egressapi.OAuthRefresh{TokenURL: "https://u:p@idp.example.com/token", ClientID: "c", ClientAuth: egressapi.ClientAuthNone})
+		}},
+		{"an oauthRefresh whose tokenUrl has a query", func(t *egressapi.Table) {
+			oauth(t, egressapi.OAuthRefresh{TokenURL: "https://idp.example.com/token?x=1", ClientID: "c", ClientAuth: egressapi.ClientAuthNone})
+		}},
+		{"an oauthRefresh with no clientId", func(t *egressapi.Table) {
+			oauth(t, egressapi.OAuthRefresh{TokenURL: "https://idp.example.com/token", ClientAuth: egressapi.ClientAuthNone})
+		}},
+		{"an oauthRefresh with no clientAuth", func(t *egressapi.Table) {
+			oauth(t, egressapi.OAuthRefresh{TokenURL: "https://idp.example.com/token", ClientID: "c", ClientSecret: "s"})
+		}},
+		{"an oauthRefresh whose clientAuth is unknown", func(t *egressapi.Table) {
+			oauth(t, egressapi.OAuthRefresh{TokenURL: "https://idp.example.com/token", ClientID: "c", ClientAuth: "private_key_jwt"})
+		}},
+		{"an oauthRefresh that authenticates by secret and has none", func(t *egressapi.Table) {
+			oauth(t, egressapi.OAuthRefresh{TokenURL: "https://idp.example.com/token", ClientID: "c", ClientAuth: egressapi.ClientAuthBasic})
+		}},
+		{"a public oauthRefresh client that has a secret", func(t *egressapi.Table) {
+			oauth(t, egressapi.OAuthRefresh{TokenURL: "https://idp.example.com/token", ClientID: "c", ClientAuth: egressapi.ClientAuthNone, ClientSecret: "s"})
+		}},
+		{"an oauthRefresh clientSecret with a control character", func(t *egressapi.Table) {
+			oauth(t, egressapi.OAuthRefresh{TokenURL: "https://idp.example.com/token", ClientID: "c", ClientAuth: egressapi.ClientAuthPost, ClientSecret: "s\n"})
+		}},
+		{"an oauthRefresh scope with a quote", func(t *egressapi.Table) {
+			oauth(t, egressapi.OAuthRefresh{TokenURL: "https://idp.example.com/token", ClientID: "c", ClientAuth: egressapi.ClientAuthNone, Scope: `a"b`})
+		}},
 		{"a secret value longer than MaxValue", func(t *egressapi.Table) {
 			t.Secrets[0].Value = egressapi.Value(strings.Repeat("v", egressapi.MaxValue+1))
 		}},
@@ -310,4 +350,32 @@ func TestTable_CheckCarriesAGitHubAppSecretWithItsAPI(t *testing.T) {
 		Secrets: []egressapi.Secret{{SecretRef: gh, Hosts: []string{"api.github.com"}, Value: key}}}
 	_, err := fixed.Check()
 	assert.Error(t, err, "control: the same value is refused for a fixed secret, whose value goes in a header")
+}
+
+// oauth makes the table's first secret an OAuth refresh secret of o.
+func oauth(t *egressapi.Table, o egressapi.OAuthRefresh) {
+	t.Secrets[0].Provider, t.Secrets[0].OAuth = egressapi.ProviderOAuthRefresh, &o
+}
+
+func TestTable_CheckCarriesAnOAuthRefreshSecretAndPrintsNoClientSecret(t *testing.T) {
+	ref := egressapi.SecretRef{Caller: "alice", Name: "drive"}
+	for _, auth := range []string{egressapi.ClientAuthBasic, egressapi.ClientAuthPost, egressapi.ClientAuthNone} {
+		o := egressapi.OAuthRefresh{TokenURL: "https://idp.example.com/token", ClientID: "client", ClientAuth: auth, Scope: "a b"}
+		if auth != egressapi.ClientAuthNone {
+			o.ClientSecret = "cl1ent-s3cret"
+		}
+		table := egressapi.Table{
+			Listen: netip.MustParseAddr("10.88.0.1"),
+			Workspaces: []egressapi.Workspace{{ID: "bound", Source: netip.MustParseAddr("10.88.0.2"), Hosts: []string{"api.example.com"},
+				Bindings: []egressapi.Binding{{Placeholder: "DRIVE_TOKEN", Secret: ref}}}},
+			Secrets: []egressapi.Secret{{SecretRef: ref, Hosts: []string{"api.example.com"}, Value: "refresh-token", Provider: egressapi.ProviderOAuthRefresh, OAuth: &o}},
+		}
+		r, err := table.Check()
+		require.NoError(t, err, auth)
+		a, _ := r.Lookup(netip.MustParseAddr("10.88.0.2"))
+		require.Len(t, a.Bindings, 1)
+		require.NotNil(t, a.Bindings[0].OAuth)
+		assert.Equal(t, o, *a.Bindings[0].OAuth)
+		assert.NotContains(t, fmt.Sprintf("%v %+v %#v", a.Bindings[0].OAuth, *a.Bindings[0].OAuth, a.Bindings[0].OAuth.ClientSecret), "cl1ent-s3cret")
+	}
 }

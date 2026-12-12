@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -31,6 +32,11 @@ import (
 // certificate chains to a root the gateway trusts unless untrusted is set.
 type tokenEndpoint struct {
 	untrusted bool
+	// oauth makes it an OAuth token endpoint at /token: it answers a refresh grant with the next
+	// access token and rotates the refresh token, or with status and body when status is set.
+	oauth bool
+	body  string
+	forms []url.Values
 
 	mu     sync.Mutex
 	asked  int
@@ -62,6 +68,18 @@ func (f *fixture) serveTokens(e *tokenEndpoint, addr netip.Addr) string {
 		e.mu.Lock()
 		defer e.mu.Unlock()
 		e.asked++
+		if e.oauth {
+			_ = r.ParseForm()
+			e.forms = append(e.forms, r.PostForm)
+			if e.status != 0 {
+				w.WriteHeader(e.status)
+				_, _ = w.Write([]byte(e.body))
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"access_token": fmt.Sprintf("%saccess%d", marker, e.asked),
+				"refresh_token": fmt.Sprintf("%srotated%d", marker, e.asked), "expires_in": 3600})
+			return
+		}
 		e.jwts = append(e.jwts, strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
 		if r.URL.Path != "/app/installations/77/access_tokens" || r.Method != http.MethodPost {
 			w.WriteHeader(http.StatusNotFound)
@@ -158,6 +176,79 @@ func TestGateway_RefusesARequestWhenTheTokenCannotBeObtained(t *testing.T) {
 			}
 			require.NotNil(t, refused)
 			assert.Equal(t, tt.reason, refused["reason"])
+		})
+	}
+}
+
+// oauthFixture is secretFixture whose github secret is an OAuth refresh token's, its access tokens
+// from e at addr, with the refresh token and the client secret as markers no log line may hold.
+func oauthFixture(t *testing.T, e *tokenEndpoint, addr netip.Addr) (*fixture, func() int32) {
+	e.oauth = true
+	f, hits := secretFixture(t, []string{"api.github.com"}, egressapi.Secret{})
+	f.serveTokens(e, addr)
+	tbl := secretTable([]string{"api.github.com"}, egressapi.Secret{Value: marker + "refresh", Provider: egressapi.ProviderOAuthRefresh,
+		OAuth: &egressapi.OAuthRefresh{TokenURL: "https://tokens.example.com/token", ClientID: "client",
+			ClientAuth: egressapi.ClientAuthPost, ClientSecret: marker + "clientsecret"}})
+	require.NoError(t, f.gw.SetTable(tbl))
+	t.Cleanup(func() {
+		for _, m := range []string{marker + "refresh", marker + "clientsecret", marker + "access", marker + "rotated", "DESCRIPTION"} {
+			assert.NotContains(t, f.log.String(), m, "a log line holds a refresh token, a client secret, an access token or an error description")
+		}
+	})
+	return f, hits.Load
+}
+
+func TestGateway_PutsInAnAccessTokenAnOAuthRefreshTokenObtainsAndRotatesTheRefreshToken(t *testing.T) {
+	e := &tokenEndpoint{}
+	f, hits := oauthFixture(t, e, publicAddr2)
+	cl := f.client()
+
+	for range 2 {
+		status, got, answer := do(t, cl, newRequest(t, http.MethodGet, "https://api.github.com/x", "", "Authorization", "Bearer GH_TOKEN"))
+		require.Equal(t, http.StatusOK, status, answer)
+		assert.Equal(t, "Bearer "+marker+"access1", got.Header.Get("Authorization"))
+	}
+	assert.EqualValues(t, 2, hits())
+	assert.Equal(t, 1, e.count(), "the access token is reused")
+	assert.Equal(t, marker+"refresh", e.forms[0].Get("refresh_token"))
+
+	// The same table given again keeps the rotated token; the access token is not asked for again.
+	require.NoError(t, f.gw.SetTable(secretTable([]string{"api.github.com"}, egressapi.Secret{Value: marker + "refresh", Provider: egressapi.ProviderOAuthRefresh,
+		OAuth: &egressapi.OAuthRefresh{TokenURL: "https://tokens.example.com/token", ClientID: "client",
+			ClientAuth: egressapi.ClientAuthPost, ClientSecret: marker + "clientsecret"}})))
+	status, got, _ := do(t, cl, newRequest(t, http.MethodGet, "https://api.github.com/x", "", "Authorization", "Bearer GH_TOKEN"))
+	require.Equal(t, http.StatusOK, status)
+	assert.Equal(t, "Bearer "+marker+"access1", got.Header.Get("Authorization"))
+	assert.Equal(t, 1, e.count())
+}
+
+func TestGateway_RefusesARequestWhenTheOAuthEndpointFails(t *testing.T) {
+	tests := []struct {
+		name      string
+		addr      netip.Addr
+		status    int
+		body      string
+		untrusted bool
+		reason    string
+	}{
+		{"invalid_grant", publicAddr2, http.StatusBadRequest, `{"error":"invalid_grant","error_description":"DESCRIPTION"}`, false,
+			"the gateway could not obtain a token for alice/github: the provider answered 400 (invalid_grant)"},
+		{"a server error", publicAddr2, http.StatusInternalServerError, `DESCRIPTION`, false,
+			"the gateway could not obtain a token for alice/github: the provider answered 500"},
+		{"a certificate the trust store refuses", publicAddr2, 0, "", true,
+			"the gateway could not obtain a token for alice/github: the provider could not be reached: its certificate did not verify"},
+		{"an endpoint that resolves to loopback", netip.MustParseAddr("127.0.0.1"), 0, "", false,
+			"the gateway could not obtain a token for alice/github: the provider could not be reached: the destination resolves only to addresses a workspace may not reach"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := &tokenEndpoint{status: tt.status, body: tt.body, untrusted: tt.untrusted}
+			f, hits := oauthFixture(t, e, tt.addr)
+
+			status, _, answer := do(t, f.client(), newRequest(t, http.MethodGet, "https://api.github.com/x", "", "Authorization", "Bearer GH_TOKEN"))
+			assert.Equal(t, http.StatusBadGateway, status)
+			assert.Contains(t, answer, tt.reason)
+			assert.EqualValues(t, 0, hits(), "the request is not forwarded, with the placeholder or the refresh token")
 		})
 	}
 }
