@@ -57,6 +57,17 @@ On a host installed from the packages ([install.md](./install.md) §Install the 
 
 The supervisors and VMMs are in `/sys/fs/cgroup/mvmd-supervisors` and `/sys/fs/cgroup/mvmd-vmm`, outside every unit, so neither the restart nor a removal of the packages stops a Machine. A removal stops and disables the package's units and leaves the Machines running until their fencing expiry.
 
+### From a package that kept its state under /var/lib/naru
+
+The packages of `0.1.0~dev.6` kept the state of the signer, orch and hostd under `/var/lib/naru/signer`, `/var/lib/naru/orch` and `/var/lib/naru/hostd`; the packages after it keep it under `/var/lib/mvm-signer`, `/var/lib/mvm-orchd` and `/var/lib/mvm-hostd`, and `mvmctl`'s own state under `/var/lib/mvmctl/single-host` and `/var/lib/mvmctl/callers` ([ADR 0101](../architecture/adr/0101-the-packages-state-directories-are-one-per-program-named-for-it-and-the-image-keeps-var-lib-naru-until-867-removes-it.md)). The upgrade moves the state itself; the operator does nothing beyond step 2 above. Each package's post-install script, on an upgrade and before it restarts a unit:
+
+- finds each old directory of its package and, when the old one exists and the new one does not, stops the package's units that run, renames the directory (the same file system, so its owner, mode and contents are kept and nothing is copied), changes the home of the system user from the old directory to the new one, and starts again the units it stopped. A unit that was stopped stays stopped.
+- leaves a fresh install alone, and an upgrade whose old directory is absent or a symbolic link.
+- when both the old and the new directory exist, moves nothing and prints a line naming both; the unit then uses the new one. If the state is in the old one, stop the units and run `mv -T <old> <new>` after removing the new directory, which holds only what the unit made since.
+- when it cannot move a directory (another file system, or the rename fails), leaves the old directory where it is, leaves the package's units stopped, and fails the upgrade with a line naming the directory. A unit started without its state would make a new signer key, a new etcd cluster or a new tunnel key. The operator moves the directory by hand with `mv -T <old> <new>`, starts the units, and runs the package manager's install again.
+
+`/var/lib/naru` itself is removed when the moves leave it empty. (The move is run by `packaging/postinstall-test.sh` in a temporary root with stand-ins for `systemctl`; it has not been run against a host.)
+
 ## What this does not cover
 
 - A change to the shape of `mvmd.db` between two releases: the repository holds no migration, and whether an older mvmd reads what a newer wrote has not been tried. A record a mvmd cannot read is not discarded: the Machine is Faulted with the reason, and its stored bytes stay (`daemon/internal/machine/restore.go:22`, read).

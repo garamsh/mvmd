@@ -21,7 +21,7 @@ Drafted for #993 item 1. sauce instructed on 2026-12-12 that names left over fro
 
 ## Consequences
 
-- A package host installed before this change holds state under `/var/lib/naru/...`; the new units do not read it. Its operator moves each directory to the new name with the unit stopped, or reinstalls. Three aurora nodes are installed with the old paths first and need that step; no other package host exists before the first release.
+- **A package host installed before this change upgrades in place.** The packages of `0.1.0~dev.6` hold state under `/var/lib/naru/{signer,orch,hostd}`, as do `mvmctl`'s `single-host` and `callers`. Each package's post-install script, on an upgrade and before it restarts a unit, renames each old directory to the new name when the old exists and the new does not (a rename on one file system, so owner, mode and contents are kept), with the package's running units stopped for it and started again, and moves the home of the system user with it. A fresh install touches nothing. A directory that cannot be renamed stays where it is, the units stay stopped and the install fails naming it, because a unit started without its state makes a new signer key, a new etcd cluster or a new tunnel key; the script deletes no state. Where both directories exist it moves nothing and says so. `docs/operations/upgrade.md` §From a package that kept its state under /var/lib/naru gives the operator's side, and `packaging/postinstall-test.sh` tests the script in a temporary root. Three aurora nodes carry the old paths.
 - `lib/init` carries a few explicit arguments that #867 deletes with it.
 - The defaults documented in `docs/architecture/naru/host.md` and `signer.md` are the package's, with the image's override stated.
 

@@ -112,27 +112,28 @@ EOF
 # Each package, with the units its scripts restart on an upgrade and stop on a removal, the
 # sysusers.d file that makes its system user, the user and group whose ID must be the one named, and
 # the sysctl.d file its post-install script applies, and the other packages' units its scripts
-# restart on an upgrade and leave on a removal (ADR 0090).
+# restart on an upgrade and leave on a removal (ADR 0090), and the state directories an upgrade moves,
+# each as old:new (ADR 0101).
 packages=(
-  "mvmctl|||||"
-  "mvm-guest|||||"
-  "mvmd|mvmd.service|||60-mvmd.conf|"
-  "mvm-hostd|mvm-hostd.service||||"
-  "mvm-signer|mvm-signer.service|mvm-signer.conf|||"
-  "mvm-orchd|mvm-orchd.service|mvm-orchd.conf|||"
-  "mvm-proxy|mvm-proxy.service|mvm-proxy.conf|mvm-proxy:6003||"
-  "mvm-egress|mvm-egress.service|mvm-egress.conf|mvm-egress:6004||"
-  "mvm-vmm-firecracker|||||mvmd.service"
-  "mvm-vmm-cloud-hypervisor|||||mvmd.service"
+  "mvmctl||||||/var/lib/naru/single-host:/var/lib/mvmctl/single-host /var/lib/naru/callers:/var/lib/mvmctl/callers"
+  "mvm-guest||||||"
+  "mvmd|mvmd.service|||60-mvmd.conf||"
+  "mvm-hostd|mvm-hostd.service|||||/var/lib/naru/hostd:/var/lib/mvm-hostd"
+  "mvm-signer|mvm-signer.service|mvm-signer.conf||||/var/lib/naru/signer:/var/lib/mvm-signer"
+  "mvm-orchd|mvm-orchd.service|mvm-orchd.conf||||/var/lib/naru/orch:/var/lib/mvm-orchd"
+  "mvm-proxy|mvm-proxy.service|mvm-proxy.conf|mvm-proxy:6003|||"
+  "mvm-egress|mvm-egress.service|mvm-egress.conf|mvm-egress:6004|||"
+  "mvm-vmm-firecracker|||||mvmd.service|"
+  "mvm-vmm-cloud-hypervisor|||||mvmd.service|"
 )
 rm -f "$out"/*.deb "$out"/*.rpm "$out"/*.pkg.tar.zst
 for p in "${packages[@]}"; do
-  IFS='|' read -r name units sysusers ids sysctl restarts <<<"$p"
+  IFS='|' read -r name units sysusers ids sysctl restarts moves <<<"$p"
   dir=$work/pkg/$name
   mkdir -p "$dir/scripts"
   for s in postinstall preremove postremove; do
     sed -e "s|@PACKAGE@|$name|g" -e "s|@UNITS@|'$units'|g" -e "s|@SYSUSERS@|'$sysusers'|g" \
-      -e "s|@FIXED_IDS@|'$ids'|g" -e "s|@SYSCTL@|'$sysctl'|g" -e "s|@RESTARTS@|'$restarts'|g" \
+      -e "s|@FIXED_IDS@|'$ids'|g" -e "s|@SYSCTL@|'$sysctl'|g" -e "s|@RESTARTS@|'$restarts'|g" -e "s|@STATE_MOVES@|'$moves'|g" \
       "$here/scripts/$s.sh" >"$dir/scripts/$s"
     chmod 0755 "$dir/scripts/$s"
   done
