@@ -176,6 +176,7 @@ func (s *Server) resumeSnapshot(w http.ResponseWriter, r *http.Request) {
 	}
 	fields = append(fields, checkRules("networkPolicy.egress", req.NetworkPolicy.Egress)...)
 	fields = append(fields, checkRules("networkPolicy.ingress", req.NetworkPolicy.Ingress)...)
+	fields = append(fields, checkGateway(req.Gateway, nil, false, req.Network)...)
 	if len(fields) > 0 {
 		invalid(w, fields...)
 		return
@@ -186,21 +187,52 @@ func (s *Server) resumeSnapshot(w http.ResponseWriter, r *http.Request) {
 	if req.Network != "" && !s.checkNetwork(w, req.Network) {
 		return
 	}
+	// A microVM resumed on no network leaves through the gateway, as it did when it was created: its
+	// environment, the snapshot's, names the gateway as its proxy already.
+	gate := gated(false, req.Network)
+	policy := req.NetworkPolicy
+	if gate {
+		if s.noEgress(w) {
+			return
+		}
+		policy = s.withGatewayRule(policy)
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), callTimeout)
 	defer cancel()
+	if gate {
+		// mvmd chooses the address, which may have been a Machine's whose workspace the gateway
+		// still holds, if it refused the table without it.
+		if err := s.deps.Egress.Settle(ctx); err != nil {
+			s.gatewayFail(w, err)
+			return
+		}
+	}
 	m, err := s.deps.Runtime.RestoreMachine(ctx, mvmd.Restore{
-		ID: req.Name, SnapshotID: r.PathValue("name"), Policy: req.NetworkPolicy,
+		ID: req.Name, SnapshotID: r.PathValue("name"), Policy: policy,
 	})
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	if err := s.attach(ctx, req.Network, m); err != nil {
+	undo := func() {
 		// The microVM runs; delete it and keep its disks, which are the snapshot's.
 		undo, cancelUndo := cleanupContext(ctx)
 		defer cancelUndo()
 		_ = s.deps.Runtime.StopMachine(undo, m.ID, defaultGrace)
 		_ = s.deps.Runtime.DeleteMachine(undo, m.ID)
+		if gate {
+			s.removeWorkspace(m.ID)
+		}
+	}
+	if gate && req.Gateway != nil {
+		if err := s.putWorkspace(ctx, req.Name, req.Gateway, m); err != nil {
+			undo()
+			s.gatewayFail(w, err)
+			return
+		}
+	}
+	if err := s.attach(ctx, req.Network, m); err != nil {
+		undo()
 		s.networkFail(w, err)
 		return
 	}

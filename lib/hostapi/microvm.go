@@ -34,6 +34,9 @@ type CreateRequest struct {
 	// its address, which mvmd gives it. Absent,
 	// the microVM is on no network and the host forwards nothing for it.
 	Network string `json:"network,omitempty"`
+	// Gateway is what the host's egress gateway is given for an image-form microVM on no network, a
+	// Machine; it is refused with a network or the OS form.
+	Gateway *Gateway `json:"gateway,omitempty"`
 
 	// The OS form, in place of Image, RootDiskBytes, Disks, Env and Command: a microVM that boots
 	// BootSet, with Cmdline added to the kernel's command line, a data disk of DataDisk bytes, a

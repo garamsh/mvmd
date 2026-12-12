@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/garamsh/mvmd/host/internal/api"
+	hostegress "github.com/garamsh/mvmd/host/internal/egress"
 	"github.com/garamsh/mvmd/host/internal/enroll"
 	"github.com/garamsh/mvmd/host/internal/fence"
 	"github.com/garamsh/mvmd/host/internal/hardware"
@@ -44,7 +45,7 @@ func main() {
 		hostFile = flag.String("host-file", "/run/mvm-hostd/host.json", "region and labels, written by init from spec.host")
 		initFile = flag.String("init-file", "/run/mvm-hostd/init.json", "the version, slot and last upgrade of the naru the host runs, written by init")
 		socket   = flag.String("mvmd-socket", "/run/mvmd.sock", "mvmd's runtime API socket")
-		gateway  = flag.String("machine-gateway", "", "gateway of the microVMs' network, mvmd's network.ipv4_gateway: written into the seed of an OS-form microVM, and admitted at each service's port of a Machine in single-host mode")
+		gateway  = flag.String("machine-gateway", "", "gateway of the microVMs' network, mvmd's network.ipv4_gateway: written into the seed of an OS-form microVM, admitted at each service's port of a Machine in single-host mode, and the address the host's egress gateway, mvm-egress, listens on, which every image-form microVM on no network leaves through (naru ADR 0081); without it such a create or resume is refused")
 		length   = flag.Duration("fence-length", 10*time.Minute, "how long each renewal arms mvmd's fencing deadline")
 		interval = flag.Duration("fence-interval", time.Minute, "how often the deadline is renewed")
 
@@ -79,6 +80,7 @@ func main() {
 		tunnel     = flag.String("tunnel", "wg-naru", "name of the WireGuard interface, which hostd creates; empty turns the tunnel off")
 		tunnelKey  = flag.String("tunnel-key", "/var/lib/naru/hostd/wg.key", "the tunnel's private key, generated 0600 on first start")
 		netState   = flag.String("networks-state", "/var/lib/naru/hostd/networks.json", "file the networks, members and peers are kept in across restarts, mode 0600")
+		egressFile = flag.String("egress-state", "/var/lib/naru/hostd/egress.json", "file the egress gateway's workspaces and the hosts of the secrets they bind are kept in across restarts, mode 0600; it holds no secret's value")
 		lan        = flag.String("lan-interface", "", "interface the host announces exposed LAN addresses on (naru ADR 0085); empty exposes none; needs --management-prefix")
 		tunnelPort = flag.Int("tunnel-port", 51820, "UDP port the tunnel listens on")
 
@@ -140,12 +142,20 @@ func main() {
 		log.Error("--lan-interface needs --management-prefix: the exposed addresses are forwarded to a network's members")
 		os.Exit(1)
 	}
+	var gw netip.Addr
+	if *gateway != "" {
+		var err error
+		if gw, err = netip.ParseAddr(*gateway); err != nil || !gw.Is4() {
+			log.Error("--machine-gateway is not an IPv4 address", "value", *gateway)
+			os.Exit(1)
+		}
+	}
 	var nets api.Networks
 	var netMgr *network.Manager
 	if *management != "" {
 		m, err := networkManager(context.Background(), networkConfig{
 			management: *management, tapPrefix: *tapPrefix, egress: *egress,
-			tunnel: *tunnel, tunnelKey: *tunnelKey, tunnelPort: *tunnelPort, state: *netState, lan: *lan, proxy: proxyPorts, forbidden: forbidden,
+			tunnel: *tunnel, tunnelKey: *tunnelKey, tunnelPort: *tunnelPort, state: *netState, lan: *lan, proxy: proxyPorts, forbidden: forbidden, gateway: gw,
 		})
 		if err != nil {
 			log.Error("cannot set up the virtual networks", "err", err.Error())
@@ -160,13 +170,6 @@ func main() {
 	if err != nil {
 		log.Error("cannot set up the revocation list", "err", err.Error())
 		os.Exit(1)
-	}
-	var gw netip.Addr
-	if *gateway != "" {
-		if gw, err = netip.ParseAddr(*gateway); err != nil || !gw.Is4() {
-			log.Error("--machine-gateway is not an IPv4 address", "value", *gateway)
-			os.Exit(1)
-		}
 	}
 	if *machineZone != "" {
 		if err := checkSingleHost(*orchURL, revocations, routes != nil, gw); err != nil {
@@ -227,6 +230,13 @@ func main() {
 	}
 	if netMgr != nil {
 		startReconciler(ctx, netMgr, rt, log)
+	}
+	var egressGateway *hostegress.Gateway
+	if gw.IsValid() {
+		if egressGateway, err = startEgress(ctx, gw, forbidden, *egressFile, rt, log); err != nil {
+			log.Error("cannot set up the egress gateway", "err", err.Error())
+			os.Exit(1)
+		}
 	}
 	var exposures api.Exposures
 	if *lan != "" {
@@ -295,6 +305,7 @@ func main() {
 		pairFile = ""
 	}
 	srv := api.New(api.Deps{Runtime: rt, ClientCAFile: *clients, RefreshedCAFile: *trusted, HostFile: *hostFile, InitFile: *initFile, MachineGateway: gw, Networks: nets, Exposures: exposures, LANInterface: *lan, ProxyHealthy: proxyHealthy, Routes: routes, Virtualization: virt, Log: log, Metrics: reg, Revocations: revocations, LeaderTokenFile: *tokenFile, Identity: hostPair, Serving: serving, ForbiddenPrefixes: forbidden,
+		Egress: egressGateway, HostRoots: hostRoots(),
 		HostID: resetID, ResetMarker: *resetMarker, Reboot: rebootInit, CheckPair: pairAfterReset(revocations, pairFile), Signer: signerNode(signer), Importer: importer,
 		SingleHost: *machineZone != ""})
 	if *machineZone != "" {

@@ -26,8 +26,11 @@ type fakeRuntime struct {
 	err      error
 	// calls are the calls that change mvmd, in order; failAt maps one of them to the error it
 	// returns instead of doing its work; contents are the contents each raw disk was made with.
-	calls    []string
-	failAt   map[string]error
+	calls  []string
+	failAt map[string]error
+	// unlisted are addresses CreateMachine refuses as another Machine's that ListMachines does not
+	// show, as of a create under way that hostd did not make.
+	unlisted []string
 	contents map[string][]byte
 	// ignoreRequested makes CreateMachine give its own address and not the requested one, as an mvmd
 	// that predates mvmd#817 does.
@@ -298,6 +301,9 @@ func (f *fakeRuntime) CreateMachine(_ context.Context, c mvmd.Create) (mvmd.Mach
 		a, _ := netip.ParseAddr(c.RequestedIPv4)
 		if !netip.MustParsePrefix(f.info.MachinePrefixes[0]).Contains(a) {
 			return mvmd.Machine{}, fmt.Errorf("%w: %s is outside the Machine prefix", mvmd.ErrInvalid, c.RequestedIPv4)
+		}
+		if slices.Contains(f.unlisted, c.RequestedIPv4) {
+			return mvmd.Machine{}, fmt.Errorf("%w: %s is held by a Machine being created", mvmd.ErrConflict, c.RequestedIPv4)
 		}
 		for _, other := range f.machines {
 			if slices.Contains(other.Addresses, c.RequestedIPv4) {

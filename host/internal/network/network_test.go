@@ -911,6 +911,45 @@ func TestRuleset_AMachineReachesNoForbiddenPrefix(t *testing.T) {
 	}
 }
 
+func machinesWithGateway() network.Config {
+	c := machinesWithForbidden()
+	c.Forbidden = nil
+	c.Gateway = addr("10.0.0.1")
+	return c
+}
+
+func TestRuleset_MachinesWithGateway(t *testing.T) {
+	golden(t, "machines-gateway.nft", network.Ruleset(machinesWithGateway()))
+}
+
+func TestRuleset_OnlyAMachineReachesTheGatewaysPort(t *testing.T) {
+	tb := parseTable(t, network.Ruleset(machinesWithGateway()))
+	require.ElementsMatch(t, []netip.Prefix{pfx("10.0.0.9/32"), pfx("10.0.0.10/32")}, tb.sets["machines"], "the setup: the Machines' set holds both")
+	for _, tc := range []struct {
+		name string
+		p    packet
+		want verdict
+	}{
+		{"a Machine to the gateway's port", packet{in: "tap9", src: "10.0.0.9", dst: "10.0.0.1", dport: 3128}, verdict{true, "a Machine to the gateway"}},
+		{"the other Machine to the gateway's port", packet{in: "tap10", src: "10.0.0.10", dst: "10.0.0.1", dport: 3128}, verdict{true, "a Machine to the gateway"}},
+		{"a Machine to another port of the gateway's address", packet{in: "tap9", src: "10.0.0.9", dst: "10.0.0.1", dport: 22}, verdict{false, "microVM to the host"}},
+		{"a forged source to the gateway's port", packet{in: "tap9", src: "10.0.0.77", dst: "10.0.0.1", dport: 3128}, verdict{false, "the gateway from no Machine"}},
+		{"the LAN to the gateway's port", packet{in: "eth0", src: "192.168.0.5", dst: "10.0.0.1", dport: 3128}, verdict{false, "the gateway from no Machine"}},
+		{"the host itself to the gateway's port", packet{in: "lo", src: "10.0.0.1", dst: "10.0.0.1", dport: 3128}, verdict{false, "the gateway from no Machine"}},
+		{"control: the LAN to another port of the host", packet{in: "eth0", src: "192.168.0.5", dst: "10.0.0.1", dport: 22}, verdict{true, "policy accept"}},
+	} {
+		got := tb.judge("input", tc.p)
+		assert.Equal(t, tc.want, got, tc.name)
+	}
+}
+
+func TestRuleset_AHostWithNoGatewayAdmitsNoMachineToTheHost(t *testing.T) {
+	c := machinesWithGateway()
+	c.Gateway = netip.Addr{}
+	got := parseTable(t, network.Ruleset(c)).judge("input", packet{in: "tap9", src: "10.0.0.9", dst: "10.0.0.1", dport: 3128})
+	assert.Equal(t, verdict{false, "microVM to the host"}, got)
+}
+
 func TestRuleset_AHostWithNoForbiddenPrefixLetsAMachineReachTheLAN(t *testing.T) {
 	c := machinesWithForbidden()
 	c.Forbidden = nil

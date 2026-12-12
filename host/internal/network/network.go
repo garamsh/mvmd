@@ -80,6 +80,10 @@ type Config struct {
 	// a Machine's packet to one is dropped and counted before its egress is accepted, whatever its
 	// own policy admits. Empty forbids nothing beyond the networks and the management prefix.
 	Forbidden []netip.Prefix
+	// Gateway is the address the host's egress gateway takes Machines' proxy connections on, at
+	// wire.EgressPort (naru ADR 0081 item 1): a Machine reaches that port of the host and no other, and
+	// nothing else reaches it. The zero value means the host runs no gateway.
+	Gateway netip.Addr
 	// LAN is the interface the host announces exposed addresses on; empty means the host exposes
 	// none.
 	LAN string

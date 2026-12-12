@@ -124,6 +124,12 @@ func Ruleset(c Config) string {
 	line("\tchain input {")
 	line("\t\ttype filter hook input priority 0; policy accept;")
 	line("\t\tct state established,related accept")
+	if c.Gateway.IsValid() {
+		if c.TapPrefix != "" && len(machines) > 0 {
+			line("\t\tiifname \"%s*\" ip saddr @machines ip daddr %s tcp dport %s accept comment \"a Machine to the gateway\"", c.TapPrefix, c.Gateway, wire.EgressPort)
+		}
+		line("\t\tip daddr %s tcp dport %s counter drop comment \"the gateway from no Machine\"", c.Gateway, wire.EgressPort)
+	}
 	if c.TapPrefix != "" {
 		line("\t\tiifname \"%s*\" counter drop comment \"microVM to the host\"", c.TapPrefix)
 	}

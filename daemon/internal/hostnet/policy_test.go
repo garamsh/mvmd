@@ -214,3 +214,31 @@ func TestPolicy_AnotherMachinesTrafficKeepsItsSourceAndOnlyTheHostsLeavesFromThe
 		assert.False(t, byPeer.port.receives(func(s seen) bool { return s.proto == 17 && s.dport == 8080 }), "control: the ingress that names the peer drops the gateway")
 	})
 }
+
+// A rule to the tap's own gateway address is how hostd admits a Machine to the egress gateway that
+// listens there (naru ADR 0081 item 1): the input path follows the Machine's policy as the forward
+// path does, so the rule's port of the host is reached and no other is.
+func TestPolicy_ARuleToTheGatewayAddressReachesThatPortOfTheHostAndNoOther(t *testing.T) {
+	inNamespace(t, func(t *testing.T) {
+		l := newLab(t, ipv4Only())
+		gw := l.cfg.IPv4Gateway
+		g := l.start("m", machine.NetworkPolicy{Egress: []machine.NetworkRule{allow(gw.String()+"/32", machine.ProtocolUDP, 5300)}})
+		listen := func(port int) *net.UDPConn {
+			c, err := net.ListenUDP("udp4", &net.UDPAddr{Port: port})
+			require.NoError(t, err)
+			t.Cleanup(func() { _ = c.Close() })
+			return c
+		}
+		allowed, other := listen(5300), listen(5301)
+		got := func(c *net.UDPConn, d time.Duration) bool {
+			require.NoError(t, c.SetReadDeadline(time.Now().Add(d)))
+			_, _, err := c.ReadFromUDP(make([]byte, 64))
+			return err == nil
+		}
+
+		g.port.send(g.to4(gw, 5301))
+		g.port.send(g.to4(gw, 5300))
+		require.True(t, got(allowed, 3*time.Second), "control: the rule's port of the host is reached")
+		assert.False(t, got(other, 100*time.Millisecond), "another port of the host, which no rule names, sent before the control")
+	})
+}

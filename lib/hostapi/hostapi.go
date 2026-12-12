@@ -131,6 +131,8 @@ type Host struct {
 	LANInterface string `json:"lanInterface,omitempty"`
 	// Proxy is absent on a host that runs no mvm-proxy.
 	Proxy *ProxyStatus `json:"proxy,omitempty"`
+	// Egress is absent on a host that runs no egress gateway, one started without --machine-gateway.
+	Egress *EgressStatus `json:"egress,omitempty"`
 	// TrustExpiresAt is when the pool hostd trusts its callers through stops trusting an authority
 	// it holds: of each authority's certificates in it, the latest end, and of those the earliest
 	// (identity.TrustExpiry). Orch warns within a year of it (naru ADR 0121). Absent when hostd cannot
@@ -267,4 +269,7 @@ type ResumeRequest struct {
 	Name          string `json:"name"`
 	NetworkPolicy Policy `json:"networkPolicy"`
 	Network       string `json:"network,omitempty"`
+	// Gateway is what the host's egress gateway is given for a microVM resumed on no network; it is
+	// refused with a network.
+	Gateway *Gateway `json:"gateway,omitempty"`
 }

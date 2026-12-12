@@ -54,7 +54,8 @@ func TestSnapshot_TakeListGetResumeDelete(t *testing.T) {
 	m := microVMOf(t, b)
 	assert.Equal(t, "web2", m.Name)
 	assert.Equal(t, "running", m.State)
-	assert.Len(t, m.NetworkPolicy.Egress, 1)
+	assert.Equal(t, []hostapi.Rule{{Prefix: "10.0.0.0/8", Protocol: "tcp", Ports: []hostapi.PortRange{{First: 443, Last: 443}}}, gatewayRule}, m.NetworkPolicy.Egress,
+		"the request's rule, and the rule to the egress gateway")
 	assert.Contains(t, e.rt.machines, "web2")
 	assert.Equal(t, mvmd.StateRunning, e.rt.machines["web"].State, "the source microVM is left as it was")
 

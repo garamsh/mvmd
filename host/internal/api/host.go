@@ -93,6 +93,9 @@ func (s *Server) getHost(w http.ResponseWriter, r *http.Request) {
 	if out.Mvmd.Kernels == nil {
 		out.Mvmd.Kernels = []mvmd.Kernel{}
 	}
+	if s.deps.Egress != nil {
+		out.Egress = &hostapi.EgressStatus{Healthy: s.deps.Egress.Healthy()}
+	}
 	if s.deps.ProxyHealthy != nil {
 		out.Proxy = &hostapi.ProxyStatus{Healthy: s.deps.ProxyHealthy(ctx), CallerRoutes: true}
 		if s.deps.Routes != nil {

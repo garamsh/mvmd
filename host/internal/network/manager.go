@@ -404,7 +404,7 @@ func (m *Manager) run(ctx context.Context, next Config) error {
 }
 
 func (m *Manager) withBase(c Config) Config {
-	c.Management, c.TapPrefix, c.Egress, c.Forbidden, c.LAN, c.Proxy = m.Base.Management, m.Base.TapPrefix, m.Base.Egress, m.Base.Forbidden, m.Base.LAN, m.Base.Proxy
+	c.Management, c.TapPrefix, c.Egress, c.Forbidden, c.LAN, c.Proxy, c.Gateway = m.Base.Management, m.Base.TapPrefix, m.Base.Egress, m.Base.Forbidden, m.Base.LAN, m.Base.Proxy, m.Base.Gateway
 	return c
 }
 
