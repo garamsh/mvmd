@@ -35,3 +35,28 @@ func TestSecretRequestCheck_RefusesAValueThatIsNotUTF8(t *testing.T) {
 	}
 	assert.Error(t, check("t\xffk"), "a value that never passed a decoder")
 }
+
+func TestSecretRequestCheck_TakesPEMLineBreaksForAGitHubAppAndNoOtherProvider(t *testing.T) {
+	app := &machineapi.GitHubApp{AppID: 1, InstallationID: 2}
+	key := "-----BEGIN RSA PRIVATE KEY-----\r\nMIIE\n-----END RSA PRIVATE KEY-----\n"
+	hosts := []string{"api.example.test"}
+	require.NoError(t, machineapi.SecretRequest{Value: key, Hosts: hosts, Provider: machineapi.ProviderGitHubApp, GitHubApp: app}.Check())
+	for _, p := range []string{"", machineapi.ProviderFixed} {
+		assert.Error(t, machineapi.SecretRequest{Value: key, Hosts: hosts, Provider: p}.Check(), "control: a line break in a %q secret's value", p)
+	}
+	oauth := &machineapi.OAuthRefresh{TokenURL: "https://idp.example.test/token", ClientID: "c", ClientAuth: machineapi.ClientAuthNone}
+	assert.Error(t, machineapi.SecretRequest{Value: key, Hosts: hosts, Provider: machineapi.ProviderOAuthRefresh, OAuthRefresh: oauth}.Check())
+	assert.Error(t, machineapi.SecretRequest{Value: "k\x00", Hosts: hosts, Provider: machineapi.ProviderGitHubApp, GitHubApp: app}.Check())
+}
+
+func TestSecretRequestAnswer_RedactsTheValueAndTheClientSecretAndSharesNoMemory(t *testing.T) {
+	r := machineapi.SecretRequest{Value: "v", Hosts: []string{"a.test"}, Provider: machineapi.ProviderOAuthRefresh,
+		OAuthRefresh: &machineapi.OAuthRefresh{TokenURL: "https://idp.test/t", ClientID: "c", ClientAuth: machineapi.ClientAuthBasic, ClientSecret: "s3cret"}}
+	a := r.Answer("n")
+	assert.Equal(t, machineapi.Redacted, a.Value)
+	assert.Equal(t, machineapi.Redacted, a.OAuthRefresh.ClientSecret)
+	assert.Equal(t, "s3cret", r.OAuthRefresh.ClientSecret, "the request itself is not changed")
+	a.Hosts[0] = "changed"
+	assert.Equal(t, "a.test", r.Hosts[0])
+	assert.Equal(t, machineapi.ProviderFixed, machineapi.SecretRequest{}.Answer("n").Provider, "a secret put without a provider is answered fixed")
+}

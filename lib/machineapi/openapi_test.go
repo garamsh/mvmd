@@ -120,6 +120,8 @@ func schemaOf(t *testing.T, e ast.Expr) node {
 			return node{"type": "integer", "minimum": 0}
 		case "uint64":
 			return node{"type": "integer", "format": "int64", "minimum": 0}
+		case "int64":
+			return node{"type": "integer", "format": "int64"}
 		case "int32":
 			return node{"type": "integer", "format": "int32"}
 		}

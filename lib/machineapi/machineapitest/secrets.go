@@ -18,7 +18,12 @@ import (
 // assert that its logs, which no scenario reads, never hold one.
 const SecretMarker = "conformance-secret-value-"
 
-// GatewaySecrets checks the egress gateway's secrets (spec release 4): a secret is its caller's
+// fixedSecret is the answer for a secret put with a value and hosts alone.
+func fixedSecret(name string, hosts []string) machineapi.Secret {
+	return machineapi.Secret{Name: name, Hosts: hosts, Value: machineapi.Redacted, Provider: machineapi.ProviderFixed}
+}
+
+// GatewaySecrets checks the egress gateway's secrets (spec release 4, and release 6's opt-ins and providers): a secret is its caller's
 // own, a PUT creates or replaces it, and no answer, refusal or read of anything of the caller's
 // holds its value; a Machine's spec keeps the gateway hosts and placeholder bindings it is given,
 // binds only secrets its caller has, and keeps its bindings when a secret goes.
@@ -35,10 +40,18 @@ func GatewaySecrets(t *testing.T, c Config) {
 		})
 	}
 	hosts := []string{"api.conformance.example", "*.conformance.example:8443"}
+	clientSecret := SecretMarker + "client-secret"
+	pem := SecretMarker + "pem-line"
+	app, oauth := unique("secret-app"), unique("secret-oauth")
+	t.Cleanup(func() {
+		for _, n := range []string{app, oauth} {
+			_ = c.Caller.DeleteSecret(context.Background(), n)
+		}
+	})
 	// leaks fails the test where an answer of the server holds a value the scenario wrote.
 	leaks := func(answer []byte, what string) {
 		t.Helper()
-		for _, v := range []string{value, changed} {
+		for _, v := range []string{value, changed, clientSecret, pem} {
 			assert.NotContains(t, string(answer), v, "%s holds a secret's value", what)
 		}
 	}
@@ -46,14 +59,14 @@ func GatewaySecrets(t *testing.T, c Config) {
 	s, created, err := c.Caller.PutSecret(ctx, name, machineapi.SecretRequest{Value: value, Hosts: hosts})
 	require.NoError(t, err)
 	assert.True(t, created, "a new secret answers 201")
-	assert.Equal(t, machineapi.Secret{Name: name, Hosts: hosts, Value: machineapi.Redacted}, s)
+	assert.Equal(t, fixedSecret(name, hosts), s)
 	_, created, err = c.Caller.PutSecret(ctx, name, machineapi.SecretRequest{Value: value, Hosts: hosts})
 	require.NoError(t, err)
 	assert.False(t, created, "the same secret again answers 200")
 	s, created, err = c.Caller.PutSecret(ctx, name, machineapi.SecretRequest{Value: changed, Hosts: hosts[:1]})
 	require.NoError(t, err, "another value and hosts replace the secret's")
 	assert.False(t, created)
-	assert.Equal(t, machineapi.Secret{Name: name, Hosts: hosts[:1], Value: machineapi.Redacted}, s)
+	assert.Equal(t, fixedSecret(name, hosts[:1]), s)
 	_, _, err = c.Caller.PutSecret(ctx, second, machineapi.SecretRequest{Value: value, Hosts: hosts})
 	require.NoError(t, err)
 	_, _, err = c.Caller.PutSecret(ctx, only, machineapi.SecretRequest{Value: value, Hosts: hosts})
@@ -61,7 +74,7 @@ func GatewaySecrets(t *testing.T, c Config) {
 
 	got, err := c.Caller.Secret(ctx, name)
 	require.NoError(t, err)
-	assert.Equal(t, machineapi.Secret{Name: name, Hosts: hosts[:1], Value: machineapi.Redacted}, got, "a read answers the hosts and never the value")
+	assert.Equal(t, fixedSecret(name, hosts[:1]), got, "a read answers the hosts and never the value")
 	list, err := c.Caller.Secrets(ctx)
 	require.NoError(t, err)
 	var mine []machineapi.Secret
@@ -70,7 +83,7 @@ func GatewaySecrets(t *testing.T, c Config) {
 			mine = append(mine, x)
 		}
 	}
-	want := []machineapi.Secret{got, {Name: second, Hosts: hosts, Value: machineapi.Redacted}, {Name: only, Hosts: hosts, Value: machineapi.Redacted}}
+	want := []machineapi.Secret{got, fixedSecret(second, hosts), fixedSecret(only, hosts)}
 	slices.SortFunc(want, func(a, b machineapi.Secret) int { return strings.Compare(a.Name, b.Name) })
 	assert.Equal(t, want, mine, "the list answers each secret without its value, ordered by name")
 	assert.True(t, slices.IsSortedFunc(list, func(a, b machineapi.Secret) int { return strings.Compare(a.Name, b.Name) }), "the list is ordered by name")
@@ -216,7 +229,65 @@ func GatewaySecrets(t *testing.T, c Config) {
 	require.NoError(t, err)
 	assert.True(t, created, "the name is free again")
 
-	for _, path := range []string{"secrets/" + name, "secrets", "machines/" + machine, "machines", "events"} {
+	// Release 6: the opt-ins and the providers are kept and read back, and what is secret is not.
+	opted := machineapi.SecretRequest{Value: value, Hosts: hosts, Body: true, Query: true}
+	s, _, err = c.Caller.PutSecret(ctx, second, opted)
+	require.NoError(t, err)
+	assert.Equal(t, machineapi.Secret{Name: second, Hosts: hosts, Value: machineapi.Redacted, Body: true, Query: true, Provider: machineapi.ProviderFixed}, s, "the opt-ins are kept")
+	s, _, err = c.Caller.PutSecret(ctx, second, machineapi.SecretRequest{Value: value, Hosts: hosts, Provider: machineapi.ProviderFixed})
+	require.NoError(t, err)
+	assert.Equal(t, fixedSecret(second, hosts), s, "a PUT replaces the opt-ins: absent they are off")
+	key := "-----BEGIN RSA PRIVATE KEY-----\n" + pem + "\n-----END RSA PRIVATE KEY-----\n"
+	github := machineapi.SecretRequest{Value: key, Hosts: hosts, Provider: machineapi.ProviderGitHubApp,
+		GitHubApp: &machineapi.GitHubApp{AppID: 42, InstallationID: 77, API: "https://ghe.conformance.example/api/v3"}}
+	s, created, err = c.Caller.PutSecret(ctx, app, github)
+	require.NoError(t, err, "a GitHub App's key is PEM, whose line breaks the value takes")
+	assert.True(t, created)
+	assert.Equal(t, machineapi.Secret{Name: app, Hosts: hosts, Value: machineapi.Redacted, Provider: machineapi.ProviderGitHubApp, GitHubApp: github.GitHubApp}, s)
+	oauthReq := machineapi.SecretRequest{Value: value, Hosts: hosts, Query: true, Provider: machineapi.ProviderOAuthRefresh,
+		OAuthRefresh: &machineapi.OAuthRefresh{TokenURL: "https://idp.conformance.example/token", ClientID: "client", ClientAuth: machineapi.ClientAuthPost, ClientSecret: clientSecret, Scope: "read write"}}
+	s, _, err = c.Caller.PutSecret(ctx, oauth, oauthReq)
+	require.NoError(t, err)
+	wantOAuth := *oauthReq.OAuthRefresh
+	wantOAuth.ClientSecret = machineapi.Redacted
+	assert.Equal(t, machineapi.Secret{Name: oauth, Hosts: hosts, Value: machineapi.Redacted, Query: true, Provider: machineapi.ProviderOAuthRefresh, OAuthRefresh: &wantOAuth}, s, "the client secret is answered <set>")
+	got, err = c.Caller.Secret(ctx, oauth)
+	require.NoError(t, err)
+	assert.Equal(t, s, got, "a read answers what the PUT did")
+	public := oauthReq
+	public.OAuthRefresh = &machineapi.OAuthRefresh{TokenURL: "https://idp.conformance.example/token", ClientID: "client", ClientAuth: machineapi.ClientAuthNone}
+	s, _, err = c.Caller.PutSecret(ctx, oauth, public)
+	require.NoError(t, err, "a public client has no secret")
+	assert.Equal(t, public.OAuthRefresh, s.OAuthRefresh)
+	for what, r := range map[string]machineapi.SecretRequest{
+		"a provider that is unknown":           {Value: value, Hosts: hosts, Provider: "vault"},
+		"a fixed secret that names an App":     {Value: value, Hosts: hosts, GitHubApp: github.GitHubApp},
+		"a fixed secret that names a client":   {Value: value, Hosts: hosts, OAuthRefresh: oauthReq.OAuthRefresh},
+		"a githubApp that names no App":        {Value: key, Hosts: hosts, Provider: machineapi.ProviderGitHubApp},
+		"a githubApp that names a client":      {Value: key, Hosts: hosts, Provider: machineapi.ProviderGitHubApp, GitHubApp: github.GitHubApp, OAuthRefresh: oauthReq.OAuthRefresh},
+		"a githubApp with no App id":           {Value: key, Hosts: hosts, Provider: machineapi.ProviderGitHubApp, GitHubApp: &machineapi.GitHubApp{InstallationID: 1}},
+		"a githubApp whose api is http":        {Value: key, Hosts: hosts, Provider: machineapi.ProviderGitHubApp, GitHubApp: &machineapi.GitHubApp{AppID: 1, InstallationID: 1, API: "http://api.conformance.example"}},
+		"an oauthRefresh that names no client": {Value: value, Hosts: hosts, Provider: machineapi.ProviderOAuthRefresh},
+		"an oauthRefresh whose endpoint is http": {Value: value, Hosts: hosts, Provider: machineapi.ProviderOAuthRefresh,
+			OAuthRefresh: &machineapi.OAuthRefresh{TokenURL: "http://idp.conformance.example/token", ClientID: "c", ClientAuth: machineapi.ClientAuthNone}},
+		"an oauthRefresh with no clientAuth": {Value: value, Hosts: hosts, Provider: machineapi.ProviderOAuthRefresh,
+			OAuthRefresh: &machineapi.OAuthRefresh{TokenURL: "https://idp.conformance.example/token", ClientID: "c"}},
+		"an oauthRefresh by secret with none": {Value: value, Hosts: hosts, Provider: machineapi.ProviderOAuthRefresh,
+			OAuthRefresh: &machineapi.OAuthRefresh{TokenURL: "https://idp.conformance.example/token", ClientID: "c", ClientAuth: machineapi.ClientAuthBasic}},
+		"a public oauthRefresh with a secret": {Value: value, Hosts: hosts, Provider: machineapi.ProviderOAuthRefresh,
+			OAuthRefresh: &machineapi.OAuthRefresh{TokenURL: "https://idp.conformance.example/token", ClientID: "c", ClientAuth: machineapi.ClientAuthNone, ClientSecret: clientSecret}},
+		"a line break in an oauthRefresh's refresh token": {Value: value + "\n", Hosts: hosts, Provider: machineapi.ProviderOAuthRefresh, OAuthRefresh: oauthReq.OAuthRefresh},
+		"a NUL in a githubApp's key":                      {Value: key + "\x00", Hosts: hosts, Provider: machineapi.ProviderGitHubApp, GitHubApp: github.GitHubApp},
+	} {
+		_, _, err = c.Caller.PutSecret(ctx, app, r)
+		refused(t, err, http.StatusUnprocessableEntity, machineapi.CodeInvalid, what)
+		leaks([]byte(err.Error()), "the refusal of "+what)
+	}
+	got, err = c.Caller.Secret(ctx, app)
+	require.NoError(t, err)
+	assert.Equal(t, machineapi.Secret{Name: app, Hosts: hosts, Value: machineapi.Redacted, Provider: machineapi.ProviderGitHubApp, GitHubApp: github.GitHubApp}, got, "no refused PUT changed the secret")
+
+	for _, path := range []string{"secrets/" + name, "secrets/" + app, "secrets/" + oauth, "secrets", "machines/" + machine, "machines", "events"} {
 		status, answer := c.send(t, http.MethodGet, path, nil)
 		require.Equal(t, http.StatusOK, status, "GET %s: %s", path, answer)
 		leaks(answer, "GET "+path)

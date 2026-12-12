@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: naru Machine API
   version: machines/v1alpha1
-  x-spec-release: 5
+  x-spec-release: 6
   description: The Machine API of naru. The requirements are docs/architecture/naru/machines.md §The API, numbered
     and mapped to their checks in conformance.md. A server refuses a request field it does not name; a
     client ignores one in an answer. A later release may add a value to an enumeration
@@ -1076,7 +1076,7 @@ components:
         value:
           minLength: 1
           x-max-bytes: 8192
-          description: UTF-8 of at most 8192 bytes (x-max-bytes; bytes, not characters), holding no U+FFFD and no control character but a tab. Never answered.
+          description: UTF-8 of at most 8192 bytes (x-max-bytes; bytes, not characters), holding no U+FFFD and no control character but a tab, and for a githubApp secret, whose value is the App's private key in PEM, the line breaks CR and LF too. For a fixed secret the value put in; for githubApp the key; for oauthRefresh the refresh token. Never answered.
           type: string
         hosts:
           minItems: 1
@@ -1085,12 +1085,74 @@ components:
           type: array
           items:
             type: string
+        body:
+          type: boolean
+          description: Whether the gateway may also put the value in a request's body. Off when absent. An allowed host that echoes what it is sent hands the workspace the value.
+        query:
+          type: boolean
+          description: Whether the gateway may also put the value in a request's URL query. Off when absent, for the reason of body.
+        provider:
+          type: string
+          description: What is put in, one of fixed, githubApp and oauthRefresh; fixed when absent. An open enum, as every other (MA-41).
+        githubApp:
+          $ref: '#/components/schemas/GitHubApp'
+        oauthRefresh:
+          $ref: '#/components/schemas/OAuthRefresh'
+    GitHubApp:
+      type: object
+      description: Required by the githubApp provider and refused with another.
+      required:
+      - appId
+      - installationId
+      properties:
+        appId:
+          type: integer
+          format: int64
+          description: Positive.
+        installationId:
+          type: integer
+          format: int64
+          description: Positive.
+        api:
+          type: string
+          maxLength: 2048
+          description: The base URL of the GitHub API, an https URL with a host and no user, query or fragment. https://api.github.com when absent.
+    OAuthRefresh:
+      type: object
+      description: Required by the oauthRefresh provider and refused with another.
+      required:
+      - tokenUrl
+      - clientId
+      - clientAuth
+      properties:
+        tokenUrl:
+          type: string
+          maxLength: 2048
+          description: The token endpoint, an https URL with a host and no user, query or fragment.
+        clientId:
+          pattern: '^[!-~]{1,256}$'
+          maxLength: 256
+          type: string
+        clientAuth:
+          type: string
+          description: One of client_secret_basic, client_secret_post and none. How the client authenticates (RFC 6749 section 2.3.1). Always stated.
+        clientSecret:
+          x-max-bytes: 8192
+          type: string
+          description: Required with client_secret_basic and client_secret_post, refused with none. Never answered; a read answers <set>.
+        scope:
+          maxLength: 1024
+          type: string
+          description: Optional scope to ask for, of the characters RFC 6749 section 3.3 allows.
     Secret:
       type: object
       required:
       - name
       - hosts
       - value
+      - body
+      - query
+      - provider
       properties:
         name:
           type: string
@@ -1101,6 +1163,17 @@ components:
         value:
           type: string
           description: Always <set>.
+        body:
+          type: boolean
+        query:
+          type: boolean
+        provider:
+          type: string
+          description: One of fixed, githubApp and oauthRefresh, always stated; fixed for a secret put without one.
+        githubApp:
+          $ref: '#/components/schemas/GitHubApp'
+        oauthRefresh:
+          $ref: '#/components/schemas/OAuthRefresh'
     SecretList:
       type: object
       required:

@@ -9,18 +9,17 @@ import (
 )
 
 // Secret is a secret as orch stores it, under /naru/orch/secrets/<caller>/<name>: its value, which
-// no answer holds, and the hosts the egress gateway may put it in a request to (ADR 0081 item 6).
+// no answer holds, the hosts the egress gateway may put it in a request to (ADR 0081 item 6), its
+// opt-ins and its provider (ADR 0083). The fields of the request are stored under their own names,
+// so a secret stored before release 6 reads as one of a fixed provider with the opt-ins off.
 type Secret struct {
-	Caller string   `json:"caller"`
-	Name   string   `json:"name"`
-	Value  string   `json:"value"`
-	Hosts  []string `json:"hosts"`
+	Caller string `json:"caller"`
+	Name   string `json:"name"`
+	machineapi.SecretRequest
 }
 
-// Answer is the secret as the API answers it: its value Redacted.
-func (s Secret) Answer() machineapi.Secret {
-	return machineapi.Secret{Name: s.Name, Hosts: slices.Clone(s.Hosts), Value: machineapi.Redacted}
-}
+// Answer is the secret as the API answers it: its value and client secret Redacted.
+func (s Secret) Answer() machineapi.Secret { return s.SecretRequest.Answer(s.Name) }
 
 func (s *service) PutSecret(ctx context.Context, caller, name string, r machineapi.SecretRequest) (machineapi.Secret, bool, error) {
 	if err := machineapi.CheckName(name); err != nil {
@@ -29,7 +28,7 @@ func (s *service) PutSecret(ctx context.Context, caller, name string, r machinea
 	if err := r.Check(); err != nil {
 		return machineapi.Secret{}, false, err
 	}
-	sc := Secret{Caller: caller, Name: name, Value: r.Value, Hosts: r.Hosts}
+	sc := Secret{Caller: caller, Name: name, SecretRequest: r.Clone()}
 	created, err := s.store.PutSecret(ctx, sc)
 	if err != nil {
 		return machineapi.Secret{}, false, err

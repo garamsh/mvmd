@@ -30,7 +30,7 @@ func (f *Fake) putSecret(caller, name string, r machineapi.SecretRequest) (machi
 	defer f.mu.Unlock()
 	a := f.account(caller)
 	_, held := a.secrets[name]
-	a.secrets[name] = machineapi.SecretRequest{Value: r.Value, Hosts: slices.Clone(r.Hosts)}
+	a.secrets[name] = r.Clone()
 	return r.Answer(name), !held, nil
 }
 
