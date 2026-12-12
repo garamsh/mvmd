@@ -73,6 +73,7 @@ func (m *MachineHosts) List(ctx context.Context) ([]machines.Host, error) {
 			}
 			out[i].Answering, out[i].Stale = true, !fresh
 			out[i].Reported = r.info.ReportedLabels
+			out[i].Gateway = r.info.Egress != nil
 			out[i].Capacity = r.info.Capacity
 			out[i].MicroVMs = r.microVMs
 			out[i].DiskSnapshots = r.disks
@@ -109,6 +110,10 @@ func (m *MachineHosts) Create(ctx context.Context, host string, r hostapi.Create
 	}
 	defer cancel()
 	return api.CreateMicroVM(ctx, r)
+}
+
+func (m *MachineHosts) GiveSecrets(ctx context.Context, host string, s hostapi.GatewaySecrets) error {
+	return m.c.act(ctx, host, false, func(ctx context.Context, a *hostapi.Client) error { return a.PutGatewaySecrets(ctx, s) })
 }
 
 func (m *MachineHosts) Start(ctx context.Context, host, microVM string) (hostapi.MicroVM, error) {

@@ -35,6 +35,15 @@ func (s *Store) Secrets(ctx context.Context, caller string) ([]machines.Secret, 
 	return decode[machines.Secret](resp)
 }
 
+func (s *Store) GatewaySecrets(ctx context.Context) ([]machines.Secret, int64, error) {
+	resp, err := s.kv.Get(ctx, SecretPrefix, clientv3.WithPrefix())
+	if err != nil {
+		return nil, 0, err
+	}
+	all, err := decode[machines.Secret](resp)
+	return all, resp.Header.Revision, err
+}
+
 func (s *Store) PutSecret(ctx context.Context, sc machines.Secret) (bool, error) {
 	key, value := secretKey(sc.Caller, sc.Name), encode(sc)
 	resp, err := s.kv.Txn(ctx).

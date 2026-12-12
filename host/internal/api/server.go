@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/netip"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -127,6 +128,10 @@ type Server struct {
 	grants   grants
 	// reading, fetching and importing bound the disk transfers the host runs at once.
 	reading, fetching, importing slots
+	// secretsTaken is the revision of the last set of secrets the egress gateway took, held in
+	// memory as the values are; secretsMu orders the sets.
+	secretsMu    sync.Mutex
+	secretsTaken int64
 }
 
 // New returns a Server, whose metrics are registered on deps.Metrics.
@@ -174,6 +179,7 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("GET /v1/networks/{name}", s.getNetwork)
 	mux.HandleFunc("DELETE /v1/networks/{name}", s.deleteNetwork)
 	mux.HandleFunc("PUT /v1/routes", s.putRoutes)
+	mux.HandleFunc("PUT /v1/egress/secrets", s.putGatewaySecrets)
 	mux.HandleFunc("PUT /v1/peers", s.putPeers)
 	mux.HandleFunc("GET /v1/peers", s.getPeers)
 	mux.HandleFunc("GET /v1/tunnel", s.getTunnel)

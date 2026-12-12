@@ -108,6 +108,12 @@ func (r *Reconciler) finish(ctx context.Context, p *pass, e *Entry) error {
 // created, never booted, when it is desired stopped.
 func (r *Reconciler) create(ctx context.Context, p *pass, e *Entry) error {
 	b := *e.Binding
+	if reason := p.unheldSecret(e); reason != "" {
+		return r.set(ctx, e, func(rec *Record) { rec.Status.Phase, rec.Status.Reason = machineapi.PhasePending, reason })
+	}
+	if err := p.secretsGiven(e.Spec, b.Host); err != nil {
+		return fmt.Errorf("create %s on %s: %w", b.MicroVM(e.ID), b.Host, err)
+	}
 	req, err := r.request(p, e)
 	if err != nil {
 		return r.set(ctx, e, func(rec *Record) {
@@ -260,6 +266,7 @@ func (r *Reconciler) request(p *pass, e *Entry) (hostapi.CreateRequest, error) {
 	req := hostapi.CreateRequest{
 		Name: e.Binding.MicroVM(e.ID), Image: s.Image, CPU: s.CPU, Memory: s.MemoryBytes, RootDiskBytes: s.RootDiskBytes,
 		Env: s.Env, Command: s.Command, Args: s.Args, User: s.User, WorkingDir: s.WorkingDir, RestartOnBoot: &restart,
+		Gateway: gateway(e),
 	}
 	for _, rule := range s.NetworkPolicy.Egress {
 		out := hostapi.Rule{Prefix: rule.Prefix, Protocol: rule.Protocol}

@@ -173,6 +173,11 @@ type pass struct {
 	// moving are the Machines whose move an earlier pass left running when this pass began to read:
 	// what it read of them may be older than that move's writes, so it runs none of them.
 	moving map[string]bool
+	// given are the hosts that took their gateway's secrets in this pass (giveSecrets).
+	given map[string]bool
+	// held are the secrets the store held, by caller/name, when giveSecrets read them; nil when it
+	// did not.
+	held map[string]bool
 	// shares are each host's Machines and pending snapshots, and machines every Machine as it was
 	// when the host work began, which each host's work reads while the others write their own.
 	shares   map[string]*share
@@ -206,6 +211,7 @@ func (r *Reconciler) Reconcile(ctx context.Context) error {
 	errs = append(errs, r.unattended(ctx, p)...)
 	errs = append(errs, r.deleteCopies(ctx, p)...)
 	errs = append(errs, r.age(ctx, p)...)
+	errs = append(errs, r.giveSecrets(ctx, p))
 	r.dispatch(ctx, p)
 	p.mu.Lock()
 	defer p.mu.Unlock()

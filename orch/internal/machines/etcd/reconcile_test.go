@@ -271,6 +271,13 @@ func TestWatch_WakesOnTheMachineAPIsWritesAndNotOnTheReconcilersOwn(t *testing.T
 	require.NoError(t, s.DeleteSnapshot(ctx, snap, srev))
 	w.woken("a snapshot's delete", 5*time.Second)
 
+	// A secret's put and delete wake the pass that gives each host's gateway the secrets.
+	_, err = s.PutSecret(ctx, machines.Secret{Caller: "garam", Name: "token", SecretRequest: machineapi.SecretRequest{Value: "v", Hosts: []string{"api.github.com"}}})
+	require.NoError(t, err)
+	w.woken("a secret's put", 5*time.Second)
+	require.NoError(t, s.DeleteSecret(ctx, "garam", "token"))
+	w.woken("a secret's delete", 5*time.Second)
+
 	_, err = s.Remove(ctx, r, rev, nil, machineapi.Event{Type: machineapi.EventDeleted, Machine: "web", ID: r.ID, Time: time.Now()})
 	require.NoError(t, err)
 	w.quiet("a removal, which the reconciler writes")
