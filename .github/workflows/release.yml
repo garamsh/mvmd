@@ -231,8 +231,10 @@ jobs:
         with:
           subject-checksums: release/SHA256SUMS
 
-      # Every file is put under <prefix>/<tag>/ with a plain PutObject, SHA256SUMS last. The store
-      # never deletes a file, and the key may write only under the prefix.
+      # Every file is put under <prefix>/<tag>/, SHA256SUMS last, as immutable: a tag is never put
+      # over. `aws s3 cp` of one file to a full key lists nothing, which the key could not do; it
+      # puts a file above 64 MB as a multipart upload, since Cloudflare caps a request at 100 MB.
+      # The store never deletes a file, and the key may write only under the prefix.
       - name: Upload the release
         if: steps.existing.outputs.identical != 'true'
         working-directory: release
@@ -244,9 +246,12 @@ jobs:
             || { echo "release: the environment releases lacks the secrets RELEASES_ACCESS_KEY_ID and RELEASES_SECRET_ACCESS_KEY" >&2; exit 1; }
           aws --version
           aws configure set default.s3.addressing_style path
+          aws configure set default.s3.multipart_threshold 64MB
+          aws configure set default.s3.multipart_chunksize 64MB
           put() {
-            aws s3api put-object --endpoint-url "$RELEASES_ENDPOINT" --bucket "$RELEASES_BUCKET" \
-              --key "$RELEASES_PREFIX/$TAG/$1" --body "$1" --output text --query ETag >/dev/null
+            aws s3 cp --endpoint-url "$RELEASES_ENDPOINT" --only-show-errors \
+              --cache-control 'public, max-age=31536000, immutable' \
+              "$1" "s3://$RELEASES_BUCKET/$RELEASES_PREFIX/$TAG/$1"
             echo "release: uploaded $RELEASES_PREFIX/$TAG/$1"
           }
           for f in *; do
@@ -320,7 +325,7 @@ jobs:
           packaging/release-index.sh index.json "$TAG" "$COMMIT" release >index.new.json
           cat index.new.json
           aws s3api put-object --endpoint-url "$RELEASES_ENDPOINT" --bucket "$RELEASES_BUCKET" --key "$key" \
-            --body index.new.json --content-type application/json --output text --query ETag >/dev/null
+            --body index.new.json --content-type application/json --cache-control 'public, max-age=60' --output text --query ETag >/dev/null
           echo "release: put $key"
 
       - name: Check the published index
