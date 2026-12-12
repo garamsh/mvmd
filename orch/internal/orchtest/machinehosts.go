@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
-	"path"
 	"slices"
 	"strings"
 	"sync"
@@ -24,7 +23,7 @@ import (
 // delete of one that is gone is no error to the reconciler. Its guests hold files: those the create
 // placed and those written since, a file under a disk's mount path on that disk, which a disk
 // snapshot copies and a disk made from it holds; an exec runs "cat" over them. Its guests hold the
-// links Symlink plants, which a write follows none of and a read follows, as a guest's do, and
+// links Symlink plants, which a read and a write follow none of, as a guest's do, and
 // which an exec and a disk snapshot ignore.
 type FakeMachineHosts struct {
 	mu    sync.Mutex
@@ -558,7 +557,10 @@ func (f *FakeMachineHosts) ReadFile(_ context.Context, host, microVM, path strin
 	if err != nil {
 		return nil, err
 	}
-	files, key := h.place(vm, h.resolve(vm.Name, path))
+	if err := h.readable(vm, path); err != nil {
+		return nil, err
+	}
+	files, key := h.place(vm, path)
 	b, ok := files[key]
 	if !ok {
 		return nil, fmt.Errorf("%w: %s", machines.ErrFileNotFound, path)
@@ -566,30 +568,22 @@ func (f *FakeMachineHosts) ReadFile(_ context.Context, host, microVM, path strin
 	return slices.Clone(b), nil
 }
 
-// resolve follows the links of the microVM's guest along p, as a read does, at most 40 of them,
-// the most Linux follows.
-func (h *fakeMachineHost) resolve(microVM, p string) string {
-	for range 40 {
-		followed := false
-		for i := 1; i <= len(p); i++ {
-			if i < len(p) && p[i] != '/' {
-				continue
-			}
-			target, ok := h.links[microVM][p[:i]]
-			if !ok {
-				continue
-			}
-			if !path.IsAbs(target) {
-				target = path.Join(path.Dir(p[:i]), target)
-			}
-			p, followed = path.Join(target, p[i:]), true
-			break
+// readable refuses a read at p as a guest does: a link at p or at a directory of p, a file at a
+// directory of p, or a directory at p, is invalid. A directory is any path something is kept below.
+func (h *fakeMachineHost) readable(vm hostapi.MicroVM, p string) error {
+	for i := 1; i <= len(p); i++ {
+		if i < len(p) && p[i] != '/' {
+			continue
 		}
-		if !followed {
-			return p
+		d := p[:i]
+		if _, ok := h.links[vm.Name][d]; ok {
+			return fmt.Errorf("%w: %s is a link, which a read does not follow", machineapi.ErrInvalid, d)
+		}
+		if files, key := h.place(vm, d); i < len(p) && files[key] != nil {
+			return fmt.Errorf("%w: %s is not a directory", machineapi.ErrInvalid, d)
 		}
 	}
-	return p
+	return h.notFile(vm, p)
 }
 
 func (f *FakeMachineHosts) WriteFile(_ context.Context, host, microVM, path string, content []byte) error {
@@ -623,6 +617,11 @@ func (h *fakeMachineHost) writable(vm hostapi.MicroVM, p string) error {
 			return fmt.Errorf("%w: %s is not a directory", machineapi.ErrInvalid, d)
 		}
 	}
+	return h.notFile(vm, p)
+}
+
+// notFile refuses p when it is a directory: something is kept below it.
+func (h *fakeMachineHost) notFile(vm hostapi.MicroVM, p string) error {
 	files, key := h.place(vm, p)
 	for k := range files {
 		if strings.HasPrefix(k, key+"/") {

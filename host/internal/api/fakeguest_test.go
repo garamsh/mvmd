@@ -85,6 +85,25 @@ func (f *fakeRuntime) resolve(microVM, p string) string {
 	return p
 }
 
+// readable refuses a read at p as mvmd's guest does: a link at p or at a directory of p, a file at
+// a directory of p, or a directory at p, is invalid. A directory is any path something is kept
+// below.
+func (f *fakeRuntime) readable(microVM, p string) error {
+	for i := 1; i <= len(p); i++ {
+		if i < len(p) && p[i] != '/' {
+			continue
+		}
+		d := p[:i]
+		if _, ok := f.links[microVM][d]; ok {
+			return fmt.Errorf("%w: %s is a link, which a read does not follow", mvmd.ErrInvalid, d)
+		}
+		if _, ok := f.guest[microVM][d]; ok && i < len(p) {
+			return fmt.Errorf("%w: %s is not a directory", mvmd.ErrInvalid, d)
+		}
+	}
+	return f.notFile(microVM, p)
+}
+
 // writable refuses a write at p as mvmd's guest does: a link or a file at a directory of p, or a
 // directory at p, is invalid. A directory is any path something is kept below.
 func (f *fakeRuntime) writable(microVM, p string) error {
@@ -100,6 +119,11 @@ func (f *fakeRuntime) writable(microVM, p string) error {
 			return fmt.Errorf("%w: %s is not a directory", mvmd.ErrInvalid, d)
 		}
 	}
+	return f.notFile(microVM, p)
+}
+
+// notFile refuses p when it is a directory: something is kept below it.
+func (f *fakeRuntime) notFile(microVM, p string) error {
 	for _, k := range append(slices.Collect(maps.Keys(f.guest[microVM])), slices.Collect(maps.Keys(f.links[microVM]))...) {
 		if strings.HasPrefix(k, p+"/") {
 			return fmt.Errorf("%w: %s is not a regular file", mvmd.ErrInvalid, p)

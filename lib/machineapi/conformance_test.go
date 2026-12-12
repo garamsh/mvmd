@@ -85,6 +85,7 @@ func TestConformance_NamesTheScenariosThatNeedEachConfigField(t *testing.T) {
 	require.Contains(t, fields, "Symlink", "the scan found Config's fields")
 	require.Contains(t, fields, "SharedAliasDomain", "and each of the names one line declares")
 	require.Contains(t, scenarios, "FileWrites", "the scan found the scenarios")
+	require.Contains(t, scenarios, "FileReads", "the scan found the scenarios")
 	require.NotContains(t, scenarios, "Run", "and not Run, which runs them")
 
 	rows := supplies(t)

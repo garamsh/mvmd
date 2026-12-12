@@ -684,8 +684,12 @@ func (f *fakeRuntime) SignalExec(_ context.Context, _, execID string, signal int
 
 func (f *fakeRuntime) ReadFile(_ context.Context, machineID, path string, sink func([]byte) error) error {
 	f.mu.Lock()
-	b, ok := f.guest[machineID][f.resolve(machineID, path)]
+	err := f.readable(machineID, path)
+	b, ok := f.guest[machineID][path]
 	f.mu.Unlock()
+	if err != nil {
+		return err
+	}
 	if !ok {
 		return fmt.Errorf("%w: %s", mvmd.ErrNotFound, path)
 	}

@@ -1,9 +1,10 @@
 //! The guest's files: read in chunks, replace whole, patch by digest, list and search.
 //!
-//! A read, a listing and a search act on what their path names after following symbolic links.
-//! A write and a patch follow no link at any component of their path, since code in the guest can
-//! plant one where a client writes: a link at the final component is replaced as a rename over it
-//! replaces it, and one at any other component refuses the call before anything is written.
+//! A listing and a search act on what their path names after following symbolic links. A read, a
+//! write and a patch follow no link at any component of their path, since code in the guest can
+//! plant one where a client reads or writes: a link at any component refuses a read or a patch, a
+//! link at any component but the last refuses a write before anything is written, and a link at a
+//! write's final component is replaced as a rename over it replaces it.
 
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
@@ -49,26 +50,6 @@ fn not_regular(path: &Path) -> Error {
     }
 }
 
-/// Open a regular file for reading. The open does not wait for a writer, so a FIFO is refused
-/// where it would otherwise hold a thread for good.
-async fn open_regular(path: &Path) -> Result<File, Error> {
-    let file = tokio::fs::OpenOptions::new()
-        .read(true)
-        .custom_flags(nix::libc::O_NONBLOCK)
-        .open(path)
-        .await
-        .map_err(|e| Error::from_io("open", path, e))?;
-    let metadata = file
-        .metadata()
-        .await
-        .map_err(|e| Error::from_io("stat", path, e))?;
-    if metadata.is_file() {
-        Ok(file)
-    } else {
-        Err(not_regular(path))
-    }
-}
-
 fn from_errno(context: &str, path: &Path, errno: Errno) -> Error {
     Error::from_io(context, path, io::Error::from(errno))
 }
@@ -81,13 +62,38 @@ fn not_directory(path: &Path) -> Error {
     }
 }
 
+/// Opens the regular file `place` names, following no link: a link at the name is no regular file.
+/// The open does not wait for a writer, so a FIFO is refused where it would otherwise hold a thread
+/// for good.
+fn open_regular(place: &Place) -> Result<std::fs::File, Error> {
+    let fd = nix::fcntl::openat(
+        place.dir.as_ref(),
+        place.name.as_os_str(),
+        OFlag::O_RDONLY | OFlag::O_NOFOLLOW | OFlag::O_NONBLOCK | OFlag::O_CLOEXEC,
+        Mode::empty(),
+    )
+    .map_err(|e| match e {
+        Errno::ELOOP => not_regular(&place.path),
+        e => from_errno("open", &place.path, e),
+    })?;
+    let file = std::fs::File::from(fd);
+    let metadata = file
+        .metadata()
+        .map_err(|e| Error::from_io("stat", &place.path, e))?;
+    if metadata.is_file() {
+        Ok(file)
+    } else {
+        Err(not_regular(&place.path))
+    }
+}
+
 /// Opens a directory for the walk. Reading, not `O_PATH`, so the last one can be synced.
 const DIRECTORY: OFlag = OFlag::O_RDONLY
     .union(OFlag::O_DIRECTORY)
     .union(OFlag::O_CLOEXEC);
 
-/// The directory a write or a patch puts its file in, opened without following a link, and the
-/// file's name in it.
+/// The directory a read, a write or a patch finds its file in, opened without following a link,
+/// and the file's name in it.
 struct Place {
     dir: Arc<OwnedFd>,
     name: OsString,
@@ -277,11 +283,19 @@ pub(crate) struct Reader {
 }
 
 impl Reader {
-    /// Open a regular file.
+    /// Open a regular file, following no link at any component of its path.
     pub(crate) async fn open(path: &str) -> Result<Self, Error> {
-        let path = absolute(path)?.to_path_buf();
-        let file = open_regular(&path).await?;
-        Ok(Self { file, path })
+        let path = path.to_owned();
+        let (path, file) = blocking(move || {
+            let place = place(&path, Parents::Existing)?;
+            let file = open_regular(&place)?;
+            Ok((place.path, file))
+        })
+        .await?;
+        Ok(Self {
+            file: File::from_std(file),
+            path,
+        })
     }
 
     /// The next chunk, or `None` at the end of the file.
@@ -492,26 +506,8 @@ pub(crate) async fn patch(
     // Held from the read to the commit: the file cannot change between the check and the rename.
     let _held = locks.acquire(&target.path).await;
     let (target, file) = blocking(move || {
-        // A link at the name is not followed: it is no regular file to patch.
-        let fd = nix::fcntl::openat(
-            target.dir.as_ref(),
-            target.name.as_os_str(),
-            OFlag::O_RDONLY | OFlag::O_NOFOLLOW | OFlag::O_NONBLOCK | OFlag::O_CLOEXEC,
-            Mode::empty(),
-        )
-        .map_err(|e| match e {
-            Errno::ELOOP => not_regular(&target.path),
-            e => from_errno("open", &target.path, e),
-        })?;
-        let file = std::fs::File::from(fd);
-        let metadata = file
-            .metadata()
-            .map_err(|e| Error::from_io("stat", &target.path, e))?;
-        if metadata.is_file() {
-            Ok((target, File::from_std(file)))
-        } else {
-            Err(not_regular(&target.path))
-        }
+        let file = open_regular(&target)?;
+        Ok((target, File::from_std(file)))
     })
     .await?;
     let mut current = Vec::new();

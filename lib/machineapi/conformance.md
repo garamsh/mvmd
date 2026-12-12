@@ -23,7 +23,7 @@ A scenario is the exported function of that name in `lib/machineapi/machineapite
 | MA-15 | Delete is 202, the name held, snapshots stay | `Delete` | The status 202 |
 | MA-16 | Snapshots are idempotent by name | `Snapshots` | The list's order |
 | MA-17 | Exec | `RunningOnly` (exit 0, stdout, the timeout's bound), `ExecTimeout` (a command past its timeout is 200 with `timedOut`, `signal` 9, exit 137 and the stdout it wrote until then; one that ends within it is not marked) | `signal` of a command another signal ended, the stderr a timed-out command wrote, exit 127, output above 16 MiB, `env`, `user`, `workingDir`, that the answer comes within a minute of the timeout |
-| MA-18 | One guest file, whole, at most 16 MiB, running only; a read follows links, a write follows none and creates missing directories | `RunningOnly`, `Secrets`, `FileWrites` | A path under `/proc`, `/sys`, `/dev` or `/run/mvmd`, a path not absolute, a FIFO, socket or device, the made directories' mode and owner, that they stay after a failed write |
+| MA-18 | One guest file, whole, at most 16 MiB, running only; a read and a write follow no link, a write creates missing directories | `RunningOnly`, `Secrets`, `FileWrites`, `FileReads` | A path under `/proc`, `/sys`, `/dev` or `/run/mvmd`, a path not absolute, a FIFO, socket or device, the made directories' mode and owner, that they stay after a failed write |
 | MA-19 | Events after a cursor | `Events`, `CursorExpired` | The 20000-event and 7-day bounds |
 | MA-20 | Aliases, as naru ADR 0112 | `Aliases`, `Isolation` | The status 204 of a delete, routing |
 | MA-21 | `register` and its rate limit | `Credentials` | 429 `rate-limited` |
@@ -82,7 +82,7 @@ The client's own rules (an unknown phase, capability, field or code) are tested 
 | `Token` | `Credentials` |
 | `CallerKey` | `Credentials` |
 | `CallerCert` | `Credentials` |
-| `Symlink` | `FileWrites` |
+| `Symlink` | `FileWrites`, `FileReads` |
 | `Stall` | `ExecTimeout` |
 | `HTTP` | `UnknownField`, `NoHost`, `UnknownPath`, `GatewaySecrets` |
 | `URL` | `UnknownField`, `NoHost`, `UnknownPath`, `GatewaySecrets` |
