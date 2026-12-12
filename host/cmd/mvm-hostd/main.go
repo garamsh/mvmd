@@ -24,6 +24,7 @@ import (
 	"github.com/garamsh/mvmd/host/internal/hardware"
 	"github.com/garamsh/mvmd/host/internal/mvmd"
 	"github.com/garamsh/mvmd/host/internal/network"
+	"github.com/garamsh/mvmd/lib/egressapi"
 	"github.com/garamsh/mvmd/lib/identity"
 	"github.com/garamsh/mvmd/lib/metrics"
 	"github.com/garamsh/mvmd/lib/wire"
@@ -233,11 +234,10 @@ func main() {
 	}
 	var egressGateway *hostegress.Gateway
 	if gw.IsValid() {
-		var mesh func() []netip.Prefix
-		if netMgr != nil {
-			mesh = meshForbidden(netMgr)
-		}
-		if egressGateway, err = startEgress(ctx, gw, forbidden, *management, mesh, *egressFile, rt, log); err != nil {
+		if egressGateway, err = startEgress(ctx, egressStart{
+			control: egressapi.NewClient(wire.EgressControlSocket), gw: gw, forbidden: forbidden, management: *management,
+			mesh: hostMesh(netMgr), file: *egressFile, rt: rt, log: log,
+		}); err != nil {
 			log.Error("cannot set up the egress gateway", "err", err.Error())
 			os.Exit(1)
 		}

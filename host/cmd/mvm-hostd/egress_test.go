@@ -1,13 +1,22 @@
 package main
 
 import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
 	"net/netip"
+	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/mvmd/host/internal/egress/egresstest"
+	"github.com/garamsh/mvmd/host/internal/mvmd"
 	"github.com/garamsh/mvmd/host/internal/network"
+	"github.com/garamsh/mvmd/lib/egressapi"
 )
 
 func TestGatewayForbidden_ASingleHostForbidsItsMachinePrefixes(t *testing.T) {
@@ -63,4 +72,59 @@ func TestGatewayForbidden_RefusesAPrefixItCannotRead(t *testing.T) {
 	assert.ErrorContains(t, err, "--management-prefix")
 	_, err = gatewayForbidden(nil, "", []string{"no prefix"}, nil)
 	assert.ErrorContains(t, err, "Machine prefix")
+}
+
+// infoRuntime is an mvmd whose runtime info answers info, or err, and which holds no microVM.
+type infoRuntime struct {
+	mvmd.Runtime
+	info mvmd.Info
+	err  error
+}
+
+func (r infoRuntime) Info(context.Context) (mvmd.Info, error) { return r.info, r.err }
+func (r infoRuntime) ListMachines(context.Context) ([]mvmd.Machine, error) {
+	return nil, nil
+}
+
+func egressStartFor(t *testing.T, fake *egresstest.Gateway, rt mvmd.Runtime, mesh func() []netip.Prefix) egressStart {
+	return egressStart{
+		control: egressapi.NewClient(fake.Socket), gw: netip.MustParseAddr("10.77.1.1"),
+		forbidden: []netip.Prefix{netip.MustParsePrefix("192.168.0.0/24")}, management: "10.78.0.0/24", mesh: mesh,
+		file: filepath.Join(t.TempDir(), "egress.json"), rt: rt, log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	}
+}
+
+func TestStartEgress_TheFirstTableForbidsTheFlagsTheMachinePrefixesAndTheMesh(t *testing.T) {
+	fake := egresstest.Start(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	rt := infoRuntime{info: mvmd.Info{MachinePrefixes: []string{"10.77.1.0/24"}}}
+	mesh := func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("100.64.0.0/24")} }
+	_, err := startEgress(ctx, egressStartFor(t, fake, rt, mesh))
+	require.NoError(t, err)
+
+	var tb egressapi.Table
+	require.Eventually(t, func() bool {
+		var held bool
+		tb, held = fake.Table()
+		return held
+	}, 5*time.Second, 10*time.Millisecond, "the first check sets the table")
+	assert.Equal(t, []netip.Prefix{
+		netip.MustParsePrefix("10.77.1.0/24"), netip.MustParsePrefix("10.78.0.0/24"),
+		netip.MustParsePrefix("100.64.0.0/24"), netip.MustParsePrefix("192.168.0.0/24"),
+	}, tb.Forbidden)
+}
+
+func TestStartEgress_FailsWithoutMvmdsMachinePrefixes(t *testing.T) {
+	fake := egresstest.Start(t)
+	_, err := startEgress(context.Background(), egressStartFor(t, fake, infoRuntime{err: errors.New("mvmd is down")}, nil))
+	assert.ErrorContains(t, err, "Machine prefixes", "no gateway runs on a table without them")
+	_, err = startEgress(context.Background(), egressStartFor(t, fake, infoRuntime{info: mvmd.Info{MachinePrefixes: []string{"no prefix"}}}, nil))
+	assert.ErrorContains(t, err, "Machine prefix")
+	_, held := fake.Table()
+	assert.False(t, held, "neither set a table")
+}
+
+func TestHostMesh_IsNoneOnAHostWithNoNetworkManager(t *testing.T) {
+	assert.Nil(t, hostMesh(nil), "a single host has no mesh")
 }

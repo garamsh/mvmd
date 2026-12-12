@@ -34,6 +34,14 @@ func (f *ForbiddenPrefixes) Set(v string) error {
 	if p != p.Masked() {
 		return fmt.Errorf("%q is not masked: write %s", v, p.Masked())
 	}
+	// An IPv4-mapped IPv6 prefix contains no IPv4 address, so it would forbid nothing a Machine
+	// reaches over IPv4.
+	if p.Addr().Is4In6() {
+		if p.Bits() < 96 {
+			return fmt.Errorf("%q holds IPv4-mapped addresses and others: write the IPv4 and IPv6 prefixes apart", v)
+		}
+		return fmt.Errorf("%q is an IPv4 prefix in IPv6 form: write %s", v, netip.PrefixFrom(p.Addr().Unmap(), p.Bits()-96))
+	}
 	if !slices.Contains(*f, p) {
 		*f = append(*f, p)
 	}

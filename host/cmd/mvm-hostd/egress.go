@@ -12,8 +12,6 @@ import (
 	"github.com/garamsh/mvmd/host/internal/egress"
 	"github.com/garamsh/mvmd/host/internal/mvmd"
 	"github.com/garamsh/mvmd/host/internal/network"
-	"github.com/garamsh/mvmd/lib/egressapi"
-	"github.com/garamsh/mvmd/lib/wire"
 )
 
 // egressCheckInterval is how often hostd checks the egress gateway's health, and sets its table
@@ -34,24 +32,41 @@ func hostRoots() string {
 	return ""
 }
 
-// startEgress makes hostd's side of the egress gateway that listens at gw (naru ADR 0081): it keeps
-// the workspaces in file, drops those whose microVM mvmd no longer holds, at start and at each
-// check, and checks the gateway's health until ctx ends, setting its table at the first check. The
-// table forbids what gatewayForbidden answers.
-func startEgress(ctx context.Context, gw netip.Addr, forbidden []netip.Prefix, management string, mesh func() []netip.Prefix, file string, rt mvmd.Runtime, log *slog.Logger) (*egress.Gateway, error) {
+// egressStart is what startEgress makes hostd's side of the egress gateway from.
+type egressStart struct {
+	// control is the gateway's control API, at wire.EgressControlSocket.
+	control egress.Control
+	// gw is --machine-gateway, where the gateway listens.
+	gw netip.Addr
+	// forbidden is --forbidden-prefix, management --management-prefix, and mesh hostMesh's answer.
+	forbidden  []netip.Prefix
+	management string
+	mesh       func() []netip.Prefix
+	// file is --egress-state.
+	file string
+	rt   mvmd.Runtime
+	log  *slog.Logger
+}
+
+// startEgress makes hostd's side of the egress gateway that listens at s.gw (naru ADR 0081): it
+// keeps the workspaces in s.file, drops those whose microVM mvmd no longer holds, at start and at
+// each check, and checks the gateway's health until ctx ends, setting its table at the first check.
+// The table forbids what gatewayForbidden answers.
+func startEgress(ctx context.Context, s egressStart) (*egress.Gateway, error) {
 	lctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
-	info, err := rt.Info(lctx)
+	info, err := s.rt.Info(lctx)
 	if err != nil {
 		return nil, fmt.Errorf("cannot read mvmd's Machine prefixes for the egress gateway: %w", err)
 	}
-	refused, err := gatewayForbidden(forbidden, management, info.MachinePrefixes, mesh)
+	refused, err := gatewayForbidden(s.forbidden, s.management, info.MachinePrefixes, s.mesh)
 	if err != nil {
 		return nil, err
 	}
+	rt := s.rt
 	g, err := egress.New(egress.Config{
-		Control: egressapi.NewClient(wire.EgressControlSocket), Listen: gw, Forbidden: refused, File: file,
-		Live: func(ctx context.Context) (map[string]netip.Addr, error) { return liveMachines(ctx, rt) }, Log: log,
+		Control: s.control, Listen: s.gw, Forbidden: refused, File: s.file,
+		Live: func(ctx context.Context) (map[string]netip.Addr, error) { return liveMachines(ctx, rt) }, Log: s.log,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("--egress-state: %w", err)
@@ -97,6 +112,15 @@ func gatewayForbidden(forbidden []netip.Prefix, management string, machinePrefix
 		slices.SortFunc(out, netip.Prefix.Compare)
 		return slices.Compact(out)
 	}, nil
+}
+
+// hostMesh is meshForbidden of the host's network manager, and nil on a host with none, which has
+// no mesh: a single host's.
+func hostMesh(m *network.Manager) func() []netip.Prefix {
+	if m == nil {
+		return nil
+	}
+	return meshForbidden(m)
 }
 
 // meshForbidden answers, at each call, what of orch's mesh m holds: the mesh pool orch declared,

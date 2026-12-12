@@ -184,6 +184,22 @@ func TestCheck_SetsTheForbiddenPrefixesAndAChangeOfThem(t *testing.T) {
 	assert.Equal(t, before+1, r.fake.Tables(), "a change, such as the mesh pool orch declares later, is set at the next check")
 	assert.Equal(t, forbidden, tb.Forbidden)
 	assert.True(t, g.Healthy())
+
+	// A gateway that refuses the changed table keeps the one it held, and is not healthy until a
+	// later check sets the change.
+	r.fake.Refuse("refused")
+	mu.Lock()
+	forbidden = append(forbidden, netip.MustParsePrefix("100.64.1.0/24"))
+	mu.Unlock()
+	g.Check(ctx)
+	assert.False(t, g.Healthy(), "a refused change is not healthy")
+	tb, _ = r.fake.Table()
+	assert.NotContains(t, tb.Forbidden, netip.MustParsePrefix("100.64.1.0/24"), "the gateway keeps its table")
+	r.fake.Refuse("")
+	g.Check(ctx)
+	tb, _ = r.fake.Table()
+	assert.Equal(t, forbidden, tb.Forbidden, "the next check sets the change")
+	assert.True(t, g.Healthy())
 }
 
 func TestNew_ARestartOfHostdKeepsTheLiveWorkspacesAndNoValue(t *testing.T) {
