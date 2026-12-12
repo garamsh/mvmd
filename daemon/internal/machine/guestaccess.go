@@ -76,7 +76,7 @@ func requireGuestPath(path string) error {
 }
 
 // requireFilePath refuses, besides what requireGuestPath refuses, a path a
-// write or a patch names no file at, as the Guest Agent does: one with a ".."
+// read, a write or a patch names no file at, as the Guest Agent does: one with a ".."
 // component, or one with no component but the root, such as "/".
 func requireFilePath(path string) error {
 	if err := requireGuestPath(path); err != nil {
@@ -166,7 +166,7 @@ func (s *service) SignalExec(ctx context.Context, id MachineID, exec ExecID, sig
 }
 
 func (s *service) ReadFile(ctx context.Context, id MachineID, path string, send func(chunk []byte) error) error {
-	if err := requireGuestPath(path); err != nil {
+	if err := requireFilePath(path); err != nil {
 		return err
 	}
 	if err := s.requireRunning(id, "read file"); err != nil {

@@ -616,13 +616,16 @@ func TestGuestFileOperations_RejectAPathThatIsNotAbsolute(t *testing.T) {
 	}
 }
 
-// Rows "Write file" and "Patch file": a path with a ".." component, or with no
-// component but the root, names no file to write and is rejected as invalid
+// Rows "Read file", "Write file" and "Patch file": a path with a ".." component,
+// or with no component but the root, names no file and is rejected as invalid
 // before the Guest is called.
-func TestWriteAndPatch_RejectAPathThatNamesNoFile(t *testing.T) {
+func TestReadWriteAndPatch_RejectAPathThatNamesNoFile(t *testing.T) {
 	ctx := context.Background()
 	base, expected := memory.Digest([]byte("old")), memory.Digest([]byte("new"))
 	ops := map[string]func(e *env, path string) error{
+		"read file": func(e *env, path string) error {
+			return e.svc.ReadFile(ctx, "m", path, func([]byte) error { return nil })
+		},
 		"write file": func(e *env, path string) error {
 			return e.svc.WriteFile(ctx, "m", path, nil, bytes.NewReader([]byte("new")))
 		},
@@ -644,7 +647,7 @@ func TestWriteAndPatch_RejectAPathThatNamesNoFile(t *testing.T) {
 			got, _ := e.guest.File("m", "/d/f")
 			assert.Equal(t, "old", string(got), "nothing changed")
 
-			require.NoError(t, op(e, "/d/f"), "control: the file named without them is written")
+			require.NoError(t, op(e, "/d/f"), "control: the file named without them is accepted")
 		})
 	}
 }

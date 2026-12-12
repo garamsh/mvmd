@@ -1328,7 +1328,7 @@ fn tree(dir: &Path) -> Result<Vec<PathBuf>> {
 }
 
 #[tokio::test]
-async fn a_read_follows_a_link_and_a_write_replaces_the_link_at_the_final_component() -> Result {
+async fn a_write_replaces_a_link_at_the_final_component_and_leaves_its_target() -> Result {
     let mut h = Harness::start().await?;
     let real = h.path("real");
     let link = h.path("link");
@@ -1336,7 +1336,6 @@ async fn a_read_follows_a_link_and_a_write_replaces_the_link_at_the_final_compon
     std::os::unix::fs::symlink(&real, &link)?;
     assert!(std::fs::symlink_metadata(&link)?.is_symlink());
 
-    assert_eq!(h.read(&link).await?.concat(), BEFORE);
     h.write(&link, b"written at the link").await?;
 
     assert!(
@@ -1352,6 +1351,98 @@ async fn a_read_follows_a_link_and_a_write_replaces_the_link_at_the_final_compon
     // Control: a write to the target itself replaces it.
     h.write(&real, b"written at the target").await?;
     assert_eq!(std::fs::read(&real)?, b"written at the target");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_read_refuses_a_link_at_the_final_component() -> Result {
+    let mut h = Harness::start().await?;
+    let real = h.path("real");
+    let link = h.path("link");
+    let dangling = h.path("dangling");
+    std::fs::write(&real, BEFORE)?;
+    std::os::unix::fs::symlink(&real, &link)?;
+    std::os::unix::fs::symlink(h.path("missing"), &dangling)?;
+    for planted in [&link, &dangling] {
+        assert!(std::fs::symlink_metadata(planted)?.is_symlink());
+    }
+
+    for linked in [&link, &dangling] {
+        let refused = h
+            .read(linked)
+            .await
+            .err()
+            .ok_or("a read through a link was accepted")?;
+        assert_eq!(refused.code(), Code::InvalidArgument);
+        assert_eq!(expected_kind(&refused)?, EntryKind::File);
+    }
+    // Control: the same read of the target itself is served.
+    assert_eq!(h.read(&real).await?.concat(), BEFORE);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_read_refuses_a_link_at_an_inner_component() -> Result {
+    let mut h = Harness::start().await?;
+    let outside = tempfile::tempdir()?;
+    std::fs::write(outside.path().join("f"), BEFORE)?;
+    let inner = h.path("inner");
+    std::os::unix::fs::symlink(outside.path(), &inner)?;
+    // A relative link to a directory beside it, which stays beneath the root, the same.
+    std::fs::create_dir(h.path("sibling"))?;
+    std::fs::write(h.path("sibling/f"), BEFORE)?;
+    let relative = h.path("relative");
+    std::os::unix::fs::symlink("sibling", &relative)?;
+    // A link below a real directory, and a file where the path needs a directory.
+    std::fs::create_dir(h.path("real"))?;
+    std::os::unix::fs::symlink(outside.path(), h.path("real/deep"))?;
+    std::fs::write(h.path("plain"), BEFORE)?;
+    for planted in [&inner, &relative, &h.path("real/deep")] {
+        assert!(std::fs::symlink_metadata(planted)?.is_symlink());
+    }
+
+    for through in [
+        inner.join("f"),
+        relative.join("f"),
+        h.path("real/deep/f"),
+        inner.join("missing/f"),
+    ] {
+        let refused = h
+            .read(&through)
+            .await
+            .err()
+            .ok_or("a read through a link was accepted")?;
+        assert_eq!(refused.code(), Code::InvalidArgument, "{through:?}");
+        assert_eq!(
+            expected_kind(&refused)?,
+            EntryKind::Directory,
+            "{through:?}"
+        );
+    }
+    let plain = h
+        .read(&h.path("plain/f"))
+        .await
+        .err()
+        .ok_or("a read below a file was accepted")?;
+    assert_eq!(expected_kind(&plain)?, EntryKind::Directory);
+    // Control: the same read by the directory's own path is served.
+    assert_eq!(h.read(&outside.path().join("f")).await?.concat(), BEFORE);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_read_refuses_a_path_with_a_parent_component_or_naming_only_the_root() -> Result {
+    let mut h = Harness::start().await?;
+    std::fs::create_dir(h.path("d"))?;
+    std::fs::write(h.path("f"), BEFORE)?;
+    for refused in [h.path("d/../f"), PathBuf::from("/")] {
+        let status = h
+            .read(&refused)
+            .await
+            .err()
+            .ok_or("an unclean path was accepted")?;
+        assert_eq!(status.code(), Code::InvalidArgument, "{refused:?}");
+    }
     Ok(())
 }
 
