@@ -1435,6 +1435,7 @@ async fn a_read_refuses_a_path_with_a_parent_component_or_naming_only_the_root()
     let mut h = Harness::start().await?;
     std::fs::create_dir(h.path("d"))?;
     std::fs::write(h.path("f"), BEFORE)?;
+    // The agent's refusal of these carries no detail: the daemon refuses them first (ADR 0103).
     for refused in [h.path("d/../f"), PathBuf::from("/")] {
         let status = h
             .read(&refused)
