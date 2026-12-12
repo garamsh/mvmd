@@ -16,7 +16,7 @@ import (
 
 const (
 	// APIVersion is the only apiVersion init accepts.
-	APIVersion = "naru.garam.sh/v1alpha1"
+	APIVersion = "mvmd.garam.sh/v1alpha1"
 	// Kind is the only kind init accepts.
 	Kind = "NodeConfig"
 	// FileName names the document in errors: it is the Node's user-data.

@@ -8,7 +8,7 @@ Claims about garamsh/mvmd hold at `b1a60cd649673a6db5fa72ca8cc23f088fd83639`, th
 
 - **Retired, not yet removed.** A host's daemons read their own configuration files, not a `NodeConfig` from a NoCloud drive ([ADR 0142](./adr/0142-naru-is-a-service-on-a-general-linux-host-and-no-longer-a-node-operating-system.md), [ADR 0145](./adr/0145-the-host-api-is-internal-to-one-release-and-the-node-api-ends-with-init.md)); their shape is garamsh/mvmd#863's. This document describes the code that stays in the tree until garamsh/mvmd#867 deletes it.
 - **Delivery.** A cloud-init NoCloud drive: a block device with an ISO 9660 volume labelled `cidata` (either case), the form Proxmox's cloud-init drive takes. Init mounts it read-only and reads two files: `user-data`, which is `naru.yaml`, and `network-config`. `meta-data` is not read. It is not `fw_cfg`, and no ext4 `NARUCFG` disk is read.
-- **Shape.** `apiVersion: naru.garam.sh/v1alpha1`, `kind: NodeConfig`, `metadata.name` the node name, and `spec`. There is no `status`. The shape is a resource's, `apiVersion`, `kind`, `metadata`, `spec` and `status` ([ADR 0005](./adr/0005-configuration-is-a-yaml-file-on-a-labelled-ext4-disk-in-the-shape-of-gaons-resources.md)), minus `status`, which a file has no observer for.
+- **Shape.** `apiVersion: mvmd.garam.sh/v1alpha1`, `kind: NodeConfig`, `metadata.name` the node name, and `spec`. There is no `status`. The shape is a resource's, `apiVersion`, `kind`, `metadata`, `spec` and `status` ([ADR 0005](./adr/0005-configuration-is-a-yaml-file-on-a-labelled-ext4-disk-in-the-shape-of-gaons-resources.md)), minus `status`, which a file has no observer for.
 - **`spec` holds:**
 
   | Field | Meaning |

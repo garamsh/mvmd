@@ -257,9 +257,9 @@ func TestNode_AMachineImageIsPulledWithACredentialFromAHelperOnMvmdsPath(t *test
 // testRoot is the throwaway root make test-qemu appended to the test image's bundle.
 func testRoot(t *testing.T) string {
 	t.Helper()
-	dir := os.Getenv("NARU_TESTROOT")
+	dir := os.Getenv("MVM_TESTROOT")
 	if dir == "" {
-		t.Fatal("NARU_TESTROOT is required; make test-qemu sets it")
+		t.Fatal("MVM_TESTROOT is required; make test-qemu sets it")
 	}
 	return dir
 }

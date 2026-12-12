@@ -22,7 +22,7 @@ import (
 // entries in NVRAM, sets BootNext, and the Node is power-cycled twice. The Node's NVRAM file
 // persists across the cycles, as a real machine's does.
 
-const bootNextYAML = `apiVersion: naru.garam.sh/v1alpha1
+const bootNextYAML = `apiVersion: mvmd.garam.sh/v1alpha1
 kind: NodeConfig
 metadata:
   name: naru-node-1
@@ -37,7 +37,7 @@ spec:
 
 func copyBootDisk(t *testing.T) string {
 	t.Helper()
-	in, err := os.Open(filepath.Join(os.Getenv("NARU_IMAGE_DIR"), "naru.img"))
+	in, err := os.Open(filepath.Join(os.Getenv("MVM_IMAGE_DIR"), "naru.img"))
 	require.NoError(t, err)
 	defer func() { _ = in.Close() }()
 	p := filepath.Join(t.TempDir(), "naru.img")

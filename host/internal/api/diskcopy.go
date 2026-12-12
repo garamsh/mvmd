@@ -37,7 +37,7 @@ const (
 	maxGrants = 256
 	// diskStreamType is the content type of an export's stream: mvmd's ReadDisk messages, each
 	// length-delimited.
-	diskStreamType = "application/vnd.naru.disk-stream"
+	diskStreamType = "application/vnd.mvmd.disk-stream"
 	// defaultStreamIdle ends a disk's stream between hosts on which nothing moved for this long: a
 	// source whose write to the target, or a target whose read from the source, does not progress.
 	defaultStreamIdle = 2 * time.Minute

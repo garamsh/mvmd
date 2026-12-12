@@ -14,7 +14,7 @@ import (
 // proxyDoc is a host that runs hostd and mvm-proxy.
 func proxyDoc(t *testing.T) string {
 	cert, _, _ := throwaway(t)
-	return `apiVersion: naru.garam.sh/v1alpha1
+	return `apiVersion: mvmd.garam.sh/v1alpha1
 kind: NodeConfig
 metadata:
   name: host-1

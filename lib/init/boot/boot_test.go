@@ -29,7 +29,7 @@ config:
         netmask: '255.255.255.0'
 `
 
-const validConfig = `apiVersion: naru.garam.sh/v1alpha1
+const validConfig = `apiVersion: mvmd.garam.sh/v1alpha1
 kind: NodeConfig
 metadata:
   name: node-1
@@ -587,7 +587,7 @@ func TestRun_SynchronisesTheClockWithTheLeasesTimeServersWhenThereIsNoSpecTime(t
 }
 
 func TestRun_FormatsTheFirstBlankDiskForAJoinForm(t *testing.T) {
-	join := `apiVersion: naru.garam.sh/v1alpha1
+	join := `apiVersion: mvmd.garam.sh/v1alpha1
 kind: NodeConfig
 spec:
   join:

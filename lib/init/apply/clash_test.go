@@ -51,7 +51,7 @@ func clashDoc(t *testing.T) string {
 		return pkitest.Indent(string(pem.EncodeToMemory(&pem.Block{Type: typ, Bytes: der})), 8)
 	}
 	cert := pkitest.Indent(ca.Cert, 6)
-	return `apiVersion: naru.garam.sh/v1alpha1
+	return `apiVersion: mvmd.garam.sh/v1alpha1
 kind: NodeConfig
 metadata:
   name: node-1

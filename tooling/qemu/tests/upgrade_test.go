@@ -124,7 +124,7 @@ func freeLoopbackPort(t *testing.T) int {
 // as the release would, and its SHA256SUMS, and returns their paths.
 func bundleFor(t *testing.T, kind, version string) (bundle, sums string) {
 	t.Helper()
-	return bundleOf(t, filepath.Join(os.Getenv("NARU_UPGRADE_DIR"), kind, "bzImage"), version)
+	return bundleOf(t, filepath.Join(os.Getenv("MVM_UPGRADE_DIR"), kind, "bzImage"), version)
 }
 
 // bundleWithExtensionFor is bundleFor with the naru-orch extension that make image-upgrade built for
@@ -132,7 +132,7 @@ func bundleFor(t *testing.T, kind, version string) (bundle, sums string) {
 // SHA-256, which `mvmctl extension list` shows.
 func bundleWithExtensionFor(t *testing.T, kind, version string) (bundle, sums, extSHA string) {
 	t.Helper()
-	dir := os.Getenv("NARU_UPGRADE_DIR")
+	dir := os.Getenv("MVM_UPGRADE_DIR")
 	image := filepath.Join(dir, kind, fixture.ExtensionDir, fixture.ExtensionImageName)
 	raw, err := os.ReadFile(image)
 	require.NoError(t, err)
@@ -203,8 +203,8 @@ func storeOf(t *testing.T, nd *node.Node) []byte {
 }
 
 func TestNode_UpgradeReplacesTheKernelOfARunningNodeAndKeepsItWhenItIsHealthyWithItsDataIntact(t *testing.T) {
-	want := os.Getenv("NARU_VERSION")
-	require.NotEmpty(t, want, "make test-qemu sets NARU_VERSION")
+	want := os.Getenv("MVM_VERSION")
+	require.NotEmpty(t, want, "make test-qemu sets MVM_VERSION")
 	next := want + "-next"
 	nd, admin := startUpgradeNode(t)
 	before, err := statusOf(tool, admin)
@@ -248,8 +248,8 @@ func TestNode_UpgradeReplacesTheKernelOfARunningNodeAndKeepsItWhenItIsHealthyWit
 }
 
 func TestNode_UpgradeToAKernelThatRefusesIsRolledBackByTheNodeToTheVersionBefore(t *testing.T) {
-	want := os.Getenv("NARU_VERSION")
-	require.NotEmpty(t, want, "make test-qemu sets NARU_VERSION")
+	want := os.Getenv("MVM_VERSION")
+	require.NotEmpty(t, want, "make test-qemu sets MVM_VERSION")
 	refusing := want + "-refuse"
 	nd, admin := startUpgradeNode(t)
 	before, err := statusOf(tool, admin)
@@ -306,8 +306,8 @@ func startUpgradeNodeNaming(t *testing.T, entry string) (*node.Node, reach) {
 }
 
 func TestNode_UpgradeIsRefusedByTheNodeWith422WhenAnExtensionEntryHasNoImageForTheBundlesVersion(t *testing.T) {
-	want := os.Getenv("NARU_VERSION")
-	require.NotEmpty(t, want, "make test-qemu sets NARU_VERSION")
+	want := os.Getenv("MVM_VERSION")
+	require.NotEmpty(t, want, "make test-qemu sets MVM_VERSION")
 	nd, admin := startUpgradeNodeMounting(t)
 	before, err := statusOf(tool, admin)
 	require.NoError(t, err)
@@ -345,8 +345,8 @@ func awaitOrch(t *testing.T, f *fleet) {
 }
 
 func TestNode_UpgradeCarriesTheExtensionAnUnpinnedEntryNamesAndOrchAnswersFromItAfterwards(t *testing.T) {
-	want := os.Getenv("NARU_VERSION")
-	require.NotEmpty(t, want, "make test-qemu sets NARU_VERSION")
+	want := os.Getenv("MVM_VERSION")
+	require.NotEmpty(t, want, "make test-qemu sets MVM_VERSION")
 	next := want + "-next"
 	f, admin := upgradableOrch(t)
 	old := inputs.Extension.SHA256
@@ -370,8 +370,8 @@ func TestNode_UpgradeCarriesTheExtensionAnUnpinnedEntryNamesAndOrchAnswersFromIt
 }
 
 func TestNode_ARefusedUpgradeThatCarriedAnExtensionRollsBackToTheOldExtensionAndRemovesTheNewOne(t *testing.T) {
-	want := os.Getenv("NARU_VERSION")
-	require.NotEmpty(t, want, "make test-qemu sets NARU_VERSION")
+	want := os.Getenv("MVM_VERSION")
+	require.NotEmpty(t, want, "make test-qemu sets MVM_VERSION")
 	nd, admin := startUpgradeNodeNaming(t, "{name: naru-orch}")
 	old := inputs.Extension.SHA256
 	bundle, sums, refusedSHA := bundleWithExtensionFor(t, "refuse", want+"-refuse")
@@ -396,8 +396,8 @@ func TestNode_ARefusedUpgradeThatCarriedAnExtensionRollsBackToTheOldExtensionAnd
 }
 
 func TestNode_ARefusedUpgradeThatCarriedAnExtensionLeavesOrchAnsweringFromTheOldExtension(t *testing.T) {
-	want := os.Getenv("NARU_VERSION")
-	require.NotEmpty(t, want, "make test-qemu sets NARU_VERSION")
+	want := os.Getenv("MVM_VERSION")
+	require.NotEmpty(t, want, "make test-qemu sets MVM_VERSION")
 	f, admin := upgradableOrch(t)
 	old := inputs.Extension.SHA256
 	bundle, sums, refusedSHA := bundleWithExtensionFor(t, "refuse", want+"-refuse")
@@ -439,8 +439,8 @@ func storedExtensionsAfterTheReboot(t *testing.T, nd *node.Node) []string {
 }
 
 func TestNode_UpgradeOfAHostWhoseRevisionZeroPinsAnExtensionIsRefusedUpFrontWithTheStepAndRollsBackNothing(t *testing.T) {
-	want := os.Getenv("NARU_VERSION")
-	require.NotEmpty(t, want, "make test-qemu sets NARU_VERSION")
+	want := os.Getenv("MVM_VERSION")
+	require.NotEmpty(t, want, "make test-qemu sets MVM_VERSION")
 	next := want + "-next"
 	f := newFleet(t, fleetOpts{controls: 1, upgradable: true, pinned: true})
 	f.startOrch()

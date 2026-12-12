@@ -13,7 +13,7 @@ import (
 	"github.com/garamsh/mvmd/lib/wire"
 )
 
-const doc = `apiVersion: naru.garam.sh/v1alpha1
+const doc = `apiVersion: mvmd.garam.sh/v1alpha1
 kind: NodeConfig
 metadata:
   name: node-1
@@ -106,7 +106,7 @@ func TestStore_LoadRefusesWhatDoesNotValidate(t *testing.T) {
 	tests := map[string]string{
 		"not YAML":                   "revision: [",
 		"an unknown field":           "revision: 1\nbogus: 2\nconfig: {}\n",
-		"a configuration that fails": "revision: 1\nbaseSha256: x\nconfig:\n  apiVersion: naru.garam.sh/v1alpha1\n",
+		"a configuration that fails": "revision: 1\nbaseSha256: x\nconfig:\n  apiVersion: mvmd.garam.sh/v1alpha1\n",
 		"a negative revision":        "revision: -1\nconfig: {}\n",
 	}
 	for name, content := range tests {

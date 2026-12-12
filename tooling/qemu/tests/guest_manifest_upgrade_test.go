@@ -29,7 +29,7 @@ import (
 // image's own: the cases below would then prove nothing.
 func changedGuest(t *testing.T) guest.Manifest {
 	t.Helper()
-	g, err := guest.Read(filepath.Join(os.Getenv("NARU_UPGRADE_DIR"), "guest", "guest.json"))
+	g, err := guest.Read(filepath.Join(os.Getenv("MVM_UPGRADE_DIR"), "guest", "guest.json"))
 	require.NoError(t, err)
 	require.NotEqual(t, inputs.Guest.GuestInitrd.SHA256, g.GuestInitrd.SHA256, "the upgrade image's guest initrd has another digest than the image's own")
 	return g
@@ -38,8 +38,8 @@ func changedGuest(t *testing.T) guest.Manifest {
 // guestVersion is the version of the `guest` upgrade image.
 func guestVersion(t *testing.T) string {
 	t.Helper()
-	want := os.Getenv("NARU_VERSION")
-	require.NotEmpty(t, want, "make test-qemu sets NARU_VERSION")
+	want := os.Getenv("MVM_VERSION")
+	require.NotEmpty(t, want, "make test-qemu sets MVM_VERSION")
 	return want + "-guest"
 }
 

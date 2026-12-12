@@ -48,7 +48,7 @@ func TestApply_AnUnchangedSpecHostWritesNothing(t *testing.T) {
 
 func TestApply_AConfigurationTakenFromGETAndAppliedBackChangesNoSecret(t *testing.T) {
 	r := &rig{}
-	cfg, err := config.Parse([]byte(`apiVersion: naru.garam.sh/v1alpha1
+	cfg, err := config.Parse([]byte(`apiVersion: mvmd.garam.sh/v1alpha1
 kind: NodeConfig
 metadata:
   name: node-1

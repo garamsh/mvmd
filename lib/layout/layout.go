@@ -338,7 +338,7 @@ func (n Node) UserData() ([]byte, error) {
 		return nil, err
 	}
 	var c nodeConfig
-	c.APIVersion = "naru.garam.sh/v1alpha1"
+	c.APIVersion = "mvmd.garam.sh/v1alpha1"
 	c.Kind = "NodeConfig"
 	c.Metadata.Name = "naru-" + n.Name
 	if n.Joined {

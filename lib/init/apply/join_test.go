@@ -12,7 +12,7 @@ import (
 	"github.com/garamsh/mvmd/lib/init/store"
 )
 
-const joinDoc = `apiVersion: naru.garam.sh/v1alpha1
+const joinDoc = `apiVersion: mvmd.garam.sh/v1alpha1
 kind: NodeConfig
 spec:
   join:

@@ -83,7 +83,7 @@ func TestNode_AStorageDiskHoldsMvmdsDisksSnapshotsAndRunDirectoriesWhileAMicroVM
 func TestNode_AFileInMvmdsStateSnapshotsDirectoryIsMovedIntoTheStorageMountAndTheDirectoryLinked(t *testing.T) {
 	dir := t.TempDir()
 	spec := node.ClusterSpec{N: 1, Configure: withStorageDisk}
-	spec.Disk, spec.Dir, spec.Inputs, spec.Mvmctl = filepath.Join(os.Getenv("NARU_IMAGE_DIR"), "naru.img"), dir, inputs, tool
+	spec.Disk, spec.Dir, spec.Inputs, spec.Mvmctl = filepath.Join(os.Getenv("MVM_IMAGE_DIR"), "naru.img"), dir, inputs, tool
 	c, err := node.StartCluster(spec)
 	require.NoError(t, err)
 	t.Cleanup(func() {

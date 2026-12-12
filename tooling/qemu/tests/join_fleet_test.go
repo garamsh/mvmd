@@ -121,7 +121,7 @@ func (f *fleet) bootFromSeed(iso string, index, total int) *node.Node {
 	f.t.Helper()
 	// An upgradable fleet's host boots a copy of the boot disk of its own, which an upgrade stages into,
 	// as the fleet's other Nodes do (fleetOpts.upgradable).
-	disk := filepath.Join(os.Getenv("NARU_IMAGE_DIR"), "naru.img")
+	disk := filepath.Join(os.Getenv("MVM_IMAGE_DIR"), "naru.img")
 	if f.opts.upgradable {
 		disk = copyBootDisk(f.t)
 	}

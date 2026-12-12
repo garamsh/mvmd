@@ -35,13 +35,13 @@ func TestMain(m *testing.M) {
 }
 
 func run(m *testing.M) int {
-	root, image, guest := os.Getenv("NARU_ROOT"), os.Getenv("NARU_IMAGE_DIR"), os.Getenv("NARU_GUEST_DIR")
+	root, image, guest := os.Getenv("MVM_ROOT"), os.Getenv("MVM_IMAGE_DIR"), os.Getenv("MVM_GUEST_DIR")
 	if root == "" && (os.Getenv(fromReleaseEnv) != "" || os.Getenv(toReleaseEnv) != "") {
 		// make test-release-upgrade: the test reads two releases and uses nothing of the checkout.
 		return m.Run()
 	}
 	if root == "" || image == "" || guest == "" {
-		os.Stderr.WriteString("NARU_ROOT, NARU_IMAGE_DIR and NARU_GUEST_DIR are required; make test-qemu sets them\n")
+		os.Stderr.WriteString("MVM_ROOT, MVM_IMAGE_DIR and MVM_GUEST_DIR are required; make test-qemu sets them\n")
 		return 1
 	}
 	dir, err := os.MkdirTemp("", "naru15-inputs-")
@@ -79,7 +79,7 @@ func boot(t *testing.T, n, probeOn int) *node.Cluster {
 // start boots the cluster spec describes, on the image's disk, and stops it when the test ends.
 func start(t *testing.T, spec node.ClusterSpec) *node.Cluster {
 	t.Helper()
-	spec.Disk, spec.Dir, spec.Inputs, spec.Mvmctl = filepath.Join(os.Getenv("NARU_IMAGE_DIR"), "naru.img"), t.TempDir(), inputs, tool
+	spec.Disk, spec.Dir, spec.Inputs, spec.Mvmctl = filepath.Join(os.Getenv("MVM_IMAGE_DIR"), "naru.img"), t.TempDir(), inputs, tool
 	c, err := node.StartCluster(spec)
 	require.NoError(t, err)
 	t.Cleanup(func() {
@@ -116,7 +116,7 @@ func TestNode_ABrokenNetworkConfigRefusesTheBoot(t *testing.T) {
 	broken := strings.Replace(string(cfg.NetworkConfig()), "address: '10.78.0.1'", "address: 'not-an-address'", 1)
 	require.NotEqual(t, string(cfg.NetworkConfig()), broken, "the network-config was changed")
 	n, err := node.Start(node.Spec{
-		Config: cfg, Disk: filepath.Join(os.Getenv("NARU_IMAGE_DIR"), "naru.img"), Dir: t.TempDir(),
+		Config: cfg, Disk: filepath.Join(os.Getenv("MVM_IMAGE_DIR"), "naru.img"), Dir: t.TempDir(),
 		Mcast: "230.78.0.1:25000", NetworkConfig: []byte(broken),
 	})
 	require.NoError(t, err)

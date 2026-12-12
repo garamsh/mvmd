@@ -30,7 +30,7 @@ func revocationKeys(t *testing.T) (pub, list string) {
 // joinedHostDoc is a Node that enrolls with orch, without a signer, and checks revocation.
 func joinedHostDoc(t *testing.T, extra string) string {
 	pub, list := revocationKeys(t)
-	return `apiVersion: naru.garam.sh/v1alpha1
+	return `apiVersion: mvmd.garam.sh/v1alpha1
 kind: NodeConfig
 metadata:
   name: h-0123456789abcdef
@@ -93,7 +93,7 @@ func TestParse_RevocationRefuses(t *testing.T) {
 	pub, list := revocationKeys(t)
 	other, _ := revocationKeys(t)
 	host := func(key, extra string) string {
-		return `apiVersion: naru.garam.sh/v1alpha1
+		return `apiVersion: mvmd.garam.sh/v1alpha1
 kind: NodeConfig
 metadata:
   name: node-1

@@ -91,7 +91,7 @@ func (j Join) UserData() ([]byte, error) {
 	if err := j.Check(); err != nil {
 		return nil, err
 	}
-	f := Form{APIVersion: "naru.garam.sh/v1alpha1", Kind: "NodeConfig", Spec: formSpec{Join: joinSpec{
+	f := Form{APIVersion: "mvmd.garam.sh/v1alpha1", Kind: "NodeConfig", Spec: formSpec{Join: joinSpec{
 		Orch: orchSpec{URL: j.OrchURL, CASHA256: j.CASHA256}, EnrollKey: j.EnrollKey,
 	}}}
 	if j.Name != "" {

@@ -146,8 +146,8 @@ func idle(timeout string) string {
 func TestNode_NodeAPIAnswersVersionServicesAndLogsAndRefusesAForeignClientAndAReaderTheApply(t *testing.T) {
 	c := nodeAPI(t)
 	n := c.Nodes[0]
-	want := os.Getenv("NARU_VERSION")
-	require.NotEmpty(t, want, "make test-qemu sets NARU_VERSION, the version the image was built with")
+	want := os.Getenv("MVM_VERSION")
+	require.NotEmpty(t, want, "make test-qemu sets MVM_VERSION, the version the image was built with")
 
 	// The console says the API serves, and not that it is off (what make judge-serial -node-api checks).
 	expectAll(t, n, judge.NodeAPI(true))

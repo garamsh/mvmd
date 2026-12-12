@@ -491,6 +491,8 @@ image-upgrade: PKGS_GROUPS := default upgrade
 # carry: `git describe --tags --always`, or IMAGE_VERSION=. It is not VERSION, which `make release` takes
 # and which has no default.
 IMAGE_VERSION ?= $(shell git describe --tags --always)
+export MVM_VERSION := $(IMAGE_VERSION)
+# image/pkgs reads the version under its older name until image/ goes.
 export NARU_VERSION := $(IMAGE_VERSION)
 # source-archive writes the git archive of HEAD that the release's sources tar carries (naru ADR 0076). It runs on the
 # host: a worktree's .git is outside the builder container's view of the repository.
@@ -616,7 +618,7 @@ test-qemu:
 	(cd tooling/qemu && go run ./cmd/naru-testroot -out $(TESTROOT)); \
 	$(MAKE) --no-print-directory disk image-upgrade TEST_ROOT=$(TESTROOT)/ca.pem; \
 	log=$$(mktemp); trap 'rm -f "$$log"' EXIT; \
-	if ! (cd tooling/qemu && NARU_ROOT=$(CURDIR) NARU_IMAGE_DIR=$(IMAGE) NARU_GUEST_DIR=$(GUEST) NARU_UPGRADE_DIR=$(UPGRADE) NARU_TESTROOT=$(TESTROOT) go test -tags qemu_real -count=1 -v -timeout 60m -run '^TestNode_' ./tests) >"$$log" 2>&1; then cat "$$log"; exit 1; fi; \
+	if ! (cd tooling/qemu && MVM_ROOT=$(CURDIR) MVM_IMAGE_DIR=$(IMAGE) MVM_GUEST_DIR=$(GUEST) MVM_UPGRADE_DIR=$(UPGRADE) MVM_TESTROOT=$(TESTROOT) go test -tags qemu_real -count=1 -v -timeout 60m -run '^TestNode_' ./tests) >"$$log" 2>&1; then cat "$$log"; exit 1; fi; \
 	cat "$$log"; \
 	$(MAKE) --no-print-directory test-count TARGET=$@ LOG="$$log" PATTERN='TestNode_'
 
@@ -665,7 +667,7 @@ test-release-upgrade:
 	@test -n "$(FROM)" -a -n "$(TO)" || { echo "usage: make $@ FROM=<release dir> TO=<release dir>" >&2; exit 2; }
 	@set -e; \
 	log=$$(mktemp); trap 'rm -f "$$log"' EXIT; \
-	if ! (cd tooling/qemu && NARU_FROM_RELEASE_DIR=$(abspath $(FROM)) NARU_TO_RELEASE_DIR=$(abspath $(TO)) go test -tags qemu_real -count=1 -v -timeout 30m -run '^TestRelease_' ./tests) >"$$log" 2>&1; then cat "$$log"; exit 1; fi; \
+	if ! (cd tooling/qemu && MVM_FROM_RELEASE_DIR=$(abspath $(FROM)) MVM_TO_RELEASE_DIR=$(abspath $(TO)) go test -tags qemu_real -count=1 -v -timeout 30m -run '^TestRelease_' ./tests) >"$$log" 2>&1; then cat "$$log"; exit 1; fi; \
 	cat "$$log"; \
 	$(MAKE) --no-print-directory test-count TARGET=$@ LOG="$$log" PATTERN='TestRelease_' SKIP_ALLOW=TestRelease_AControlHostRunningTheExtensionUpgradesWithTheBundleAloneAndMountsTheNewImage
 
