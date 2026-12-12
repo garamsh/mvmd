@@ -6,7 +6,7 @@ It starts from the cluster of [new-cluster.md](./new-cluster.md), whose "Check t
 
 Checked as [README.md](./README.md) states, against commit e954bfbfdcc40e2138400d173b5de13779b334c1 of garamsh/mvmd: the flags are read from `host/cmd/mvm-hostd/main.go`, `proxy/cmd/mvm-proxy/main.go` and `lib/init/config/daemons.go`, and the proxy host's setup from `startProxy` in `tooling/qemu/fleet/fleet_test.go`, which runs it on VMs with KVM. The steps below were not run on a host by hand.
 
-Values in angle brackets are yours. Every `mvmctl` command that talks to orch takes `--orch-url`, `--orch-ca`, `--identity` and `--passphrase-file`, as in new-cluster.md step 14; none of the commands below takes `--socket`, which is the signer's.
+Values in angle brackets are yours. Every `mvmctl` command that talks to orch takes `--orch-url`, `--orch-ca`, `--identity` and `--passphrase-file`, as in new-cluster.md step 14; none of the commands below takes `--socket`, which is the signer's. A command of the signer, such as `mvmctl caller token`, reaches it on a package host through `--socket <dir>/signer.sock`, the first member's signer socket forwarded over SSH as new-cluster.md step 6 says, with `--admin <dir>/root.person --passphrase-file <pass>`.
 
 ## The flags
 
