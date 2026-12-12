@@ -62,6 +62,19 @@ func (s *Server) giveSecrets(ctx context.Context) error {
 	return nil
 }
 
+// unboundSecret is why the Machine's microVM cannot be made for want of a secret it binds, one its
+// caller no longer holds, or "" when it holds them all.
+func (s *Server) unboundSecret(m *machine) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, b := range m.Spec.SecretBindings {
+		if s.rec.Secrets[key(m.Caller, b.Secret)] == nil {
+			return "waiting for the secret " + b.Secret + " it binds, which was deleted, to be put again"
+		}
+	}
+	return ""
+}
+
 // egressSecret is the secret as the gateway takes it: every field the caller put, its value and an
 // OAuth client's secret among them.
 func egressSecret(sc *secret) egressapi.Secret {

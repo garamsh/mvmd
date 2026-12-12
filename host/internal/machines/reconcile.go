@@ -59,9 +59,18 @@ func (s *Server) Run(ctx context.Context) {
 // stopped or deleted, each pending snapshot taken, what no record names deleted, and the proxy's
 // routes put.
 func (s *Server) Reconcile(ctx context.Context) error {
+	var errs []error
+	// The secrets reach the gateway before the create of a Machine that binds one, so that its
+	// workspace's CA is in its guest from its first boot; a create the gateway refuses for want of
+	// one is 409, which the next pass retries. They are given before the microVMs are listed, which
+	// they do not need, so a delete or a narrowing of a secret reaches the gateway while mvmd's list
+	// fails.
+	if err := s.giveSecrets(ctx); err != nil {
+		errs = append(errs, fmt.Errorf("give the egress gateway the secrets: %w", err))
+	}
 	list, err := s.o.Host.MicroVMs(ctx)
 	if err != nil {
-		return fmt.Errorf("list the microVMs: %w", err)
+		return errors.Join(append(errs, fmt.Errorf("list the microVMs: %w", err))...)
 	}
 	vms := map[string]hostapi.MicroVM{}
 	for _, vm := range list {
@@ -74,13 +83,6 @@ func (s *Server) Reconcile(ctx context.Context) error {
 	}
 	s.mu.Unlock()
 
-	var errs []error
-	// The secrets reach the gateway before the create of a Machine that binds one, so that its
-	// workspace's CA is in its guest from its first boot; a create the gateway refuses for want of
-	// one is 409, which the next pass retries.
-	if err := s.giveSecrets(ctx); err != nil {
-		errs = append(errs, fmt.Errorf("give the egress gateway the secrets: %w", err))
-	}
 	p := &pass{s: s}
 	ids := map[string]bool{}
 	for i := range ms {
@@ -178,6 +180,12 @@ func (p *pass) create(ctx context.Context, m *machine) error {
 		if err != nil {
 			return err
 		}
+		return s.set(m, func(r *machine) { r.Status.Phase, r.Status.Reason = machineapi.PhasePending, reason })
+	}
+	// A secret deleted after the create's check leaves the binding (#933), and the gateway takes no
+	// workspace that binds a secret it was never given: the Machine waits for the secret, made once
+	// the caller puts it again.
+	if reason := s.unboundSecret(m); reason != "" {
 		return s.set(m, func(r *machine) { r.Status.Phase, r.Status.Reason = machineapi.PhasePending, reason })
 	}
 	req, reason := s.request(m)
