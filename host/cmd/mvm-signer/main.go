@@ -31,7 +31,7 @@ import (
 	"github.com/garamsh/mvmd/lib/metrics"
 )
 
-const defaultDir = "/var/lib/naru/signer"
+const defaultDir = "/var/lib/mvm-signer"
 
 func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))

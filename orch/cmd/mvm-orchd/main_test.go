@@ -28,7 +28,7 @@ func TestNewBootSets(t *testing.T) {
 }
 
 func TestOrchPresentsItsRenewedPairToTheHostsUnlessTheOperatorNamesAnother(t *testing.T) {
-	f := runFlags{cert: "/run/mvm-orchd/orch.crt", key: "/run/mvm-orchd/orch.key", renewedCert: "/var/lib/naru/orch/renewed/orch.crt"}
+	f := runFlags{cert: "/run/mvm-orchd/orch.crt", key: "/run/mvm-orchd/orch.key", renewedCert: "/var/lib/mvm-orchd/renewed/orch.crt"}
 	for _, given := range []runFlags{f, {cert: f.cert, key: f.key, renewedCert: f.renewedCert, hostCert: f.cert, hostKey: f.key}} {
 		cert, key := hostPair(given)
 		require.Equal(t, f.renewedCert, cert, "absent, or --cert and --key as init gives them")

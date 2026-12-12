@@ -1,0 +1,30 @@
+# ADR 0101: The packages' state directories are one per program, named for it, and the image keeps /var/lib/naru until #867 removes it
+
+> Status: accepted
+> Date: 2026-12-12
+
+Append-only: once merged, the body below is not rewritten. A fact later found wrong is corrected in an appended note, not edited out; a revised decision is a new ADR that supersedes this one.
+
+Drafted for #993 item 1. sauce instructed on 2026-12-12 that names left over from merging naru are replaced before the first release; the lead chose the paths below and, for the image, the boundary in item 4. [ADR 0102](./0102-the-internal-names-of-naru-are-renamed-to-mvmd-before-the-first-release-the-configuration-apiversion-the-disk-stream-media-type-the-packaged-guest-kernel-and-the-build-and-test-variables.md) renames the other internal names.
+
+## Context
+
+- **Two shapes use one tree.** A package host runs `mvm-signer`, `mvm-orchd` and `mvm-hostd` as systemd units; their state is under `/var/lib/naru/{signer,orch,hostd}` through `StateDirectory=naru/<name>`. An image Node's init mounts the data disk at `/var/lib/naru` (`lib/wire.DataMount`) and starts the same binaries, which rely on those paths as flag defaults.
+- **The image goes away.** `lib/init` and `image/` are removed with #867.
+
+## Decision
+
+1. **Each program has its own state directory, named for the program, and the unit's `StateDirectory` is that name:** `/var/lib/mvm-signer`, `/var/lib/mvm-orchd`, `/var/lib/mvm-hostd`. The sysusers homes of `mvm-signer` (6001) and `mvm-orchd` (6002) are the same paths; the UIDs do not change.
+2. **mvmd's runtime directory is `/run/mvmd` and its static files are under `/usr/lib/mvmd/`.** The package already installs the guest kernel and initrds under `/usr/lib/mvmd/guest`; no package path under `/run/naru` or `/usr/lib/naru` remains.
+3. **The flag defaults of `mvm-signer`, `mvm-orchd` and `mvm-hostd` are the new directories**, and `mvmctl gen cluster-host` and `mvmctl setup single-host` write them. `mvmctl`'s own state is `/var/lib/mvmctl/single-host` and `/var/lib/mvmctl/callers`.
+4. **The image keeps `/var/lib/naru` until #867 removes it.** `lib/layout`, `lib/init`, `lib/wire`, `image/` and their tests are not renamed. Because an image Node's daemons used the old defaults, init now passes each such path explicitly: for orch `--renewed-cert` and `--ca-store`, for hostd `--client-ca-store`, `--leader-token-file`, `--revocation-file`, `--tunnel-key` and `--networks-state`. The signer already received `--dir` and `--node-dir`. An image Node therefore keeps its state on the data disk. `/run/naru/registry` and `/usr/lib/naru/extensions` are image paths and stay.
+
+## Consequences
+
+- A package host installed before this change holds state under `/var/lib/naru/...`; the new units do not read it. Its operator moves each directory to the new name with the unit stopped, or reinstalls. Three aurora nodes are installed with the old paths first and need that step; no other package host exists before the first release.
+- `lib/init` carries a few explicit arguments that #867 deletes with it.
+- The defaults documented in `docs/architecture/naru/host.md` and `signer.md` are the package's, with the image's override stated.
+
+## Signs the decision was wrong
+
+- #867 slips far enough that the image's explicit paths and the package's defaults diverge again in a change nobody checks against both. If so, one place should hold the directory names, not two.

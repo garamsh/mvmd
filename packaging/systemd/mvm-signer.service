@@ -1,4 +1,4 @@
-# mvm-signer (ADR 0080), as the system user mvm-signer. Its directory is /var/lib/naru/signer, the
+# mvm-signer (ADR 0080), as the system user mvm-signer. Its directory is /var/lib/mvm-signer, the
 # default of --dir, and its socket /run/mvm-signer/signer.sock, which the group mvm-signer reaches.
 # Its flags are the operator's, in MVM_SIGNER_ARGS of /etc/mvmd/mvm-signer.env.
 [Unit]
@@ -14,7 +14,7 @@ Slice=mvm.slice
 User=mvm-signer
 Group=mvm-signer
 NoNewPrivileges=yes
-StateDirectory=naru/signer
+StateDirectory=mvm-signer
 StateDirectoryMode=0700
 RuntimeDirectory=mvm-signer
 RuntimeDirectoryMode=0750

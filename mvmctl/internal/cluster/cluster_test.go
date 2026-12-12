@@ -58,20 +58,20 @@ func TestSpec_TheFirstMemberListedBootstrapsTheCluster(t *testing.T) {
 // host the pair hostd serves.
 func TestRender_TheSignerServesItsPeersAndIssuesItsOwnHostItsPair(t *testing.T) {
 	got := render(t, read(t, three), cluster.Signer, "naru-2")
-	assert.Equal(t, map[string]string{"mvm-signer.env": "MVM_SIGNER_ARGS=--dir=/var/lib/naru/signer --socket=/run/mvm-signer/signer.sock --socket-mode=0660" +
+	assert.Equal(t, map[string]string{"mvm-signer.env": "MVM_SIGNER_ARGS=--dir=/var/lib/mvm-signer --socket=/run/mvm-signer/signer.sock --socket-mode=0660" +
 		" --peer-listen=192.168.0.32:7601 --peer-name=192.168.0.32" +
-		" --node-id=naru-2 --node-name=192.168.0.32 --node-dir=/var/lib/naru/signer/node\n"}, got)
+		" --node-id=naru-2 --node-name=192.168.0.32 --node-dir=/var/lib/mvm-signer/node\n"}, got)
 }
 
 // Each member of orch starts in one static initial cluster of every member, and holds the
 // cluster's forbidden prefixes and the Machine zone.
 func TestRender_OrchStartsOneStaticClusterOfEveryMember(t *testing.T) {
 	got := render(t, read(t, three), cluster.Orchd, "naru-3")
-	assert.Equal(t, map[string]string{"mvm-orchd.env": "MVM_ORCHD_ARGS=--name=naru-3 --data-dir=/var/lib/naru/orch/etcd" +
+	assert.Equal(t, map[string]string{"mvm-orchd.env": "MVM_ORCHD_ARGS=--name=naru-3 --data-dir=/var/lib/mvm-orchd/etcd" +
 		" --peer-url=https://192.168.0.33:7501 --client-url=https://192.168.0.33:7502" +
 		" --initial-cluster=naru-1=https://192.168.0.31:7501,naru-2=https://192.168.0.32:7501,naru-3=https://192.168.0.33:7501 --initial-cluster-state=new" +
 		" --listen=0.0.0.0:7500 --cert=/etc/mvmd/orch/orch.crt --key=/etc/mvmd/orch/orch.key --ca=/etc/mvmd/orch/ca.crt --host-ca=/etc/mvmd/orch/host-ca.crt" +
-		" --signer-socket=/run/mvm-signer/signer.sock --snapshot-dir=/var/lib/naru/orch/snapshots" +
+		" --signer-socket=/run/mvm-signer/signer.sock --snapshot-dir=/var/lib/mvm-orchd/snapshots" +
 		" --revocation-public-key=/etc/mvmd/orch/revocation.pub --recovery-public-key=/etc/mvmd/orch/recovery.pub" +
 		" --forbidden-prefix=192.168.0.0/24 --forbidden-prefix=fd00:1::/64 --machine-zone=garam.run\n"}, got)
 }
@@ -83,7 +83,7 @@ func TestRender_HostdServesTheSignersPairAndEnrollsWithItsOwnMember(t *testing.T
 	got := render(t, read(t, three), cluster.Hostd, "naru-1")
 	assert.Equal(t, map[string]string{
 		"mvm-hostd.env": "MVM_HOSTD_ARGS=--listen=0.0.0.0:7443 --advertise=192.168.0.31:7443 --host-id=naru-1" +
-			" --signer-pair --cert=/var/lib/naru/signer/node/tls.crt --key=/var/lib/naru/signer/node/tls.key --client-ca=/var/lib/naru/signer/node/client-ca.crt" +
+			" --signer-pair --cert=/var/lib/mvm-signer/node/tls.crt --key=/var/lib/mvm-signer/node/tls.key --client-ca=/var/lib/mvm-signer/node/client-ca.crt" +
 			" --host-file=/etc/mvmd/hostd/host.json" +
 			" --orch-url=https://192.168.0.31:7500 --orch-ca-sha256=" + pin + " --enroll-key-file=/etc/mvmd/hostd/enroll.key" +
 			" --revocation-public-key=/etc/mvmd/hostd/revocation.pub --revocation-signer-socket=/run/mvm-signer/signer.sock" +

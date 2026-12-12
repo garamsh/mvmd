@@ -43,13 +43,13 @@ const (
 	MachineAPI = "https://127.0.0.1:" + wire.MachineAPIPort
 	// Dir holds root's person file, its passphrase, the recovery key and the signer's revocation
 	// key, root's alone.
-	Dir = "/var/lib/naru/single-host"
+	Dir = "/var/lib/mvmctl/single-host"
 	// CallersDir holds a directory per caller with its certificate, key and the authority the
 	// Machine API's certificate chains to, the caller's user's.
-	CallersDir = "/var/lib/naru/callers"
+	CallersDir = "/var/lib/mvmctl/callers"
 	// SignerDir is the signer's directory, the default of mvm-signer's --dir and its unit's state
 	// directory.
-	SignerDir = "/var/lib/naru/signer"
+	SignerDir = "/var/lib/mvm-signer"
 	// SignerNodeDir is where the signer writes the host's certificate, its key and the pool of
 	// the APIs' clients, which hostd serves and trusts (naru ADR 0125).
 	SignerNodeDir = SignerDir + "/node"

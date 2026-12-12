@@ -31,7 +31,7 @@ garam runs it as `pkexec /usr/bin/mvmctl setup single-host --user "$USER"`, read
 The JSON, one line, by state:
 
 ```
-{"state":"ready","machineApi":"https://127.0.0.1:7600","zone":"garam.run","caller":"garam","certificate":"/var/lib/naru/callers/garam/tls.crt","key":"/var/lib/naru/callers/garam/tls.key","ca":"/var/lib/naru/callers/garam/ca.crt","notAfter":"2027-03-11T07:00:00Z"}
+{"state":"ready","machineApi":"https://127.0.0.1:7600","zone":"garam.run","caller":"garam","certificate":"/var/lib/mvmctl/callers/garam/tls.crt","key":"/var/lib/mvmctl/callers/garam/tls.key","ca":"/var/lib/mvmctl/callers/garam/ca.crt","notAfter":"2027-03-11T07:00:00Z"}
 {"state":"no-kvm","missing":[{"condition":"/dev/kvm (KVM with VT-x or AMD-V)","missing":"there is no /dev/kvm, and the CPU offers VT-x (vmx): load kvm_intel, on a kernel built with CONFIG_KVM_INTEL"}]}
 {"state":"host-unfit","missing":[{"condition":"...","missing":"..."}]}
 {"state":"failed","error":"..."}
@@ -43,9 +43,9 @@ The JSON, one line, by state:
 
 | File | What it is |
 |---|---|
-| `/var/lib/naru/callers/<caller>/tls.crt` | The caller's certificate, from the signer's operator authority, valid 90 days (`notAfter`) |
-| `/var/lib/naru/callers/<caller>/tls.key` | Its key, mode 0600 |
-| `/var/lib/naru/callers/<caller>/ca.crt` | The signer's host authority, which the Machine API's certificate chains to: the one authority to trust for `https://127.0.0.1:7600` |
+| `/var/lib/mvmctl/callers/<caller>/tls.crt` | The caller's certificate, from the signer's operator authority, valid 90 days (`notAfter`) |
+| `/var/lib/mvmctl/callers/<caller>/tls.key` | Its key, mode 0600 |
+| `/var/lib/mvmctl/callers/<caller>/ca.crt` | The signer's host authority, which the Machine API's certificate chains to: the one authority to trust for `https://127.0.0.1:7600` |
 
 The directory is mode 0700 and it and its files belong to `--user`. The Machine API's certificate names `localhost` and `127.0.0.1`. In the certificate's last 30 days garam renews it at `POST /machines/v1alpha1/renew` for a new key ([machines.md](../../architecture/naru/machines.md), Callers), or runs setup again, which then issues a new one.
 
@@ -57,13 +57,13 @@ In this order, each step kept where it is done:
 2. Checks the conditions `mvmctl host check` reads. Without `/dev/kvm` it ends `no-kvm`; with another unmet, `host-unfit`. Where the image cache's is the one unmet, it puts the cache on fs-verity as `mvmctl host image-cache` does ([install.md](../install.md), step 6) and checks again.
 3. Writes `/etc/mvmd/mvmd.json.tmpl` from `/usr/share/mvmd/mvmd.json.tmpl` where there is none, and keeps one that is there.
 4. Writes `/etc/mvmd/mvm-signer.env`, `/etc/mvmd/mvm-hostd.env` and `/etc/systemd/system/mvm-hostd.service.d/single-host.conf`. Each opens with the line `# Written by mvmctl setup single-host (ADR 0089), which replaces this file each time it runs.`; a file of these names without it ends the run before anything is made: move it away to have setup write it.
-5. Makes the signer's authorities and root's person file in `/var/lib/naru/single-host`: the passphrase, the recovery key encrypted under it and its public half, root's person file and the signer's revocation key, all root's, the directory 0700.
+5. Makes the signer's authorities and root's person file in `/var/lib/mvmctl/single-host`: the passphrase, the recovery key encrypted under it and its public half, root's person file and the signer's revocation key, all root's, the directory 0700.
 6. Reloads systemd, enables and starts `mvm-signer.service`, waits for the signer, then enables and starts `mvmd.service`, `mvm-egress.service` and `mvm-hostd.service`, restarting a unit whose file it wrote. hostd serves the Machine API on `127.0.0.1:7600` and the host API on `127.0.0.1:7443`.
 7. Issues the caller's certificate where needed, and waits up to two minutes for the Machine API to list the caller's Machines with it. Where it does not, the run fails and `journalctl -u mvmd -u mvm-hostd` says why.
 
-A host whose signer has authorities that setup did not make, with nothing in `/var/lib/naru/single-host`, is refused: it was set up by hand, and [install.md](../install.md) is its guide.
+A host whose signer has authorities that setup did not make, with nothing in `/var/lib/mvmctl/single-host`, is refused: it was set up by hand, and [install.md](../install.md) is its guide.
 
 ## What it does not do
 
 - It installs and starts no `mvm-proxy`, so a Machine's services are not reached from outside the host.
-- `/var/lib/naru/single-host` holds root of the host's signer, with the passphrase beside it: keep it out of backups that others can read.
+- `/var/lib/mvmctl/single-host` holds root of the host's signer, with the passphrase beside it: keep it out of backups that others can read.

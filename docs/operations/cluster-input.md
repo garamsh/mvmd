@@ -44,7 +44,7 @@ Installing starts and enables nothing ([install.md](./install.md)).
 - **Format:** ext4 with the `verity` feature: `mkfs.ext4 -O verity -L mvmd-state <device>`, on the state disk's whole device. Not XFS: XFS has no fs-verity, and mvmd's image cache needs it (naru ADR 0143, [ADR 0087](../architecture/adr/0087-a-desktop-hosts-image-cache-is-an-ext4-with-fs-verity-in-a-file-the-mvmd-package-turns-ipv4-forwarding-on-and-the-host-check-names-why-landlock-abi-6-is-missing.md)). A disk that held XFS is formatted again; its data is dropped, with no migration (#963).
 - **Mount:** `/var/lib/mvmd`, mvmd's state directory, by an `/etc/fstab` line `LABEL=mvmd-state /var/lib/mvmd ext4 defaults 0 2`. `mvmd.service` and `mvm-host-check.service` require the mounts of `/var/lib/mvmd/images`, so systemd mounts it before either starts.
 - **The check:** `mvm-host-check.service` runs `mvmctl host check`, which every unit requires. On a state directory that takes no fs-verity it fails and names why (on XFS, that the image cache `/var/lib/mvmd/images` is on XFS, which has no fs-verity), and no daemon starts. `mvmctl host image-cache` is not needed where the disk is formatted as above.
-- **The rest of the host's state** (`/var/lib/naru`: the signer's directory, orch's etcd, hostd's key) stays on the root disk, which needs no fs-verity.
+- **The rest of the host's state** (`/var/lib/mvm-signer`, `/var/lib/mvm-orchd`, `/var/lib/mvm-hostd`: the signer's directory, orch's etcd, hostd's key) stays on the root disk, which needs no fs-verity.
 
 ## 3. The network
 
