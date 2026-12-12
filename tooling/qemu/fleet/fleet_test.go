@@ -654,7 +654,8 @@ WantedBy=multi-user.target
 
 // hostdArgs are mvm-hostd's flags on host i, with the files enroll writes: the clients' authorities,
 // the region file, and enrollment with orch, which delivers the pair the host serves once it is
-// admitted (ADR 0092).
+// admitted (ADR 0092). The machine gateway is mvmd's network.ipv4_gateway, where the host's egress
+// gateway listens: without it hostd refuses a Machine's create (#941).
 func (f *fleet) hostdArgs(i int) []string {
 	args := []string{
 		"--listen=0.0.0.0:" + hostPort, "--admitted-pair",
@@ -665,6 +666,7 @@ func (f *fleet) hostdArgs(i int) []string {
 		"--enroll-key-file=" + hostdEtc + "/enroll.key", "--client-ca-store=/var/lib/naru/hostd/client-ca.pem",
 		"--revocation-public-key=" + hostdEtc + "/revocation.pub",
 		"--metrics-addr=" + net.JoinHostPort(distro.HarnessAddress, hostdMetricsPort),
+		"--machine-gateway=" + gatewayOf(i),
 	}
 	if f.opts.lan {
 		args = append(args, "--lan-interface="+distro.FleetNIC)

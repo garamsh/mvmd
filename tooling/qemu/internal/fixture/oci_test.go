@@ -107,6 +107,46 @@ func TestWriteRegistry_PublishesAPullableImageOverTLS(t *testing.T) {
 	assert.Equal(t, []string{Digest(raw)}, cfg.Rootfs.DiffIDs, "the diff id is the digest of the uncompressed layer")
 }
 
+func TestWriteFleetRegistry_PublishesTheClientsUnderTheEntryAndTheEntryAlone(t *testing.T) {
+	dir := t.TempDir()
+	clients := []byte("the clients' tar")
+	entryImage, clientsImage, err := WriteFleetRegistry(dir, []byte("program"), clients, "amd64")
+	require.NoError(t, err)
+	s, client := served(t, dir)
+
+	layersOf := func(img Image, repository string) ([]string, []string) {
+		var m struct {
+			Config struct{ Digest string }
+			Layers []struct{ Digest string }
+		}
+		require.NoError(t, json.Unmarshal(fetch(t, client, s.URL+"/v2/"+repository+"/manifests/"+img.Digest), &m))
+		var cfg struct {
+			Config struct{ Entrypoint []string }
+			Rootfs struct {
+				DiffIDs []string `json:"diff_ids"`
+			}
+		}
+		require.NoError(t, json.Unmarshal(fetch(t, client, s.URL+"/v2/"+repository+"/blobs/"+m.Config.Digest), &cfg))
+		assert.Equal(t, []string{"/bin/entry"}, cfg.Config.Entrypoint, repository)
+		var layers []string
+		for _, l := range m.Layers {
+			layers = append(layers, l.Digest)
+		}
+		return layers, cfg.Rootfs.DiffIDs
+	}
+	entryLayer, err := Layer([]byte("program"))
+	require.NoError(t, err)
+
+	assert.Equal(t, RegistryAddr+"/test/entry", entryImage.Repository)
+	assert.Equal(t, RegistryAddr+"/test/clients", clientsImage.Repository)
+	entryLayers, entryDiffs := layersOf(entryImage, "test/entry")
+	assert.Equal(t, []string{Digest(entryLayer)}, entryDiffs, "test/entry is the entry alone")
+	clientsLayers, clientsDiffs := layersOf(clientsImage, "test/clients")
+	assert.Equal(t, []string{Digest(clients), Digest(entryLayer)}, clientsDiffs, "the clients' layer, then the entry over it")
+	require.Len(t, clientsLayers, 2)
+	assert.Equal(t, entryLayers[0], clientsLayers[1], "the entry's layer is the same blob in both")
+}
+
 func TestWriteRegistry_IsTrustedOnlyThroughItsOwnAuthority(t *testing.T) {
 	dir := t.TempDir()
 	_, err := WriteRegistry(dir, []byte("program"), "amd64")
