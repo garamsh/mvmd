@@ -4,7 +4,7 @@ The operator's steps on a cluster of package hosts to give every host a LAN inte
 
 It starts from the cluster of [new-cluster.md](./new-cluster.md), whose "Check the cluster" answers. A package host has no init and no `spec.proxy` or `spec.host.network` to patch, so the flags that init derives from them ([naru/config.md](../architecture/naru/config.md) §`proxy`) go in the host's `/etc/mvmd/<unit>.env` ([install.md](./install.md) step 5). The steps for an image host are [naru/run-machines-across-hosts.md](./naru/run-machines-across-hosts.md) §2 and §3, whose orch steps (the grant, the pools and the exposures) are the same here. Issuing the zone's wildcard certificate and the zone's DNS records are the site's.
 
-Checked as [README.md](./README.md) states, against commit e954bfbfdcc40e2138400d173b5de13779b334c1 of garamsh/mvmd: the flags are read from `host/cmd/mvm-hostd/main.go`, `proxy/cmd/mvm-proxy/main.go` and `lib/init/config/daemons.go`, and the proxy host's setup from `startProxy` in `tooling/qemu/fleet/fleet_test.go`, which runs it on VMs with KVM. The steps below were not run on a host by hand.
+Checked as [README.md](./README.md) states, against commit e954bfbfdcc40e2138400d173b5de13779b334c1 of garamsh/mvmd: the flags are read from `host/cmd/mvm-hostd/main.go`, `proxy/cmd/mvm-proxy/main.go` and `lib/init/config/daemons.go`, and the proxy host's setup from `startProxy` in `tooling/qemu/fleet/fleet_test.go`, which runs it on VMs with KVM. The steps below were run in this order on aurora, three package hosts on `0.1.0~dev.7`, on 2026-12-12: two proxy exposures were announced, one on each proxy host, port 80 answered a 308 redirect and TLS on 443 verified.
 
 Values in angle brackets are yours. Every `mvmctl` command that talks to orch takes `--orch-url`, `--orch-ca`, `--identity` and `--passphrase-file`, as in new-cluster.md step 14; none of the commands below takes `--socket`, which is the signer's. A command of the signer, such as `mvmctl caller token`, reaches it on a package host through `--socket <dir>/signer.sock`, the first member's signer socket forwarded over SSH as new-cluster.md step 6 says, with `--admin <dir>/root.person --passphrase-file <pass>`.
 
@@ -72,7 +72,14 @@ The proxy takes no orch address and no authority: it trusts nothing over the net
 ## On the workstation
 
 5. **The proxy role**, for each proxy host: `mvmctl host grant-proxy <host ID>` prints `mvmctl: host <host ID> holds the proxy role`. The grant gives the host every alias's private key, so give it only to hosts you trust with them. `mvmctl host revoke-proxy <host ID>` takes it back.
-6. **The mesh pool**, which orch gives each host its mesh address from, apart from every Machine prefix, network and address pool. It is a field of the host profile, the one thing orch reads from it for a package host: a host whose mvmd the operator configured chooses its own Machine prefix from its template, orch records what the host reports, and `mvmctl host list` shows `-` under `MACHINE PREFIX` because that column is set only for a host that joined from the install seed (`orch/internal/inventory/enroll.go`, `record.go`). Placing a Machine does not read the profile. `mvmctl host profile get` answers 404 until one is stored. `gen host-profile` requires fields an image host reads, which a package host does not: give `--machine-pool` a prefix that holds the members' Machine prefixes (it must not overlap the mesh pool), `--firecracker-sha256` the digest `/usr/lib/mvmd/vmm/firecracker/vmm.json` holds (64 lowercase hex digits are checked, nothing more), and orch's URL and authority digest.
+6. **The mesh pool**, which orch gives each host its mesh address from, apart from every Machine prefix, network and address pool. It is a field of the host profile, which `mvmctl host profile set` stores, and `mvmctl host profile get` answers 404 until one is stored.
+
+   `gen host-profile` requires fields an image host reads and a package host does not:
+   - `--machine-pool`: a prefix that holds the members' Machine prefixes and does not overlap the mesh pool.
+   - `--firecracker-sha256`: the digest `/usr/lib/mvmd/vmm/firecracker/vmm.json` holds; only 64 lowercase hex digits are checked.
+   - `--orch-url` and `--orch-ca-sha256`: orch's URL and authority digest.
+
+   On aurora, `mvmctl host list` showed `-` under `MACHINE PREFIX` for every package host, with the profile stored. That column is filled only for a host that joined from the install seed (`orch/internal/inventory/enroll.go`); a package host chooses its Machine prefix in mvmd's template and orch records what it reports (`orch/internal/inventory/record.go`).
 
    ```
    mvmctl gen host-profile --firecracker-sha256 <sha256> --machine-pool <cidr> --mesh-pool <cidr> --host-management-prefix <cidr> --host-egress-interface <interface> --orch-url https://<address>:7500 --orch-ca-sha256 <orch-ca-sha256> --out profile.yaml
@@ -85,7 +92,7 @@ The proxy takes no orch address and no authority: it trusts nothing over the net
 ## Check
 
 - Orch no longer logs `host skipped: no leases` for a host: `journalctl -u mvm-orchd | grep 'no leases'` shows no line newer than the restart of that host's hostd.
-- `mvmctl host list` and `mvmctl host get <host ID>` show the proxy role on each proxy host, and a `meshAddress` for every host.
+- `mvmctl host list` and `mvmctl host get <host ID>` show `"proxy": true` on each proxy host (the `proxy` field, `lib/orchapi/orchapi.go`) and a `meshAddress` for every host.
 - `mvmctl proxy-exposure list` shows each exposure with its address and holding host, in the phase `announced`; with one exposure for each proxy host, each holds one, and the host left takes both when one stops ([naru ADR 0117](../architecture/naru/adr/0117-proxy-exposures-are-spread-over-the-proxy-hosts-one-address-to-a-host-while-there-are-hosts-enough-superseding-adr-0112-item-8s-several-addresses-in-part.md)).
 - `curl -s http://127.0.0.1:7480/healthz` on each proxy host shows a `revision` above 0 once the role is granted, and `curl -sI http://<exposure address>/` from the LAN answers a redirect to https.
 - In your DNS, point `*.<zone>` at the exposures' addresses; `https://m-<id>.<zone>/` then reaches a Machine ([naru/run-machines-across-hosts.md](./naru/run-machines-across-hosts.md) §5).
