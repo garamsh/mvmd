@@ -50,7 +50,7 @@ func listed(lines []string) map[string]bool {
 }
 
 // named returns the metric names and the event types the code under orch/ gives: the value of a
-// Name field that starts with naru_, and of each string constant whose name starts with Event or is
+// Name field that starts with mvm_, and of each string constant whose name starts with Event or is
 // holdEvent, with the engine's kinds under the type's prefix.
 func named(t *testing.T) (metrics, events map[string]bool) {
 	t.Helper()
@@ -68,7 +68,7 @@ func named(t *testing.T) (metrics, events map[string]bool) {
 			switch n := n.(type) {
 			case *ast.KeyValueExpr:
 				if k, ok := n.Key.(*ast.Ident); ok && k.Name == "Name" {
-					if s, ok := unquote(n.Value); ok && strings.HasPrefix(s, "naru_") {
+					if s, ok := unquote(n.Value); ok && strings.HasPrefix(s, "mvm_") {
 						metrics[s] = true
 					}
 				}
