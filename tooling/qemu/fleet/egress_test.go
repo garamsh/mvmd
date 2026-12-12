@@ -43,10 +43,12 @@ const (
 	egressDomain = "naru945.example"
 	// echoHost is the host the secret token is allowed for, otherHost the one other-token is, and
 	// tunnelHost one the Machine's list names with no secret; unlistedHost is on no list.
+	// peerHost is on the list with the probe's port and resolves to another Machine of the host.
 	echoHost     = "echo." + egressDomain
 	otherHost    = "other." + egressDomain
 	tunnelHost   = "plain." + egressDomain
 	unlistedHost = "unlisted." + egressDomain
+	peerHost     = "peer." + egressDomain
 	echoPrefix   = "10.79.2.0/24"
 	echoAddr     = "10.79.2.1"
 	echoUnit     = "naru-httpsecho"
@@ -96,6 +98,18 @@ func TestFleet_AMachineReachesItsHostsThroughTheEgressGatewayWithItsSecretsOnASi
 	assert.NotZero(t, r.ExitCode, "the neighbour does not reach the Machine's service: %s%s", r.Stdout, r.Stderr)
 	assert.NotContains(t, string(r.Stdout), entryAnswer, "and has no answer of it")
 	assert.Equal(t, entryAnswer, e.hostGet(net.JoinHostPort(ip, probePort)), "the control: the host, from the gateway, reaches it")
+
+	// Nor does the gateway carry the Machine to another Machine of the host, whose ingress admits
+	// the gateway's address (#1025): peerHost, on its list, resolves to the neighbour, inside the
+	// Machine prefix the gateway refuses. curl -p sends a CONNECT for the http URL.
+	nip := e.addressOf(n)
+	e.sh(host, "printf %s "+distro.Quote(nip+" "+peerHost+"\n")+" >> /etc/hosts")
+	r = e.exec(egressMachine, "/usr/bin/curl", "-sS", "-p", "--connect-timeout", "5", "--max-time", "10", "-o", "/dev/null",
+		"-w", "%{http_connect}", "http://"+net.JoinHostPort(peerHost, probePort)+"/")
+	assert.Equal(t, "403", strings.TrimSpace(string(r.Stdout)), "the gateway refuses the CONNECT to the neighbour: %s", r.Stderr)
+	assert.Regexp(t, regexp.MustCompile(`egress refused .*host=`+regexp.QuoteMeta(peerHost)+` .*status=403`), e.journal(host, "mvm-egress.service"),
+		"and records the refusal")
+	assert.Equal(t, entryAnswer, e.hostGet(net.JoinHostPort(nip, probePort)), "the control: the neighbour's service admits the gateway's address")
 }
 
 func TestFleet_AMachineReachesItsHostsThroughTheEgressGatewayWithItsSecretsUnderOrch(t *testing.T) {
@@ -216,7 +230,7 @@ func (e *egressScenario) putSecretsAndCreate() machineapi.Machine {
 		require.NotContains(t, got.Value, s.value, "the answer holds no value")
 	}
 	spec := e.spec()
-	spec.GatewayHosts = []string{echoHost, otherHost, tunnelHost}
+	spec.GatewayHosts = []string{echoHost, otherHost, tunnelHost, peerHost + ":" + probePort}
 	spec.SecretBindings = []machineapi.SecretBinding{{Placeholder: tokenPlaceholder, Secret: tokenSecret}, {Placeholder: otherPlaceholder, Secret: otherSecret}}
 	_, _, err := e.api.CreateMachine(ctx, egressMachine, spec)
 	require.NoError(t, err, "create the Machine")
