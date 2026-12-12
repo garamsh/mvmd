@@ -31,6 +31,7 @@ require (
 	github.com/cyberphone/json-canonicalization v0.0.0-20241213102144-19d51d7fe467 // indirect
 	github.com/digitorus/pkcs7 v0.0.0-20230818184609-3a137a874352 // indirect
 	github.com/digitorus/timestamp v0.0.0-20231217203849-220c5c2851b7 // indirect
+	github.com/garamsh/mvmd/lib/sealed v0.0.0-00010101000000-000000000000 // indirect
 	github.com/go-jose/go-jose/v4 v4.1.4 // indirect
 	github.com/go-openapi/analysis v0.25.5 // indirect
 	github.com/go-openapi/errors v0.22.8 // indirect
@@ -169,3 +170,5 @@ replace github.com/garamsh/mvmd/lib/init => ../lib/init
 replace github.com/garamsh/mvmd/lib/machineapi => ../lib/machineapi
 
 replace github.com/garamsh/mvmd/lib/routeapi => ../lib/routeapi
+
+replace github.com/garamsh/mvmd/lib/sealed => ../lib/sealed
