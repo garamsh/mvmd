@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -117,9 +118,7 @@ func TestTokens_SendsTheRefreshGrantWithEachClientAuthentication(t *testing.T) {
 			c := e.call(0)
 			assert.Equal(t, tt.basic, c.Basic)
 			want := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {"refresh-1"}, "scope": {"read write"}}
-			for k, v := range tt.form {
-				want[k] = v
-			}
+			maps.Copy(want, tt.form)
 			assert.Equal(t, want, c.Form)
 		})
 	}
