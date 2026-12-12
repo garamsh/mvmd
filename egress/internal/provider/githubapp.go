@@ -122,10 +122,10 @@ func (t *Tokens) Forget(keep func(egressapi.SecretRef) bool) {
 // client obtains a new one. The value is not in it: slot.origin holds that.
 func source(b egressapi.Bound) [sha256.Size]byte {
 	if o := b.OAuth; o != nil {
-		return sha256.Sum256([]byte(fmt.Sprintf("oauth\x00%s\x00%s\x00%s\x00%s\x00%s", o.TokenURL, o.ClientID, o.ClientAuth, string(o.ClientSecret), o.Scope)))
+		return sha256.Sum256(fmt.Appendf(nil, "oauth\x00%s\x00%s\x00%s\x00%s\x00%s", o.TokenURL, o.ClientID, o.ClientAuth, string(o.ClientSecret), o.Scope))
 	}
 	a := b.GitHubApp
-	return sha256.Sum256([]byte(fmt.Sprintf("github\x00%d\x00%d\x00%s", a.AppID, a.InstallationID, a.API)))
+	return sha256.Sum256(fmt.Appendf(nil, "github\x00%d\x00%d\x00%s", a.AppID, a.InstallationID, a.API))
 }
 
 // tokenAnswer is the part of GitHub's answer to an access token request the gateway reads.
