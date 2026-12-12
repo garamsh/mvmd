@@ -53,5 +53,4 @@ Built: the program and its control API (`egress/`, `lib/egressapi`), its package
 
 - **A tunnel and a table that drops its workspace or destination.** The new table does not close the tunnels the old one admitted. Closing them would make a narrowed list take effect at once rather than at the tunnel's end.
 - **What ADR 0081 and ADR 0083 leave open.** A rate limit per Machine and reading the records through the Machine API, which ADR 0081 leaves undecided: the records are the gateway's journal alone (§Records). Providers of other short-lived tokens, such as a cloud's temporary credentials (ADR 0083 item 4): `fixed`, `githubApp` and `oauthRefresh` are built.
-- **Addresses no destination resolves to.** ADR 0081 item 3 refuses a Machine prefix, the management prefix and the mesh pool too. The gateway's check and its table's `Forbidden` hold none of them, so a name the caller lists that resolves into one is carried (#1025).
 - **A bound on connections.** The gateway holds as many tunnels as workspaces open. A bound per workspace, as `lib/connlimit` gives the proxy, waits for the rate limit ADR 0081 leaves undecided.
