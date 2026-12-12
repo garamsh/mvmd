@@ -75,6 +75,12 @@ func (s *Server) Reconcile(ctx context.Context) error {
 	s.mu.Unlock()
 
 	var errs []error
+	// The secrets reach the gateway before the create of a Machine that binds one, so that its
+	// workspace's CA is in its guest from its first boot; a create the gateway refuses for want of
+	// one is 409, which the next pass retries.
+	if err := s.giveSecrets(ctx); err != nil {
+		errs = append(errs, fmt.Errorf("give the egress gateway the secrets: %w", err))
+	}
 	p := &pass{s: s}
 	ids := map[string]bool{}
 	for i := range ms {
@@ -243,7 +249,7 @@ func (s *Server) request(m *machine) (hostapi.CreateRequest, string) {
 	req := hostapi.CreateRequest{
 		Name: m.microVM(), Image: spec.Image, CPU: spec.CPU, Memory: spec.MemoryBytes, RootDiskBytes: spec.RootDiskBytes,
 		Env: spec.Env, Command: spec.Command, Args: spec.Args, User: spec.User, WorkingDir: spec.WorkingDir, RestartOnBoot: &restart,
-		NoStart: spec.State == machineapi.StateStopped,
+		NoStart: spec.State == machineapi.StateStopped, Gateway: gateway(m),
 	}
 	for _, rule := range spec.NetworkPolicy.Egress {
 		out := hostapi.Rule{Prefix: rule.Prefix, Protocol: rule.Protocol}

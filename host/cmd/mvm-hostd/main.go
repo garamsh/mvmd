@@ -310,6 +310,9 @@ func main() {
 		SingleHost: *machineZone != ""})
 	if *machineZone != "" {
 		single := singleHostConfig{zone: *machineZone, addr: *machineAddr, records: *machineRecords, signerSocket: *machineSigner, aliasDomains: machineAliases, routes: routes != nil, gateway: gw, forbidden: forbidden}
+		if egressGateway != nil {
+			single.egress = egressGateway
+		}
 		go func() {
 			if err := serveMachineAPI(ctx, single, srv, conf, revocations, log); err != nil {
 				log.Error("the Machine API stopped", "err", err.Error())
