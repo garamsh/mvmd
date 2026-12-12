@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/garamsh/mvmd/lib/egressapi"
 	"github.com/garamsh/mvmd/lib/hostapi"
 	"github.com/garamsh/mvmd/lib/identity"
 	"github.com/garamsh/mvmd/lib/machineapi"
@@ -74,6 +75,9 @@ type Options struct {
 	// Forbidden are the prefixes no Machine of the host reaches, --forbidden-prefix: a create whose
 	// egress rule overlaps one is 422 egress-forbidden (ADR 0088, MA-54).
 	Forbidden []netip.Prefix
+	// Egress is hostd's egress component, which each pass gives the secrets the Machines bind; nil on
+	// a host with no egress gateway.
+	Egress Egress
 	// Interval is the time between the reconciler's passes; zero is 10 seconds. A write of the API
 	// starts one at once.
 	Interval time.Duration
@@ -118,6 +122,9 @@ type Server struct {
 	saved []byte
 	// lastRoutes are the routes of the last table put, whose revision moves when they change.
 	lastRoutes []routeapi.Route
+	// givenSecrets are the secrets the egress component last took, values and all, which stay in
+	// memory only.
+	givenSecrets []egressapi.Secret
 }
 
 // records is the records file: every caller's Machines, snapshots, aliases and secrets, and each

@@ -35,6 +35,7 @@ import (
 	hostegress "github.com/garamsh/mvmd/host/internal/egress"
 	"github.com/garamsh/mvmd/host/internal/egress/egresstest"
 	"github.com/garamsh/mvmd/host/internal/machines"
+	"github.com/garamsh/mvmd/host/internal/mvmd"
 	"github.com/garamsh/mvmd/host/internal/signer"
 	"github.com/garamsh/mvmd/lib/egressapi"
 	"github.com/garamsh/mvmd/lib/hostapi"
@@ -68,6 +69,20 @@ func (d slowDelete) DeleteMicroVM(ctx context.Context, name string) error {
 	return d.Client.DeleteMicroVM(ctx, name)
 }
 
+// listFails is the host as the Machine API reaches it, whose microVMs' list fails while fail is set,
+// as a list mvmd does not answer does.
+type listFails struct {
+	slowDelete
+	fail *atomic.Bool
+}
+
+func (l listFails) MicroVMs(ctx context.Context) ([]hostapi.MicroVM, error) {
+	if l.fail.Load() {
+		return nil, errors.New("mvmd does not answer the list")
+	}
+	return l.slowDelete.MicroVMs(ctx)
+}
+
 // singleHost is hostd in single-host mode over the in-memory mvmd: its host API in process, the
 // signer on a unix socket, and the Machine API on a TLS listener.
 type singleHost struct {
@@ -89,6 +104,34 @@ func (h *singleHost) start() {
 	h.stop = func() { cancel(); wg.Wait() }
 }
 
+// givenSecrets is hostd's egress component, which records the names of the secrets it was last given,
+// and fails each set while fail is set.
+type givenSecrets struct {
+	*hostegress.Gateway
+	mu   sync.Mutex
+	last []string
+	fail atomic.Bool
+}
+
+func (g *givenSecrets) SetSecrets(ctx context.Context, secrets []egressapi.Secret) error {
+	if g.fail.Load() {
+		return errors.New("the egress gateway does not answer")
+	}
+	g.mu.Lock()
+	g.last = g.last[:0]
+	for _, s := range secrets {
+		g.last = append(g.last, s.SecretRef.String())
+	}
+	g.mu.Unlock()
+	return g.Gateway.SetSecrets(ctx, secrets)
+}
+
+func (g *givenSecrets) names() []string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return slices.Clone(g.last)
+}
+
 func TestSingleHost_PassesTheMachineAPIConformanceScenarios(t *testing.T) {
 	logs := &syncBuffer{}
 	log := slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
@@ -98,10 +141,12 @@ func TestSingleHost_PassesTheMachineAPIConformanceScenarios(t *testing.T) {
 	hostFile := filepath.Join(dir, "host.json")
 	require.NoError(t, os.WriteFile(hostFile, []byte(`{"region":"kr-seoul"}`), 0o600))
 	// The host runs the egress gateway at its machine gateway, which a fake stands for (ADR 0081).
+	fakeGateway := egresstest.Start(t)
 	gw, err := hostegress.New(hostegress.Config{
-		Control: egressapi.NewClient(egresstest.Start(t).Socket), Listen: singleGateway, File: filepath.Join(dir, "egress.json"), Log: log,
+		Control: egressapi.NewClient(fakeGateway.Socket), Listen: singleGateway, File: filepath.Join(dir, "egress.json"), Log: log,
 	})
 	require.NoError(t, err)
+	given := &givenSecrets{Gateway: gw}
 	hostd := New(Deps{Runtime: rt, HostFile: hostFile, InitFile: filepath.Join(dir, "init.json"), Log: log, Metrics: prometheus.NewRegistry(), SingleHost: true,
 		MachineGateway: singleGateway, Egress: gw,
 		Routes: &Routes{File: filepath.Join(dir, "routes.json"), GID: -1, RevisionFile: filepath.Join(dir, "revision")}})
@@ -113,12 +158,13 @@ func TestSingleHost_PassesTheMachineAPIConformanceScenarios(t *testing.T) {
 	operators.AddCert(mustParse(t, auth.Operator))
 	revocations := &identity.RevocationList{Source: identity.SocketSource{Path: sock}, Key: ed25519.PublicKey(auth.RevocationKey), Log: log}
 
+	failList := &atomic.Bool{}
 	h := &singleHost{t: t, o: machines.Options{
-		Zone: singleZone, File: filepath.Join(dir, "machines.json"), Host: slowDelete{hostd.Local()},
+		Zone: singleZone, File: filepath.Join(dir, "machines.json"), Host: listFails{slowDelete{hostd.Local()}, failList},
 		Signer: machines.NewSignerSocket(sock), Revocations: revocations,
 		AliasDomains: map[string][]string{"garam": {singleDomain, singleShared}, "functions": {singleShared}},
 		Routes:       true, Gateway: singleGateway, Interval: time.Hour, Log: log,
-		Forbidden: []netip.Prefix{singleForbidden},
+		Forbidden: []netip.Prefix{singleForbidden}, Egress: given,
 	}}
 	h.start()
 	t.Cleanup(func() { h.stop() })
@@ -164,6 +210,206 @@ func TestSingleHost_PassesTheMachineAPIConformanceScenarios(t *testing.T) {
 				return r.Hostname == machineapi.StableName(m.ID, "", singleZone) && r.Running && r.Port == 8080
 			})
 		}, 10*time.Second, 20*time.Millisecond, "the proxy's routes name the running Machine's service")
+	})
+
+	// The gateway is given each Machine's hosts and bindings with its create, and the secrets a
+	// Machine of the host binds, whole, before that create; a secret no Machine binds is not given,
+	// and a replaced or deleted one reaches the gateway with no create (ADR 0081 items 6, 9 and 10).
+	t.Run("Gateway", func(t *testing.T) {
+		ctx := t.Context()
+		value, clientSecret := machineapitest.SecretMarker+"single-host", machineapitest.SecretMarker+"single-host-client"
+		oauth := &machineapi.OAuthRefresh{TokenURL: "https://auth.example.com/token", ClientID: "client", ClientAuth: machineapi.ClientAuthBasic, ClientSecret: clientSecret, Scope: "repo"}
+		_, _, err := garamClient.PutSecret(ctx, "bound", machineapi.SecretRequest{
+			Value: value, Hosts: []string{"api.github.com"}, Body: true, Query: true, Provider: machineapi.ProviderOAuthRefresh, OAuthRefresh: oauth,
+		})
+		require.NoError(t, err)
+		_, _, err = garamClient.PutSecret(ctx, "app", machineapi.SecretRequest{
+			Value: value, Hosts: []string{"api.github.com"}, Provider: machineapi.ProviderGitHubApp,
+			GitHubApp: &machineapi.GitHubApp{AppID: 7, InstallationID: 9, API: "https://ghe.example.com/api/v3"},
+		})
+		require.NoError(t, err)
+		_, _, err = garamClient.PutSecret(ctx, "unbound", machineapi.SecretRequest{Value: machineapitest.SecretMarker + "unbound", Hosts: []string{"example.com"}})
+		require.NoError(t, err)
+
+		spec := singleSpec()
+		spec.GatewayHosts = []string{"api.github.com"}
+		spec.SecretBindings = []machineapi.SecretBinding{{Placeholder: "GH_TOKEN", Secret: "bound"}, {Placeholder: "GH_APP", Secret: "app"}}
+		m, _, err := garamClient.CreateMachine(ctx, "gateway", spec)
+		require.NoError(t, err)
+		name := machineapi.MachinePrefix + m.ID + "-0"
+		require.Eventually(t, func() bool {
+			_, err := hostd.Local().MicroVM(ctx, name)
+			return err == nil
+		}, 10*time.Second, 20*time.Millisecond, "the reconciler made the Machine's microVM")
+
+		secrets := func() map[string]egressapi.Secret {
+			tb, _ := fakeGateway.Table()
+			out := map[string]egressapi.Secret{}
+			for _, s := range tb.Secrets {
+				out[s.SecretRef.String()] = s
+			}
+			return out
+		}
+		tb, _ := fakeGateway.Table()
+		i := slices.IndexFunc(tb.Workspaces, func(w egressapi.Workspace) bool { return w.ID == m.ID })
+		require.GreaterOrEqual(t, i, 0, "the gateway holds the Machine's workspace under its id")
+		assert.Equal(t, []string{"api.github.com"}, tb.Workspaces[i].Hosts)
+		assert.ElementsMatch(t, []egressapi.Binding{
+			{Placeholder: "GH_TOKEN", Secret: egressapi.SecretRef{Caller: "garam", Name: "bound"}},
+			{Placeholder: "GH_APP", Secret: egressapi.SecretRef{Caller: "garam", Name: "app"}},
+		}, tb.Workspaces[i].Bindings)
+		assert.Equal(t, egressapi.Secret{
+			SecretRef: egressapi.SecretRef{Caller: "garam", Name: "bound"}, Hosts: []string{"api.github.com"}, Value: egressapi.Value(value),
+			Body: true, Query: true, Provider: egressapi.ProviderOAuthRefresh,
+			OAuth: &egressapi.OAuthRefresh{TokenURL: oauth.TokenURL, ClientID: "client", ClientAuth: egressapi.ClientAuthBasic, ClientSecret: egressapi.Value(clientSecret), Scope: "repo"},
+		}, secrets()["garam/bound"], "every field of the secret, its value and its client's secret among them")
+		assert.Equal(t, &egressapi.GitHubApp{AppID: 7, InstallationID: 9, API: "https://ghe.example.com/api/v3"}, secrets()["garam/app"].GitHubApp)
+		assert.NotContains(t, secrets(), "garam/unbound", "a secret no Machine binds is not given")
+		assert.ElementsMatch(t, []string{"garam/app", "garam/bound"}, given.names(), "nor held by hostd's egress component")
+		rt.mu.Lock()
+		files := rt.created[name].Files
+		creates := slices.Index(rt.calls, "createMachine "+name)
+		rt.mu.Unlock()
+		assert.True(t, slices.ContainsFunc(files, func(f mvmd.File) bool { return f.Path == caPath }), "the Machine's CA is in its guest from its create")
+		assert.GreaterOrEqual(t, creates, 0)
+
+		changed := machineapitest.SecretMarker + "single-host-changed"
+		_, _, err = garamClient.PutSecret(ctx, "bound", machineapi.SecretRequest{
+			Value: changed, Hosts: []string{"api.github.com", "uploads.github.com"}, Provider: machineapi.ProviderOAuthRefresh, OAuthRefresh: oauth,
+		})
+		require.NoError(t, err)
+		require.Eventually(t, func() bool {
+			s := secrets()["garam/bound"]
+			return s.Value == egressapi.Value(changed) && len(s.Hosts) == 2
+		}, 10*time.Second, 20*time.Millisecond, "a replaced value and hosts reach the gateway")
+
+		require.NoError(t, garamClient.DeleteSecret(ctx, "app"))
+		require.Eventually(t, func() bool {
+			s, ok := secrets()["garam/app"]
+			return ok && s.Value == ""
+		}, 10*time.Second, 20*time.Millisecond, "a deleted secret's value leaves the gateway, which refuses the requests that need it")
+		rt.mu.Lock()
+		n := 0
+		for _, c := range rt.calls {
+			if c == "createMachine "+name {
+				n++
+			}
+		}
+		rt.mu.Unlock()
+		assert.Equal(t, 1, n, "the Machine is not created again")
+
+		// A binding names the Machine's caller's secret: another caller's Machine cannot bind it.
+		_, _, err = functionsClient.CreateMachine(ctx, "borrow", spec)
+		var ae *machineapi.Error
+		require.ErrorAs(t, err, &ae)
+		assert.Equal(t, machineapi.CodeSecretNotFound, ae.Code)
+		// Another caller's secret of the same name is its own: its Machine binds it, and garam's is
+		// left as it was.
+		otherValue := machineapitest.SecretMarker + "single-host-functions"
+		_, _, err = functionsClient.PutSecret(ctx, "bound", machineapi.SecretRequest{Value: otherValue, Hosts: []string{"api.github.com"}})
+		require.NoError(t, err)
+		borrow := singleSpec()
+		borrow.GatewayHosts = []string{"api.github.com"}
+		borrow.SecretBindings = []machineapi.SecretBinding{{Placeholder: "GH_TOKEN", Secret: "bound"}}
+		fm, _, err := functionsClient.CreateMachine(ctx, "borrow", borrow)
+		require.NoError(t, err)
+		require.Eventually(t, func() bool {
+			tb, _ := fakeGateway.Table()
+			return slices.ContainsFunc(tb.Workspaces, func(w egressapi.Workspace) bool { return w.ID == fm.ID })
+		}, 10*time.Second, 20*time.Millisecond, "the reconciler made the other caller's Machine")
+		tb, _ = fakeGateway.Table()
+		i = slices.IndexFunc(tb.Workspaces, func(w egressapi.Workspace) bool { return w.ID == fm.ID })
+		assert.Equal(t, []egressapi.Binding{{Placeholder: "GH_TOKEN", Secret: egressapi.SecretRef{Caller: "functions", Name: "bound"}}}, tb.Workspaces[i].Bindings,
+			"the other caller's Machine binds its caller's secret")
+		assert.True(t, secrets()["functions/bound"].Value == egressapi.Value(otherValue), "which holds its caller's value")
+		assert.True(t, secrets()["garam/bound"].Value == egressapi.Value(changed), "and garam's is left as it was")
+
+		// The gateway's state file holds no value (ADR 0081 item 8).
+		state, err := os.ReadFile(filepath.Join(dir, "egress.json"))
+		require.NoError(t, err)
+		assert.Contains(t, string(state), "garam/bound", "control: the state names the secrets")
+		assert.False(t, strings.Contains(string(state), machineapitest.SecretMarker), "the gateway's state file holds a value")
+
+		require.NoError(t, functionsClient.DeleteMachine(ctx, "borrow"))
+		require.NoError(t, garamClient.DeleteMachine(ctx, "gateway"))
+	})
+
+	// A delete or a replacement of a secret reaches the gateway while mvmd's list fails, and a set
+	// the gateway did not take is given again at the next pass, though the records did not change.
+	t.Run("GatewayRevocation", func(t *testing.T) {
+		ctx := t.Context()
+		value := machineapitest.SecretMarker + "revoked"
+		_, _, err := garamClient.PutSecret(ctx, "revoked", machineapi.SecretRequest{Value: value, Hosts: []string{"api.github.com"}})
+		require.NoError(t, err)
+		spec := singleSpec()
+		spec.GatewayHosts = []string{"api.github.com"}
+		spec.SecretBindings = []machineapi.SecretBinding{{Placeholder: "GH_TOKEN", Secret: "revoked"}}
+		_, _, err = garamClient.CreateMachine(ctx, "revoking", spec)
+		require.NoError(t, err)
+		held := func() egressapi.Value {
+			tb, _ := fakeGateway.Table()
+			for _, s := range tb.Secrets {
+				if s.SecretRef.String() == "garam/revoked" {
+					return s.Value
+				}
+			}
+			return ""
+		}
+		require.Eventually(t, func() bool { return held() == egressapi.Value(value) }, 10*time.Second, 20*time.Millisecond, "the setup: the gateway holds the value")
+
+		given.fail.Store(true)
+		replaced := machineapitest.SecretMarker + "replaced"
+		_, _, err = garamClient.PutSecret(ctx, "revoked", machineapi.SecretRequest{Value: replaced, Hosts: []string{"api.github.com"}})
+		require.NoError(t, err)
+		require.Never(t, func() bool { return held() != egressapi.Value(value) }, 300*time.Millisecond, 20*time.Millisecond, "the setup: the set failed")
+		given.fail.Store(false)
+		// A write that changes no set wakes a pass.
+		_, _, err = garamClient.PutSecret(ctx, "unbound", machineapi.SecretRequest{Value: machineapitest.SecretMarker + "unbound", Hosts: []string{"example.com"}})
+		require.NoError(t, err)
+		require.Eventually(t, func() bool { return held() == egressapi.Value(replaced) }, 10*time.Second, 20*time.Millisecond,
+			"a set the gateway did not take is given again")
+
+		failList.Store(true)
+		t.Cleanup(func() { failList.Store(false) })
+		require.NoError(t, garamClient.DeleteSecret(ctx, "revoked"))
+		require.Eventually(t, func() bool { return held() == "" }, 10*time.Second, 20*time.Millisecond,
+			"a deleted secret's value leaves the gateway while mvmd's list fails")
+		failList.Store(false)
+		require.NoError(t, garamClient.DeleteMachine(ctx, "revoking"))
+	})
+
+	// A Machine whose bound secret was deleted before its microVM was made waits for the secret,
+	// with the reason in its status, and is made once its caller puts the secret again (#933).
+	t.Run("GatewayDeletedBeforeTheCreate", func(t *testing.T) {
+		ctx := t.Context()
+		h.stop()
+		_, _, err := garamClient.PutSecret(ctx, "early", machineapi.SecretRequest{Value: machineapitest.SecretMarker + "early", Hosts: []string{"api.github.com"}})
+		require.NoError(t, err)
+		spec := singleSpec()
+		spec.GatewayHosts = []string{"api.github.com"}
+		spec.SecretBindings = []machineapi.SecretBinding{{Placeholder: "GH_TOKEN", Secret: "early"}}
+		m, _, err := garamClient.CreateMachine(ctx, "early", spec)
+		require.NoError(t, err)
+		require.NoError(t, garamClient.DeleteSecret(ctx, "early"))
+		h.start()
+
+		require.Eventually(t, func() bool {
+			got, err := garamClient.Machine(ctx, "early")
+			return err == nil && got.Status.Phase == machineapi.PhasePending && strings.Contains(got.Status.Reason, "the secret early")
+		}, 10*time.Second, 20*time.Millisecond, "the Machine waits for its secret, and says so")
+		name := machineapi.MachinePrefix + m.ID + "-0"
+		rt.mu.Lock()
+		asked := slices.Contains(rt.calls, "createMachine "+name)
+		rt.mu.Unlock()
+		assert.False(t, asked, "its microVM is not asked for")
+
+		_, _, err = garamClient.PutSecret(ctx, "early", machineapi.SecretRequest{Value: machineapitest.SecretMarker + "early", Hosts: []string{"api.github.com"}})
+		require.NoError(t, err)
+		require.Eventually(t, func() bool {
+			_, err := hostd.Local().MicroVM(ctx, name)
+			return err == nil
+		}, 10*time.Second, 20*time.Millisecond, "control: the Machine is made once the secret is put again")
+		require.NoError(t, garamClient.DeleteMachine(ctx, "early"))
 	})
 
 	// Each service's port admits the gateway, from which the host's proxy dials, and nothing else
