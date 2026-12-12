@@ -613,6 +613,21 @@ func startThree(t *testing.T, quota int64) []*member.Member {
 	return nil
 }
 
+// commitAll waits until each member has applied revision rev, then has it commit its backend, which
+// a hash does, so that the size each member checks the quota against counts that revision.
+func commitAll(t *testing.T, ms []*member.Member, rev int64) {
+	t.Helper()
+	for _, m := range ms {
+		ep := m.Client().Endpoints()[0]
+		require.Eventually(t, func() bool {
+			st, err := m.Client().Status(t.Context(), ep)
+			return err == nil && st.Header.Revision >= rev
+		}, 10*time.Second, 10*time.Millisecond, "%s applies revision %d", ep, rev)
+		_, err := etcdserverpb.NewMaintenanceClient(m.Client().ActiveConnection()).Hash(t.Context(), &etcdserverpb.HashRequest{})
+		require.NoError(t, err)
+	}
+}
+
 func TestHousekeeper_DisarmsTheNoSpaceAlarmOnceAHistoryThatFilledTheQuotaIsCompactedWithNoFurtherWrite(t *testing.T) {
 	const quota = 8 << 20
 	ms := startThree(t, quota)
@@ -620,7 +635,10 @@ func TestHousekeeper_DisarmsTheNoSpaceAlarmOnceAHistoryThatFilledTheQuotaIsCompa
 	// Values of 16 KiB take runs of pages short enough for bbolt to reuse, so few pages are left free
 	// beside the history and ShouldDefrag alone does not fire; and the history holds fewer revisions
 	// than etcd deletes in one compaction batch (1000), whose next batch would begin a write that
-	// counts again. Sixty-four of them a transaction stay under etcd's request limit.
+	// counts again. Sixty-four of them a transaction stay under etcd's request limit. Each transaction
+	// is committed on every member before the next is sent: etcd checks the quota against the size
+	// it counted at its last commit, every 100ms, and a client faster than that takes the history
+	// past both bounds before the alarm is raised.
 	value := strings.Repeat("x", 16<<10)
 	puts := make([]clientv3.Op, 64)
 	for i := range puts {
@@ -634,6 +652,7 @@ func TestHousekeeper_DisarmsTheNoSpaceAlarmOnceAHistoryThatFilledTheQuotaIsCompa
 		}
 		require.NoError(t, err)
 		rev = resp.Header.Revision
+		commitAll(t, ms, rev)
 	}
 	alarms, err := cl.AlarmList(t.Context())
 	require.NoError(t, err)
