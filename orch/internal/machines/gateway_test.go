@@ -199,7 +199,7 @@ func TestGateway_AMoveWaitsOnATargetThatDidNotTakeTheSecrets(t *testing.T) {
 
 	rec := r.record("web")
 	require.NotNil(t, rec.Move)
-	assert.Contains(t, rec.Move.Reason, "has not taken the secrets")
+	assert.Contains(t, rec.Move.Reason, "the move waits to create the Machine on the target: waiting for the host h-b to take the secrets the Machine binds")
 	assert.Empty(t, r.hosts.Creates("h-b"), "the target was asked no create")
 
 	r.hosts.RefuseSecrets("h-b", nil)
@@ -218,10 +218,30 @@ func TestGateway_AHostThatDidNotTakeTheSecretsIsAskedNoCreateOfAMachineThatBinds
 	creates := r.hosts.Creates("h-a")
 	require.Len(t, creates, 1, "control: a Machine that binds nothing is created")
 	assert.Equal(t, r.record("plain").Binding.MicroVM(r.record("plain").ID), creates[0].Name)
+	web := r.record("web").Status
+	assert.Equal(t, machineapi.PhasePending, web.Phase)
+	assert.Equal(t, "waiting for the host h-a to take the secrets the Machine binds", web.Reason, "the Machine says why it waits")
 
 	r.hosts.RefuseSecrets("h-a", nil)
 	r.pass()
 	assert.Equal(t, machineapi.PhaseRunning, r.record("web").Status.Phase, "control: it is created once the host takes them")
+}
+
+func TestGateway_AMachineThatBindsOnAHostWithNoGatewayIsPendingWithItsReason(t *testing.T) {
+	r := newRig(t, host("h-a", 64*gib))
+	r.putSecrets()
+	r.create("web", binding())
+	r.create("plain", spec())
+	r.pass()
+
+	creates := r.hosts.Creates("h-a")
+	require.Len(t, creates, 1, "control: a Machine that binds nothing is created on the host")
+	assert.Equal(t, r.record("plain").Binding.MicroVM(r.record("plain").ID), creates[0].Name)
+	assert.Empty(t, r.hosts.Secrets("h-a"), "a host with no gateway is given no secrets")
+	web := r.record("web")
+	require.NotNil(t, web.Binding, "the setup: the Machine is placed on the host")
+	assert.Equal(t, machineapi.PhasePending, web.Status.Phase)
+	assert.Equal(t, "the host h-a runs no egress gateway, so it cannot be given the secrets the Machine binds", web.Status.Reason)
 }
 
 // oauth is garam's oauth, as putSecrets puts it.
@@ -287,7 +307,7 @@ func TestGateway_AMoveWaitsToStartOnATargetThatDidNotTakeTheSecrets(t *testing.T
 	require.Error(t, r.rec.Reconcile(t.Context()))
 	rec := r.record("web")
 	require.NotNil(t, rec.Move)
-	assert.Contains(t, rec.Move.Reason, "the move waits to start the Machine there")
+	assert.Contains(t, rec.Move.Reason, "the move waits to start the Machine on the target: waiting for the host h-b to take the secrets the Machine binds")
 	assert.Equal(t, "created", r.hosts.MicroVMs("h-b")[target].State, "the target's copy is not started")
 
 	r.hosts.RefuseSecrets("h-b", nil)

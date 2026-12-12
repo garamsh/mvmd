@@ -134,15 +134,16 @@ func (p *pass) unheldSecret(e *Entry) string {
 	return ""
 }
 
-// errSecretsNotGiven is a Machine that binds a secret on a host that did not take its gateway's
-// secrets in this pass: its create or start there waits for a pass in which the host takes them.
-var errSecretsNotGiven = errors.New("the host did not take its gateway's secrets in this pass")
-
-// secretsGiven refuses, with errSecretsNotGiven, a Machine that binds a secret on a host that did
-// not take its set in this pass.
-func (p *pass) secretsGiven(spec machineapi.Spec, host string) error {
-	if len(spec.SecretBindings) == 0 || p.given[host] {
-		return nil
+// ungivenSecrets is why a Machine that binds a secret cannot be created or started on host in this
+// pass, or "" when it can or binds none: the host runs no egress gateway, so it is never given the
+// secrets, or it did not take its set in this pass.
+func (p *pass) ungivenSecrets(spec machineapi.Spec, host string) string {
+	switch {
+	case len(spec.SecretBindings) == 0 || p.given[host]:
+		return ""
+	case !p.hosts[host].Gateway:
+		return "the host " + host + " runs no egress gateway, so it cannot be given the secrets the Machine binds"
+	default:
+		return "waiting for the host " + host + " to take the secrets the Machine binds"
 	}
-	return fmt.Errorf("%w: %s", errSecretsNotGiven, host)
 }

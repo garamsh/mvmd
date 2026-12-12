@@ -111,8 +111,8 @@ func (r *Reconciler) create(ctx context.Context, p *pass, e *Entry) error {
 	if reason := p.unheldSecret(e); reason != "" {
 		return r.set(ctx, e, func(rec *Record) { rec.Status.Phase, rec.Status.Reason = machineapi.PhasePending, reason })
 	}
-	if err := p.secretsGiven(e.Spec, b.Host); err != nil {
-		return fmt.Errorf("create %s on %s: %w", b.MicroVM(e.ID), b.Host, err)
+	if reason := p.ungivenSecrets(e.Spec, b.Host); reason != "" {
+		return r.set(ctx, e, func(rec *Record) { rec.Status.Phase, rec.Status.Reason = machineapi.PhasePending, reason })
 	}
 	req, err := r.request(p, e)
 	if err != nil {
