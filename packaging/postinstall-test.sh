@@ -133,7 +133,7 @@ for order in "signer orchd hostd" "hostd orchd signer" "orchd signer hostd" "hos
     [ -e "$path" ] || fail "($order) a flag names $path, which does not exist"
   done
   cmp "$root/etc/mvmd/mvm-hostd.env.pre-0101" "$work/hostd.env.before" || fail "($order) the original of mvm-hostd.env was not kept"
-  [ -f "$root/etc/mvmd/mvm-signer.env.pre-0101" ] && [ -f "$root/etc/mvmd/mvm-orchd.env.pre-0101" ] || fail "($order) an original was not kept"
+  if ! [ -f "$root/etc/mvmd/mvm-signer.env.pre-0101" ] || ! [ -f "$root/etc/mvmd/mvm-orchd.env.pre-0101" ]; then fail "($order) an original was not kept"; fi
   grep -q "mvm-hostd.env named" "$root/err" || fail "($order) no log line for mvm-hostd.env"
   for u in mvm-signer mvm-orchd mvm-hostd; do
     [ -e "$ACTIVE/$u.service" ] || fail "($order) $u is not running afterwards"
@@ -156,7 +156,7 @@ for p in signer hostd; do
   if runpkg "$p" configure old; then fail "($p) an env file naming an unmoved path did not fail the upgrade"; fi
   grep -q "mvm-extra.env names $root/var/lib/naru/elsewhere/data" "$root/err" || fail "($p) the failure names neither file nor path: $(cat "$root/err")"
 done
-[ -d "$root/var/lib/naru/signer/node" ] && [ -d "$root/var/lib/naru/hostd" ] || fail "state moved after the refusal"
+if ! [ -d "$root/var/lib/naru/signer/node" ] || ! [ -d "$root/var/lib/naru/hostd" ]; then fail "state moved after the refusal"; fi
 if grep -q '^stop \|^start ' "$root/log"; then fail "a unit was stopped or started before the refusal"; fi
 if ls "$root"/etc/mvmd/*.pre-0101 >/dev/null 2>&1; then fail "an env file was rewritten before the refusal"; fi
 
