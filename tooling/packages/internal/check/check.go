@@ -89,7 +89,7 @@ var specs = []spec{
 			"/usr/bin/mvmd": exe, "/usr/libexec/mvmd/mvmd-supervisor": exe, unit + "mvmd.service": data,
 			unit + "var-lib-mvmd-images.mount": data, sysctld + "60-mvmd.conf": data,
 			"/usr/share/mvmd/mvmd.json.tmpl": data}},
-	{name: "mvm-hostd", scripts: true, release: []string{"mvmctl", "mvmd", "mvm-egress"}, units: []string{"mvm-hostd.service"},
+	{name: "mvm-hostd", scripts: true, release: []string{"mvmctl", "mvmd", "mvm-egress"}, other: []string{"nftables"}, units: []string{"mvm-hostd.service"},
 		files: map[string]fs.FileMode{"/usr/bin/mvm-hostd": exe, unit + "mvm-hostd.service": data}},
 	{name: "mvm-signer", scripts: true, release: []string{"mvmctl"}, units: []string{"mvm-signer.service"},
 		files: map[string]fs.FileMode{"/usr/bin/mvm-signer": exe, unit + "mvm-signer.service": data,

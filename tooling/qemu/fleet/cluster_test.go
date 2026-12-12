@@ -87,7 +87,10 @@ func TestFleet_ThreePackageHostsBootstrapANewClusterFromOneFileAndEachServesItsO
 		require.NoError(t, err, "%s's API chains to the signer's host authority for its name", hostName(i))
 		assert.Equal(t, want, got, "%s serves the pair its own signer issued", hostName(i))
 		f.must(nrun(append([]string{"microvm", "list"}, f.hostAs(i, f.root)...)...), hostName(i)+"'s API answers root")
-		assert.Contains(t, f.sh(i, "nft list chain inet naru forward"), "a Machine to a forbidden prefix", "%s keeps its Machines off the LAN", hostName(i))
+		// The rule `a Machine to a forbidden prefix` is written once the host has a Machine, so the host
+		// with none shows the prefix it will drop in the host API's answer and the table that holds the rule.
+		assert.Contains(t, f.must(nrun(append([]string{"host"}, f.hostAs(i, f.root)...)...), hostName(i)+"'s host"), managementPrefix, "%s forbids its Machines the LAN", hostName(i))
+		assert.Contains(t, f.sh(i, "nft list chain inet naru forward"), "forged source", "%s has its Machines' forward chain", hostName(i))
 	}
 	eventually(t, "orch has seen every host", func() bool {
 		out := f.must(f.orch("host", "list"), "host list")

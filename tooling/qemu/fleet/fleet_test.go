@@ -19,6 +19,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -270,7 +271,7 @@ func (f *fleet) boot() {
 		}
 		vm, err := distro.Start(distro.Spec{
 			Seed: distro.Seed{
-				Hostname: hostName(i), Index: i, AuthorizedKey: authorizedKey(t), HostKey: key, Packages: packages,
+				Hostname: hostName(i), Index: i, AuthorizedKey: authorizedKey(t), HostKey: key, Packages: append(slices.Clone(packages), debianPackages...),
 			},
 			Dir: filepath.Join(f.dir, hostName(i)), Image: debian, Inputs: inputsDisk, Mcast: mcast,
 			MemoryMiB: mem, CPUs: cpus, Capture: f.opts.capture, Key: sshKey,
