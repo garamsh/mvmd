@@ -43,12 +43,26 @@ var packages = []string{"mvmctl", "mvm-guest", "mvmd", "mvm-hostd", "mvm-signer"
 // no route to a mirror.
 var debianPackages = []string{"libjansson4", "libnftables1", "nftables"}
 
+// clientPackages are the packages of the Debian archive the clients image is made of: curl and git
+// with the libraries they load, which tooling/debian/fetch.sh fetches as DEBIAN_CLIENT_DEBS. No host
+// installs them.
+var clientPackages = []string{
+	"curl", "gcc-14-base", "git", "libbrotli1", "libc6", "libcom-err2", "libcurl3t64-gnutls", "libcurl4t64", "libdb5.3t64",
+	"libexpat1", "libffi8", "libgcc-s1", "libgmp10", "libgnutls30t64", "libgssapi-krb5-2", "libhogweed6t64", "libidn2-0",
+	"libk5crypto3", "libkeyutils1", "libkrb5-3", "libkrb5support0", "libldap2", "libnettle8t64", "libnghttp2-14", "libnghttp3-9",
+	"libngtcp2-16", "libngtcp2-crypto-gnutls8", "libp11-kit0", "libpcre2-8-0", "libpsl5t64", "librtmp1", "libsasl2-2",
+	"libsasl2-modules-db", "libssh2-1t64", "libssl3t64", "libtasn1-6", "libunistring5", "libzstd1", "openssl-provider-legacy", "zlib1g",
+}
+
 // The run's inputs, which TestMain stages once.
 var (
 	// tool is mvmctl built from the checkout, the operator's on the test host.
 	tool mvmctl.Tool
 	// image is the image the microVMs run, from the registry every host serves at fixture.RegistryAddr.
 	image fixture.Image
+	// clientsImage is image over the files of clientPackages, from the same registry: a microVM of it
+	// runs curl and git as Debian ships them.
+	clientsImage fixture.Image
 	// inputsDisk is the disk every host attaches read-only at distro.InputsMount: debs/, bin/ and
 	// registry/.
 	inputsDisk string
@@ -98,8 +112,19 @@ func stage(dir string) error {
 		return fmt.Errorf("build mvmctl: %w", err)
 	}
 	tree := filepath.Join(dir, "inputs")
+	var clientDebs []string
+	for _, name := range clientPackages {
+		found, err := filepath.Glob(filepath.Join(env["MVM_DEBIAN_DEBS_DIR"], name+"_*_amd64.deb"))
+		if err != nil {
+			return err
+		}
+		if len(found) != 1 {
+			return fmt.Errorf("%s holds %d packages of %s, not one: run tooling/debian/fetch.sh", env["MVM_DEBIAN_DEBS_DIR"], len(found), name)
+		}
+		clientDebs = append(clientDebs, found[0])
+	}
 	var err error
-	if image, err = fixture.StageFleet(env["MVM_ROOT"], tree); err != nil {
+	if image, clientsImage, err = fixture.StageFleet(env["MVM_ROOT"], tree, clientDebs); err != nil {
 		return err
 	}
 	debs := filepath.Join(tree, "debs")

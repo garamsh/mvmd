@@ -110,29 +110,62 @@ func (b *blobs) put(mediaType string, body []byte) (descriptor, error) {
 // 127.0.0.1 signed by a new authority, whose certificate it writes as ca.pem.
 // It returns the image a microVM runs, which runs the entrypoint with no
 // arguments: the microVM probe (cmd/naru-entry).
-func WriteRegistry(dir string, entry []byte, arch string) (image Image, err error) {
+func WriteRegistry(dir string, entry []byte, arch string) (Image, error) {
+	images, err := writeRegistry(dir, arch, entry, nil)
+	return images[0], err
+}
+
+// WriteFleetRegistry is WriteRegistry with a second image, test/clients: the layer clients (an
+// uncompressed tar archive, such as DebLayer's) under the entry executable's, with the same
+// entrypoint, so its microVM runs as test/entry's does and holds the clients' programs besides.
+// It returns test/entry, then test/clients.
+func WriteFleetRegistry(dir string, entry, clients []byte, arch string) (entryImage, clientsImage Image, err error) {
+	images, err := writeRegistry(dir, arch, entry, clients)
+	if err != nil {
+		return Image{}, Image{}, err
+	}
+	return images[0], images[1], nil
+}
+
+// writeRegistry writes what WriteRegistry does, with test/clients besides when clients is not nil,
+// and returns the images in that order.
+func writeRegistry(dir, arch string, entry, clients []byte) ([]Image, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return Image{}, err
+		return nil, err
 	}
 	b := &blobs{dir: dir, types: map[string]string{}}
-	layer, err := Layer(entry)
-	if err != nil {
-		return Image{}, err
+	type layer struct {
+		raw  []byte
+		desc descriptor
 	}
-	compressed, err := gzipped(layer)
-	if err != nil {
-		return Image{}, err
+	put := func(raw []byte) (layer, error) {
+		compressed, err := gzipped(raw)
+		if err != nil {
+			return layer{}, err
+		}
+		d, err := b.put(gzipLayer, compressed)
+		return layer{raw: raw, desc: d}, err
 	}
-	layerDesc, err := b.put(gzipLayer, compressed)
+	raw, err := Layer(entry)
 	if err != nil {
-		return Image{}, err
+		return nil, err
 	}
-	publish := func(repository string) (Image, error) {
+	entryLayer, err := put(raw)
+	if err != nil {
+		return nil, err
+	}
+	publish := func(repository string, layers ...layer) (Image, error) {
+		var diffs []string
+		var descs []descriptor
+		for _, l := range layers {
+			diffs = append(diffs, Digest(l.raw))
+			descs = append(descs, l.desc)
+		}
 		cfg, err := json.Marshal(map[string]any{
 			"architecture": arch,
 			"os":           "linux",
 			"config":       map[string]any{"Entrypoint": []string{"/bin/entry"}},
-			"rootfs":       map[string]any{"type": "layers", "diff_ids": []string{Digest(layer)}},
+			"rootfs":       map[string]any{"type": "layers", "diff_ids": diffs},
 		})
 		if err != nil {
 			return Image{}, err
@@ -145,7 +178,7 @@ func WriteRegistry(dir string, entry []byte, arch string) (image Image, err erro
 			"schemaVersion": 2,
 			"mediaType":     manifestType,
 			"config":        cfgDesc,
-			"layers":        []descriptor{layerDesc},
+			"layers":        descs,
 		})
 		if err != nil {
 			return Image{}, err
@@ -156,20 +189,32 @@ func WriteRegistry(dir string, entry []byte, arch string) (image Image, err erro
 		}
 		return Image{Repository: RegistryAddr + "/" + repository, Digest: manifestDesc.Digest}, nil
 	}
-	if image, err = publish("test/entry"); err != nil {
-		return Image{}, err
+	image, err := publish("test/entry", entryLayer)
+	if err != nil {
+		return nil, err
+	}
+	images := []Image{image}
+	if clients != nil {
+		clientsLayer, err := put(clients)
+		if err != nil {
+			return nil, err
+		}
+		if image, err = publish("test/clients", clientsLayer, entryLayer); err != nil {
+			return nil, err
+		}
+		images = append(images, image)
 	}
 	index, err := json.Marshal(b.types)
 	if err != nil {
-		return Image{}, err
+		return nil, err
 	}
 	if err := os.WriteFile(filepath.Join(dir, registry.Index), index, 0o644); err != nil {
-		return Image{}, err
+		return nil, err
 	}
 	if err := writeCerts(dir); err != nil {
-		return Image{}, err
+		return nil, err
 	}
-	return image, nil
+	return images, nil
 }
 
 // writeCerts writes ca.pem, cert.pem and key.pem: an authority and a leaf for 127.0.0.1.
