@@ -233,7 +233,11 @@ func main() {
 	}
 	var egressGateway *hostegress.Gateway
 	if gw.IsValid() {
-		if egressGateway, err = startEgress(ctx, gw, forbidden, *egressFile, rt, log); err != nil {
+		var mesh func() []netip.Prefix
+		if netMgr != nil {
+			mesh = meshForbidden(netMgr)
+		}
+		if egressGateway, err = startEgress(ctx, gw, forbidden, *management, mesh, *egressFile, rt, log); err != nil {
 			log.Error("cannot set up the egress gateway", "err", err.Error())
 			os.Exit(1)
 		}
