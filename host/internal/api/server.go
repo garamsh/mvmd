@@ -21,6 +21,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
+	hostegress "github.com/garamsh/mvmd/host/internal/egress"
 	"github.com/garamsh/mvmd/host/internal/mvmd"
 	"github.com/garamsh/mvmd/lib/hostapi"
 	"github.com/garamsh/mvmd/lib/identity"
@@ -60,6 +61,13 @@ type Deps struct {
 	// ProxyHealthy asks the host's mvm-proxy whether it answers its health check, which /v1/host
 	// reports for a proxy exposure's candidacy (naru ADR 0112 item 8). Nil means the host runs no proxy.
 	ProxyHealthy func(ctx context.Context) bool
+	// Egress is the host's egress gateway (naru ADR 0081), made with --machine-gateway: an image-form
+	// microVM on no network leaves through it alone. Nil means the host has none, and a create or a
+	// resume of such a microVM is 501.
+	Egress *hostegress.Gateway
+	// HostRoots is the file of the host's trusted roots, which the bundle a Machine's CA is given in
+	// also holds (naru ADR 0081 item 13). Empty puts the CA alone in the bundle.
+	HostRoots string
 	// Routes is where the host hands orch's routing table to its mvm-proxy. Nil means the host
 	// runs no proxy: PUT /v1/routes is 501.
 	Routes *Routes

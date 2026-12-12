@@ -27,8 +27,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	hostegress "github.com/garamsh/mvmd/host/internal/egress"
+	"github.com/garamsh/mvmd/host/internal/egress/egresstest"
 	"github.com/garamsh/mvmd/host/internal/mvmd"
 	"github.com/garamsh/mvmd/host/internal/network"
+	"github.com/garamsh/mvmd/lib/egressapi"
 	"github.com/garamsh/mvmd/lib/hostapi"
 	"github.com/garamsh/mvmd/lib/identity"
 )
@@ -121,6 +124,12 @@ type env struct {
 	nft      *recorder
 	tunnel   *fakeTunnel
 	state    string
+	// egress is the fake egress gateway, gateway hostd's side of it, egressFile its state and
+	// egressLog what the server logged; all are nil on a host with no machine gateway.
+	egress     *egresstest.Gateway
+	gateway    *hostegress.Gateway
+	egressFile string
+	egressLog  *bytes.Buffer
 	// stop ends the server's context, which starts its drain; served receives what Serve returned.
 	stop   context.CancelFunc
 	served chan error
@@ -201,6 +210,18 @@ func startEnvRevoking(t *testing.T, gateway netip.Addr, networks bool, revocatio
 	deps := Deps{Runtime: e.rt, HostFile: e.hostFile, InitFile: e.initFile, MachineGateway: gateway, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Metrics: e.metrics, Revocations: revocations, LeaderTokenFile: filepath.Join(dir, "leader-token")}
 	if networks {
 		deps.Networks = e.nets
+	}
+	// A host with a machine gateway runs the egress gateway there, which a fake stands for.
+	if gateway.IsValid() {
+		e.egress = egresstest.Start(t)
+		e.egressFile = filepath.Join(dir, "egress.json")
+		e.egressLog = &bytes.Buffer{}
+		deps.Log = slog.New(slog.NewTextHandler(e.egressLog, &slog.HandlerOptions{Level: slog.LevelDebug}))
+		e.gateway, err = hostegress.New(hostegress.Config{
+			Control: egressapi.NewClient(e.egress.Socket), Listen: gateway, File: e.egressFile, Log: deps.Log,
+		})
+		require.NoError(t, err)
+		deps.Egress = e.gateway
 	}
 	for _, f := range with {
 		f(&deps)

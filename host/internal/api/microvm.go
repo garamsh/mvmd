@@ -96,6 +96,9 @@ func (s *Server) createMicroVM(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, fields, msg := validate(req)
+	if bad := checkGateway(req.Gateway, req.Files, isOSForm(req), req.Network); len(bad) > 0 {
+		fields, msg = append(fields, bad...), "the request is invalid"
+	}
 	if len(fields) > 0 {
 		writeJSON(w, http.StatusUnprocessableEntity, hostapi.ErrorBody{Error: msg, Fields: fields})
 		return
@@ -111,6 +114,13 @@ func (s *Server) createMicroVM(w http.ResponseWriter, r *http.Request) {
 	if req.Network != "" && !s.checkNetwork(w, req.Network) {
 		return
 	}
+	gate := gated(isOSForm(req), req.Network)
+	if gate {
+		if s.noEgress(w) {
+			return
+		}
+		s.gateThrough(&p)
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), callTimeout)
 	defer cancel()
 	rt := s.deps.Runtime
@@ -123,9 +133,23 @@ func (s *Server) createMicroVM(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, err)
 			return
 		}
+		// The gateway's CA is compared by its variables and not by its files, whose bundle holds the
+		// host's roots as they were at the create.
+		if gate && hasAuthority(existing) {
+			p.create.Env = withAuthorityEnv(p.create.Env)
+			existing.Files = withoutAuthority(existing.Files)
+		}
 		if !matches(existing, sizes, p) {
 			writeJSON(w, http.StatusConflict, hostapi.ErrorBody{Error: "a microVM named " + req.Name + " exists with another body"})
 			return
+		}
+		// The gateway is fixed at the create, so a repeat with another one would widen a live
+		// Machine's reach.
+		if gate {
+			if held, ok := s.deps.Egress.Workspace(req.Name); !sameGateway(held, ok, req.Gateway) {
+				writeJSON(w, http.StatusConflict, hostapi.ErrorBody{Error: "a microVM named " + req.Name + " exists with another gateway"})
+				return
+			}
 		}
 		// The first attempt may have ended after the create and before the start. A fenced microVM
 		// is started by its caller, once it has renewed the fence, and so is one asked not started.
@@ -147,12 +171,32 @@ func (s *Server) createMicroVM(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	m, sizes, err := s.provision(ctx, p)
-	if err != nil {
+	// Every create on no network takes its address under the gateway's lock (ADR 0098).
+	create := rt.CreateMachine
+	put := false
+	if s.deps.Egress != nil && req.Network == "" {
+		create = s.createLocked(req.Gateway, gate, &put)
+	}
+	m, sizes, err := s.provision(ctx, p, create)
+	if err != nil && put {
+		// A Machine made whose start failed keeps its workspace, so that a repeat starts it; one
+		// not made, or removed again, leaves none.
+		gone, cancelGone := cleanupContext(ctx)
+		if _, ierr := rt.InspectMachine(gone, req.Name); errors.Is(ierr, mvmd.ErrNotFound) {
+			s.removeWorkspace(req.Name)
+		}
+		cancelGone()
+	}
+	var gerr gatewayError
+	switch {
+	case errors.As(err, &gerr):
+		s.gatewayFail(w, gerr.err)
+		return
+	case err != nil:
 		s.fail(w, err)
 		return
 	}
-	if err := s.attach(ctx, req.Network, m); err != nil {
+	undo := func() {
 		// An imported disk is not this request's to remove: the import made it.
 		var ids []string
 		for _, d := range p.disks {
@@ -163,6 +207,12 @@ func (s *Server) createMicroVM(w http.ResponseWriter, r *http.Request) {
 		// The microVM runs unless it is fenced or asked not started, and mvmd deletes only a Machine
 		// that does not.
 		s.dropMade(m.ID, ids, m.State == mvmd.StateRunning || !p.create.Fenced && !p.noStart)
+		if put {
+			s.removeWorkspace(req.Name)
+		}
+	}
+	if err := s.attach(ctx, req.Network, m); err != nil {
+		undo()
 		s.networkFail(w, err)
 		return
 	}
@@ -175,7 +225,7 @@ func (s *Server) createMicroVM(w http.ResponseWriter, r *http.Request) {
 // seed, whose network-config needs the address mvmd gave the Machine, and attaches the seed
 // read-only before the start. A failure before the start removes what this request made, and no
 // more: a disk or Machine whose creation was refused belongs to another request.
-func (s *Server) provision(ctx context.Context, p plan) (mvmd.Machine, map[string]uint64, error) {
+func (s *Server) provision(ctx context.Context, p plan, create func(context.Context, mvmd.Create) (mvmd.Machine, error)) (mvmd.Machine, map[string]uint64, error) {
 	rt := s.deps.Runtime
 	osForm := p.create.BootSet != ""
 	if p.repository != "" {
@@ -195,25 +245,26 @@ func (s *Server) provision(ctx context.Context, p plan) (mvmd.Machine, map[strin
 		}
 		// The OS form's data disk has no file system: the Node's init formats a blank one as its
 		// data disk, and refuses the boot of one mvmd has made ext4 with no label and no verity.
-		create := rt.CreateDisk
+		makeDisk := rt.CreateDisk
 		switch {
 		case osForm:
-			create = func(ctx context.Context, id string, size uint64) error { return rt.CreateRawDisk(ctx, id, size, nil) }
+			makeDisk = func(ctx context.Context, id string, size uint64) error { return rt.CreateRawDisk(ctx, id, size, nil) }
 		case d.FromSnapshot != "":
-			create = func(ctx context.Context, id string, size uint64) error {
+			makeDisk = func(ctx context.Context, id string, size uint64) error {
 				return rt.CreateDiskFrom(ctx, id, size, d.FromSnapshot)
 			}
 		}
-		if err := create(ctx, id, d.SizeBytes); err != nil {
+		if err := makeDisk(ctx, id, d.SizeBytes); err != nil {
 			s.dropMade("", made, false)
 			return mvmd.Machine{}, nil, err
 		}
 		made = append(made, id)
 		sizes[id] = d.SizeBytes
 	}
-	m, err := rt.CreateMachine(ctx, p.create)
+	m, err := create(ctx, p.create)
 	if err != nil {
-		s.dropMade("", made, false)
+		// A create that made the Machine and then failed, as at the gateway, leaves it to remove.
+		s.dropMade(m.ID, made, false)
 		return mvmd.Machine{}, nil, err
 	}
 	// An mvmd that predates the requested address (mvmd#817) ignores the field and gives another one.
@@ -221,7 +272,7 @@ func (s *Server) provision(ctx context.Context, p plan) (mvmd.Machine, map[strin
 	// removed and the request fails, and nothing runs at an address the certificates do not name.
 	if want := p.create.RequestedIPv4; want != "" && !slices.Contains(m.Addresses, want) {
 		s.dropMade(m.ID, made, false)
-		return mvmd.Machine{}, nil, fmt.Errorf("%w: mvmd gave the Machine %v and not the requested %s; the mvmd of this host does not take a requested address", mvmd.ErrConflict, m.Addresses, want)
+		return mvmd.Machine{}, nil, fmt.Errorf("%w: mvmd gave the Machine %v and not the requested %s; %w", mvmd.ErrConflict, m.Addresses, want, errAddressIgnored)
 	}
 	if osForm {
 		seedID, seedSize, err := s.makeSeed(ctx, p, m, &made)
@@ -550,6 +601,10 @@ func (s *Server) deleteMicroVM(w http.ResponseWriter, r *http.Request) {
 	m, err := rt.InspectMachine(ctx, name)
 	if errors.Is(err, mvmd.ErrNotFound) {
 		s.removeOrphans(ctx, name)
+		// A retry takes off the workspace a delete the gateway failed left.
+		if !s.dropWorkspace(ctx, w, name) {
+			return
+		}
 		s.fail(w, err)
 		return
 	}
@@ -568,6 +623,9 @@ func (s *Server) deleteMicroVM(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.detach(ctx, m)
+	if !s.dropWorkspace(ctx, w, name) {
+		return
+	}
 	kept, err := s.snapshotDisks(ctx, "")
 	if err != nil {
 		s.fail(w, err)

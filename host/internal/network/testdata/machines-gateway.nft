@@ -1,0 +1,23 @@
+add table inet naru
+delete table inet naru
+table inet naru {
+	set machines {
+		type ipv4_addr
+		flags interval
+		elements = { 10.0.0.10, 10.0.0.9 }
+	}
+	chain input {
+		type filter hook input priority 0; policy accept;
+		ct state established,related accept
+		iifname "tap*" ip saddr @machines ip daddr 10.0.0.1 tcp dport 3128 accept comment "a Machine to the gateway"
+		ip daddr 10.0.0.1 tcp dport 3128 counter drop comment "the gateway from no Machine"
+		iifname "tap*" counter drop comment "microVM to the host"
+	}
+	chain forward {
+		type filter hook forward priority 0; policy drop;
+		ct state established,related accept
+		iifname "tap*" ip saddr != @machines counter drop comment "forged source"
+		iifname "tap*" ip saddr @machines ip daddr 172.16.0.0/24 counter drop comment "a Machine to management"
+		iifname "tap*" ip saddr @machines oifname "eth0" accept comment "a Machine's egress"
+	}
+}

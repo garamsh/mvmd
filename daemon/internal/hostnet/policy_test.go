@@ -1,6 +1,7 @@
 package hostnet_test
 
 import (
+	"fmt"
 	"net"
 	"net/netip"
 	"testing"
@@ -212,5 +213,35 @@ func TestPolicy_AnotherMachinesTrafficKeepsItsSourceAndOnlyTheHostsLeavesFromThe
 		_, err = fromHost(byPeer)
 		assert.ErrorIs(t, err, unix.EPERM, "control: the ingress that names the peer drops the gateway")
 		assert.False(t, byPeer.port.receives(func(s seen) bool { return s.proto == 17 && s.dport == 8080 }), "control: the ingress that names the peer drops the gateway")
+	})
+}
+
+// A rule to the tap's own gateway address is how hostd admits a Machine to the egress gateway that
+// listens there (naru ADR 0081 item 1): the input path follows the Machine's policy as the forward
+// path does, so the rule's port of the host is reached and no other is. The rule is TCP, as the
+// gateway's is.
+func TestPolicy_ARuleToTheGatewayAddressReachesThatPortOfTheHostAndNoOther(t *testing.T) {
+	inNamespace(t, func(t *testing.T) {
+		l := newLab(t, ipv4Only())
+		gw := l.cfg.IPv4Gateway
+		g := l.start("m", machine.NetworkPolicy{Egress: []machine.NetworkRule{allow(gw.String()+"/32", machine.ProtocolTCP, 3128)}})
+		for _, port := range []int{3128, 3129} {
+			ln, err := net.Listen("tcp4", fmt.Sprintf(":%d", port))
+			require.NoError(t, err)
+			t.Cleanup(func() { _ = ln.Close() })
+		}
+		// A port of the host that a SYN reaches answers it, with a SYN-ACK from a listener.
+		answered := map[uint16]bool{}
+		g.port.drain()
+		g.port.send(syn4(g.hostMAC, g.mac, g.ip4, gw, 40001, 3129))
+		g.port.send(syn4(g.hostMAC, g.mac, g.ip4, gw, 40002, 3128))
+		g.port.receives(func(s seen) bool {
+			if s.proto == 6 && s.src == gw {
+				answered[s.sport] = true
+			}
+			return answered[3128]
+		})
+		require.True(t, answered[3128], "control: the rule's port of the host is reached")
+		assert.False(t, answered[3129], "another port of the host, which no rule names, sent before the control")
 	})
 }

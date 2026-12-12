@@ -32,8 +32,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	hostegress "github.com/garamsh/mvmd/host/internal/egress"
+	"github.com/garamsh/mvmd/host/internal/egress/egresstest"
 	"github.com/garamsh/mvmd/host/internal/machines"
 	"github.com/garamsh/mvmd/host/internal/signer"
+	"github.com/garamsh/mvmd/lib/egressapi"
 	"github.com/garamsh/mvmd/lib/hostapi"
 	"github.com/garamsh/mvmd/lib/identity"
 	"github.com/garamsh/mvmd/lib/machineapi"
@@ -94,7 +97,13 @@ func TestSingleHost_PassesTheMachineAPIConformanceScenarios(t *testing.T) {
 	rt.info.CPUs, rt.info.MemoryBytes = singleHostCPUs, singleHostGB<<30
 	hostFile := filepath.Join(dir, "host.json")
 	require.NoError(t, os.WriteFile(hostFile, []byte(`{"region":"kr-seoul"}`), 0o600))
+	// The host runs the egress gateway at its machine gateway, which a fake stands for (ADR 0081).
+	gw, err := hostegress.New(hostegress.Config{
+		Control: egressapi.NewClient(egresstest.Start(t).Socket), Listen: singleGateway, File: filepath.Join(dir, "egress.json"), Log: log,
+	})
+	require.NoError(t, err)
 	hostd := New(Deps{Runtime: rt, HostFile: hostFile, InitFile: filepath.Join(dir, "init.json"), Log: log, Metrics: prometheus.NewRegistry(), SingleHost: true,
+		MachineGateway: singleGateway, Egress: gw,
 		Routes: &Routes{File: filepath.Join(dir, "routes.json"), GID: -1, RevisionFile: filepath.Join(dir, "revision")}})
 
 	sock, sg := startSigner(t)

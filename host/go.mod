@@ -57,6 +57,7 @@ require (
 
 require (
 	github.com/garamsh/mvmd/lib/connlimit v0.0.0-00010101000000-000000000000
+	github.com/garamsh/mvmd/lib/egressapi v0.0.0-00010101000000-000000000000
 	github.com/garamsh/mvmd/lib/wire v0.0.0-00010101000000-000000000000
 	github.com/google/go-cmp v0.7.0 // indirect
 	github.com/kylelemons/godebug v1.1.0 // indirect
@@ -78,3 +79,5 @@ replace github.com/garamsh/mvmd/lib/machineapi => ../lib/machineapi
 replace github.com/garamsh/mvmd/lib/routeapi => ../lib/routeapi
 
 replace github.com/garamsh/mvmd/lib/connlimit => ../lib/connlimit
+
+replace github.com/garamsh/mvmd/lib/egressapi => ../lib/egressapi

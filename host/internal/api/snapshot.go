@@ -176,6 +176,7 @@ func (s *Server) resumeSnapshot(w http.ResponseWriter, r *http.Request) {
 	}
 	fields = append(fields, checkRules("networkPolicy.egress", req.NetworkPolicy.Egress)...)
 	fields = append(fields, checkRules("networkPolicy.ingress", req.NetworkPolicy.Ingress)...)
+	fields = append(fields, checkGateway(req.Gateway, nil, false, req.Network)...)
 	if len(fields) > 0 {
 		invalid(w, fields...)
 		return
@@ -186,21 +187,63 @@ func (s *Server) resumeSnapshot(w http.ResponseWriter, r *http.Request) {
 	if req.Network != "" && !s.checkNetwork(w, req.Network) {
 		return
 	}
+	// A microVM resumed on no network leaves through the gateway, as it did when it was created: its
+	// environment, the snapshot's, names the gateway as its proxy already.
+	gate := gated(false, req.Network)
+	policy := req.NetworkPolicy
+	if gate {
+		if s.noEgress(w) {
+			return
+		}
+		policy = s.withGatewayRule(policy)
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), callTimeout)
 	defer cancel()
-	m, err := s.deps.Runtime.RestoreMachine(ctx, mvmd.Restore{
-		ID: req.Name, SnapshotID: r.PathValue("name"), Policy: req.NetworkPolicy,
-	})
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	if err := s.attach(ctx, req.Network, m); err != nil {
+	restore := mvmd.Restore{ID: req.Name, SnapshotID: r.PathValue("name"), Policy: policy}
+	put := false
+	var m mvmd.Machine
+	var err error
+	undo := func() {
 		// The microVM runs; delete it and keep its disks, which are the snapshot's.
 		undo, cancelUndo := cleanupContext(ctx)
 		defer cancelUndo()
 		_ = s.deps.Runtime.StopMachine(undo, m.ID, defaultGrace)
 		_ = s.deps.Runtime.DeleteMachine(undo, m.ID)
+		if put {
+			s.removeWorkspace(m.ID)
+		}
+	}
+	if gate {
+		// mvmd chooses the address under the gateway's lock, as a create on no network does (ADR
+		// 0098): it may have been a Machine's whose workspace the gateway still holds, if the
+		// gateway refused the table without it, and another create may be about to take it.
+		err = s.deps.Egress.Serialise(func() error {
+			if err := s.deps.Egress.Settle(ctx); err != nil {
+				return gatewayError{err}
+			}
+			var rerr error
+			if m, rerr = s.deps.Runtime.RestoreMachine(ctx, restore); rerr != nil {
+				return rerr
+			}
+			if err := s.claim(ctx, req.Name, gate, req.Gateway, m, &put); err != nil {
+				undo()
+				return err
+			}
+			return nil
+		})
+	} else {
+		m, err = s.deps.Runtime.RestoreMachine(ctx, restore)
+	}
+	if gerr := (gatewayError{}); errors.As(err, &gerr) {
+		s.gatewayFail(w, gerr.err)
+		return
+	}
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if err := s.attach(ctx, req.Network, m); err != nil {
+		undo()
 		s.networkFail(w, err)
 		return
 	}

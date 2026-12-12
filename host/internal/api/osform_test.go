@@ -202,8 +202,12 @@ func TestOSForm_AHostWithNoMachineGatewayRefusesIt(t *testing.T) {
 	assert.Equal(t, 501, code)
 	assert.Empty(t, e.rt.calls)
 
-	// The control: the image form needs no gateway.
-	code, _ = e.do(t, c, "POST", "/v1/microvms", createBody())
+	// The control: the image form on a network needs no gateway.
+	code, _ = e.do(t, c, "PUT", "/v1/networks/a", hostapi.NetworkRequest{Prefix: "10.1.0.0/16"})
+	require.Equal(t, 200, code)
+	body := createBody()
+	body["network"] = "a"
+	code, _ = e.do(t, c, "POST", "/v1/microvms", body)
 	assert.Equal(t, 201, code)
 }
 
