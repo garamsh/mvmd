@@ -9,18 +9,15 @@ import (
 	"github.com/garamsh/mvmd/lib/machineapi"
 )
 
-// secret is a caller's secret: its value, which no answer holds, and the hosts the egress gateway
-// may put it in a request to (ADR 0081 item 6).
+// secret is a caller's secret as it was put: its value, which no answer holds, the hosts the egress
+// gateway may put it in a request to (ADR 0081 item 6), its opt-ins and its provider (ADR 0083).
 type secret struct {
-	Caller string   `json:"caller"`
-	Name   string   `json:"name"`
-	Value  string   `json:"value"`
-	Hosts  []string `json:"hosts"`
+	Caller string `json:"caller"`
+	Name   string `json:"name"`
+	machineapi.SecretRequest
 }
 
-func (sc *secret) read() machineapi.Secret {
-	return machineapi.Secret{Name: sc.Name, Hosts: slices.Clone(sc.Hosts), Value: machineapi.Redacted}
-}
+func (sc *secret) read() machineapi.Secret { return sc.Answer(sc.Name) }
 
 // unquoted answers a body the decoder refused without the decoder's words, which can quote the
 // value the body held.
@@ -43,7 +40,7 @@ func (s *Server) putSecret(caller, name string, r machineapi.SecretRequest) (mac
 	defer s.mu.Unlock()
 	k := key(caller, name)
 	held := s.rec.Secrets[k] != nil
-	sc := &secret{Caller: caller, Name: name, Value: r.Value, Hosts: slices.Clone(r.Hosts)}
+	sc := &secret{Caller: caller, Name: name, SecretRequest: r.Clone()}
 	s.rec.Secrets[k] = sc
 	if err := s.save(); err != nil {
 		return machineapi.Secret{}, false, err

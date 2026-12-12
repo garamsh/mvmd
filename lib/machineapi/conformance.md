@@ -1,6 +1,6 @@
 # Machine API Conformance
 
-Which `machineapitest` scenario checks each numbered requirement of `machines/v1alpha1`, spec release 4, and what no scenario checks. The requirements are `docs/architecture/naru/machines.md` §The API; a number here is its `[MA-<n>]` tag there.
+Which `machineapitest` scenario checks each numbered requirement of `machines/v1alpha1`, spec release 6, and what no scenario checks. The requirements are `docs/architecture/naru/machines.md` §The API; a number here is its `[MA-<n>]` tag there.
 
 A scenario is the exported function of that name in `lib/machineapi/machineapitest`, which `Run` runs. The "Not checked" column was read from the scenarios' assertions; an implementation answers for it by its own tests.
 
@@ -31,7 +31,7 @@ A scenario is the exported function of that name in `lib/machineapi/machineapite
 | MA-23 | Exec and files on a Machine that does not run, or a host that does not answer | `RunningOnly` | A Machine that stops during the call, 503 `unavailable` |
 | MA-24 | Errors are `{"error", "code"}` | Every scenario that refuses, by the code | None found |
 | MA-25 | The codes and their statuses; a client keeps an unknown one | The scenarios that refuse | 429 `rate-limited`, 500 `internal`, 501 `unimplemented`, 503 `unavailable`; a client's unknown code |
-| MA-26 | The library's rules apply in every implementation | `Create`, `Aliases`, `GatewaySecrets` (gateway hosts, secrets, bindings) | Most of the spec's checks, the GPU Machine's |
+| MA-26 | The library's rules apply in every implementation | `Create`, `Aliases`, `GatewaySecrets` (gateway hosts, secrets and their opt-ins and providers, bindings) | Most of the spec's checks, the GPU Machine's |
 | MA-27 | Secrets are never read back | `Secrets`, `Aliases` | A snapshot's spec |
 | MA-28 | An unknown request field is 400 `invalid` | `UnknownField` (a create, in the spec and in a volume) | The other requests |
 | MA-29 | Event types; a cursor the log never gave is 400 | `Events` | None found |
@@ -56,8 +56,8 @@ A scenario is the exported function of that name in `lib/machineapi/machineapite
 | MA-48 | Events with no `since` | `Events` | That it is not 410 after the log has dropped events |
 | MA-49 | The release is the answering member's | none | All of it: it needs members of two releases |
 | MA-50 | A service's `callerOnly` is kept and read back; a proxy forwards it only for the Machine's caller | `CallerOnly` (kept and read back) | What a proxy forwards: the suite reaches no proxy |
-| MA-51 | The secret calls: create, replace, read and list without the value, delete | `GatewaySecrets` | None found |
-| MA-52 | No answer, refusal, event or log line holds a secret's value | `GatewaySecrets` (every answer and refusal of the secret calls, the Machine reads, the list and the events, for values marked with `SecretMarker`) | The logs: the suite reads none, so an implementation checks its own for `SecretMarker`, as `orch/internal/orchd` and `host/internal/api` do; what the gateway receives |
+| MA-51 | The secret calls: create, replace, read and list without the value, delete; a secret's opt-ins and provider are kept and read back, a PUT replacing them | `GatewaySecrets` | None found |
+| MA-52 | No answer, refusal, event or log line holds a secret's value, a GitHub App's key or an OAuth client's secret; a read answers the client secret `<set>` | `GatewaySecrets` (every answer and refusal of the secret calls, the Machine reads, the list and the events, for values marked with `SecretMarker`) | The logs: the suite reads none, so an implementation checks its own for `SecretMarker`, as `orch/internal/orchd` and `host/internal/api` do; what the gateway receives |
 | MA-53 | `gatewayHosts` and `secretBindings` are kept; a binding of a secret the caller has not is 422 `secret-not-found`; a bound secret's delete is 204 and leaves the binding | `GatewaySecrets` | That the gateway refuses a request needing a deleted secret: the suite reaches no gateway |
 | MA-54 | A create whose egress rule overlaps a prefix the server forbids is 422 `egress-forbidden` naming the rule and the prefix, and makes nothing | `ForbiddenEgress` | A create with `fromSnapshot`; that the hosts drop a Machine's packets to the prefix: the suite reaches no host |
 
