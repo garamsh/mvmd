@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -178,7 +179,8 @@ func (s *Store) guarded(ctx context.Context, cmps []clientv3.Cmp, ops ...clientv
 
 // Watch sends on the channel it returns whenever the Machine API writes something the reconciler
 // acts on, so it runs a pass at once after an API write on any member (naru ADR 0109 item 4): a Machine
-// created, given a new generation or marked deleting, and a snapshot created or deleted. The
+// created, given a new generation or marked deleting, a snapshot created or deleted, and a secret
+// put or deleted, which each host's gateway is given in the pass (ADR 0081 item 10). The
 // reconciler's own writes (a phase, a binding, a snapshot's host) wake nothing, so a write it makes
 // in a pass does not start another. A send that finds the last one unread is dropped: one pass
 // covers both.
@@ -189,7 +191,8 @@ func (s *Store) guarded(ctx context.Context, cmps []clientv3.Cmp, ops ...clientv
 func Watch(ctx context.Context, w clientv3.Watcher, log *slog.Logger) <-chan struct{} {
 	return watch(ctx, w, log, "the Machine watch",
 		watched{MachinePrefix, []clientv3.OpOption{clientv3.WithPrefix(), clientv3.WithPrevKV()}, apiWrote},
-		watched{SnapshotPrefix, []clientv3.OpOption{clientv3.WithPrefix()}, func(e *clientv3.Event) bool { return e.IsCreate() || e.Type == mvccpb.DELETE }})
+		watched{SnapshotPrefix, []clientv3.OpOption{clientv3.WithPrefix()}, func(e *clientv3.Event) bool { return e.IsCreate() || e.Type == mvccpb.DELETE }},
+		watched{SecretPrefix, []clientv3.OpOption{clientv3.WithPrefix()}, func(*clientv3.Event) bool { return true }})
 }
 
 // WatchRouting sends on the channel it returns whenever a Machine or an alias is written, which may
@@ -208,10 +211,10 @@ type watched struct {
 	wakes  func(*clientv3.Event) bool
 }
 
-// watch sends on the channel it returns for each event of a or b that wakes. A send that finds the
+// watch sends on the channel it returns for each event of ws that wakes. A send that finds the
 // last one unread is dropped. A watch that closes is opened again after a backoff from one second
 // to thirty, with a log line, and a send follows. The channel closes when ctx ends.
-func watch(ctx context.Context, w clientv3.Watcher, log *slog.Logger, what string, a, b watched) <-chan struct{} {
+func watch(ctx context.Context, w clientv3.Watcher, log *slog.Logger, what string, ws ...watched) <-chan struct{} {
 	out := make(chan struct{}, 1)
 	wake := func() {
 		select {
@@ -233,13 +236,15 @@ func watch(ctx context.Context, w clientv3.Watcher, log *slog.Logger, what strin
 				backoff = min(2*backoff, 30*time.Second)
 			}
 			wctx, cancel := context.WithCancel(clientv3.WithRequireLeader(ctx))
-			wa := w.Watch(wctx, a.prefix, a.opts...)
-			wb := w.Watch(wctx, b.prefix, b.opts...)
+			chans := make([]clientv3.WatchChan, len(ws))
+			for i, x := range ws {
+				chans[i] = w.Watch(wctx, x.prefix, x.opts...)
+			}
 			if !first {
 				log.Info(what + " is open again")
 				wake()
 			}
-			watchUntilClosed(wa, wb, a.wakes, b.wakes, wake, func() { backoff = time.Second })
+			watchUntilClosed(chans, ws, wake, func() { backoff = time.Second })
 			cancel()
 			if ctx.Err() != nil {
 				return
@@ -249,23 +254,24 @@ func watch(ctx context.Context, w clientv3.Watcher, log *slog.Logger, what strin
 	return out
 }
 
-// watchUntilClosed reads both watches until either closes or fails, waking for each event that
-// wakes, and calls ok on each response that carries events.
-func watchUntilClosed(a, b clientv3.WatchChan, wakesA, wakesB func(*clientv3.Event) bool, wake, ok func()) {
+// watchUntilClosed reads every watch until one closes or fails, waking for each event that wakes
+// as ws names it for its watch, and calls ok on each response that carries events.
+func watchUntilClosed(chans []clientv3.WatchChan, ws []watched, wake, ok func()) {
+	cases := make([]reflect.SelectCase, len(chans))
+	for i, c := range chans {
+		cases[i] = reflect.SelectCase{Dir: reflect.SelectRecv, Chan: reflect.ValueOf(c)}
+	}
 	for {
-		var resp clientv3.WatchResponse
-		var open bool
-		wakes := wakesA
-		select {
-		case resp, open = <-a:
-		case resp, open = <-b:
-			wakes = wakesB
+		i, v, open := reflect.Select(cases)
+		if !open {
+			return
 		}
-		if !open || resp.Err() != nil {
+		resp := v.Interface().(clientv3.WatchResponse)
+		if resp.Err() != nil {
 			return
 		}
 		ok()
-		if slices.ContainsFunc(resp.Events, wakes) {
+		if slices.ContainsFunc(resp.Events, ws[i].wakes) {
 			wake()
 		}
 	}

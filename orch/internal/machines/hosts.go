@@ -28,6 +28,8 @@ type Hosts interface {
 	ExportDisk(ctx context.Context, host, disk, target string) (hostapi.Export, error)
 	// ImportDisk has the host fetch a disk from another host's export and make it.
 	ImportDisk(ctx context.Context, host string, r hostapi.ImportRequest) (hostapi.Imported, error)
+	// GiveSecrets replaces the secrets the host's egress gateway holds with s, whole.
+	GiveSecrets(ctx context.Context, host string, s hostapi.GatewaySecrets) error
 }
 
 // Host is an admitted host as the reconciler sees it in one pass.
@@ -41,6 +43,8 @@ type Host struct {
 	// Abandoned is the operator's abandonment of the host, as its inventory record holds it: the
 	// host is asked nothing, nothing is placed on it, and its Machines are lost.
 	Abandoned bool
+	// Gateway is whether the host runs an egress gateway, which alone is given secrets.
+	Gateway bool
 	// Answering is whether the host answered this pass. What follows is empty when it did not.
 	Answering bool
 	// Stale is an answer that is the host's last one, given again while the probe of this pass

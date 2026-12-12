@@ -146,6 +146,11 @@ func (c *Client) PutRoutes(ctx context.Context, r routeapi.Table) (RoutesAnswer,
 	return out, err
 }
 
+// PutGatewaySecrets replaces the secrets the host's egress gateway may put in with s, whole.
+func (c *Client) PutGatewaySecrets(ctx context.Context, s GatewaySecrets) error {
+	return c.do(ctx, http.MethodPut, "/v1/egress/secrets", s, nil)
+}
+
 // SetPeers replaces the tunnel's peers and the host's mesh address, and returns what the host holds.
 func (c *Client) SetPeers(ctx context.Context, req PeersRequest) (PeersRequest, error) {
 	var out PeersRequest

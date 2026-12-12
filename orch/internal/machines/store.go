@@ -119,6 +119,8 @@ type Store interface {
 	Secrets(ctx context.Context, caller string) ([]Secret, error)
 	// PutSecret writes s over what its name held, and reports whether it made it.
 	PutSecret(ctx context.Context, s Secret) (created bool, err error)
+	// GatewaySecrets returns every caller's secrets and the revision of the store they were read at.
+	GatewaySecrets(ctx context.Context) ([]Secret, int64, error)
 	// DeleteSecret removes the caller's secret; ErrNotFound when there is none.
 	DeleteSecret(ctx context.Context, caller, name string) error
 	// Caller returns what the operator granted the caller; an empty grant when nothing.

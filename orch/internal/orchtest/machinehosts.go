@@ -72,6 +72,12 @@ type fakeMachineHost struct {
 	refuseImports error
 	// exports and imports count the calls asked.
 	exports, imports int
+	// secrets are every set of secrets the host was given, in order, and named the secrets it was
+	// ever given, by caller/name, as a host's gateway keeps them.
+	secrets []hostapi.GatewaySecrets
+	named   map[string]bool
+	// refuseSecrets answers every set of secrets with this error when not nil.
+	refuseSecrets error
 }
 
 // fakeGrant is one export: the disk's files, for the host by ID.
@@ -91,7 +97,7 @@ func NewFakeMachineHosts(hosts ...machines.Host) *FakeMachineHosts {
 			host: h, vms: map[string]hostapi.MicroVM{}, disks: map[string]hostapi.DiskSnapshot{},
 			roots: map[string]map[string][]byte{}, volumes: map[string]map[string][]byte{}, snapFiles: map[string]map[string][]byte{},
 			links:  map[string]map[string]string{},
-			grants: map[string]fakeGrant{}, imported: map[string]map[string][]byte{},
+			grants: map[string]fakeGrant{}, imported: map[string]map[string][]byte{}, named: map[string]bool{},
 		}
 	}
 	return f
@@ -284,6 +290,14 @@ func (f *FakeMachineHosts) Create(_ context.Context, host string, r hostapi.Crea
 	if h.refuse != nil {
 		return hostapi.MicroVM{}, h.refuse
 	}
+	if g := r.Gateway; g != nil {
+		for _, b := range g.Bindings {
+			if !h.named[b.Caller+"/"+b.Secret] {
+				return hostapi.MicroVM{}, &hostapi.Error{Status: http.StatusConflict, Code: hostapi.CodeGatewayRefused,
+					Message: "the host has not been given the secret " + b.Caller + "/" + b.Secret}
+			}
+		}
+	}
 	if vm, ok := h.vms[r.Name]; ok {
 		return vm, nil
 	}
@@ -324,6 +338,36 @@ func (f *FakeMachineHosts) Create(_ context.Context, host string, r hostapi.Crea
 		files[key] = slices.Clone(file.Content)
 	}
 	return vm, nil
+}
+
+// GiveSecrets records the set, as a host's gateway takes it.
+func (f *FakeMachineHosts) GiveSecrets(_ context.Context, host string, s hostapi.GatewaySecrets) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	h, err := f.answering(host)
+	if err != nil {
+		return err
+	}
+	if h.refuseSecrets != nil {
+		return h.refuseSecrets
+	}
+	h.secrets = append(h.secrets, s)
+	for _, sc := range s.Secrets {
+		h.named[sc.Caller+"/"+sc.Name] = true
+	}
+	return nil
+}
+
+// RefuseSecrets makes the host answer every set of secrets with err; nil stops it.
+func (f *FakeMachineHosts) RefuseSecrets(id string, err error) {
+	f.set(id, func(h *fakeMachineHost) { h.refuseSecrets = err })
+}
+
+// Secrets returns every set of secrets the host was given, in order.
+func (f *FakeMachineHosts) Secrets(id string) []hostapi.GatewaySecrets {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.hosts[id].secrets)
 }
 
 func (f *FakeMachineHosts) state(host, microVM, state string) (hostapi.MicroVM, error) {

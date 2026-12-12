@@ -528,6 +528,12 @@ func (r *Reconciler) createTarget(ctx context.Context, p *pass, e *Entry) error 
 	if _, ok := p.answering(t.Host); !ok {
 		return r.waits(ctx, e, "the target "+t.Host+" does not answer; the move waits to create the Machine there")
 	}
+	if reason := p.unheldSecret(e); reason != "" {
+		return r.waits(ctx, e, "the Machine is "+reason+"; the move waits to create it on the target "+t.Host)
+	}
+	if reason := p.ungivenSecrets(e.Spec, t.Host); reason != "" {
+		return r.waits(ctx, e, "the move waits to create the Machine on the target: "+reason)
+	}
 	on := *e
 	on.Binding = &t
 	req, err := r.request(p, &on)
@@ -565,6 +571,9 @@ func (r *Reconciler) startTarget(ctx context.Context, p *pass, e *Entry) error {
 	phase := machineapi.PhaseStopped
 	var vm hostapi.MicroVM
 	if e.Spec.State != machineapi.StateStopped {
+		if reason := p.ungivenSecrets(e.Spec, t.Host); reason != "" {
+			return r.waits(ctx, e, "the move waits to start the Machine on the target: "+reason)
+		}
 		var err error
 		vm, err = r.cfg.Hosts.Start(ctx, t.Host, t.MicroVM(e.ID))
 		if err != nil {

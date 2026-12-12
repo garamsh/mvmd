@@ -91,7 +91,7 @@ func startMachineOrchWith(t *testing.T, o orchtest.Options) machineOrch {
 // oneHost is a host that fits every Machine the scenarios make, and holds each delete for longer
 // than a round trip of the API.
 func oneHost() *orchtest.FakeMachineHosts {
-	h := orchtest.NewFakeMachineHosts(machines.Host{ID: "h-a", Region: "kr-seoul", Capacity: hostapi.Resources{CPU: 64, Memory: 256 << 30, Disk: 4 << 40}})
+	h := orchtest.NewFakeMachineHosts(machines.Host{ID: "h-a", Region: "kr-seoul", Gateway: true, Capacity: hostapi.Resources{CPU: 64, Memory: 256 << 30, Disk: 4 << 40}})
 	h.DeleteDelay = 300 * time.Millisecond
 	return h
 }
@@ -151,7 +151,34 @@ func TestOrch_PassesTheMachineAPIConformanceScenarios(t *testing.T) {
 		Stall: func(output string) []string { return []string{"stall", output} },
 	}
 	machineapitest.Run(t, cfg)
-	// No line orch logged while the scenarios ran holds a secret's value (ADR 0081 item 6).
+
+	// The scenarios delete a Machine that binds a secret before a pass places it, so a Machine left
+	// to run binds one here, and its host's gateway is given the value and the client secret.
+	ctx := t.Context()
+	value, clientSecret := machineapitest.SecretMarker+"orch-value", machineapitest.SecretMarker+"orch-client-secret"
+	_, _, err := o.garam.PutSecret(ctx, "logged", machineapi.SecretRequest{Value: value, Hosts: []string{"api.github.com"},
+		Provider: machineapi.ProviderOAuthRefresh, OAuthRefresh: &machineapi.OAuthRefresh{
+			TokenURL: "https://idp.example/token", ClientID: "client", ClientAuth: machineapi.ClientAuthPost, ClientSecret: clientSecret}})
+	require.NoError(t, err)
+	spec := machineSpec()
+	spec.GatewayHosts = []string{"api.github.com"}
+	spec.SecretBindings = []machineapi.SecretBinding{{Placeholder: "GH_TOKEN", Secret: "logged"}}
+	_, _, err = o.garam.CreateMachine(ctx, "logged", spec)
+	require.NoError(t, err)
+	require.Eventually(t, func() bool {
+		for _, set := range hosts.Secrets("h-a") {
+			for _, sc := range set.Secrets {
+				if string(sc.Value) == value && sc.OAuthRefresh != nil && string(sc.OAuthRefresh.ClientSecret) == clientSecret {
+					return true
+				}
+			}
+		}
+		return false
+	}, 10*time.Second, 20*time.Millisecond, "control: the host's gateway is given the value and the client secret")
+	require.NoError(t, o.garam.DeleteMachine(ctx, "logged"))
+
+	// No line orch logged while the scenarios ran holds a secret's value or client secret (ADR 0081
+	// item 6), though the host's gateway was given them.
 	assert.False(t, strings.Contains(logs.String(), machineapitest.SecretMarker), "a line orch logged holds a secret's value")
 }
 

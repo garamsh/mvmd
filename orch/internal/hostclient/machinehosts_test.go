@@ -12,6 +12,7 @@ import (
 	"github.com/garamsh/mvmd/lib/hostapi"
 	"github.com/garamsh/mvmd/lib/machineapi"
 	"github.com/garamsh/mvmd/orch/internal/hostclient"
+	"github.com/garamsh/mvmd/orch/internal/leader"
 	"github.com/garamsh/mvmd/orch/internal/machines"
 )
 
@@ -179,4 +180,30 @@ func TestMachineHostsNamesTheHostsAnswerToAGuestCall(t *testing.T) {
 	h.srv.Close()
 	_, err = m.ReadFile(t.Context(), "h", "m-0123456789abcdef-1", "/data/a")
 	assert.ErrorIs(t, err, machines.ErrHostUnavailable, "a host that does not answer")
+}
+
+func TestMachineHostsGivesAHostsGatewayItsSecretsUnderTheTermsToken(t *testing.T) {
+	plain, gw := newHost(t), newHost(t)
+	gw.egress = true
+	m, hosts := machineHosts(t, inventory{{ID: "a-plain", Address: plain.addr()}, {ID: "b-gw", Address: gw.addr()}})
+	require.Len(t, hosts, 2)
+	assert.False(t, hosts[0].Gateway, "a host that reports no egress gateway")
+	assert.True(t, hosts[1].Gateway, "a host that reports one")
+
+	ctx, end := leader.NewTerm(t.Context(), 42, "/k")
+	defer end(nil)
+	set := hostapi.GatewaySecrets{Revision: 7, Secrets: []hostapi.GatewaySecret{{Caller: "garam", Name: "github", Hosts: []string{"api.github.com"}, Value: "ghp_SENT"}}}
+	require.NoError(t, m.GiveSecrets(ctx, "b-gw", set))
+	var got hostapi.GatewaySecrets
+	require.NoError(t, json.Unmarshal(gw.body("PUT /v1/egress/secrets"), &got))
+	assert.Equal(t, set, got, "the whole set, its value with it")
+	gw.mu.Lock()
+	assert.Equal(t, "42", gw.tokens["PUT /v1/egress/secrets"], "under the term's token, so a host refuses a deposed leader's set")
+	gw.mu.Unlock()
+
+	gw.mu.Lock()
+	gw.status["PUT /v1/egress/secrets"], gw.codes["PUT /v1/egress/secrets"] = http.StatusConflict, hostapi.CodeStaleSecrets
+	gw.mu.Unlock()
+	require.Error(t, m.GiveSecrets(ctx, "b-gw", set), "a set the host refuses")
+	require.Error(t, m.GiveSecrets(ctx, "elsewhere", set), "a host the list did not read")
 }
