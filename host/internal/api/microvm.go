@@ -181,11 +181,7 @@ func (s *Server) createMicroVM(w http.ResponseWriter, r *http.Request) {
 	if err != nil && put {
 		// A Machine made whose start failed keeps its workspace, so that a repeat starts it; one
 		// not made, or removed again, leaves none.
-		gone, cancelGone := cleanupContext(ctx)
-		if _, ierr := rt.InspectMachine(gone, req.Name); errors.Is(ierr, mvmd.ErrNotFound) {
-			s.removeWorkspace(req.Name)
-		}
-		cancelGone()
+		s.removeWorkspace(req.Name)
 	}
 	var gerr gatewayError
 	switch {

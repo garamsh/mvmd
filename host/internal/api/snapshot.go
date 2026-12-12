@@ -204,7 +204,8 @@ func (s *Server) resumeSnapshot(w http.ResponseWriter, r *http.Request) {
 	var m mvmd.Machine
 	var err error
 	undo := func() {
-		// The microVM runs; delete it and keep its disks, which are the snapshot's.
+		// The microVM runs; delete it and keep its disks, which are the snapshot's. Under the
+		// gateway's lock put is false: claim failed before it put a workspace.
 		undo, cancelUndo := cleanupContext(ctx)
 		defer cancelUndo()
 		_ = s.deps.Runtime.StopMachine(undo, m.ID, defaultGrace)
