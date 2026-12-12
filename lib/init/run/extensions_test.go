@@ -36,7 +36,7 @@ func (imageMounter) Unmount(dir string) error {
 	return os.Remove(filepath.Join(dir, extension.ManifestPath))
 }
 
-const prunableDoc = `apiVersion: naru.garam.sh/v1alpha1
+const prunableDoc = `apiVersion: mvmd.garam.sh/v1alpha1
 kind: NodeConfig
 metadata:
   name: node-1

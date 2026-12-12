@@ -38,7 +38,7 @@ func TestNode_HostBootSetMicroVMAnswersTheNodeAPIVersionThroughTheHarnessRoute(t
 	nd := c.Nodes[0]
 	prov := c.Host.Provisioner
 	require.NoError(t, nd.WaitFor(t.Context(), bootTimeout, "started", "service=mvm-hostd"))
-	image, guestDir := os.Getenv("NARU_IMAGE_DIR"), os.Getenv("NARU_GUEST_DIR")
+	image, guestDir := os.Getenv("MVM_IMAGE_DIR"), os.Getenv("MVM_GUEST_DIR")
 
 	assets := t.TempDir()
 	require.NoError(t, release.WriteBootSet(assets, "qemu-ready",

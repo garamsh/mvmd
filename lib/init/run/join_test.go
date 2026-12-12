@@ -48,7 +48,7 @@ func (e *engineStub) Apply(r apply.Request) (apply.Result, error) {
 	return apply.Result{Revision: e.revision + 1, Mode: r.Mode, Reboot: true}, nil
 }
 
-const joinedDoc = `apiVersion: naru.garam.sh/v1alpha1
+const joinedDoc = `apiVersion: mvmd.garam.sh/v1alpha1
 kind: NodeConfig
 metadata:
   name: host-1

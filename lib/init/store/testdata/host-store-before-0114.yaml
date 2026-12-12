@@ -1,7 +1,7 @@
 revision: 1
 baseSha256: ab
 config:
-  apiVersion: naru.garam.sh/v1alpha1
+  apiVersion: mvmd.garam.sh/v1alpha1
   kind: NodeConfig
   metadata:
     name: naru-node-1

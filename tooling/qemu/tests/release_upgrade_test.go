@@ -24,8 +24,8 @@ import (
 // fromReleaseEnv and toReleaseEnv name the directories of the release to install and the one to
 // upgrade to; make test-release-upgrade sets them.
 const (
-	fromReleaseEnv = "NARU_FROM_RELEASE_DIR"
-	toReleaseEnv   = "NARU_TO_RELEASE_DIR"
+	fromReleaseEnv = "MVM_FROM_RELEASE_DIR"
+	toReleaseEnv   = "MVM_TO_RELEASE_DIR"
 )
 
 func TestRelease_AHostInstalledFromOneReleaseUpgradesInPlaceToTheNextAndKeepsItsData(t *testing.T) {

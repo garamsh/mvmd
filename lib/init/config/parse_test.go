@@ -12,7 +12,7 @@ import (
 	"github.com/garamsh/mvmd/lib/init/config"
 )
 
-const valid = `apiVersion: naru.garam.sh/v1alpha1
+const valid = `apiVersion: mvmd.garam.sh/v1alpha1
 kind: NodeConfig
 metadata:
   name: node-1
@@ -115,7 +115,7 @@ func TestParse_RefusesAndNamesTheField(t *testing.T) {
 		to    string
 		field string
 	}{
-		{"unknown apiVersion", "naru.garam.sh/v1alpha1", "naru.garam.sh/v2", "apiVersion"},
+		{"unknown apiVersion", "mvmd.garam.sh/v1alpha1", "naru.garam.sh/v2", "apiVersion"},
 		{"unknown kind", "kind: NodeConfig", "kind: Other", "kind"},
 		{"empty node name", "name: node-1", "name: ''", "metadata.name"},
 		{"unknown top-level field", "spec:\n", "bogus: 1\nspec:\n", "bogus"},

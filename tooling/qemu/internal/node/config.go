@@ -246,7 +246,7 @@ func (c Config) NaruYAML() ([]byte, error) {
 	}
 	var n nodeConfig
 	n.Spec.Files = []file{{Path: mvmdConfig, Mode: "0600", Content: string(mvmdJSON) + "\n"}}
-	n.APIVersion = "naru.garam.sh/v1alpha1"
+	n.APIVersion = "mvmd.garam.sh/v1alpha1"
 	n.Kind = "NodeConfig"
 	n.Metadata.Name = "naru-" + c.Name
 	n.Spec.DataDisk.Label = wire.DataLabel

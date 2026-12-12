@@ -74,7 +74,7 @@ func newRig(t *testing.T) *rig {
 func baseDoc(t *testing.T) string {
 	t.Helper()
 	ca := pkitest.NewCA(t, time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
-	return `apiVersion: naru.garam.sh/v1alpha1
+	return `apiVersion: mvmd.garam.sh/v1alpha1
 kind: NodeConfig
 metadata:
   name: node-1

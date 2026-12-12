@@ -21,7 +21,7 @@ import (
 // exts are the extension images the bundle carries (naru ADR 0084).
 func bundleOf(t *testing.T, kernelPath, version string, exts ...release.BundleExtension) (bundle, sums string) {
 	t.Helper()
-	esp, err := release.ESPBytes(filepath.Join(os.Getenv("NARU_IMAGE_DIR"), "naru.img"))
+	esp, err := release.ESPBytes(filepath.Join(os.Getenv("MVM_IMAGE_DIR"), "naru.img"))
 	require.NoError(t, err)
 	dir := t.TempDir()
 	bundle = filepath.Join(dir, release.BundleName(version))
@@ -39,7 +39,7 @@ func bundleOf(t *testing.T, kernelPath, version string, exts ...release.BundleEx
 func paddedKernel(t *testing.T, bytes int64) string {
 	t.Helper()
 	p := filepath.Join(t.TempDir(), "bzImage")
-	in, err := os.ReadFile(filepath.Join(os.Getenv("NARU_UPGRADE_DIR"), "next", "bzImage"))
+	in, err := os.ReadFile(filepath.Join(os.Getenv("MVM_UPGRADE_DIR"), "next", "bzImage"))
 	require.NoError(t, err)
 	require.Less(t, int64(len(in)), bytes, "the padding adds to the kernel")
 	require.NoError(t, os.WriteFile(p, in, 0o600))
@@ -48,12 +48,12 @@ func paddedKernel(t *testing.T, bytes int64) string {
 }
 
 func TestNode_ANodeOfTheCurrentImageTakesAnUpgradeToAKernelTwiceTheSizeOfItsOwn(t *testing.T) {
-	want := os.Getenv("NARU_VERSION")
-	require.NotEmpty(t, want, "make test-qemu sets NARU_VERSION")
+	want := os.Getenv("MVM_VERSION")
+	require.NotEmpty(t, want, "make test-qemu sets MVM_VERSION")
 	next := want + "-next"
-	installed, err := os.Stat(filepath.Join(os.Getenv("NARU_IMAGE_DIR"), "bzImage"))
+	installed, err := os.Stat(filepath.Join(os.Getenv("MVM_IMAGE_DIR"), "bzImage"))
 	require.NoError(t, err)
-	esp, err := release.ESPBytes(filepath.Join(os.Getenv("NARU_IMAGE_DIR"), "naru.img"))
+	esp, err := release.ESPBytes(filepath.Join(os.Getenv("MVM_IMAGE_DIR"), "naru.img"))
 	require.NoError(t, err)
 	grown := 2 * installed.Size()
 	t.Logf("installed kernel %d bytes, ESP %d bytes, the upgrade's kernel %d bytes, trial room %d bytes", installed.Size(), esp, grown, esp-installed.Size())

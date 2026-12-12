@@ -190,7 +190,7 @@ func TestNode_AMicroVMTheHostAPICreatesRunsTheGuestKernelFromTheNodesRegistryOnA
 	t.Logf("the microVM's console (vmm.log):\n%s", vmm)
 	mounted := regexp.MustCompile(`EXT4-fs \(vdb\): mounted filesystem ([0-9a-f-]{36})`).FindStringSubmatch(vmm)
 	require.NotNil(t, mounted, "the guest mounted its root disk, vdb, as ext4")
-	vmlinux, err := os.ReadFile(filepath.Join(os.Getenv("NARU_GUEST_DIR"), "kernels", "naru", "vmlinux"))
+	vmlinux, err := os.ReadFile(filepath.Join(os.Getenv("MVM_GUEST_DIR"), "kernels", "naru", "vmlinux"))
 	require.NoError(t, err)
 	banner := regexp.MustCompile(`Linux version [^\n\x00]+`).Find(vmlinux)
 	require.NotEmpty(t, banner, "the guest kernel carries its banner")

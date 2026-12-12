@@ -71,8 +71,8 @@ guest=/usr/lib/mvmd/guest
 sum() { sha256sum "$work/in/guest/$1" | cut -d' ' -f1; }
 cat >"$work/in/guest/guest.json" <<EOF
 {
-  "kernels": {"naru": {"path": "$guest/kernels/naru/vmlinux", "sha256": "$(sum vmlinux)"}},
-  "default_kernel": "naru",
+  "kernels": {"default": {"path": "$guest/kernels/naru/vmlinux", "sha256": "$(sum vmlinux)"}},
+  "default_kernel": "default",
   "guest_initrd": {"path": "$guest/guest-initrd.cpio", "sha256": "$(sum guest-initrd.cpio)"},
   "converter_initrd": {"path": "$guest/converter-initrd.cpio", "sha256": "$(sum converter-initrd.cpio)"}
 }

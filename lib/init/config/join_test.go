@@ -16,7 +16,7 @@ const (
 	joinKey = "naru-ek-fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
 )
 
-const joinForm = `apiVersion: naru.garam.sh/v1alpha1
+const joinForm = `apiVersion: mvmd.garam.sh/v1alpha1
 kind: NodeConfig
 spec:
   join:

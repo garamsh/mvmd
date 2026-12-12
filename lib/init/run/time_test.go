@@ -39,7 +39,7 @@ func (a *statusAPI) UseTime(status func() timesync.Status) { a.status = status }
 
 func TestBootAndKeep_KeepsTheClockForAsLongAsTheNodeRunsAndGivesTheAPIItsStatus(t *testing.T) {
 	n := &timedNode{
-		node:   &node{userData: "apiVersion: naru.garam.sh/v1alpha1\nkind: NodeConfig\nmetadata:\n  name: node-1\nspec:\n  dataDisk:\n    label: NARUDATA\n    mountPoint: /var/lib/mvmd\n  time:\n    servers: [ntp.example]\n"},
+		node:   &node{userData: "apiVersion: mvmd.garam.sh/v1alpha1\nkind: NodeConfig\nmetadata:\n  name: node-1\nspec:\n  dataDisk:\n    label: NARUDATA\n    mountPoint: /var/lib/mvmd\n  time:\n    servers: [ntp.example]\n"},
 		ran:    make(chan struct{}),
 		ended:  make(chan struct{}),
 		status: timesync.Status{Servers: []string{"ntp.example:123"}},
@@ -73,7 +73,7 @@ func TestBootAndKeep_KeepsTheClockForAsLongAsTheNodeRunsAndGivesTheAPIItsStatus(
 
 func TestBootAndKeep_KeepsTheClockAfterABootRefusal(t *testing.T) {
 	n := &timedNode{
-		node:  &node{userData: "apiVersion: naru.garam.sh/v1alpha1\nkind: NodeConfig\nmetadata:\n  name: node-1\nspec:\n  services:\n    - name: a\n      binary: /usr/bin/a\n    - name: b\n      binary: /usr/bin/b\n  dataDisk:\n    label: NARUDATA\n    mountPoint: /var/lib/mvmd\n  time:\n    servers: [ntp.example]\n"},
+		node:  &node{userData: "apiVersion: mvmd.garam.sh/v1alpha1\nkind: NodeConfig\nmetadata:\n  name: node-1\nspec:\n  services:\n    - name: a\n      binary: /usr/bin/a\n    - name: b\n      binary: /usr/bin/b\n  dataDisk:\n    label: NARUDATA\n    mountPoint: /var/lib/mvmd\n  time:\n    servers: [ntp.example]\n"},
 		ran:   make(chan struct{}),
 		ended: make(chan struct{}),
 	}

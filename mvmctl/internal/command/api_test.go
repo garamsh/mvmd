@@ -169,7 +169,7 @@ func newFakeNodeTLS(t *testing.T, dep deployment, maxTLS uint16) *fakeNode {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		writeJSON(w, 200, map[string]any{"revision": f.revision, "config": map[string]any{
-			"apiVersion": "naru.garam.sh/v1alpha1",
+			"apiVersion": "mvmd.garam.sh/v1alpha1",
 			"spec":       map[string]any{"api": map[string]any{"key": "REDACTED", "certificate": "CERT"}},
 			"status":     map[string]any{"version": "v1.2.3", "revision": f.revision},
 		}})
@@ -370,7 +370,7 @@ func TestGetConfig_PrintsOneYAMLDocumentOfTheConfigurationAndItsStatusAsTheNodeR
 		}
 	}
 	require.NoError(t, yaml.Unmarshal([]byte(out), &got), "the output is one YAML document")
-	assert.Equal(t, "naru.garam.sh/v1alpha1", got.APIVersion)
+	assert.Equal(t, "mvmd.garam.sh/v1alpha1", got.APIVersion)
 	assert.Equal(t, "v1.2.3", got.Status.Version)
 	assert.Equal(t, 4, got.Status.Revision)
 	assert.Contains(t, out, "key: REDACTED")

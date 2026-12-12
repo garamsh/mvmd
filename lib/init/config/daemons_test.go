@@ -47,7 +47,7 @@ const orchDigest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789ab
 // daemonsDoc is a Node that runs hostd, the signer and orch, with every section set.
 func daemonsDoc(t *testing.T) string {
 	cert, pub, csr := throwaway(t)
-	return `apiVersion: naru.garam.sh/v1alpha1
+	return `apiVersion: mvmd.garam.sh/v1alpha1
 kind: NodeConfig
 metadata:
   name: host-1

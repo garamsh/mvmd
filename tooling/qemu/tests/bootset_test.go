@@ -45,7 +45,7 @@ func TestNode_HostAPITakesAReleasesNodeBootSetWithNoRebootAndCreatesANodeMicroVM
 	c := hostCluster(t)
 	nd := c.Nodes[0]
 	prov, reader := c.Host.Provisioner, c.Host.Reader
-	image, guestDir := os.Getenv("NARU_IMAGE_DIR"), os.Getenv("NARU_GUEST_DIR")
+	image, guestDir := os.Getenv("MVM_IMAGE_DIR"), os.Getenv("MVM_GUEST_DIR")
 
 	// The release's files: the kernel of the guest form and the Node initramfs, which make image-release
 	// copies beside their manifest.

@@ -76,7 +76,7 @@ func TestParse_OrchAndSignerNeedTheNaruOrchExtension(t *testing.T) {
 }
 
 func TestParse_AServiceFromAnExtensionNeedsItsEntry(t *testing.T) {
-	doc := `apiVersion: naru.garam.sh/v1alpha1
+	doc := `apiVersion: mvmd.garam.sh/v1alpha1
 kind: NodeConfig
 metadata:
   name: node-1

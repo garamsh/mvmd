@@ -16,7 +16,7 @@ import (
 const (
 	maintSHA = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	maintKey = "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n-----END PUBLIC KEY-----\n"
-	joinSeed = `apiVersion: naru.garam.sh/v1alpha1
+	joinSeed = `apiVersion: mvmd.garam.sh/v1alpha1
 kind: NodeConfig
 spec:
   join:
@@ -26,7 +26,7 @@ spec:
     enrollKey: naru-ek-fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210
 `
 	// brokenSeed is refused before the network comes up, and still names orch.
-	brokenSeed = `apiVersion: naru.garam.sh/v1alpha1
+	brokenSeed = `apiVersion: mvmd.garam.sh/v1alpha1
 kind: NodeConfig
 spec:
   bogus: 1

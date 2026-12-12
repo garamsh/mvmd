@@ -349,7 +349,7 @@ func TestJoinEnrollsUnderAKeyDerivedIDWithItsHardwareThenHandsTheConfigOverAndSt
 	require.ErrorIs(t, err, os.ErrNotExist, "no configuration before admission")
 
 	f.mu.Lock()
-	f.config = []byte("apiVersion: naru.garam.sh/v1alpha1\n")
+	f.config = []byte("apiVersion: mvmd.garam.sh/v1alpha1\n")
 	f.mu.Unlock()
 	f.admit()
 	select {
@@ -364,7 +364,7 @@ func TestJoinEnrollsUnderAKeyDerivedIDWithItsHardwareThenHandsTheConfigOverAndSt
 	require.Equal(t, os.FileMode(0o600), st.Mode().Perm())
 	got, err := os.ReadFile(filepath.Join(dir, "join", "config.yaml"))
 	require.NoError(t, err)
-	require.Equal(t, "apiVersion: naru.garam.sh/v1alpha1\n", string(got))
+	require.Equal(t, "apiVersion: mvmd.garam.sh/v1alpha1\n", string(got))
 	_, err = os.Stat(filepath.Join(dir, "host.crt"))
 	require.NoError(t, err, "the certificate is written beside the key")
 	_, hearts, _ := f.counts()
@@ -515,7 +515,7 @@ func TestAJoinedHostWithItsCertificateAndNoConfigurationTakesItFromAPoll(t *test
 	go func() { done <- joinAgent(t, f, dir, &lockedBuffer{}).Run(t.Context()) }()
 	require.Eventually(t, func() bool { e, _, _ := f.counts(); return e == 1 }, 5*time.Second, 20*time.Millisecond)
 	f.mu.Lock()
-	f.config, f.spent = []byte("apiVersion: naru.garam.sh/v1alpha1\n"), true
+	f.config, f.spent = []byte("apiVersion: mvmd.garam.sh/v1alpha1\n"), true
 	f.mu.Unlock()
 	f.admit()
 	require.NoError(t, <-done)
@@ -525,7 +525,7 @@ func TestAJoinedHostWithItsCertificateAndNoConfigurationTakesItFromAPoll(t *test
 	require.NoError(t, joinAgent(t, f, dir, &lockedBuffer{}).Run(t.Context()))
 	got, err := os.ReadFile(config)
 	require.NoError(t, err)
-	assert.Equal(t, "apiVersion: naru.garam.sh/v1alpha1\n", string(got))
+	assert.Equal(t, "apiVersion: mvmd.garam.sh/v1alpha1\n", string(got))
 	enrolls, _, _ := f.counts()
 	assert.Equal(t, 1, enrolls)
 	f.mu.Lock()
