@@ -28,6 +28,16 @@ set -euo pipefail
 DEBIAN_SERIAL=20261209-2687
 DEBIAN_QCOW2_SHA256=3db3aaee83a82db1f4988b7f486d3768318dd75af1a20af13a507196364b499e
 
+# The packages the image lacks and the mvmd packages need, which the hosts install from the inputs disk
+# since the harness network has no route off the test host: nftables for mvm-hostd (`nft`), and the
+# libraries of it that the image does not carry. Each is "<pool path> <SHA-256>", of the trixie archive
+# at DEBIAN_SERIAL's date; they move with the image pin, from the Packages index of trixie main.
+DEBIAN_EXTRA_DEBS=(
+  "pool/main/j/jansson/libjansson4_2.14-2+b3_amd64.deb 60707a62fe6c1228c3389b12a13ca4efd76defc5532473e547a29e99cf7d2a6e"
+  "pool/main/n/nftables/libnftables1_1.1.3-1_amd64.deb c7cbee3dce8452ae5c3c4269f6f52e96b896d36a46ea3c490e0e11e8ff359896"
+  "pool/main/n/nftables/nftables_1.1.3-1_amd64.deb 2ddfa61baaf3a76e2c499db9e521ba6affb226f85af0b6fef739f346ac5f0c39"
+)
+
 if [ "$#" -ne 1 ]; then
   echo "usage: $0 <output-dir>" >&2
   exit 2
@@ -67,7 +77,26 @@ else
   echo "fetch.sh: fetched the Debian 13 image $DEBIAN_SERIAL, SHA-256 $DEBIAN_QCOW2_SHA256"
 fi
 
+for entry in "${DEBIAN_EXTRA_DEBS[@]}"; do
+  path=${entry% *}
+  sum=${entry#* }
+  deb=$out/dl/$(basename "$path")
+  if ! digest_is "$deb" "$sum"; then
+    rm -f "$deb" "$deb.part"
+    curl --fail --silent --show-error --location --connect-timeout 30 --retry 4 --retry-all-errors \
+      --output "$deb.part" "https://deb.debian.org/debian/$path" || { echo "fetch.sh: downloading $path failed" >&2; exit 1; }
+    got=$(sha256sum "$deb.part" | cut -d' ' -f1)
+    if [ "$got" != "$sum" ]; then
+      echo "fetch.sh: $path has SHA-256 $got, not the pinned $sum" >&2
+      exit 1
+    fi
+    mv "$deb.part" "$deb"
+  fi
+  echo "fetch.sh: $deb is the pinned $(basename "$path")"
+done
+
 {
   echo "MVM_DEBIAN_IMAGE=$file"
+  echo "MVM_DEBIAN_DEBS_DIR=$out/dl"
   echo "MVM_DEBIAN_IMAGE_SHA256=$DEBIAN_QCOW2_SHA256"
 } >"$out/inputs.env"

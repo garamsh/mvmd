@@ -17,6 +17,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -36,6 +37,11 @@ const bootTimeout = 5 * time.Minute
 // and the Firecracker of ADR 0090, which mvmd depends on. Their units are not enabled at install, so
 // a host runs only what the harness enables for its role.
 var packages = []string{"mvmctl", "mvm-guest", "mvmd", "mvm-hostd", "mvm-signer", "mvm-orchd", "mvm-proxy", "mvm-egress", "mvm-vmm-firecracker"}
+
+// debianPackages are the packages of the Debian archive the image lacks and mvm-hostd needs (nft), which
+// tooling/debian/fetch.sh fetches and the hosts install with the mvmd packages: the harness network has
+// no route to a mirror.
+var debianPackages = []string{"libjansson4", "libnftables1", "nftables"}
 
 // The run's inputs, which TestMain stages once.
 var (
@@ -77,7 +83,7 @@ func run(m *testing.M) int {
 // writes the inputs disk.
 func stage(dir string) error {
 	env := map[string]string{}
-	for _, k := range []string{"MVM_ROOT", "MVM_PACKAGES_DIR", "MVM_DEBIAN_IMAGE", "MVM_DEBIAN_IMAGE_SHA256", "MVMD_FIRECRACKER_SHA256"} {
+	for _, k := range []string{"MVM_ROOT", "MVM_PACKAGES_DIR", "MVM_DEBIAN_IMAGE", "MVM_DEBIAN_IMAGE_SHA256", "MVM_DEBIAN_DEBS_DIR", "MVMD_FIRECRACKER_SHA256"} {
 		if env[k] = os.Getenv(k); env[k] == "" {
 			return fmt.Errorf("%s is required; make test-fleet sets it", k)
 		}
@@ -100,8 +106,12 @@ func stage(dir string) error {
 	if err := os.MkdirAll(debs, 0o755); err != nil {
 		return err
 	}
-	for _, name := range packages {
-		found, err := filepath.Glob(filepath.Join(env["MVM_PACKAGES_DIR"], name+"_*_amd64.deb"))
+	for _, name := range append(slices.Clone(packages), debianPackages...) {
+		dir := env["MVM_PACKAGES_DIR"]
+		if slices.Contains(debianPackages, name) {
+			dir = env["MVM_DEBIAN_DEBS_DIR"]
+		}
+		found, err := filepath.Glob(filepath.Join(dir, name+"_*_amd64.deb"))
 		if err != nil {
 			return err
 		}

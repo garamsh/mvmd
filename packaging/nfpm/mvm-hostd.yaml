@@ -23,23 +23,27 @@ description: |-
   mvm-hostd, the host API that drives mvmd for orch, and the systemd unit that runs it.
 # The packages of one release go together: the host API is internal to one release (naru ADR 0145),
 # and so is the gateway's control API (ADR 0083). hostd needs mvm-egress, since once it routes
-# Machines to the gateway a host without it lets none of their traffic out.
+# Machines to the gateway a host without it lets none of their traffic out. It runs `nft` to apply
+# the host's tables, and exits at start without it, so the distribution's nftables is a dependency.
 overrides:
   deb:
     depends:
       - mvmctl (= ${DEB_VERSION})
       - mvmd (= ${DEB_VERSION})
       - mvm-egress (= ${DEB_VERSION})
+      - nftables
   rpm:
     depends:
       - mvmctl = ${RPM_VERSION}
       - mvmd = ${RPM_VERSION}
       - mvm-egress = ${RPM_VERSION}
+      - nftables
   archlinux:
     depends:
       - mvmctl=${ARCH_VERSION}
       - mvmd=${ARCH_VERSION}
       - mvm-egress=${ARCH_VERSION}
+      - nftables
 contents:
   - src: ${INPUTS}/bin/mvm-hostd
     dst: /usr/bin/mvm-hostd

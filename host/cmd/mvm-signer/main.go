@@ -117,7 +117,9 @@ func runInit(log *slog.Logger, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := atomicfile.Write(*out, rootCert, 0o644); err != nil {
+	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: rootCert})
+	// The file is PEM, as `mvmctl operator person --cert` and the operations documents read it.
+	if err := atomicfile.Write(*out, certPEM, 0o644); err != nil {
 		return err
 	}
 	auth, err := s.Authorities()
@@ -135,7 +137,6 @@ func runInit(log *slog.Logger, args []string) error {
 	// Init runs the first boot as a service whose output is on the console, which is where the
 	// operator reads what spec.orch needs, and the host authority that the Node's APIs are reached
 	// through (naru ADR 0126): none holds a secret.
-	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: rootCert})
 	hostPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: auth.Host})
 	fmt.Printf("root certificate:\n%s\nrevocation public key:\n%s\nhost authority:\n%s", certPEM, revPEM, hostPEM)
 	return nil
