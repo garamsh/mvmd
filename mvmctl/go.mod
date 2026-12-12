@@ -22,6 +22,7 @@ require (
 
 require (
 	github.com/garamsh/mvmd/lib/routeapi v0.0.0-00010101000000-000000000000 // indirect
+	github.com/garamsh/mvmd/lib/sealed v0.0.0-00010101000000-000000000000 // indirect
 	go.yaml.in/yaml/v4 v4.0.0 // indirect
 )
 
@@ -51,3 +52,5 @@ replace github.com/garamsh/mvmd/lib/init => ../lib/init
 replace github.com/garamsh/mvmd/lib/machineapi => ../lib/machineapi
 
 replace github.com/garamsh/mvmd/lib/routeapi => ../lib/routeapi
+
+replace github.com/garamsh/mvmd/lib/sealed => ../lib/sealed
