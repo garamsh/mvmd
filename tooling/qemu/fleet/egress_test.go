@@ -107,8 +107,8 @@ func TestFleet_AMachineReachesItsHostsThroughTheEgressGatewayWithItsSecretsOnASi
 	r = e.exec(egressMachine, "/usr/bin/curl", "-sS", "-p", "--connect-timeout", "5", "--max-time", "10", "-o", "/dev/null",
 		"-w", "%{http_connect}", "http://"+net.JoinHostPort(peerHost, probePort)+"/")
 	assert.Equal(t, "403", strings.TrimSpace(string(r.Stdout)), "the gateway refuses the CONNECT to the neighbour: %s", r.Stderr)
-	assert.Regexp(t, regexp.MustCompile(`egress refused .*host=`+regexp.QuoteMeta(peerHost)+` .*status=403`), e.journal(host, "mvm-egress.service"),
-		"and records the refusal")
+	assert.Regexp(t, regexp.MustCompile(`egress refused .*host=`+regexp.QuoteMeta(peerHost)+` .*status=403 reason="the destination resolves only to addresses a workspace may not reach"`),
+		e.journal(host, "mvm-egress.service"), "and records the refusal, for the neighbour's address")
 	assert.Equal(t, entryAnswer, e.hostGet(net.JoinHostPort(nip, probePort)), "the control: the neighbour's service admits the gateway's address")
 }
 
