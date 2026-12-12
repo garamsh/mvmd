@@ -35,6 +35,10 @@ type fakeRuntime struct {
 	// ignoreRequested makes CreateMachine give its own address and not the requested one, as an mvmd
 	// that predates mvmd#817 does.
 	ignoreRequested bool
+	// after, when set, runs when an InspectMachine or DeleteMachine call has its answer and before
+	// it returns, with the call's name ("inspect web", "deleteMachine web"): a test runs another
+	// request there.
+	after func(call string)
 	// stops counts the StopMachine calls that reached mvmd.
 	stops int
 	// undoErrs are the context errors the StopMachine and DeleteMachine calls found.
@@ -354,6 +358,7 @@ func (f *fakeRuntime) StopMachine(ctx context.Context, id string, grace time.Dur
 }
 
 func (f *fakeRuntime) DeleteMachine(ctx context.Context, id string) error {
+	defer f.runAfter("deleteMachine " + id)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.undoErrs = append(f.undoErrs, ctx.Err())
@@ -365,7 +370,18 @@ func (f *fakeRuntime) DeleteMachine(ctx context.Context, id string) error {
 	return nil
 }
 
+// runAfter runs the test's after hook, if any, with the call's name.
+func (f *fakeRuntime) runAfter(call string) {
+	f.mu.Lock()
+	after := f.after
+	f.mu.Unlock()
+	if after != nil {
+		after(call)
+	}
+}
+
 func (f *fakeRuntime) InspectMachine(_ context.Context, id string) (mvmd.Machine, error) {
+	defer f.runAfter("inspect " + id)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	m, ok := f.machines[id]

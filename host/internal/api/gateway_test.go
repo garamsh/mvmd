@@ -602,3 +602,77 @@ func TestCreate_ABoundCreateWhoseStartFailedIsRepeatable(t *testing.T) {
 	assert.Equal(t, mvmd.StateRunning, e.rt.machines["web"].State)
 	assert.Contains(t, workspaces(t, e), "ws-web")
 }
+
+// otherCreate is an identical create of web by another request as it runs under the gateway's lock:
+// it puts web's workspace at 10.1.0.9 and mvmd makes web there. It runs the first time at answers
+// true for a call of the fake, which waits for it at most 300 ms, as long as a request that holds
+// the lock keeps it waiting; done is closed once it ran.
+func otherCreate(t *testing.T, e *env, at func(call string) bool) (ws hostegress.Workspace, done <-chan struct{}) {
+	t.Helper()
+	ws = hostegress.Workspace{
+		ID: "ws-web", Source: netip.MustParseAddr("10.1.0.9"), Hosts: []string{"api.github.com", "example.com"},
+		Bindings: []egressapi.Binding{{Placeholder: "GITHUB_TOKEN_PLACEHOLDER", Secret: egressapi.SecretRef{Caller: "alice", Name: "github"}}},
+	}
+	ran := make(chan struct{})
+	var once sync.Once
+	e.rt.mu.Lock()
+	e.rt.after = func(call string) {
+		if !at(call) {
+			return
+		}
+		once.Do(func() {
+			go func() {
+				defer close(ran)
+				assert.NoError(t, e.gateway.Serialise(func() error {
+					if err := e.gateway.Put(context.Background(), "web", ws); err != nil {
+						return err
+					}
+					e.rt.mu.Lock()
+					defer e.rt.mu.Unlock()
+					e.rt.machines["web"] = mvmd.Machine{ID: "web", State: mvmd.StateRunning, Addresses: []string{"10.1.0.9"}}
+					return nil
+				}))
+			}()
+			select {
+			case <-ran:
+			case <-time.After(300 * time.Millisecond):
+			}
+		})
+	}
+	e.rt.mu.Unlock()
+	return ws, ran
+}
+
+func TestCreate_AFailedCreateLeavesTheWorkspaceOfACreateThatTookTheLockSince(t *testing.T) {
+	e := start(t)
+	giveSecret(t, e)
+	e.rt.failAt["createMachine web"] = errors.New("mvmd failed")
+	// The other request takes the lock once this one has found no Machine web to keep its
+	// workspace for.
+	ws, done := otherCreate(t, e, func(call string) bool { return call == "inspect web" && called(e, "createMachine web") })
+	code, b := e.do(t, e.as(t, ProvisionerOrganization), "POST", "/v1/microvms", boundBody())
+	require.Equal(t, 502, code, string(b))
+	<-done
+
+	held, ok := e.gateway.Workspace("web")
+	require.True(t, ok, "the other request's workspace stays, so its Machine reaches the gateway and a repeat of it matches")
+	assert.Equal(t, ws, held)
+	assert.Equal(t, netip.MustParseAddr("10.1.0.9"), workspaces(t, e)["ws-web"].Source)
+}
+
+func TestDelete_LeavesTheWorkspaceOfACreateThatTookTheLockSince(t *testing.T) {
+	e := start(t)
+	giveSecret(t, e)
+	c := e.as(t, ProvisionerOrganization)
+	code, b := e.do(t, c, "POST", "/v1/microvms", boundBody())
+	require.Equal(t, 201, code, string(b))
+	// The other request makes web again once mvmd deleted it.
+	ws, done := otherCreate(t, e, func(call string) bool { return call == "deleteMachine web" })
+	code, b = e.do(t, c, "DELETE", "/v1/microvms/web", nil)
+	require.Equal(t, 204, code, string(b))
+	<-done
+
+	held, ok := e.gateway.Workspace("web")
+	require.True(t, ok, "the workspace of the Machine made again stays")
+	assert.Equal(t, ws, held)
+}

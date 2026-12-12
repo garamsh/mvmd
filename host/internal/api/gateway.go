@@ -377,7 +377,7 @@ func (s *Server) freeAddress(ctx context.Context, tried map[netip.Addr]bool) (ne
 func (s *Server) removeWorkspace(name string) {
 	ctx, cancel := cleanupContext(context.Background())
 	defer cancel()
-	if err := s.deps.Egress.Remove(ctx, name); err != nil {
+	if err := s.releaseWorkspace(ctx, name); err != nil {
 		s.deps.Log.Error("cannot take a workspace off the egress gateway", "machine", name, "err", err.Error())
 	}
 }
@@ -388,9 +388,33 @@ func (s *Server) dropWorkspace(ctx context.Context, w http.ResponseWriter, name 
 	if s.deps.Egress == nil {
 		return true
 	}
-	if err := s.deps.Egress.Remove(ctx, name); err != nil {
-		s.gatewayFail(w, err)
+	var gerr gatewayError
+	switch err := s.releaseWorkspace(ctx, name); {
+	case errors.As(err, &gerr):
+		s.gatewayFail(w, gerr.err)
+		return false
+	case err != nil:
+		s.fail(w, err)
 		return false
 	}
 	return true
+}
+
+// releaseWorkspace takes the workspace of the microVM name off the gateway unless mvmd holds a
+// microVM of that name, under the gateway's lock (ADR 0098 item 3). A create of the same name that
+// took the lock once this request's Machine was gone has put its own workspace and made its Machine
+// before it releases the lock, so the workspace it put stays. The gateway's failure is a gatewayError.
+// The caller does not hold the lock.
+func (s *Server) releaseWorkspace(ctx context.Context, name string) error {
+	return s.deps.Egress.Serialise(func() error {
+		if _, err := s.deps.Runtime.InspectMachine(ctx, name); err == nil {
+			return nil
+		} else if !errors.Is(err, mvmd.ErrNotFound) {
+			return err
+		}
+		if err := s.deps.Egress.Remove(ctx, name); err != nil {
+			return gatewayError{err}
+		}
+		return nil
+	})
 }
