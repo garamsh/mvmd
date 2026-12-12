@@ -58,6 +58,7 @@ func TestParse_HostRevocationGivesHostdItsKeyListAndSource(t *testing.T) {
 
 	hostd := service(t, cfg, "mvm-hostd")
 	assert.Contains(t, hostd.Args, "--revocation-public-key=/run/mvm-hostd/revocation.pub")
+	assert.Contains(t, hostd.Args, "--revocation-file=/var/lib/naru/hostd/crl.json", "the file stays on the data disk, where the default of mvm-hostd no longer is (ADR 0101)")
 	assert.Contains(t, hostd.Args, "--revocation-max-age=5m0s")
 	assert.Contains(t, hostd.Args, "--revocation-seed=/run/mvm-hostd/crl-seed.json")
 	assert.Contains(t, hostd.Args, "--orch-url=https://192.168.0.40:7500", "without a signer the list comes from orch")

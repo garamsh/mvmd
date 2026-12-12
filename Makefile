@@ -172,6 +172,7 @@ test: erofs-utils
 	@echo "$@: the glob cases of the Guest Agent and of the in-memory Guest are one file of $$(grep -vc '^#' $(firstword $(GLOB_CASES))) case(s)"
 	$(call each_rust, $(count_members); $(CARGO) test --workspace --locked)
 	packaging/release-index-test.sh
+	packaging/postinstall-test.sh
 	cd guest-agent && $(CARGO) build --locked -p guest-agent --bin guest-agent-channel
 	cd converter && $(CARGO) build --locked -p converter --bin converter-channel
 	$(call each_module, $(count_packages))

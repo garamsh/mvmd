@@ -741,7 +741,7 @@ func hostdSignerArgs(s *SignerSection, node string) []string {
 	return args
 }
 
-var hostdOwned = []string{"signer-node", "signer-restore", "signer-restore-bundle", "signer-unknown", "management-prefix", "egress-interface", "lan-interface", "tunnel-port", "metrics-addr", "orch-url", "orch-ca-sha256", "enroll-key-file", "client-ca-store", "revocation-public-key", "revocation-max-age", "revocation-signer-socket", "revocation-seed", "proxy-health-addr", "proxy-tls-port", "proxy-route-max-age"}
+var hostdOwned = []string{"signer-node", "signer-restore", "signer-restore-bundle", "signer-unknown", "management-prefix", "egress-interface", "lan-interface", "tunnel-port", "metrics-addr", "orch-url", "orch-ca-sha256", "enroll-key-file", "client-ca-store", "leader-token-file", "revocation-file", "tunnel-key", "networks-state", "revocation-public-key", "revocation-max-age", "revocation-signer-socket", "revocation-seed", "proxy-health-addr", "proxy-tls-port", "proxy-route-max-age"}
 
 func (v *validation) hostdArgs(services []Service) {
 	for i, s := range services {
@@ -785,7 +785,8 @@ func derive(cfg NodeConfig) NodeConfig {
 			s.Args = append(s.Args, hostdSignerArgs(spec.Signer, cfg.Metadata.Name)...)
 			if h := spec.Host; h != nil && h.Network != nil {
 				n := h.Network
-				s.Args = append(s.Args, "--management-prefix="+n.ManagementPrefix.String(), "--tunnel-port="+strconv.Itoa(n.port()))
+				s.Args = append(s.Args, "--management-prefix="+n.ManagementPrefix.String(), "--tunnel-port="+strconv.Itoa(n.port()),
+					"--tunnel-key="+wire.HostdDir+"/wg.key", "--networks-state="+wire.HostdDir+"/networks.json")
 				if n.EgressInterface != "" {
 					s.Args = append(s.Args, "--egress-interface="+n.EgressInterface)
 				}
@@ -794,7 +795,7 @@ func derive(cfg NodeConfig) NodeConfig {
 				}
 			}
 			if h := spec.Host; h != nil && h.Orch != nil {
-				s.Args = append(s.Args, "--orch-url="+h.Orch.URL, "--orch-ca-sha256="+h.Orch.CASHA256, "--enroll-key-file="+HostdEnrollKeyFile, "--client-ca-store="+HostdClientCAStore)
+				s.Args = append(s.Args, "--orch-url="+h.Orch.URL, "--orch-ca-sha256="+h.Orch.CASHA256, "--enroll-key-file="+HostdEnrollKeyFile, "--client-ca-store="+HostdClientCAStore, "--leader-token-file="+wire.HostdDir+"/leader-token")
 				spec.Files = append(spec.Files, File{Path: HostdEnrollKeyFile, Mode: "0600", Content: h.Orch.EnrollKey, Restart: []string{HostdService}})
 			}
 			if h := spec.Host; h != nil && h.RevocationPublicKey != "" {
@@ -875,7 +876,7 @@ func proxyService(p Proxy) (Service, File) {
 // age, source and the list delivered with the configuration.
 func hostdRevocation(spec Spec) ([]string, []File) {
 	h := spec.Host
-	args := []string{"--revocation-public-key=" + HostdRevocationKeyFile}
+	args := []string{"--revocation-public-key=" + HostdRevocationKeyFile, "--revocation-file=" + wire.HostdDir + "/crl.json"}
 	files := []File{{Path: HostdRevocationKeyFile, Mode: "0644", Content: h.RevocationPublicKey, Restart: []string{HostdService}}}
 	if age, err := RevocationMaxAgeOf(h.RevocationMaxAge); err == nil && h.RevocationMaxAge != "" {
 		args = append(args, "--revocation-max-age="+age.String())
@@ -979,6 +980,7 @@ func orchService(o Orch, node string, m *Metrics) (Service, []File) {
 		cluster, "--initial-cluster-state=" + o.state(), "--listen=" + o.listen(),
 		"--cert=" + OrchRunDir + "/orch.crt", "--key=" + OrchKeyFile, "--ca=" + OrchRunDir + "/ca.crt",
 		"--signer-socket=" + SignerSocket, "--snapshot-dir=" + OrchDataDir + "/snapshots",
+		"--renewed-cert=" + OrchDataDir + "/renewed/orch.crt", "--ca-store=" + OrchDataDir + "/renewed/ca-store.pem",
 		"--revocation-public-key=" + OrchRunDir + "/revocation.pub",
 		"--host-client-cert=" + OrchRunDir + "/orch.crt", "--host-client-key=" + OrchKeyFile,
 	}

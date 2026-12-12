@@ -177,7 +177,7 @@ func TestNodeOptions_AreAllThreeFlagsOrNone(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, none, "no --node-id issues the Node nothing")
 
-	node, err := nodeOptions("control-1", "192.0.2.10,control-1.example", "/var/lib/naru/signer/node")
+	node, err := nodeOptions("control-1", "192.0.2.10,control-1.example", "/var/lib/mvm-signer/node")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"192.0.2.10", "control-1.example"}, node.Names)
 

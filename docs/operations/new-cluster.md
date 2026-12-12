@@ -42,17 +42,17 @@ Checked as [README.md](./README.md) states. The commands' flags are checked agai
 3. **On the first member**, initialise the signer as its user, then start it:
 
    ```
-   install -d -o mvm-signer -g mvm-signer -m 0700 /var/lib/naru/signer
-   install -d -o mvm-signer -g mvm-signer -m 0755 /var/lib/naru/signer-setup
-   runuser -u mvm-signer -- mvm-signer init --dir /var/lib/naru/signer \
+   install -d -o mvm-signer -g mvm-signer -m 0700 /var/lib/mvm-signer
+   install -d -o mvm-signer -g mvm-signer -m 0755 /var/lib/mvm-signer-setup
+   runuser -u mvm-signer -- mvm-signer init --dir /var/lib/mvm-signer \
      --recovery-public /etc/mvmd/signer/recovery.pub --root-csr /etc/mvmd/signer/root.csr \
-     --root-cert /var/lib/naru/signer-setup/root.crt --revocation-public-key /var/lib/naru/signer-setup/revocation.pub
+     --root-cert /var/lib/mvm-signer-setup/root.crt --revocation-public-key /var/lib/mvm-signer-setup/revocation.pub
    mvmctl gen cluster-host --unit signer
    systemctl enable --now mvm-signer
    ```
 
-   `init` prints three PEM blocks under `root certificate:`, `revocation public key:` and `host authority:`; none is secret. `gen cluster-host` prints `wrote /etc/mvmd/mvm-signer.env`. Within a few seconds `journalctl -u mvm-signer` shows `issued the signer's own Node a host certificate` with `host_id` the member's name: that is the pair the member's hostd will serve, in `/var/lib/naru/signer/node/`.
-4. **Copy back** to `<dir>`: `/var/lib/naru/signer-setup/root.crt` and `/var/lib/naru/signer-setup/revocation.pub`.
+   `init` prints three PEM blocks under `root certificate:`, `revocation public key:` and `host authority:`; none is secret. `gen cluster-host` prints `wrote /etc/mvmd/mvm-signer.env`. Within a few seconds `journalctl -u mvm-signer` shows `issued the signer's own Node a host certificate` with `host_id` the member's name: that is the pair the member's hostd will serve, in `/var/lib/mvm-signer/node/`.
+4. **Copy back** to `<dir>`: `/var/lib/mvm-signer-setup/root.crt` and `/var/lib/mvm-signer-setup/revocation.pub`.
 
 ## Root's person file and the signer from the workstation
 
@@ -87,9 +87,9 @@ For each other member `<name>`, one at a time:
 8. **On the member**, make its join key:
 
    ```
-   install -d -o mvm-signer -g mvm-signer -m 0700 /var/lib/naru/signer
-   install -d -o mvm-signer -g mvm-signer -m 0755 /var/lib/naru/signer-setup
-   runuser -u mvm-signer -- mvm-signer join-key --dir /var/lib/naru/signer --out /var/lib/naru/signer-setup/join.pub
+   install -d -o mvm-signer -g mvm-signer -m 0700 /var/lib/mvm-signer
+   install -d -o mvm-signer -g mvm-signer -m 0755 /var/lib/mvm-signer-setup
+   runuser -u mvm-signer -- mvm-signer join-key --dir /var/lib/mvm-signer --out /var/lib/mvm-signer-setup/join.pub
    ```
 
    It prints `join key (base64, the raw 32 bytes of the public key):` and the key. Save the key to `<dir>/join-<name>.key` on the workstation.
@@ -104,7 +104,7 @@ For each other member `<name>`, one at a time:
 10. **On the member**, with `<dir>/authorisation-<name>` copied to `/etc/mvmd/signer/authorisation` and `<dir>/orch-ca.pem` to `/etc/mvmd/signer/peer-ca.pem`:
 
     ```
-    runuser -u mvm-signer -- mvm-signer join --dir /var/lib/naru/signer --host-id <name> \
+    runuser -u mvm-signer -- mvm-signer join --dir /var/lib/mvm-signer --host-id <name> \
       --peer https://<first>:7601 --peer-ca /etc/mvmd/signer/peer-ca.pem --authorisation /etc/mvmd/signer/authorisation
     mvmctl gen cluster-host --unit signer
     systemctl enable --now mvm-signer
@@ -173,8 +173,8 @@ For each member:
     ```
     install -d -m 0700 /etc/mvmd/hostd
     install -m 0600 /dev/stdin /etc/mvmd/hostd/enroll.key <<< '<secret>'
-    install -m 0644 /var/lib/naru/signer-setup/revocation.pub /etc/mvmd/hostd/revocation.pub
-    test -s /var/lib/naru/signer/node/tls.crt
+    install -m 0644 /var/lib/mvm-signer-setup/revocation.pub /etc/mvmd/hostd/revocation.pub
+    test -s /var/lib/mvm-signer/node/tls.crt
     mvmctl gen cluster-host --unit hostd --orch-ca-sha256 <orch-ca-sha256>
     systemctl enable --now mvmd mvm-hostd
     ```
@@ -246,7 +246,7 @@ The bootstrap writes state a second run does not overwrite: a signer that holds 
 
 ```
 systemctl disable --now mvm-hostd mvmd mvm-egress mvm-orchd mvm-signer
-rm -rf /var/lib/naru/signer /var/lib/naru/signer-setup /var/lib/naru/orch /var/lib/naru/hostd /etc/mvmd/signer /etc/mvmd/orch /etc/mvmd/hostd /etc/mvmd/mvm-*.env
+rm -rf /var/lib/mvm-signer /var/lib/mvm-signer-setup /var/lib/mvm-orchd /var/lib/mvm-hostd /etc/mvmd/signer /etc/mvmd/orch /etc/mvmd/hostd /etc/mvmd/mvm-*.env
 ```
 
 and on the workstation remove `<dir>`'s files from step 5 on, then begin again at step 1. (read)

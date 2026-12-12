@@ -48,7 +48,9 @@ const (
 	// signer, the authorities it trusts its clients by, mode 0700.
 	HostdEtc = EtcDir + "/hostd"
 	// SignerDir is the signer's directory, the default of mvm-signer's --dir.
-	SignerDir = wire.DataMount + "/signer"
+	SignerDir = "/var/lib/mvm-signer"
+	// OrchDir is orch's directory, the base of the defaults of mvm-orchd's --data-dir and --snapshot-dir.
+	OrchDir = "/var/lib/mvm-orchd"
 	// SignerSocket is the signer's unix socket, the default of mvm-signer's --socket.
 	SignerSocket = "/run/mvm-signer/signer.sock"
 	// NodeDir is where the signer writes the pair it issues its own host, and the pool of the
@@ -322,12 +324,12 @@ func (s Spec) orchdArgs(m Member) []string {
 		cluster[i] = o.Name + "=https://" + at(o.Address, OrchPeerPort)
 	}
 	args := []string{
-		"--name=" + m.Name, "--data-dir=" + wire.DataMount + "/orch/etcd",
+		"--name=" + m.Name, "--data-dir=" + OrchDir + "/etcd",
 		"--peer-url=https://" + at(m.Address, OrchPeerPort), "--client-url=https://" + at(m.Address, OrchClientPort),
 		"--initial-cluster=" + strings.Join(cluster, ","), "--initial-cluster-state=new",
 		"--listen=0.0.0.0:" + OrchPort,
 		"--cert=" + OrchEtc + "/orch.crt", "--key=" + OrchEtc + "/orch.key", "--ca=" + OrchEtc + "/ca.crt", "--host-ca=" + OrchEtc + "/host-ca.crt",
-		"--signer-socket=" + SignerSocket, "--snapshot-dir=" + wire.DataMount + "/orch/snapshots",
+		"--signer-socket=" + SignerSocket, "--snapshot-dir=" + OrchDir + "/snapshots",
 		"--revocation-public-key=" + OrchEtc + "/revocation.pub", "--recovery-public-key=" + OrchEtc + "/recovery.pub",
 	}
 	for _, p := range s.ForbiddenPrefixes {

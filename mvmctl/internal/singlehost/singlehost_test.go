@@ -281,8 +281,8 @@ func TestSetup_SetsAFreshHostUpAndIssuesTheCallerACertificate(t *testing.T) {
 	require.Equal(t, singlehost.Ready, out.State)
 
 	assert.Equal(t, singlehost.Caller{
-		Name: "garam", MachineAPI: "https://127.0.0.1:7600", Certificate: "/var/lib/naru/callers/garam/tls.crt",
-		Key: "/var/lib/naru/callers/garam/tls.key", CA: "/var/lib/naru/callers/garam/ca.crt", NotAfter: out.Caller.NotAfter,
+		Name: "garam", MachineAPI: "https://127.0.0.1:7600", Certificate: "/var/lib/mvmctl/callers/garam/tls.crt",
+		Key: "/var/lib/mvmctl/callers/garam/tls.key", CA: "/var/lib/mvmctl/callers/garam/ca.crt", NotAfter: out.Caller.NotAfter,
 	}, out.Caller)
 	cert := h.callerCert()
 	assert.Equal(t, "garam", cert.Subject.CommonName)
@@ -319,10 +319,10 @@ func TestSetup_SetsAFreshHostUpAndIssuesTheCallerACertificate(t *testing.T) {
 
 	assert.Equal(t, shippedTemplate, h.read(singlehost.Template), "mvmd's template is the shipped one")
 	assert.Equal(t, "# Written by mvmctl setup single-host (ADR 0089), which replaces this file each time it runs.\n"+
-		"MVM_SIGNER_ARGS=--node-id=localhost --node-name=127.0.0.1 --node-dir=/var/lib/naru/signer/node\n", h.read(singlehost.SignerEnv))
+		"MVM_SIGNER_ARGS=--node-id=localhost --node-name=127.0.0.1 --node-dir=/var/lib/mvm-signer/node\n", h.read(singlehost.SignerEnv))
 	assert.Equal(t, "# Written by mvmctl setup single-host (ADR 0089), which replaces this file each time it runs.\n"+
-		"MVM_HOSTD_ARGS=--listen=127.0.0.1:7443 --cert=/var/lib/naru/signer/node/tls.crt --key=/var/lib/naru/signer/node/tls.key --client-ca=/var/lib/naru/signer/node/client-ca.crt --signer-pair"+
-		" --revocation-public-key=/var/lib/naru/single-host/revocation.pub --revocation-signer-socket=/run/mvm-signer/signer.sock"+
+		"MVM_HOSTD_ARGS=--listen=127.0.0.1:7443 --cert=/var/lib/mvm-signer/node/tls.crt --key=/var/lib/mvm-signer/node/tls.key --client-ca=/var/lib/mvm-signer/node/client-ca.crt --signer-pair"+
+		" --revocation-public-key=/var/lib/mvmctl/single-host/revocation.pub --revocation-signer-socket=/run/mvm-signer/signer.sock"+
 		" --machine-zone=garam.run --machine-api-addr=127.0.0.1:7600 --machine-gateway=10.77.0.1\n", h.read(singlehost.HostdEnv))
 	assert.Contains(t, h.read(singlehost.HostdDropIn), "\n[Unit]\nWants=mvm-signer.service\nAfter=mvm-signer.service\n")
 
@@ -514,7 +514,7 @@ func TestSetup_RefusesASignerItDidNotMake(t *testing.T) {
 	h := newHost(t)
 	h.write(singlehost.SignerDir+"/recovery-public.json", "{}", 0o600)
 	_, _, err := h.setup()
-	require.ErrorContains(t, err, "the signer at /var/lib/naru/signer holds authorities that setup single-host did not make")
+	require.ErrorContains(t, err, "the signer at /var/lib/mvm-signer holds authorities that setup single-host did not make")
 	assert.Empty(t, h.ran("runuser"))
 	assert.Empty(t, h.ran("systemctl"))
 }

@@ -130,9 +130,9 @@ func TestParse_SectionsBecomeServicesAndFlags(t *testing.T) {
 	hostd := service(t, cfg, "mvm-hostd")
 	assert.Equal(t, []string{
 		"--listen=0.0.0.0:7443", "--signer-node=host-1", "--management-prefix=192.168.0.0/24",
-		"--tunnel-port=51821", "--egress-interface=eth0", "--lan-interface=eth1",
+		"--tunnel-port=51821", "--tunnel-key=/var/lib/naru/hostd/wg.key", "--networks-state=/var/lib/naru/hostd/networks.json", "--egress-interface=eth0", "--lan-interface=eth1",
 		"--orch-url=https://192.168.0.40:7500", "--orch-ca-sha256=abababababababababababababababababababababababababababababababab", "--enroll-key-file=/run/mvm-hostd/enroll.key",
-		"--client-ca-store=/var/lib/naru/hostd/client-ca.pem", "--metrics-addr=192.168.0.40:9101",
+		"--client-ca-store=/var/lib/naru/hostd/client-ca.pem", "--leader-token-file=/var/lib/naru/hostd/leader-token", "--metrics-addr=192.168.0.40:9101",
 	}, hostd.Args)
 	enroll := file(t, cfg, "/run/mvm-hostd/enroll.key")
 	assert.Equal(t, "enroll-secret", enroll.Content)
@@ -164,6 +164,7 @@ func TestParse_SectionsBecomeServicesAndFlags(t *testing.T) {
 		"--name=host-1", "--initial-cluster=host-1=https://192.168.0.40:2380,host-2=https://192.168.0.41:2380",
 		"--initial-cluster-state=new", "--listen=0.0.0.0:7500",
 		"--key=/run/mvm-orchd/orch.key", "--signer-socket=/run/mvm-signer/signer.sock",
+		"--renewed-cert=/var/lib/naru/orch/renewed/orch.crt", "--ca-store=/var/lib/naru/orch/renewed/ca-store.pem",
 		"--recovery-public-key=/run/mvm-orchd/recovery.pub", "--metrics-addr=192.168.0.40:9102",
 		"--host-client-cert=/run/mvm-orchd/orch.crt", "--host-client-key=/run/mvm-orchd/orch.key", "--host-ca=/run/mvm-orchd/host-ca.crt",
 	} {

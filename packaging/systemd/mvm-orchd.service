@@ -1,5 +1,5 @@
 # mvm-orchd (ADR 0080), as the system user mvm-orchd, which is in the group mvm-signer to reach the
-# signer's socket. Its directory is /var/lib/naru/orch, where its flags' defaults are. Its flags are
+# signer's socket. Its directory is /var/lib/mvm-orchd, where its flags' defaults are. Its flags are
 # the operator's, in MVM_ORCHD_ARGS of /etc/mvmd/mvm-orchd.env.
 [Unit]
 Description=mvm-orchd
@@ -15,7 +15,7 @@ User=mvm-orchd
 Group=mvm-orchd
 SupplementaryGroups=mvm-signer
 NoNewPrivileges=yes
-StateDirectory=naru/orch
+StateDirectory=mvm-orchd
 StateDirectoryMode=0700
 EnvironmentFile=-/etc/mvmd/mvm-orchd.env
 ExecStart=/usr/bin/mvm-orchd $MVM_ORCHD_ARGS
