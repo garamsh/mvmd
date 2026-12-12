@@ -19,9 +19,11 @@ So hostd cannot have the CA for a Machine whose address mvmd has not given yet, 
 
 **For a Machine whose gateway binds a secret, hostd chooses the address, gives the gateway the workspace at that address, reads its CA, and creates the Machine at that address with the CA in its files.**
 
-1. **Only a Machine that binds.** One whose gateway binds nothing has no intercepted destination and no CA: mvmd chooses its address, and hostd gives the gateway its workspace after the create.
+1. **Only a Machine that binds.** One whose gateway binds nothing has no intercepted destination and no CA: mvmd chooses its address, and hostd gives the gateway its workspace once mvmd answers, under the lock of item 3.
 2. **The choice.** The first IPv4 address of mvmd's Machine prefix that is not the prefix's own or broadcast address, not the machine gateway, and not an address of a Machine mvmd lists or of a workspace hostd holds.
-3. **One at a time.** The choice, the table and the create run under one lock in hostd, so two creates on one host never choose the same address.
+3. **One at a time.** Every create and resume on no network takes its address under one lock in hostd: for a Machine that binds, the choice, the table and the create; for any other, mvmd's create or restore and the table that follows it. Two of them on one host so never take the same address, and no workspace is given for an address another request is about to take. The lock is held only around the address: the image is pulled and the disks are made before it is taken.
+6. **No workspace outlives its Machine.** A workspace given for an address drops any other microVM's workspace at that address, including that of a Machine that binds nothing. hostd also drops, at start and at each health check of the gateway, the workspace of every microVM mvmd no longer lists, under the same lock, so a Machine removed outside hostd leaves no workspace for the next Machine at its address to inherit.
+7. **Fixed at the create.** A repeat of a create is a conflict unless its gateway is the one the gateway holds for the microVM: same id, hosts and bindings. The CA files are not compared, since their bundle holds the host's roots as they were at the create. A create whose Machine was made keeps its workspace when a later step fails, so a repeat finishes it.
 4. **mvmd is the backstop.** An address mvmd refuses as another Machine's is replaced by the next free one, 8 tries at most; a prefix with no free address left is 503.
 5. **Undo.** A create that fails after the table was set takes the workspace off the gateway again.
 
@@ -33,8 +35,8 @@ So hostd cannot have the CA for a Machine whose address mvmd has not given yet, 
 
 ## Consequences
 
-- A create that binds a secret waits on the creates before it on the same host, from the address choice to mvmd's answer. The image is pulled before the lock, so the wait does not include the pull.
-- hostd reads mvmd's Machine prefix and Machines at each such create.
+- Every create and resume on no network waits on those before it on the same host, from the address choice to mvmd's answer. The image is pulled and the disks are made before the lock, so the wait includes neither.
+- hostd reads mvmd's Machine prefix and Machines at each create that binds, and mvmd's Machines at each health check of the gateway.
 - A resumed Machine keeps the CA its snapshot holds, which a gateway that made the workspace again does not hold; #1005 tracks it.
 
 ## Signs the decision was wrong

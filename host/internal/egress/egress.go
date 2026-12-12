@@ -61,6 +61,10 @@ type Config struct {
 	Forbidden []netip.Prefix
 	// File keeps the workspaces and the secrets' hosts across hostd's restarts, mode 0600.
 	File string
+	// Live answers the IPv4 address of each microVM mvmd holds, by name. Run drops the workspace of
+	// a microVM it does not answer, so that no workspace outlives its Machine and passes to the next
+	// Machine mvmd gives its address; nil drops none.
+	Live func(ctx context.Context) (map[string]netip.Addr, error)
 	Log  *slog.Logger
 }
 
@@ -112,6 +116,14 @@ func (g *Gateway) Serialise(f func() error) error {
 	return f()
 }
 
+// Workspace returns the workspace of the microVM name, and false when the gateway holds none.
+func (g *Gateway) Workspace(name string) (Workspace, bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	w, ok := g.st.Workspaces[name]
+	return w, ok
+}
+
 // Sources returns the source address of every workspace.
 func (g *Gateway) Sources() []netip.Addr {
 	g.mu.Lock()
@@ -123,8 +135,9 @@ func (g *Gateway) Sources() []netip.Addr {
 	return out
 }
 
-// Put gives the gateway the workspace of the microVM name, in place of any it had, and keeps it
-// only when the gateway takes the table. A binding of a secret the host has never been given is
+// Put gives the gateway the workspace of the microVM name, in place of any it had, and drops the
+// workspace of any other microVM at its source, whose address it now is. It keeps the change only
+// when the gateway takes the table. A binding of a secret the host has never been given is
 // ErrUnknownSecret, and a table the gateway refuses is its *egressapi.Error; either way nothing
 // changes.
 func (g *Gateway) Put(ctx context.Context, name string, w Workspace) error {
@@ -135,17 +148,38 @@ func (g *Gateway) Put(ctx context.Context, name string, w Workspace) error {
 			return fmt.Errorf("%w %s", ErrUnknownSecret, b.Secret)
 		}
 	}
-	prev, had := g.st.Workspaces[name]
+	prev := maps.Clone(g.st.Workspaces)
+	g.vacate(name, w.Source)
 	g.st.Workspaces[name] = w
 	if err := g.commit(ctx); err != nil {
-		if had {
-			g.st.Workspaces[name] = prev
-		} else {
-			delete(g.st.Workspaces, name)
-		}
+		g.st.Workspaces = prev
 		return err
 	}
 	return nil
+}
+
+// Vacate drops the workspace of every microVM but name at addr, which mvmd has given name, so that
+// no Machine is taken for another's. Its failure is the gateway's, as Remove's is.
+func (g *Gateway) Vacate(ctx context.Context, name string, addr netip.Addr) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if !g.vacate(name, addr) {
+		return nil
+	}
+	return g.commit(ctx)
+}
+
+// vacate drops the workspaces at addr of the microVMs other than name, and reports whether it
+// dropped one. The caller holds g.mu.
+func (g *Gateway) vacate(name string, addr netip.Addr) bool {
+	dropped := false
+	for other, w := range g.st.Workspaces {
+		if other != name && w.Source == addr {
+			delete(g.st.Workspaces, other)
+			dropped = true
+		}
+	}
+	return dropped
 }
 
 // Settle sets the table again when the gateway did not take the last one, as after a Remove it
@@ -182,18 +216,52 @@ func (g *Gateway) Remove(ctx context.Context, name string) error {
 func (g *Gateway) Keep(live map[string]netip.Addr) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	g.keep(live)
+	g.set = false
+	return g.save()
+}
+
+// keep is Keep's change of the state, and reports whether it changed it. The caller holds g.mu.
+func (g *Gateway) keep(live map[string]netip.Addr) bool {
+	changed := false
 	for name, w := range g.st.Workspaces {
 		a, ok := live[name]
 		switch {
 		case !ok:
 			delete(g.st.Workspaces, name)
+			changed = true
 		case a != w.Source:
 			w.Source = a
 			g.st.Workspaces[name] = w
+			changed = true
 		}
 	}
+	return changed
+}
+
+// prune drops the workspaces of the microVMs Config.Live does not answer, with no create choosing an
+// address meanwhile, since a create puts its workspace before mvmd holds its microVM. The table is
+// set at the check that follows.
+func (g *Gateway) prune(ctx context.Context) {
+	if g.c.Live == nil {
+		return
+	}
+	g.creating.Lock()
+	defer g.creating.Unlock()
+	live, err := g.c.Live(ctx)
+	if err != nil {
+		g.c.Log.Warn("cannot list mvmd's microVMs for the egress gateway's workspaces", "err", err.Error())
+		return
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if !g.keep(live) {
+		return
+	}
 	g.set = false
-	return g.save()
+	if err := g.save(); err != nil {
+		g.c.Log.Error("cannot keep the egress gateway's workspaces", "err", err.Error())
+	}
 }
 
 // SetSecrets replaces the secrets the host's callers give the gateway with secrets, whole. The
@@ -238,12 +306,14 @@ func (g *Gateway) Healthy() bool {
 	return g.healthy
 }
 
-// Run checks the gateway's health every interval until ctx ends, and sets the table again when the
-// gateway holds none, as after its restart, or did not take the last one.
+// Run drops the workspaces of the microVMs mvmd no longer holds and checks the gateway's health
+// every interval until ctx ends, setting the table again when the gateway holds none, as after its
+// restart, or did not take the last one.
 func (g *Gateway) Run(ctx context.Context, interval time.Duration) {
 	t := time.NewTicker(interval)
 	defer t.Stop()
 	for {
+		g.prune(ctx)
 		g.Check(ctx)
 		select {
 		case <-ctx.Done():

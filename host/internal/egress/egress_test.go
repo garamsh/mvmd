@@ -4,10 +4,13 @@ import (
 	"bytes"
 	"context"
 	"log/slog"
+	"maps"
 	"net/netip"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -40,10 +43,13 @@ func start(t *testing.T) *rig {
 }
 
 // open makes hostd's side again from the file, as a restart of hostd does.
-func (r *rig) open(t *testing.T) *egress.Gateway {
+func (r *rig) open(t *testing.T) *egress.Gateway { return r.openLive(t, nil) }
+
+// openLive is open for a hostd whose mvmd answers its microVMs with live.
+func (r *rig) openLive(t *testing.T, live func(context.Context) (map[string]netip.Addr, error)) *egress.Gateway {
 	t.Helper()
 	g, err := egress.New(egress.Config{
-		Control: egressapi.NewClient(r.fake.Socket), Listen: listen, File: r.file,
+		Control: egressapi.NewClient(r.fake.Socket), Listen: listen, File: r.file, Live: live,
 		Log: slog.New(slog.NewTextHandler(r.log, &slog.HandlerOptions{Level: slog.LevelDebug})),
 	})
 	require.NoError(t, err)
@@ -212,4 +218,56 @@ func TestAuthority_IsAbsentForAWorkspaceWithNoIntercepted(t *testing.T) {
 	_, ok, err = r.g.Authority(ctx, "ws-2")
 	require.NoError(t, err)
 	assert.False(t, ok)
+}
+
+func TestRun_DropsTheWorkspaceOfAMicroVMMvmdNoLongerHolds(t *testing.T) {
+	r := start(t)
+	var mu sync.Mutex
+	live := map[string]netip.Addr{"m1": netip.MustParseAddr("10.77.0.5"), "m2": netip.MustParseAddr("10.77.0.6")}
+	r.g = r.openLive(t, func(context.Context) (map[string]netip.Addr, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		return maps.Clone(live), nil
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	require.NoError(t, r.g.Put(ctx, "m1", egress.Workspace{ID: "ws-1", Source: netip.MustParseAddr("10.77.0.5")}))
+	require.NoError(t, r.g.Put(ctx, "m2", egress.Workspace{ID: "ws-2", Source: netip.MustParseAddr("10.77.0.6")}))
+	done := make(chan struct{})
+	go func() { r.g.Run(ctx, 10*time.Millisecond); close(done) }()
+	defer func() { cancel(); <-done }()
+
+	// m1 is deleted outside hostd, as by mvmctl, and its address is free for the next Machine.
+	mu.Lock()
+	delete(live, "m1")
+	mu.Unlock()
+	require.Eventually(t, func() bool {
+		tb, _ := r.fake.Table()
+		return len(tb.Workspaces) == 1
+	}, 5*time.Second, 10*time.Millisecond, "the workspace of the Machine gone leaves the gateway")
+	tb, _ := r.fake.Table()
+	assert.Equal(t, "ws-2", tb.Workspaces[0].ID, "the live Machine's stays")
+	_, held := r.g.Workspace("m1")
+	assert.False(t, held)
+}
+
+func TestPut_DropsTheWorkspaceOfAnotherMicroVMAtItsSource(t *testing.T) {
+	r := start(t)
+	ctx := context.Background()
+	require.NoError(t, r.g.Put(ctx, "gone", egress.Workspace{ID: "ws-gone", Source: netip.MustParseAddr("10.77.0.5"), Hosts: []string{"example.com"}}))
+	require.NoError(t, r.g.Put(ctx, "other", egress.Workspace{ID: "ws-other", Source: netip.MustParseAddr("10.77.0.6")}))
+
+	require.NoError(t, r.g.Put(ctx, "new", egress.Workspace{ID: "ws-new", Source: netip.MustParseAddr("10.77.0.5")}))
+	tb, _ := r.fake.Table()
+	ids := []string{}
+	for _, w := range tb.Workspaces {
+		ids = append(ids, w.ID)
+	}
+	assert.ElementsMatch(t, []string{"ws-new", "ws-other"}, ids, "the new Machine does not inherit the hosts of the one its address was")
+
+	require.NoError(t, r.g.Vacate(ctx, "unbound", netip.MustParseAddr("10.77.0.6")))
+	_, held := r.g.Workspace("other")
+	assert.False(t, held, "a Machine that binds nothing given the address vacates it too")
+	tb, _ = r.fake.Table()
+	assert.Len(t, tb.Workspaces, 1)
 }

@@ -6,12 +6,16 @@ import (
 	"errors"
 	"net/netip"
 	"os"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	hostegress "github.com/garamsh/mvmd/host/internal/egress"
 	"github.com/garamsh/mvmd/host/internal/egress/egresstest"
 	"github.com/garamsh/mvmd/host/internal/mvmd"
 	"github.com/garamsh/mvmd/lib/egressapi"
@@ -410,4 +414,191 @@ func TestEgress_TheLogAndTheStateHoldNoSecretValue(t *testing.T) {
 	state := string(b)
 	assert.Contains(t, state, "ws-web", "control: the state holds the workspace")
 	assert.NotContains(t, state, secretValue)
+}
+
+// holdGateway takes the gateway's lock, as a create choosing its address does, until release.
+func holdGateway(t *testing.T, e *env) (release func()) {
+	t.Helper()
+	entered, rel := make(chan struct{}), make(chan struct{})
+	go func() { _ = e.gateway.Serialise(func() error { close(entered); <-rel; return nil }) }()
+	<-entered
+	var once sync.Once
+	release = func() { once.Do(func() { close(rel) }) }
+	t.Cleanup(release)
+	return release
+}
+
+// called reports whether the fake was called with the step name.
+func called(e *env, name string) bool {
+	e.rt.mu.Lock()
+	defer e.rt.mu.Unlock()
+	return slices.Contains(e.rt.calls, name)
+}
+
+type asyncAnswer struct {
+	code int
+	body []byte
+}
+
+// doAsync is do in its own goroutine, whose answer the channel receives.
+func (e *env) doAsync(t *testing.T, method, path string, body any) <-chan asyncAnswer {
+	c := e.as(t, ProvisionerOrganization)
+	out := make(chan asyncAnswer, 1)
+	go func() {
+		code, b := e.do(t, c, method, path, body)
+		out <- asyncAnswer{code, b}
+	}()
+	return out
+}
+
+func TestCreate_EveryAddressMvmdChoosesIsChosenUnderTheGatewaysLock(t *testing.T) {
+	for _, tc := range []struct {
+		name, path, step, before string
+		body                     any
+		setup                    func(t *testing.T, e *env)
+	}{
+		{name: "a Machine that binds nothing", path: "/v1/microvms", body: createBody(), step: "createMachine web", before: "createDisk web.data"},
+		{name: "an OS form", path: "/v1/microvms", body: osBody(), step: "createMachine web", before: "createRawDisk web.data"},
+		{
+			name: "a resume", path: "/v1/snapshots/snap-1/resume", body: hostapi.ResumeRequest{Name: "web2"}, step: "restore web2",
+			setup: func(t *testing.T, e *env) {
+				c := e.as(t, ProvisionerOrganization)
+				code, b := e.do(t, c, "POST", "/v1/microvms", createBody())
+				require.Equal(t, 201, code, string(b))
+				code, b = e.do(t, c, "POST", "/v1/microvms/web/snapshot", hostapi.SnapshotRequest{Name: "snap-1"})
+				require.Equal(t, 201, code, string(b))
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := start(t)
+			if tc.setup != nil {
+				tc.setup(t, e)
+			}
+			release := holdGateway(t, e)
+			got := e.doAsync(t, "POST", tc.path, tc.body)
+			if tc.before != "" {
+				require.Eventually(t, func() bool { return called(e, tc.before) }, 5*time.Second, 5*time.Millisecond,
+					"the disks are made before the lock, which is held only around mvmd's choice")
+			}
+			require.Never(t, func() bool { return called(e, tc.step) }, 300*time.Millisecond, 5*time.Millisecond,
+				"mvmd is not asked for an address while another create holds the lock")
+			release()
+			a := <-got
+			require.Equal(t, 201, a.code, string(a.body))
+			assert.True(t, called(e, tc.step))
+		})
+	}
+}
+
+func TestCreate_AMachineGivenTheAddressOfOneRemovedOutsideHostdDoesNotInheritItsWorkspace(t *testing.T) {
+	e := start(t)
+	c := e.as(t, ProvisionerOrganization)
+	body := createBody()
+	body["gateway"] = map[string]any{"id": "ws-web", "hosts": []string{"example.com"}}
+	code, b := e.do(t, c, "POST", "/v1/microvms", body)
+	require.Equal(t, 201, code, string(b))
+	require.Equal(t, netip.MustParseAddr("10.1.0.5"), workspaces(t, e)["ws-web"].Source, "the setup: the gateway forwards example.com for 10.1.0.5")
+
+	// mvmctl deletes web, and mvmd gives its address to the next Machine.
+	e.rt.mu.Lock()
+	delete(e.rt.machines, "web")
+	e.rt.mu.Unlock()
+	other := createBody()
+	other["name"] = "other"
+	code, b = e.do(t, c, "POST", "/v1/microvms", other)
+	require.Equal(t, 201, code, string(b))
+	require.Equal(t, []string{"10.1.0.5"}, e.rt.machines["other"].Addresses)
+	assert.Empty(t, workspaces(t, e), "the Machine that binds nothing reaches nothing through web's workspace")
+	_, held := e.gateway.Workspace("web")
+	assert.False(t, held)
+}
+
+func TestCreate_AConcurrentIdenticalBoundCreateLeavesTheWinnersWorkspace(t *testing.T) {
+	e := start(t)
+	giveSecret(t, e)
+	release := holdGateway(t, e)
+	got := e.doAsync(t, "POST", "/v1/microvms", boundBody())
+	require.Eventually(t, func() bool { return called(e, "createDisk web.data") }, 5*time.Second, 5*time.Millisecond,
+		"the setup: the request found no microVM web and waits for the lock")
+
+	// The winner, which took the lock first, made web at 10.1.0.9 with its workspace.
+	winner := hostegress.Workspace{
+		ID: "ws-web", Source: netip.MustParseAddr("10.1.0.9"), Hosts: []string{"api.github.com", "example.com"},
+		Bindings: []egressapi.Binding{{Placeholder: "GITHUB_TOKEN_PLACEHOLDER", Secret: egressapi.SecretRef{Caller: "alice", Name: "github"}}},
+	}
+	require.NoError(t, e.gateway.Put(context.Background(), "web", winner))
+	e.rt.mu.Lock()
+	e.rt.machines["web"] = mvmd.Machine{ID: "web", State: mvmd.StateRunning, Addresses: []string{"10.1.0.9"}}
+	e.rt.mu.Unlock()
+	release()
+
+	a := <-got
+	require.Equal(t, 409, a.code, string(a.body))
+	held, ok := e.gateway.Workspace("web")
+	require.True(t, ok, "the winner's workspace stays")
+	assert.Equal(t, winner, held)
+	assert.Equal(t, netip.MustParseAddr("10.1.0.9"), workspaces(t, e)["ws-web"].Source, "the gateway forwards for the winner's address")
+	assert.False(t, called(e, "createMachine web"), "the loser asked mvmd for no Machine")
+}
+
+func TestCreate_ARepeatWithAnotherGatewayIsAConflict(t *testing.T) {
+	e := start(t)
+	giveSecret(t, e)
+	c := e.as(t, ProvisionerOrganization)
+	code, b := e.do(t, c, "POST", "/v1/microvms", boundBody())
+	require.Equal(t, 201, code, string(b))
+	before := workspaces(t, e)
+
+	for name, change := range map[string]func(g map[string]any){
+		"another host": func(g map[string]any) { g["hosts"] = []string{"api.github.com", "evil.example"} },
+		"another binding": func(g map[string]any) {
+			g["bindings"] = append(g["bindings"].([]map[string]any), map[string]any{"placeholder": "P2", "caller": "alice", "secret": "github"})
+		},
+		"another id": func(g map[string]any) { g["id"] = "ws-other" },
+	} {
+		body := boundBody()
+		change(body["gateway"].(map[string]any))
+		code, b = e.do(t, c, "POST", "/v1/microvms", body)
+		assert.Equal(t, 409, code, "%s: %s", name, b)
+	}
+	none := createBody()
+	code, b = e.do(t, c, "POST", "/v1/microvms", none)
+	assert.Equal(t, 409, code, "no gateway: %s", b)
+	assert.Equal(t, before, workspaces(t, e), "the gateway forwards no more than the create gave")
+	assert.Len(t, e.rt.created, 1)
+
+	code, b = e.do(t, c, "POST", "/v1/microvms", boundBody())
+	assert.Equal(t, 200, code, "control: the same gateway: %s", b)
+}
+
+func TestCreate_ARepeatAfterTheHostsRootsChangedMatches(t *testing.T) {
+	roots := t.TempDir() + "/roots.pem"
+	require.NoError(t, os.WriteFile(roots, []byte("HOST ROOTS\n"), 0o600))
+	e := startEnvRevoking(t, netip.MustParseAddr("10.1.0.1"), true, nil, func(d *Deps) { d.HostRoots = roots })
+	giveSecret(t, e)
+	c := e.as(t, ProvisionerOrganization)
+	code, b := e.do(t, c, "POST", "/v1/microvms", boundBody())
+	require.Equal(t, 201, code, string(b))
+
+	require.NoError(t, os.WriteFile(roots, []byte("HOST ROOTS\nANOTHER ROOT\n"), 0o600))
+	code, b = e.do(t, c, "POST", "/v1/microvms", boundBody())
+	assert.Equal(t, 200, code, "the host's roots are not the request's: %s", b)
+}
+
+func TestCreate_ABoundCreateWhoseStartFailedIsRepeatable(t *testing.T) {
+	e := start(t)
+	giveSecret(t, e)
+	c := e.as(t, ProvisionerOrganization)
+	e.rt.failAt["start web"] = errors.New("boom")
+	code, b := e.do(t, c, "POST", "/v1/microvms", boundBody())
+	require.Equal(t, 502, code, string(b))
+	require.Contains(t, e.rt.machines, "web", "the setup: the Machine was made")
+	assert.Contains(t, workspaces(t, e), "ws-web", "the Machine made keeps its workspace")
+
+	delete(e.rt.failAt, "start web")
+	code, b = e.do(t, c, "POST", "/v1/microvms", boundBody())
+	require.Equal(t, 200, code, "the repeat starts it: %s", b)
+	assert.Equal(t, mvmd.StateRunning, e.rt.machines["web"].State)
+	assert.Contains(t, workspaces(t, e), "ws-web")
 }

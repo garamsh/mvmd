@@ -33,20 +33,36 @@ func hostRoots() string {
 }
 
 // startEgress makes hostd's side of the egress gateway that listens at gw (naru ADR 0081): it keeps
-// the workspaces in file, drops those whose microVM mvmd no longer holds, and checks the gateway's
-// health until ctx ends, setting its table at the first check.
+// the workspaces in file, drops those whose microVM mvmd no longer holds, at start and at each
+// check, and checks the gateway's health until ctx ends, setting its table at the first check.
 func startEgress(ctx context.Context, gw netip.Addr, forbidden []netip.Prefix, file string, rt mvmd.Runtime, log *slog.Logger) (*egress.Gateway, error) {
 	g, err := egress.New(egress.Config{
-		Control: egressapi.NewClient(wire.EgressControlSocket), Listen: gw, Forbidden: forbidden, File: file, Log: log,
+		Control: egressapi.NewClient(wire.EgressControlSocket), Listen: gw, Forbidden: forbidden, File: file,
+		Live: func(ctx context.Context) (map[string]netip.Addr, error) { return liveMachines(ctx, rt) }, Log: log,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("--egress-state: %w", err)
 	}
 	lctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
-	ms, err := rt.ListMachines(lctx)
+	live, err := liveMachines(lctx, rt)
 	if err != nil {
 		return nil, fmt.Errorf("cannot list mvmd's machines for the egress gateway: %w", err)
+	}
+	if err := g.Keep(live); err != nil {
+		return nil, fmt.Errorf("--egress-state: %w", err)
+	}
+	go g.Run(ctx, egressCheckInterval)
+	return g, nil
+}
+
+// liveMachines answers the first IPv4 address of each Machine mvmd holds, by its name.
+func liveMachines(ctx context.Context, rt mvmd.Runtime) (map[string]netip.Addr, error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	ms, err := rt.ListMachines(ctx)
+	if err != nil {
+		return nil, err
 	}
 	live := map[string]netip.Addr{}
 	for _, m := range ms {
@@ -57,9 +73,5 @@ func startEgress(ctx context.Context, gw netip.Addr, forbidden []netip.Prefix, f
 			}
 		}
 	}
-	if err := g.Keep(live); err != nil {
-		return nil, fmt.Errorf("--egress-state: %w", err)
-	}
-	go g.Run(ctx, egressCheckInterval)
-	return g, nil
+	return live, nil
 }
