@@ -195,6 +195,8 @@ For each member:
 - Each member keeps its Machines off the LAN: `nft list chain inet naru forward` shows the rule `a Machine to a forbidden prefix` ([install.md](./install.md) §Keep Machines off the host's LAN).
 - The cluster has three etcd members: with any one member stopped, `mvmctl host list` against either of the others still answers.
 
+Hosts that run `mvm-proxy`, and the LAN addresses exposures use, are set up as [proxy-hosts.md](./proxy-hosts.md) says, which edits the flags this page wrote.
+
 Then stop the SSH forward of step 6. Keep `<dir>`: root's person file, the recovery key and `recovery.pub` are what [naru/recover-the-control-plane.md](./naru/recover-the-control-plane.md) starts from.
 
 ## A host that runs Machines alone
