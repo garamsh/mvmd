@@ -27,4 +27,7 @@ func TestForbiddenPrefixes_TakesRepeatedMaskedPrefixesOfBothFamilies(t *testing.
 		assert.Empty(t, g, "%s forbids nothing", bad)
 	}
 	assert.ErrorContains(t, (&wire.ForbiddenPrefixes{}).Set("192.168.0.1/24"), "192.168.0.0/24", "the refusal names the masked prefix meant")
+	assert.ErrorContains(t, (&wire.ForbiddenPrefixes{}).Set("::ffff:10.0.0.0/104"), "write 10.0.0.0/8",
+		"an IPv4-mapped prefix, which would contain no IPv4 address, is refused naming the IPv4 prefix meant")
+	assert.Error(t, (&wire.ForbiddenPrefixes{}).Set("::ffff:0.0.0.0/95"), "and so is one past the mapped range")
 }

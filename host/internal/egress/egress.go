@@ -57,8 +57,10 @@ type Config struct {
 	Control Control
 	// Listen is the address the gateway listens on, the host's machine gateway.
 	Listen netip.Addr
-	// Forbidden are the prefixes no destination may resolve into, hostd's --forbidden-prefix.
-	Forbidden []netip.Prefix
+	// Forbidden answers the prefixes no destination may resolve into (ADR 0081 item 3), each masked.
+	// It is asked at each table set and each health check, and a change is set at the check; nil
+	// gives none.
+	Forbidden func() []netip.Prefix
 	// File keeps the workspaces and the secrets' hosts across hostd's restarts, mode 0600.
 	File string
 	// Live answers the IPv4 address of each microVM mvmd holds, by name. Run drops the workspace of
@@ -80,6 +82,8 @@ type Gateway struct {
 	// set is whether the gateway took the table last built; healthy whether its last health check
 	// answered holding it.
 	set, healthy bool
+	// forbidden is the Forbidden of the table last built.
+	forbidden []netip.Prefix
 }
 
 // New returns the Gateway the file describes, or an empty one when the file does not exist. It
@@ -308,7 +312,7 @@ func (g *Gateway) Healthy() bool {
 
 // Run drops the workspaces of the microVMs mvmd no longer holds and checks the gateway's health
 // every interval until ctx ends, setting the table again when the gateway holds none, as after its
-// restart, or did not take the last one.
+// restart, did not take the last one, or its forbidden prefixes changed.
 func (g *Gateway) Run(ctx context.Context, interval time.Duration) {
 	t := time.NewTicker(interval)
 	defer t.Stop()
@@ -335,7 +339,7 @@ func (g *Gateway) Check(ctx context.Context) {
 		g.c.Log.Warn("the egress gateway does not answer its health check", "err", err.Error())
 		return
 	}
-	if !h.Table || !g.set {
+	if !h.Table || !g.set || !slices.Equal(g.forbiddenNow(), g.forbidden) {
 		if err := g.push(ctx); err != nil {
 			g.healthy = false
 			g.c.Log.Error("cannot set the egress gateway's table", "err", err.Error())
@@ -370,7 +374,8 @@ func (g *Gateway) push(ctx context.Context) error {
 // table is the gateway's table: every workspace, sorted by its microVM's name, and each secret a
 // workspace binds, with its value when the host holds one. The caller holds g.mu.
 func (g *Gateway) table() egressapi.Table {
-	t := egressapi.Table{Listen: g.c.Listen, Forbidden: g.c.Forbidden, Workspaces: []egressapi.Workspace{}}
+	g.forbidden = g.forbiddenNow()
+	t := egressapi.Table{Listen: g.c.Listen, Forbidden: g.forbidden, Workspaces: []egressapi.Workspace{}}
 	bound := map[egressapi.SecretRef]bool{}
 	for _, name := range slices.Sorted(maps.Keys(g.st.Workspaces)) {
 		w := g.st.Workspaces[name]
@@ -388,6 +393,14 @@ func (g *Gateway) table() egressapi.Table {
 		t.Secrets = append(t.Secrets, egressapi.Secret{SecretRef: ref, Hosts: g.st.SecretHosts[ref.String()]})
 	}
 	return t
+}
+
+// forbiddenNow is what Forbidden answers, none when it is nil.
+func (g *Gateway) forbiddenNow() []netip.Prefix {
+	if g.c.Forbidden == nil {
+		return nil
+	}
+	return g.c.Forbidden()
 }
 
 // save writes the state, keeping the hosts only of the secrets a workspace binds or the host holds.
