@@ -73,6 +73,16 @@ func NewCANamed(t testing.TB, name string) *CA {
 // RevocationKey verifies the lists CRL signs.
 func (c *CA) RevocationKey() ed25519.PublicKey { return c.revokePub }
 
+// Authorities is a signer's GET /v1/ca with c as the operator and orch authorities and hosts as the
+// host authority, which c's revocation key signs.
+func (c *CA) Authorities(hosts *CA) (identity.Authorities, error) {
+	sig, err := identity.SignHostAuthority(c.revokeKey, hosts.cert.Raw)
+	if err != nil {
+		return identity.Authorities{}, err
+	}
+	return identity.Authorities{Host: hosts.cert.Raw, Operator: c.cert.Raw, Orch: c.cert.Raw, RevocationKey: c.revokePub, HostSignature: sig}, nil
+}
+
 // Revoke puts the identity's certificate on the revocation list.
 func (c *CA) Revoke(id Identity) {
 	c.mu.Lock()

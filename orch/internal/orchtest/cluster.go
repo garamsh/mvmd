@@ -81,6 +81,10 @@ type Options struct {
 	// ClientCA, when set, are the authorities of every member's --ca, which it verifies its callers
 	// against, as spec.orch.ca holds them; CA alone when empty.
 	ClientCA []*CA
+	// Authorities, when set, is what every member reads the signer's host authority from in place
+	// of the stand-in signer, every HostAuthorityInterval, 100 ms when zero.
+	Authorities           orchd.AuthoritySource
+	HostAuthorityInterval time.Duration
 	// CRLPeers, when set, are the revocation list peers of the members, by index, and the members
 	// sync the list every CRLSyncInterval.
 	CRLPeers        []crlsync.Peer
@@ -231,10 +235,14 @@ func (c *Cluster) member(t testing.TB, i, peerPort, clientPort int) (orchd.Confi
 		MachineAPIListen: "127.0.0.1:0", MachineZone: o.MachineZone, ForbiddenPrefixes: o.ForbiddenPrefixes,
 		LeaderTTL: o.LeaderTTL, Limits: o.Limits, CRLSyncInterval: o.CRLSyncInterval, GroupInterval: o.GroupInterval, NetworkInterval: o.NetworkInterval,
 		MachineInterval: cmp.Or(o.MachineInterval, 100*time.Millisecond), HostReserve: o.HostReserve,
+		HostAuthority: filepath.Join(c.dir, name+"-signer-host-ca.pem"), HostAuthorityInterval: cmp.Or(o.HostAuthorityInterval, 100*time.Millisecond),
 	}
-	deps := orchd.Deps{Signer: c.Signer, Credentials: c.Signer, HostCredentials: c.Signer, PersonCredentials: c.Signer, Auth: auth.Revocations{List: &identity.RevocationList{Source: c.Signer, Key: c.CA.RevocationKey(), Now: time.Now, Log: o.Log}}, Sealer: o.Sealer, NewHosts: o.NewHosts, NewNetworkHosts: o.NewNetworkHosts, NewPrefixHosts: o.NewPrefixHosts, NewExposureHosts: o.NewExposureHosts, NewMachineHosts: o.NewMachineHosts, Metrics: o.Metrics, Clock: c.Clock, Log: o.Log.With("member", name), RevocationKey: c.CA.RevocationKey()}
+	deps := orchd.Deps{Signer: c.Signer, Authorities: c.Signer, Credentials: c.Signer, HostCredentials: c.Signer, PersonCredentials: c.Signer, Auth: auth.Revocations{List: &identity.RevocationList{Source: c.Signer, Key: c.CA.RevocationKey(), Now: time.Now, Log: o.Log}}, Sealer: o.Sealer, NewHosts: o.NewHosts, NewNetworkHosts: o.NewNetworkHosts, NewPrefixHosts: o.NewPrefixHosts, NewExposureHosts: o.NewExposureHosts, NewMachineHosts: o.NewMachineHosts, Metrics: o.Metrics, Clock: c.Clock, Log: o.Log.With("member", name), RevocationKey: c.CA.RevocationKey()}
 	if i < len(o.CRLPeers) {
 		deps.CRLPeer = o.CRLPeers[i]
+	}
+	if o.Authorities != nil {
+		deps.Authorities = o.Authorities
 	}
 	if len(o.ClientCA) > 0 {
 		var pems []byte

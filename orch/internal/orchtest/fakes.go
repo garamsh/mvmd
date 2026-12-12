@@ -177,10 +177,10 @@ func (s *Signer) Retired() []string {
 	return slices.Clone(s.retired)
 }
 
-// Authorities answers CA as the operator and orch authorities and the hosts' as the host authority.
+// Authorities answers CA as the operator and orch authorities and the hosts' as the host authority,
+// which CA's revocation key signs, as mvm-signer's GET /v1/ca does (naru ADR 0136).
 func (s *Signer) Authorities(context.Context) (identity.Authorities, error) {
-	raw := s.CA.cert.Raw
-	return identity.Authorities{Host: s.hosts().cert.Raw, Operator: raw, Orch: raw, RevocationKey: s.CA.RevocationKey()}, nil
+	return s.CA.Authorities(s.hosts())
 }
 
 // FailRevoke makes RevokeHost answer err from now on; nil makes it revoke again.

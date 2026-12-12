@@ -166,40 +166,6 @@ func (o *one) admitted(t *testing.T, h host) orchtest.Identity {
 	return orchtest.Identity{TLS: tls.Certificate{Certificate: [][]byte{cert.Raw}, PrivateKey: h.key, Leaf: cert}, Cert: cert}
 }
 
-// A joined host's certificate chains to the signer's host authority, not to the authority orch's
-// and the operators' certificates chain to, so orch takes its heartbeat only when its --ca
-// (spec.orch.ca) holds the host authority as well; without it the host's LAST SEEN stays never
-// (#873).
-func TestAJoinedHostReportsOnlyWhenOrchsCAHoldsTheHostAuthority(t *testing.T) {
-	ca, hosts := orchtest.NewCA(t), orchtest.NewCANamed(t, "naru-signer-host-ca")
-	beat := func(t *testing.T, clientCA ...*orchtest.CA) (time.Time, error) {
-		t.Helper()
-		o := startOne(t, orchtest.Options{CA: ca, HostCA: hosts, ClientCA: clientCA})
-		id := o.admitted(t, newHost(t, "host-a"))
-		_, err := id.Cert.Verify(x509.VerifyOptions{Roots: hosts.Pool(), KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}})
-		require.NoError(t, err, "setup: the host authority issued the host's certificate")
-		_, err = id.Cert.Verify(x509.VerifyOptions{Roots: ca.Pool(), KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}})
-		require.Error(t, err, "setup: the host's certificate does not chain to orch's and the operators' authority")
-		beatErr := o.c.Client(t, 0, &id).Heartbeat(t.Context())
-		hostList, err := o.op.Hosts(t.Context())
-		require.NoError(t, err)
-		require.Len(t, hostList, 1)
-		return hostList[0].LastSeen, beatErr
-	}
-
-	// Control: with the host authority beside orch's and the operators', the host reports.
-	seen, err := beat(t, ca, hosts)
-	require.NoError(t, err)
-	require.False(t, seen.IsZero(), "the host was seen")
-
-	seen, err = beat(t, ca)
-	require.Equal(t, http.StatusUnauthorized, status(err), "the heartbeat is refused: %v", err)
-	var refusal *orchapi.Error
-	require.ErrorAs(t, err, &refusal)
-	require.Equal(t, "a client certificate is required", refusal.Message)
-	require.True(t, seen.IsZero(), "the host was never seen")
-}
-
 func TestPollWithoutProofOfTheKeyAnswersNothing(t *testing.T) {
 	o := startOne(t, orchtest.Options{})
 	h := newHost(t, "host-a")

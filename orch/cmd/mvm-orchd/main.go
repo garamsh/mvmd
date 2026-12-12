@@ -57,7 +57,7 @@ func main() {
 		certFile    = flag.String("cert", "/var/lib/naru/orch/tls/orch.crt", "orch's certificate, followed by the authority's")
 		keyFile     = flag.String("key", "/var/lib/naru/orch/tls/orch.key", "orch's key")
 		caFile      = flag.String("ca", "/var/lib/naru/orch/tls/ca.crt", "the orch, operator and host authorities; orch verifies its callers against them")
-		renewedCert = flag.String("renewed-cert", "/var/lib/naru/orch/renewed/orch.crt", "where the member keeps the certificate it renewed under --key, followed by the authority's, and presents it from: --cert's content until it renews; on the data disk, beside etcd-ca.pem, the authorities etcd trusts")
+		renewedCert = flag.String("renewed-cert", "/var/lib/naru/orch/renewed/orch.crt", "where the member keeps the certificate it renewed under --key, followed by the authority's, and presents it from: --cert's content until it renews; on the data disk, beside etcd-ca.pem, the authorities etcd trusts, and signer-host-ca.pem, the signer's host authority the API trusts")
 		caStore     = flag.String("ca-store", "/var/lib/naru/orch/renewed/ca-store.pem", "where the member keeps the re-signings of the authorities of --ca and --host-ca it has taken, which it trusts beside them")
 		sock        = flag.String("signer-socket", "/run/mvm-signer/signer.sock", "mvm-signer's unix socket")
 		snapDir     = flag.String("snapshot-dir", "/var/lib/naru/orch/snapshots", "where sealed snapshots are kept")
@@ -183,10 +183,10 @@ func run(log *slog.Logger, f runFlags) error {
 	}
 	o, err := orchd.Start(ctx, orchd.Config{
 		Config: mcfg,
-		Listen: f.listen, MachineAPIListen: f.machineAddr, MachineZone: f.machineZone, ForbiddenPrefixes: f.forbidden, ClientCA: f.ca, CAStore: f.caStore, TrustPools: trustPools(f.ca, f.hostCA, f.caStore, renew.EtcdCA), SnapshotDir: f.snapDir, SnapshotInterval: f.snapEvery, SnapshotKeep: f.snapKeep, CRLSyncInterval: f.crlEvery,
+		Listen: f.listen, MachineAPIListen: f.machineAddr, MachineZone: f.machineZone, ForbiddenPrefixes: f.forbidden, ClientCA: f.ca, CAStore: f.caStore, HostAuthority: filepath.Join(filepath.Dir(f.renewedCert), "signer-host-ca.pem"), TrustPools: trustPools(f.ca, f.hostCA, f.caStore, renew.EtcdCA), SnapshotDir: f.snapDir, SnapshotInterval: f.snapEvery, SnapshotKeep: f.snapKeep, CRLSyncInterval: f.crlEvery,
 		GroupInterval: f.groupEach, NetworkInterval: f.netEach, MachineInterval: f.machineEach, HostReserve: f.reserve, Restore: f.restore,
 	}, orchd.Deps{
-		Signer: sg, Credentials: sg, HostCredentials: sg, PersonCredentials: sg, Auth: authn, Sealer: sealer, Clock: realClock{}, Log: log, CRLPeer: sg, RevocationKey: revokeKey, Metrics: registerer,
+		Signer: sg, Credentials: sg, HostCredentials: sg, PersonCredentials: sg, Authorities: sg, Auth: authn, Sealer: sealer, Clock: realClock{}, Log: log, CRLPeer: sg, RevocationKey: revokeKey, Metrics: registerer,
 		Renewal:        renewal.New(renew),
 		CRL:            revocations.Current,
 		NewHosts:       func(inv inventory.Service) groups.Hosts { return hostclient.New(inv, hostHTTP, revocations) },
