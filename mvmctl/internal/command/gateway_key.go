@@ -80,8 +80,8 @@ func gatewayKeyList(fs *pflag.FlagSet) runner {
 	}
 }
 
-// gatewayKeyDelete removes a gateway key, which orch refuses while a secret is sealed to it.
-func gatewayKeyDelete(fs *pflag.FlagSet) runner {
+// gatewayKeyRemove removes a gateway key, which orch refuses while a secret is sealed to it.
+func gatewayKeyRemove(fs *pflag.FlagSet) runner {
 	o := newOrchFlags(fs)
 	return func(args []string, stdout, _ io.Writer) error {
 		if err := o.check(args, 1); err != nil {
@@ -96,7 +96,7 @@ func gatewayKeyDelete(fs *pflag.FlagSet) runner {
 		if err := cl.DeleteGatewayKey(ctx, args[0]); err != nil {
 			return err
 		}
-		_, _ = fmt.Fprintf(stdout, "mvmctl: gateway key %s deleted\n", args[0])
+		_, _ = fmt.Fprintf(stdout, "mvmctl: gateway key %s removed\n", args[0])
 		return nil
 	}
 }

@@ -31,7 +31,7 @@ func gatewayKeyFiles(t *testing.T, dir string) (pub, priv string, id string) {
 	return pub, priv, sealed.KeyID(k.PublicKey().Bytes())
 }
 
-func TestGatewayKey_AddsListsAndDeletesAKeyByItsID(t *testing.T) {
+func TestGatewayKey_AddsListsAndRemovesAKeyByItsID(t *testing.T) {
 	f := newFakeOrch(t)
 	op := newOperator(t, f, "operator")
 	pub, _, id := gatewayKeyFiles(t, t.TempDir())
@@ -43,10 +43,10 @@ func TestGatewayKey_AddsListsAndDeletesAKeyByItsID(t *testing.T) {
 	require.NoError(t, err, out)
 	assert.Contains(t, out, id)
 	assert.Contains(t, out, sealed.Algorithm)
-	out, err = run(t, op.args(f, "gateway-key", "delete", id)...)
+	out, err = run(t, op.args(f, "gateway-key", "remove", id)...)
 	require.NoError(t, err, out)
-	assert.Contains(t, out, "gateway key "+id+" deleted")
-	_, err = run(t, op.args(f, "gateway-key", "delete", "in-use")...)
+	assert.Contains(t, out, "gateway key "+id+" removed")
+	_, err = run(t, op.args(f, "gateway-key", "remove", "in-use")...)
 	require.Error(t, err, "orch refuses a key a secret is sealed to")
 	assert.Contains(t, err.Error(), "sealed to the gateway key")
 
