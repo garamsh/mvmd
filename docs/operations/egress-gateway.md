@@ -2,7 +2,7 @@
 
 What a host needs for its Machines to reach their hosts through the egress gateway, how a caller puts a secret and binds it, which clients work with what hostd puts in a Machine, and what to do for a client that does not. Why the gateway behaves as it does is [naru/egress.md](../architecture/naru/egress.md) and [ADR 0081](../architecture/adr/0081-a-machines-outbound-requests-go-through-an-egress-gateway-at-its-hosts-machine-gateway-address-which-puts-in-secrets-held-outside-the-machine-for-the-hosts-each-is-allowed-for.md).
 
-Checked by reading garamsh/mvmd at commit 767c231c99d7994e221bad01902a6ee7e7aad72a. The fleet scenarios in `tooling/qemu/fleet/egress_test.go` run these steps on Debian 13 package hosts, one on a single host and one under orch, but no run is recorded yet (#945).
+Checked by reading garamsh/mvmd at commit 1e94608ad297c893ed7ccbd49e25b2ef007e9195. The fleet scenarios in `tooling/qemu/fleet/egress_test.go` run these steps on Debian 13 package hosts, one on a single host and one under orch, but no run is recorded yet (#945).
 
 ## What the host needs
 
