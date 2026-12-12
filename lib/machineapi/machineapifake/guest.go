@@ -2,14 +2,10 @@ package machineapifake
 
 import (
 	"net/http"
-	"path"
 	"strings"
 
 	"github.com/garamsh/mvmd/lib/machineapi"
 )
-
-// maxLinks is how many links a read follows before it gives up, as Linux's 40.
-const maxLinks = 40
 
 // write puts b at p as a guest's write does (docs/architecture/naru/machines.md §The API, the files row):
 // it follows no link. A link or a file at a directory of p refuses it, as does a directory at p; a
@@ -32,30 +28,26 @@ func (mc *machine) write(p string, b []byte) error {
 	return nil
 }
 
-// read returns the file p names after following every link on the way, as a guest's read does.
-func (mc *machine) read(p string) ([]byte, bool) {
-	for range maxLinks + 1 {
-		next, followed := mc.follow(p)
-		if !followed {
-			b, ok := mc.files[p]
-			return b, ok
+// read returns the file at p as a guest's read does (docs/architecture/naru/machines.md §The API, the
+// files row): it follows no link. A link at p or at a directory of p, a file at a directory of p,
+// and a directory at p refuse it; a file that is not there is not found.
+func (mc *machine) read(p string) (b []byte, found bool, err error) {
+	for _, d := range directories(p) {
+		if _, ok := mc.links[d]; ok {
+			return nil, false, refuse(http.StatusUnprocessableEntity, machineapi.CodeInvalid, "%s is a link, which a read does not follow", d)
 		}
-		p = next
-	}
-	return nil, false
-}
-
-// follow replaces the first link on p with its target, and reports whether p held one.
-func (mc *machine) follow(p string) (string, bool) {
-	for _, d := range append(directories(p), p) {
-		if target, ok := mc.links[d]; ok {
-			if !path.IsAbs(target) {
-				target = path.Join(path.Dir(d), target)
-			}
-			return path.Join(target, strings.TrimPrefix(p, d)), true
+		if _, ok := mc.files[d]; ok {
+			return nil, false, refuse(http.StatusUnprocessableEntity, machineapi.CodeInvalid, "%s is not a directory", d)
 		}
 	}
-	return p, false
+	if _, ok := mc.links[p]; ok {
+		return nil, false, refuse(http.StatusUnprocessableEntity, machineapi.CodeInvalid, "%s is a link, which a read does not follow", p)
+	}
+	if mc.directory(p) {
+		return nil, false, refuse(http.StatusUnprocessableEntity, machineapi.CodeInvalid, "%s is not a regular file", p)
+	}
+	b, found = mc.files[p]
+	return b, found, nil
 }
 
 // directory reports whether something is kept below p.

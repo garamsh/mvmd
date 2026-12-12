@@ -319,7 +319,6 @@ func FileWrites(t *testing.T, c Config) {
 
 	require.NoError(t, write("/target", "old"))
 	c.Symlink(t, name, dir+"/final", dir+"/target")
-	holds("/final", "old", "setup: a read follows the planted link to its target")
 	require.NoError(t, write("/final", "new"), "a write at a link")
 	holds("/target", "old", "a write at a link leaves the link's target")
 	holds("/final", "new", "a write at a link replaces the link")
@@ -327,8 +326,6 @@ func FileWrites(t *testing.T, c Config) {
 	require.NoError(t, write("/real/kept", "kept"))
 	c.Symlink(t, name, dir+"/inner", dir+"/real")
 	c.Symlink(t, name, dir+"/relative", "real")
-	holds("/inner/kept", "kept", "setup: a read follows the planted absolute link")
-	holds("/relative/kept", "kept", "setup: a read follows the planted relative link")
 	for _, link := range []string{"/inner", "/relative"} {
 		refused(t, write(link+"/planted", "x"), http.StatusUnprocessableEntity, machineapi.CodeInvalid, "a write through the link "+link)
 		refused(t, write(link+"/deeper/planted", "x"), http.StatusUnprocessableEntity, machineapi.CodeInvalid, "a write below the link "+link)
@@ -349,6 +346,56 @@ func FileWrites(t *testing.T, c Config) {
 	absent("/dotted", "a write at a path with .. writes nothing where it leads")
 	refused(t, write("/../escaped", "x"), http.StatusUnprocessableEntity, machineapi.CodeInvalid, "a write at a path with .. above the volume")
 	refused(t, c.Caller.WriteFile(ctx, name, "/", []byte("x")), http.StatusUnprocessableEntity, machineapi.CodeInvalid, "a write at /")
+}
+
+// FileReads checks that a file read follows no link: a link at the path, at a directory of the path
+// (absolute and relative), and a dangling one are 422 invalid, and the file the link names is
+// unchanged and read by its own path. A directory at the path, a file where the path needs a
+// directory, and a path with a .. component, and /, are 422 invalid too; a file that is not there
+// is 404 file-not-found.
+func FileReads(t *testing.T, c Config) {
+	c = c.check(t)
+	require.NotNil(t, c.Symlink, "Config.Symlink")
+	ctx := t.Context()
+	name := unique("reads")
+	create(t, c.Caller, name, c.Spec)
+	waitPhase(t, c, c.Caller, name, machineapi.PhaseRunning)
+	dir := c.Spec.Volumes[0].MountPath + "/reads"
+	read := func(p string) ([]byte, error) { return c.Caller.ReadFile(ctx, name, dir+p) }
+	invalid := func(p, what string) {
+		t.Helper()
+		_, err := read(p)
+		refused(t, err, http.StatusUnprocessableEntity, machineapi.CodeInvalid, what)
+	}
+
+	require.NoError(t, c.Caller.WriteFile(ctx, name, dir+"/real/kept", []byte("kept")))
+	got, err := read("/real/kept")
+	require.NoError(t, err, "a read of a regular file")
+	assert.Equal(t, "kept", string(got))
+
+	c.Symlink(t, name, dir+"/final", dir+"/real/kept")
+	invalid("/final", "a read at a link to a file")
+	c.Symlink(t, name, dir+"/inner", dir+"/real")
+	c.Symlink(t, name, dir+"/relative", "real")
+	for _, link := range []string{"/inner", "/relative"} {
+		invalid(link+"/kept", "a read through the link "+link)
+		invalid(link+"/deeper/kept", "a read below the link "+link)
+	}
+	invalid("/inner", "a read at a link to a directory")
+	c.Symlink(t, name, dir+"/dangling", dir+"/elsewhere")
+	invalid("/dangling", "a read at a dangling link")
+	invalid("/dangling/kept", "a read through a dangling link")
+
+	invalid("/real", "a read at a directory")
+	invalid("/real/kept/below", "a read where a file is in the way")
+	invalid("/real/../real/kept", "a read at a path with ..")
+	refused(t, func() error { _, err := c.Caller.ReadFile(ctx, name, "/"); return err }(), http.StatusUnprocessableEntity, machineapi.CodeInvalid, "a read at /")
+	_, err = read("/real/missing")
+	refused(t, err, http.StatusNotFound, machineapi.CodeFileNotFound, "a read of a file that is not there")
+
+	got, err = read("/real/kept")
+	require.NoError(t, err, "the file the links name")
+	assert.Equal(t, "kept", string(got), "the file the links name is unchanged")
 }
 
 // CursorExpired checks that a cursor older than the log keeps is 410, so the caller lists again,

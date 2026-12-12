@@ -430,8 +430,11 @@ func (f *Fake) readFile(caller, name, p string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	b, ok := mc.read(p)
-	if !ok {
+	b, found, err := mc.read(p)
+	if err != nil {
+		return nil, err
+	}
+	if !found {
 		return nil, refuse(http.StatusNotFound, machineapi.CodeFileNotFound, "no file %s in the Machine %s", p, name)
 	}
 	return slices.Clone(b), nil

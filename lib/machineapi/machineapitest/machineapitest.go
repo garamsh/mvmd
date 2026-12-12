@@ -91,6 +91,7 @@ func Run(t *testing.T, c Config) {
 		{"RunningOnly", RunningOnly},
 		{"ExecTimeout", ExecTimeout},
 		{"FileWrites", FileWrites},
+		{"FileReads", FileReads},
 		{"Aliases", Aliases},
 		{"GatewaySecrets", GatewaySecrets},
 		{"ForbiddenEgress", ForbiddenEgress},
