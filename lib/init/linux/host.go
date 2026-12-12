@@ -232,7 +232,7 @@ func (h *Host) checkVerity(dev string) error {
 	return ext4.CheckVerity(f)
 }
 
-// WriteRegistries writes the files of spec.registries and spec.aws under init's directory.
+// WriteRegistries writes the files of spec.registries under init's directory.
 func (h *Host) WriteRegistries(spec config.Spec) error {
 	return registry.Writer{Dir: registry.Dir}.Write(spec)
 }

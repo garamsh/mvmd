@@ -11,48 +11,35 @@ import (
 	"github.com/garamsh/mvmd/lib/init/pkitest"
 )
 
-const awsBlock = `  aws:
-    region: ap-northeast-2
-    trustAnchorArn: arn:aws:rolesanywhere:ap-northeast-2:1:trust-anchor/a
-    profileArn: arn:aws:rolesanywhere:ap-northeast-2:1:profile/b
-    roleArn: arn:aws:iam::1:role/r
-    certificate: /run/mvm-hostd/tls.crt
-    key: /run/mvm-hostd/tls.key
-`
-
-func TestParse_AcceptsRegistriesAndAWS(t *testing.T) {
+func TestParse_AcceptsRegistries(t *testing.T) {
 	ca := pkitest.NewCA(t, time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
 	doc := valid + "  registries:\n" +
 		"    - host: r.example:5000\n      ca: |\n" + pkitest.Indent(ca.Cert, 8) +
 		"      credential: {username: u, password: p}\n" +
-		"    - host: 1.dkr.ecr.ap-northeast-2.amazonaws.com\n      credential: {helper: ecr-login}\n" + awsBlock
+		"    - host: helper.example\n      credential: {helper: example}\n"
 
 	cfg, err := config.Parse([]byte(doc))
 
 	require.NoError(t, err)
 	require.Len(t, cfg.Spec.Registries, 2)
 	assert.Equal(t, "p", cfg.Spec.Registries[0].Credential.Password)
-	assert.Equal(t, "ecr-login", cfg.Spec.Registries[1].Credential.Helper)
-	assert.Equal(t, "ap-northeast-2", cfg.Spec.AWS.Region)
+	assert.Equal(t, "example", cfg.Spec.Registries[1].Credential.Helper)
 	_, ok := cfg.Spec.Registry("r.example:5000")
 	assert.True(t, ok)
 }
 
-func TestParse_RefusesARegistryOrAWSAndNamesTheField(t *testing.T) {
+func TestParse_RefusesARegistryAndNamesTheField(t *testing.T) {
 	tests := []struct {
 		name  string
 		extra string
 		field string
 	}{
-		{"both a helper and a password", "  registries:\n    - host: r.example\n      credential: {helper: ecr-login, username: u, password: p}\n", "spec.registries[0].credential"},
+		{"both a helper and a password", "  registries:\n    - host: r.example\n      credential: {helper: example, username: u, password: p}\n", "spec.registries[0].credential"},
 		{"a username with no password", "  registries:\n    - host: r.example\n      credential: {username: u}\n", "spec.registries[0].credential"},
 		{"a bad host", "  registries:\n    - host: \"a/b\"\n", "spec.registries[0].host"},
 		{"a host twice", "  registries:\n    - host: r.example\n    - host: r.example\n", "spec.registries[1].host"},
 		{"a ca that is not PEM", "  registries:\n    - host: r.example\n      ca: nope\n", "spec.registries[0].ca"},
 		{"a helper with a slash", "  registries:\n    - host: r.example\n      credential: {helper: ../x}\n", "spec.registries[0].credential.helper"},
-		{"an aws with no region", "  aws:\n    trustAnchorArn: arn:a\n    profileArn: arn:b\n    roleArn: arn:c\n    certificate: /a\n    key: /a\n", "spec.aws.region"},
-		{"an aws certificate that is relative", "  aws:\n    region: r\n    trustAnchorArn: arn:a\n    profileArn: arn:b\n    roleArn: arn:c\n    certificate: a\n    key: /a\n", "spec.aws.certificate"},
-		{"an aws arn that is not one", "  aws:\n    region: r\n    trustAnchorArn: x\n    profileArn: arn:b\n    roleArn: arn:c\n    certificate: /a\n    key: /a\n", "spec.aws.trustAnchorArn"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -62,6 +49,18 @@ func TestParse_RefusesARegistryOrAWSAndNamesTheField(t *testing.T) {
 			assert.Contains(t, fields(t, err), tt.field)
 		})
 	}
+}
+
+// spec.aws, the IAM Roles Anywhere profile ADR 0100 removes, is refused as a field init does not
+// know, named, rather than read and ignored.
+func TestParse_RefusesSpecAWSAndNamesTheField(t *testing.T) {
+	_, err := config.Parse([]byte(valid))
+	require.NoError(t, err, "the control: the configuration without it is accepted")
+
+	_, err = config.Parse([]byte(valid + "  aws:\n    region: eu-west-1\n"))
+
+	require.Error(t, err)
+	assert.Equal(t, []string{"spec.aws"}, fields(t, err))
 }
 
 func TestParse_ServiceWatchedFiles(t *testing.T) {

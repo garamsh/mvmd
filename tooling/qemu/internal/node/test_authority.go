@@ -50,9 +50,6 @@ func placeTestHostPair(file string, a *testca.Authority, name string, ips []net.
 	if !ok {
 		return fmt.Errorf("%s has no spec", file)
 	}
-	if _, ok := spec["aws"]; ok {
-		return fmt.Errorf("%s: spec.aws names the signer's pair, which a host whose pair the harness signs does not have", file)
-	}
 	delete(spec, "signer")
 	delete(spec, "api")
 	if exts, ok := spec["extensions"].([]any); ok {

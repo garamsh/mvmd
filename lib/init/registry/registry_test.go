@@ -17,10 +17,9 @@ func specWith() config.Spec {
 	return config.Spec{
 		Registries: []config.Registry{
 			{Host: "r.example:5000", CA: "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n", Credential: &config.Credential{Username: "u", Password: "p"}},
-			{Host: "ecr.example", Credential: &config.Credential{Helper: "ecr-login"}},
+			{Host: "helper.example", Credential: &config.Credential{Helper: "example"}},
 			{Host: "open.example"},
 		},
-		AWS: &config.AWS{Region: "ap-northeast-2", TrustAnchorArn: "arn:ta", ProfileArn: "arn:pr", RoleArn: "arn:ro", Certificate: "/c.pem", Key: "/k.pem"},
 	}
 }
 
@@ -39,7 +38,6 @@ func TestWrite_WritesCredentialsAndCA(t *testing.T) {
 	ca, err := os.ReadFile(filepath.Join(dir, "registry/ca.pem"))
 	require.NoError(t, err)
 	assert.Contains(t, string(ca), "BEGIN CERTIFICATE")
-	assert.NoDirExists(t, filepath.Join(dir, "aws"), "the credential comes from the aws-credentials service, not from a profile file")
 }
 
 func TestWrite_MakesTheHomeDirectoryPrivateWhateverModeItHad(t *testing.T) {

@@ -27,7 +27,7 @@ const (
 	// that spec.files carries, for the proxy's user alone.
 	ProxyKeyFile = wire.ProxyRunDir + "/zone.key"
 	// SignerNodeCertFile and SignerNodeKeyFile are the pair a signer issues its own Node, which
-	// hostd and the AWS credential helper serve from on a Node whose spec.signer.nodeNames is set
+	// hostd serves from on a Node whose spec.signer.nodeNames is set
 	// (naru ADR 0125).
 	SignerNodeCertFile = "/var/lib/naru/signer/node/tls.crt"
 	SignerNodeKeyFile  = "/var/lib/naru/signer/node/tls.key"

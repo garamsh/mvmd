@@ -44,7 +44,6 @@ type HostProfile struct {
 	FirecrackerSHA256 string        `yaml:"firecrackerSHA256"`
 	TimeServers       []string      `yaml:"timeServers,omitempty"`
 	Registries        []Registry    `yaml:"registries,omitempty"`
-	AWS               *AWS          `yaml:"aws,omitempty"`
 	MetricsListen     string        `yaml:"metricsListen,omitempty"`
 	Network           *HostNetwork  `yaml:"network,omitempty"`
 	Storage           []StorageDisk `yaml:"storage,omitempty"`
@@ -238,7 +237,7 @@ func (p HostProfile) Node(h JoinedHost) (Node, error) {
 		Address:           netip.PrefixFrom(h.Address, 32),
 		MachinePrefix:     h.MachinePrefix,
 		FirecrackerSHA256: p.FirecrackerSHA256,
-		TimeServers:       p.TimeServers, Registries: p.Registries, AWS: p.AWS, MetricsListen: p.MetricsListen,
+		TimeServers:       p.TimeServers, Registries: p.Registries, MetricsListen: p.MetricsListen,
 		HostNetwork: p.Network, Storage: p.Storage, Extensions: p.Extensions,
 		Host: &Host{
 			Region: h.Region, Labels: h.Labels, Certificate: h.Certificate, KeyFile: HostKeyFile,

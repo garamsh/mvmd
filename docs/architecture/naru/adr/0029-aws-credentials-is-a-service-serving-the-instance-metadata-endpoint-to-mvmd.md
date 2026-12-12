@@ -1,6 +1,6 @@
 # ADR 0029: aws-credentials is a Node service that serves the IAM Roles Anywhere session to mvmd as the instance metadata endpoint, a service restarts when a file it reads is replaced, and init follows the ECR helper's log into mvmd's
 
-> Status: accepted
+> Status: superseded by [mvmd ADR 0100](../../adr/0100-a-node-takes-a-registry-credential-only-from-its-configuration-or-a-named-helper-and-runs-no-cloud-specific-credential-service.md), which keeps items 4 to 6
 > Date: 2026-11-13
 
 Append-only: once merged, the body below is not rewritten. A fact later found wrong is corrected in an appended note, not edited out; a revised decision is a new ADR that supersedes this one.

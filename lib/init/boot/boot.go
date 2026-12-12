@@ -42,7 +42,7 @@ type Host interface {
 	AddRoute(config.Route) error
 	// WriteFiles writes the files the configuration carries.
 	WriteFiles([]config.File) error
-	// WriteRegistries writes the files of spec.registries and spec.aws.
+	// WriteRegistries writes the files of spec.registries.
 	WriteRegistries(config.Spec) error
 	// MountExtensions mounts the system extensions of spec.extensions read-only under their
 	// directories, or refuses: one that is missing, built for another version or fails its digest.

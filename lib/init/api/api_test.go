@@ -517,7 +517,7 @@ func TestServer_ConfigRedactsARegistryPasswordAndKeepsTheRest(t *testing.T) {
 	r := newRig(t)
 	r.engine.cfg.Spec.Registries = []config.Registry{
 		{Host: "r.example", Credential: &config.Credential{Username: "alice", Password: "registry-secret"}},
-		{Host: "h.example", Credential: &config.Credential{Helper: "ecr-login"}},
+		{Host: "h.example", Credential: &config.Credential{Helper: "example"}},
 	}
 	r.start(t)
 
@@ -528,7 +528,7 @@ func TestServer_ConfigRedactsARegistryPasswordAndKeepsTheRest(t *testing.T) {
 	first := regs[0].(map[string]any)["credential"].(map[string]any)
 	assert.Equal(t, "REDACTED", first["password"])
 	assert.Equal(t, "alice", first["username"], "a user name is not private")
-	assert.Equal(t, "ecr-login", regs[1].(map[string]any)["credential"].(map[string]any)["helper"])
+	assert.Equal(t, "example", regs[1].(map[string]any)["credential"].(map[string]any)["helper"])
 	assert.NotContains(t, string(body), "registry-secret")
 	assert.Equal(t, "registry-secret", r.engine.cfg.Spec.Registries[0].Credential.Password, "the held configuration is not changed")
 }

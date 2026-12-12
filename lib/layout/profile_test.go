@@ -192,6 +192,8 @@ func TestParseHostProfile_RefusesWhatIsOneHostsOwn(t *testing.T) {
 	}{
 		"a token":  {"token: abcdef.0123456789abcdef\n", "token"},
 		"a CA key": {"caKey: x\n", "caKey"},
+		// The field naru ADR 0026 had for IAM Roles Anywhere, which ADR 0100 removes.
+		"an aws profile": {"aws:\n  region: eu-west-1\n", "field aws"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := layout.ParseHostProfile(append(slices.Clone(good), c.doc...))
@@ -265,12 +267,12 @@ func TestHostProfileRedacted_ReplacesEverySecretAndKeepsTheShape(t *testing.T) {
 	p := profile(t)
 	p.Registries = []layout.Registry{
 		{Host: "a.example", Username: "u", Password: "s3cret"},
-		{Host: "b.example", Helper: "ecr-login"},
+		{Host: "b.example", Helper: "example"},
 	}
 	shown := p.Redacted()
 	assert.Equal(t, []layout.Registry{
 		{Host: "a.example", Username: "u", Password: layout.Redacted},
-		{Host: "b.example", Helper: "ecr-login"},
+		{Host: "b.example", Helper: "example"},
 	}, shown.Registries)
 	assert.Equal(t, "s3cret", p.Registries[0].Password, "the profile itself is not changed")
 	b, err := shown.Marshal()

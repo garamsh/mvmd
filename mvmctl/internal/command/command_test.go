@@ -16,7 +16,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
 
-	"github.com/garamsh/mvmd/lib/layout"
 	"github.com/garamsh/mvmd/lib/layout/pki"
 	"github.com/garamsh/mvmd/mvmctl/internal/command"
 )
@@ -125,20 +124,11 @@ type userData struct {
 			Binary string
 			Args   []string
 			Env    map[string]string
-			// RestartOnChange and LogFiles are the files init watches and follows for the service.
-			RestartOnChange []string `yaml:"restartOnChange"`
-			LogFiles        []string `yaml:"logFiles"`
 		}
 		Registries []struct {
 			Host, CA   string
 			Credential *struct{ Username, Password, Helper string }
 		}
-		AWS *struct {
-			Region, Certificate, Key string
-			TrustAnchorArn           string `yaml:"trustAnchorArn"`
-			ProfileArn               string `yaml:"profileArn"`
-			RoleArn                  string `yaml:"roleArn"`
-		} `yaml:"aws"`
 		Files []struct {
 			Path, Mode, Content, Template string
 			Restart                       []string
@@ -343,12 +333,10 @@ func TestGenNode_AFlagGivenWithoutWhatMakesItApplyIsRefused(t *testing.T) {
 }
 
 func serviceOf(t *testing.T, u userData, name string) (svc struct {
-	Name            string
-	Binary          string
-	Args            []string
-	Env             map[string]string
-	RestartOnChange []string `yaml:"restartOnChange"`
-	LogFiles        []string `yaml:"logFiles"`
+	Name   string
+	Binary string
+	Args   []string
+	Env    map[string]string
 }) {
 	t.Helper()
 	for _, s := range u.Spec.Services {
@@ -380,21 +368,21 @@ func TestGenNode_RegistryFlagsBecomeSpecRegistriesAndMvmdsRegistrySection(t *tes
 
 	path := dep.node(t, "node-2",
 		"--registry", "host=r.example:5000,ca="+caFile+",username=alice,password-file="+pwFile,
-		"--registry", "host=1.dkr.ecr.ap-northeast-2.amazonaws.com,helper=ecr-login")
+		"--registry", "host=helper.example,helper=example")
 	u := parse(t, path)
 
 	require.Len(t, u.Spec.Registries, 2)
 	assert.Equal(t, "CA-PEM\n", u.Spec.Registries[0].CA)
 	assert.Equal(t, "alice", u.Spec.Registries[0].Credential.Username)
 	assert.Equal(t, "hunter2", u.Spec.Registries[0].Credential.Password, "the trailing newline of the file is not part of the password")
-	assert.Equal(t, "ecr-login", u.Spec.Registries[1].Credential.Helper)
+	assert.Equal(t, "example", u.Spec.Registries[1].Credential.Helper)
 	cfg, ok := u.file("/run/mvmd/config.json")
 	require.True(t, ok)
 	var m struct{ Registry map[string]any }
 	require.NoError(t, json.Unmarshal(mvmdJSON(cfg), &m))
 	assert.Equal(t, "/run/naru/registry/credentials.json", m.Registry["credentials_file"])
 	assert.Equal(t, "/run/naru/registry/ca.pem", m.Registry["ca_file"])
-	assert.Equal(t, map[string]any{"1.dkr.ecr.ap-northeast-2.amazonaws.com": "ecr-login"}, m.Registry["credential_helpers"])
+	assert.Equal(t, map[string]any{"helper.example": "example"}, m.Registry["credential_helpers"])
 	assert.NotContains(t, mvmdOf(t, u), "SSL_CERT_FILE")
 	assert.Equal(t, "/bin:/run/bin", mvmdOf(t, u)["PATH"])
 }
@@ -406,14 +394,7 @@ func TestGenNode_WithoutARegistryCAMvmdNamesNoCAFile(t *testing.T) {
 	assert.NotContains(t, cfg, "ca_file")
 	assert.Contains(t, cfg, "credentials_file", "init always writes the credentials file")
 	assert.Empty(t, u.Spec.Registries)
-	assert.Nil(t, u.Spec.AWS)
-	for _, k := range []string{"AWS_CONFIG_FILE", "AWS_EC2_METADATA_SERVICE_ENDPOINT", "AWS_REGION"} {
-		assert.NotContains(t, mvmdOf(t, u), k)
-	}
-	assert.Equal(t, "/run/naru/registry/home", mvmdOf(t, u)["HOME"])
-	for _, s := range u.Spec.Services {
-		assert.NotEqual(t, "aws-credentials", s.Name, "a Node without spec.aws runs no aws-credentials")
-	}
+	assert.Equal(t, map[string]string{"PATH": "/bin:/run/bin", "HOME": "/run/naru/registry/home"}, mvmdOf(t, u))
 }
 
 func TestGenNode_DisableRegistryLeavesTheRegistryOutAndNoOtherServiceCanBeLeftOut(t *testing.T) {
@@ -430,56 +411,16 @@ func TestGenNode_DisableRegistryLeavesTheRegistryOutAndNoOtherServiceCanBeLeftOu
 	}
 }
 
-// awsFlags are an IAM Roles Anywhere profile, and awsHost the flags of node-2 serving the host API
-// with it.
-var (
-	awsFlags = []string{"--aws-region", "ap-northeast-2", "--aws-trust-anchor", "arn:ta", "--aws-profile", "arn:pr", "--aws-role", "arn:ro"}
-	awsHost  = append(hostFlags("192.168.0.20"), awsFlags...)
-)
-
-func TestGenNode_AWSFlagsGiveNaruHostdsPairAndMvmdsEnvironment(t *testing.T) {
-	u := parse(t, newDeployment(t).node(t, "node-2", awsHost...))
-
-	require.NotNil(t, u.Spec.AWS)
-	assert.Equal(t, layout.SignerNodeCertFile, u.Spec.AWS.Certificate, "the pair the Node's signer issues it, which hostd serves")
-	assert.Equal(t, layout.SignerNodeKeyFile, u.Spec.AWS.Key)
-	assert.Equal(t, "arn:ro", u.Spec.AWS.RoleArn)
-	env := mvmdOf(t, u)
-	assert.Equal(t, map[string]string{
-		"PATH": "/bin:/run/bin", "HOME": "/run/naru/registry/home",
-		"AWS_EC2_METADATA_SERVICE_ENDPOINT": "http://127.0.0.1:9911", "AWS_REGION": "ap-northeast-2",
-	}, env, "no credential_process file: the SDK reads the credential from the endpoint")
-}
-
-func TestGenNode_AWSFlagsAddTheAWSCredentialsServiceLast(t *testing.T) {
-	u := parse(t, newDeployment(t).node(t, "node-2", awsHost...))
-
-	assert.Equal(t, []string{"mvmd", "mvm-hostd", "registry", "aws-credentials"}, u.names())
-	svc := serviceOf(t, u, "aws-credentials")
-	cert := layout.SignerNodeCertFile
-	assert.Equal(t, "/bin/aws_signing_helper", svc.Binary)
-	assert.Equal(t, []string{
-		"serve", "--certificate", cert, "--private-key", layout.SignerNodeKeyFile,
-		"--trust-anchor-arn", "arn:ta", "--profile-arn", "arn:pr", "--role-arn", "arn:ro",
-		"--region", "ap-northeast-2", "--port", "9911",
-	}, svc.Args)
-	assert.Equal(t, []string{cert}, svc.RestartOnChange, "a certificate the signer renews restarts the helper")
-	assert.Empty(t, svc.Env, "the helper has no environment of its own")
-	assert.Equal(t, []string{"/run/naru/registry/home/.ecr/log/ecr-login.log"}, serviceOf(t, u, "mvmd").LogFiles)
-}
-
-func TestGenNode_RefusesARegistryOrAWSFlagThatIsWrong(t *testing.T) {
+func TestGenNode_RefusesARegistryFlagThatIsWrong(t *testing.T) {
 	base := []string{"gen", "node", "--name", "node-2", "--address", "192.168.0.20/24",
 		"--machine-prefix", "10.200.2.0/24", "--firecracker-sha256", d("7"), "--out", filepath.Join(t.TempDir(), "o.yaml")}
-	_, err := run(t, append(append([]string{}, base...), awsHost...)...)
-	require.NoError(t, err, "the control: a host with the four --aws flags is accepted")
+	_, err := run(t, append(append([]string{}, base...), "--registry", "host=r.example,helper=h")...)
+	require.NoError(t, err, "the control: a registry with a helper is accepted")
 	for name, extra := range map[string][]string{
 		"a helper and a username":     {"--registry", "host=r.example,helper=h,username=u"},
 		"a username without password": {"--registry", "host=r.example,username=u"},
 		"an unknown key":              {"--registry", "host=r.example,colour=red"},
 		"a ca that is not there":      {"--registry", "host=r.example,ca=/nonexistent"},
-		"some of the aws flags":       {"--aws-region", "r"},
-		"the aws flags with no host":  awsFlags,
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := run(t, append(append([]string{}, base...), extra...)...)

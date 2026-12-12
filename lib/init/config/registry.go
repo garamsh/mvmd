@@ -6,11 +6,10 @@ import (
 	"path"
 	"regexp"
 	"strconv"
-	"strings"
 )
 
 // Registry is how the Node reaches one container registry: the authority it trusts and the
-// credential it presents (docs/architecture/naru/adr/0026-a-node-takes-registry-credentials-and-trust-as-configuration-an-ecr-credential-comes-from-iam-roles-anywhere-and-an-agent-pair-without-the-required-organization-is-set-aside.md).
+// credential it presents (docs/architecture/adr/0047-a-pull-reads-the-registry-credentials-and-ca-at-each-lookup-and-takes-a-credential-from-a-helper.md).
 type Registry struct {
 	// Host is the registry's name as an image reference spells it, with a port after a colon
 	// when it is not the default.
@@ -29,19 +28,6 @@ type Credential struct {
 	Password string `yaml:"password,omitempty"`
 	// Helper names the program docker-credential-<helper> that mvmd runs for the registry.
 	Helper string `yaml:"helper,omitempty"`
-}
-
-// AWS is the identity the credential helpers of the Node use: an IAM Roles Anywhere profile, which
-// trades the Node's certificate for the temporary credentials of a role.
-type AWS struct {
-	Region         string `yaml:"region"`
-	TrustAnchorArn string `yaml:"trustAnchorArn"`
-	ProfileArn     string `yaml:"profileArn"`
-	RoleArn        string `yaml:"roleArn"`
-	// Certificate and Key are paths on the Node of the certificate and its private key; one
-	// file may hold both.
-	Certificate string `yaml:"certificate"`
-	Key         string `yaml:"key"`
 }
 
 // Registry returns the entry for host, and whether there is one.
@@ -85,32 +71,6 @@ func (v *validation) registries(registries []Registry) {
 			}
 		case c.Username == "" || c.Password == "":
 			v.fail(field+".credential", "must give a helper, or a username and a password")
-		}
-	}
-}
-
-func (v *validation) aws(a *AWS) {
-	if a == nil {
-		return
-	}
-	for _, f := range []struct{ name, value, prefix string }{
-		{"region", a.Region, ""},
-		{"trustAnchorArn", a.TrustAnchorArn, "arn:"},
-		{"profileArn", a.ProfileArn, "arn:"},
-		{"roleArn", a.RoleArn, "arn:"},
-	} {
-		switch {
-		case f.value == "":
-			v.fail("spec.aws."+f.name, "must be given")
-		case strings.ContainsAny(f.value, " \t\r\n\"'\\"):
-			v.fail("spec.aws."+f.name, "must not hold white space, quotes or a backslash, got %q", f.value)
-		case !strings.HasPrefix(f.value, f.prefix):
-			v.fail("spec.aws."+f.name, "must be an ARN, got %q", f.value)
-		}
-	}
-	for _, f := range []struct{ name, value string }{{"certificate", a.Certificate}, {"key", a.Key}} {
-		if !isCleanAbs(f.value) || strings.ContainsAny(f.value, " \t\r\n\"'\\") {
-			v.fail("spec.aws."+f.name, "must be a clean absolute path without white space or quotes, got %q", f.value)
 		}
 	}
 }

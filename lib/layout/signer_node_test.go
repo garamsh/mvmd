@@ -14,14 +14,13 @@ import (
 )
 
 // signerNode is a control Node whose signer issues it its own certificate for its address, which
-// its peer listener names, and which serves the host API with an IAM Roles Anywhere profile.
+// its peer listener names, and which serves the host API.
 func signerNode(t *testing.T, change func(*layout.Node)) layout.Node {
 	t.Helper()
 	return node(t, func(n *layout.Node) {
 		n.Extensions = []layout.Extension{{Name: layout.OrchExtension, SHA256: strings.Repeat("e", 64)}}
 		n.Signer = &layout.Signer{PeerListen: "192.168.0.10:7600", PeerNames: []string{"192.168.0.10"}, NodeNames: []string{"192.168.0.10"}}
 		n.Host = &layout.Host{Region: "eu-1"}
-		n.AWS = awsProfile
 		change(n)
 	})
 }
@@ -42,8 +41,6 @@ func TestUserData_ANodeWhoseSignerIssuesItsCertificateServesBothAPIsFromTheSigne
 	hostd := serviceOf(t, cfg, layout.HostService)
 	assert.Subset(t, hostd.Args, []string{"--cert=" + config.SignerNodeCertFile, "--key=" + config.SignerNodeKeyFile, "--client-ca=" + config.SignerNodeClientCAFile})
 	assert.NotContains(t, hostd.Args, "--cert", "init's flags alone name hostd's pair")
-	assert.Equal(t, config.SignerNodeCertFile, cfg.Spec.AWS.Certificate, "the credential helper presents the signer's pair, which it restarts on")
-	assert.Contains(t, serviceOf(t, cfg, "aws-credentials").RestartOnChange, config.SignerNodeCertFile)
 }
 
 func TestCheck_RefusesANodeCertificateInitWouldRefuse(t *testing.T) {

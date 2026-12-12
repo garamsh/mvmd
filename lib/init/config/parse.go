@@ -126,7 +126,6 @@ func validate(cfg NodeConfig) error {
 		v.fail("spec.pki", "must carry no authority and no certificate: init issues none (naru ADR 0115); leave the field out")
 	}
 	v.registries(cfg.Spec.Registries)
-	v.aws(cfg.Spec.AWS)
 	v.host(cfg.Spec.Host, cfg.Spec.Files)
 	v.hostNetwork(cfg.Spec)
 	v.hostOrch(cfg.Spec)

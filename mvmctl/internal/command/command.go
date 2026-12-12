@@ -45,22 +45,6 @@ func needs(fs *pflag.FlagSet, with string, flags ...string) error {
 	return nil
 }
 
-// awsTogether refuses some of the four --aws flags without the others.
-func awsTogether(fs *pflag.FlagSet) error {
-	names := []string{"aws-region", "aws-trust-anchor", "aws-profile", "aws-role"}
-	set := setFlags(fs)
-	n := 0
-	for _, f := range names {
-		if set[f] {
-			n++
-		}
-	}
-	if n != 0 && n != len(names) {
-		return fmt.Errorf("give all of --%s, or none", strings.Join(names, ", --"))
-	}
-	return nil
-}
-
 // parseRegistry reads one --registry value: host=<host> and the keys ca, username, password-file
 // and helper, comma-separated. The CA and the password are read from their files here, so the
 // user-data carries them and the Node reads no path of the operator's.

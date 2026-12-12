@@ -39,7 +39,7 @@ func appendTo(t *testing.T, path, text string) {
 }
 
 func TestFollow_WritesTheLinesAppendedAfterTheCall(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "ecr-login.log")
+	path := filepath.Join(t.TempDir(), "helper.log")
 	appendTo(t, path, "from an earlier run\n")
 	var out syncBuffer
 	stop := make(chan struct{})
@@ -60,7 +60,7 @@ func TestFollow_WritesTheLinesAppendedAfterTheCall(t *testing.T) {
 }
 
 func TestFollow_ReadsAFileThatAppearsLaterFromItsFirstByte(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "ecr-login.log")
+	path := filepath.Join(t.TempDir(), "helper.log")
 	var out syncBuffer
 	stop := make(chan struct{})
 	done := make(chan struct{})

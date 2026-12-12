@@ -140,7 +140,6 @@ func TestGenHostProfile_Refusals(t *testing.T) {
 	for name, extra := range map[string][]string{
 		"a pool of one host":  {"--machine-pool", "10.200.0.0/25"},
 		"host bits in a pool": {"--machine-pool", "10.200.1.0/16"},
-		"a lone aws flag":     {"--aws-region", "us-east-1"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			out := filepath.Join(t.TempDir(), "profile.yaml")
